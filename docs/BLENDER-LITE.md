@@ -736,6 +736,18 @@ them back. Figures made by older versions keep theirs in `modelSource`.
   never touched; a placed figure changes only with Update figure, as always.
 - While painting, the Model tab asks to finish first; closing the paint project
   by hand simply ends the session (the draft stays as it was).
+- **Model preview** (src/modeler/model-preview.mjs, `startPaintPreview` in
+  src/app.mjs): a small window over the Draw tab showing the model wearing the
+  texture as painted so far, facing the parts that wear it (a head) front on.
+  It is drawn with 3D Nowdz's viewport (`paint`, the canvas path of Material
+  preview) on a copy of the draft's model taken when painting began; the
+  model's other textures show as they are. Every quarter second it checks the
+  Texture layer's revision and, only when that changed, reads its pixels again
+  (the same pixels Done keeps). Drag turns it, the wheel zooms, a double-click
+  faces it front on again, its title bar moves it and Hide folds it to that
+  bar. It shows only while the paint project is open in the Draw tab and goes
+  with Done, Cancel or the tab. The 2D face's drawn features and the UV guide
+  aren't in it.
 
 ## Data integrity
 

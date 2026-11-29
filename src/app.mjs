@@ -4784,6 +4784,8 @@ function paintJob(request) {
 function clearPNG(width, height) { const c = document.createElement("canvas"); c.width = width; c.height = height; return c.toDataURL("image/png"); }
 async function startTexturePainting({draftKey, editing, typeId, ...request}) {
   const origin = projects.tabs.activeId, job = paintJob(request);
+  // The model as 3D Nowdz kept it, for the Model preview (taken now, while its project is the open one).
+  const previewModel = job.target.kind === "texture" && draftKey !== undefined ? modelDraftOf(draftKey)?.model : null;
   pause();
   const [{createImageFigure}, {createFrame, createObject}, {drawingSheetPlan, drawingSheetPublish}, {drawingId}, {createBlankDocument}] = await Promise.all([
     import("./media-authoring.mjs"), import("./demo.mjs"), import("./editor-layer-sheet.mjs"), import("./drawing-model.mjs"), import("./startup-document.mjs")]);
@@ -4811,12 +4813,45 @@ async function startTexturePainting({draftKey, editing, typeId, ...request}) {
     for (const id of blankLayers) if (!made.has(id)) try { editor.deleteLayer(id); } catch { /* keep it */ }
     editor.setActiveLayer(layers.at(-1).id);
     paintSession = {tab: projects.tabs.activeId, origin, name, layers, target: job.target, width, height, draftKey, editing, typeId};
+    if (previewModel) startPaintPreview(paintSession, structuredClone(previewModel));
     editor.markSaved();
     fit();
     document.querySelector('.workspace-switch [data-workspace-mode="draw"]')?.click();
     notify(interfaceText(job.started), job.started, {});
   } catch (error) { fail(error); }
   syncShell(); queueUI();
+}
+/** Paint texture's Model preview (src/modeler/model-preview.mjs): the model wearing the texture as painted so far,
+ * shown while the paint session's tab is open in the Draw tab. Every quarter second it looks at the texture
+ * layer's revision, and only when it changed reads its pixels again. It closes with Done, Cancel, or the tab. */
+let paintPreview = null;
+async function startPaintPreview(session, model) {
+  stopPaintPreview();
+  const {ModelPreview} = await import("./modeler/model-preview.mjs");
+  if (paintSession !== session) return;
+  const preview = new ModelPreview({model, textureId: session.target.id, width: session.width, height: session.height, text: (key) => interfaceText(key)});
+  let seen = -1, busy = false;
+  const look = async () => {
+    if (paintSession !== session) { stopPaintPreview(); return; }
+    const here = projects.tabs.activeId === session.tab && Boolean(drawingController?.active);
+    preview.show(here);
+    if (!here || busy) return;
+    busy = true;
+    try {
+      const target = editor.drawingTarget(session.layers[0].id, 0);
+      if (!target?.figure) return;
+      const store = (await editor.drawingResources.surface(target.figure)).store;
+      if (paintSession !== session || store.revision === seen) return;
+      seen = store.revision;
+      preview.update(store.readRect(0, 0, session.width, session.height));
+    } catch { /* the layer is changing hands: next time */ } finally { busy = false; }
+  };
+  paintPreview = {preview, timer: setInterval(look, 250)};
+  look();
+}
+function stopPaintPreview() {
+  if (!paintPreview) return;
+  clearInterval(paintPreview.timer); paintPreview.preview.destroy(); paintPreview = null;
 }
 /** Write painted images into the kept 3D Nowdz draft: a texture, or a 2D face drawing (an empty layer removes it). */
 function applyPainted(model, target, images) {
@@ -4848,6 +4883,7 @@ async function finishTexturePainting(keep) {
     }
   } catch (error) { fail(error); return; }
   paintSession = null;
+  stopPaintPreview();
   editor.markSaved();
   if (drawingController?.active) document.querySelector('.workspace-switch [data-workspace-mode="animate"]')?.click();
   await projects.close(session.tab);

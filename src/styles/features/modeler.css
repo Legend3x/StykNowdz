@@ -414,4 +414,18 @@
 
   /* The band's Model tab (3D Nowdz) in violet, beside Animate, Draw and Build. */
   .workspace-switch .ui-segmented-item[data-action="model-workspace"] { --_mode: var(--tint-time); --_mode-soft: var(--tint-time-soft); }
+
+  /* Paint texture's Model preview (src/modeler/model-preview.mjs): a small window over the Draw tab, the model
+     wearing the texture as painted so far. Its title bar drags it; Hide folds it to that bar. */
+  .model-preview { position: fixed; right: 16px; bottom: 56px; z-index: var(--z-floating); inline-size: 260px; display: flex; flex-direction: column;
+    background: var(--surface-raised); border: 1px solid var(--line-control); border-radius: var(--radius-md); box-shadow: var(--shadow-thumb); overflow: hidden; }
+  .model-preview[hidden] { display: none; }
+  .model-preview-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px 4px 10px; cursor: move; user-select: none; touch-action: none;
+    font-size: var(--text-sm, 12px); font-weight: 600; border-block-end: 1px solid var(--line-control); }
+  .model-preview-toggle { font: inherit; font-weight: 500; padding: 2px 8px; border: 1px solid var(--line-control); border-radius: var(--radius-sm); background: var(--surface); color: inherit; cursor: pointer; }
+  .model-preview-canvas { display: block; inline-size: 100%; block-size: 260px; background: var(--surface-stage); cursor: grab; touch-action: none; }
+  .model-preview-canvas:active { cursor: grabbing; }
+  .model-preview-hint { margin: 0; padding: 6px 10px; font-size: var(--text-xs, 11px); opacity: .75; }
+  .model-preview.is-folded .model-preview-canvas, .model-preview.is-folded .model-preview-hint { display: none; }
+  .model-preview.is-folded .model-preview-head { border-block-end: 0; }
 }

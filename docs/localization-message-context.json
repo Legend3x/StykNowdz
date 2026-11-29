@@ -13,13 +13,13 @@
   },
   "app.addOrUnlockAnotherFigureToJoinTo": {
     "locations": [
-      "src/app.mjs:4926"
+      "src/app.mjs:4962"
     ],
     "context": "if (!targets.size) {toast(interfaceText(\"app.addOrUnlockAnotherFigureToJoinTo\"), \"app.addOrUnlockAnotherFigureToJoinTo\", {}); return;}"
   },
   "app.addToLibrary": {
     "locations": [
-      "src/app.mjs:4968"
+      "src/app.mjs:5004"
     ],
     "context": "messageTuple([\"add-to-library\", \"plus\", interfaceText(\"app.addToLibrary\")], {2: {key: \"app.addToLibrary\", params: {}}}),"
   },
@@ -43,19 +43,19 @@
   },
   "app.appearanceCopied": {
     "locations": [
-      "src/app.mjs:5148"
+      "src/app.mjs:5184"
     ],
     "context": "if (state.builderAppearance) notify(interfaceText(\"app.appearanceCopied\"), \"app.appearanceCopied\", {});"
   },
   "app.appearancePasted": {
     "locations": [
-      "src/app.mjs:5152"
+      "src/app.mjs:5188"
     ],
     "context": "if (pasteBuilderAppearance(editor, state.builderAppearance, {branch:usesBuilderBranch(event)})) notify(interfaceText(\"app.appearancePasted\"), \"app.appearancePas"
   },
   "app.applyingLayerChanges": {
     "locations": [
-      "src/app.mjs:6547"
+      "src/app.mjs:6583"
     ],
     "context": "localizedText($(\"layer-progress-label\"), (latest.phase === \"staging\" ? \"app.applyingLayerChanges\" : \"app.preservingAnimation\"), (latest.phase === \"staging\" ? {}"
   },
@@ -67,19 +67,19 @@
   },
   "app.autoKeyOff": {
     "locations": [
-      "src/app.mjs:5367"
+      "src/app.mjs:5403"
     ],
     "context": "status(state.settings.autoKey ? {messageKey: \"app.autoKeyOnEditsAddKeyframesAtThe\", messageParams: {}} : {messageKey: \"app.autoKeyOff\", messageParams: {}});"
   },
   "app.autoKeyOnEditsAddKeyframesAtThe": {
     "locations": [
-      "src/app.mjs:5367"
+      "src/app.mjs:5403"
     ],
     "context": "status(state.settings.autoKey ? {messageKey: \"app.autoKeyOnEditsAddKeyframesAtThe\", messageParams: {}} : {messageKey: \"app.autoKeyOff\", messageParams: {}});"
   },
   "app.autoKeyWorksInTheAdvancedTimeline": {
     "locations": [
-      "src/app.mjs:5365"
+      "src/app.mjs:5401"
     ],
     "context": "if (state.settings.timelineMode === \"simple\") return toast(interfaceText(\"app.autoKeyWorksInTheAdvancedTimeline\"), \"app.autoKeyWorksInTheAdvancedTimeline\", {});"
   },
@@ -109,8 +109,8 @@
   },
   "app.cancel": {
     "locations": [
-      "src/app.mjs:6566",
-      "src/app.mjs:6645"
+      "src/app.mjs:6602",
+      "src/app.mjs:6681"
     ],
     "context": "`<p id=\"layer-progress-label\" data-i18n=\"app.preservingAnimation\">${messageHTML(\"app.preservingAnimation\", {})}</p><progress id=\"layer-progress\" style=\"width:10"
   },
@@ -244,7 +244,7 @@
   },
   "app.clipboardOperationCancelled": {
     "locations": [
-      "src/app.mjs:6666"
+      "src/app.mjs:6702"
     ],
     "context": "status({messageKey: \"app.clipboardOperationCancelled\", messageParams: {}});"
   },
@@ -257,7 +257,7 @@
   "app.compatibilityMode": {
     "locations": [
       "src/app.mjs:2029",
-      "src/app.mjs:7151"
+      "src/app.mjs:7187"
     ],
     "context": "if (state.renderer.stats?.backend === \"Canvas 2D fallback\") localizedText($(\"renderer-label\"), \"app.compatibilityMode\");"
   },
@@ -282,14 +282,14 @@
   },
   "app.copyAnAppearanceFirst": {
     "locations": [
-      "src/app.mjs:5951"
+      "src/app.mjs:5987"
     ],
     "context": "appearance: () => Boolean(state.builderAppearance) || interfaceText(\"app.copyAnAppearanceFirst\"),"
   },
   "app.copyingFrames": {
     "locations": [
-      "src/app.mjs:6614",
-      "src/app.mjs:6646"
+      "src/app.mjs:6650",
+      "src/app.mjs:6682"
     ],
     "context": "copy: interfaceText(\"app.copyingFrames\"),"
   },
@@ -301,8 +301,8 @@
   },
   "app.cuttingFrames": {
     "locations": [
-      "src/app.mjs:6615",
-      "src/app.mjs:6646"
+      "src/app.mjs:6651",
+      "src/app.mjs:6682"
     ],
     "context": "cut: interfaceText(\"app.cuttingFrames\"),"
   },
@@ -409,7 +409,7 @@
   },
   "app.editorReadyFileServiceUnavailable": {
     "locations": [
-      "src/app.mjs:7048"
+      "src/app.mjs:7084"
     ],
     "context": "status({messageKey: \"app.editorReadyFileServiceUnavailable\", messageParams: {}}, true);"
   },
@@ -465,13 +465,13 @@
   },
   "app.figureMade3D": {
     "locations": [
-      "src/app.mjs:4905"
+      "src/app.mjs:4941"
     ],
     "context": "status({messageKey: result.ikRemoved ? \"app.figureMade3DIkOff\" : \"app.figureMade3D\", messageParams: {}});"
   },
   "app.figureMade3DIkOff": {
     "locations": [
-      "src/app.mjs:4905"
+      "src/app.mjs:4941"
     ],
     "context": "status({messageKey: result.ikRemoved ? \"app.figureMade3DIkOff\" : \"app.figureMade3D\", messageParams: {}});"
   },
@@ -483,7 +483,7 @@
   },
   "app.figureUnjoined": {
     "locations": [
-      "src/app.mjs:4921"
+      "src/app.mjs:4957"
     ],
     "context": "status({messageKey: \"app.figureUnjoined\", messageParams: {}});"
   },
@@ -508,8 +508,8 @@
   "app.finishOrCancelThePolygonFirst": {
     "locations": [
       "src/app.mjs:2306",
-      "src/app.mjs:5558",
-      "src/app.mjs:5979"
+      "src/app.mjs:5594",
+      "src/app.mjs:6015"
     ],
     "context": "localizedAttribute(input, \"title\", \"app.finishOrCancelThePolygonFirst\", {});"
   },
@@ -522,16 +522,16 @@
   "app.finishTheFigureOrReturnToAnimateTo2": {
     "locations": [
       "src/app.mjs:4409",
-      "src/app.mjs:5591",
-      "src/app.mjs:6926",
-      "src/app.mjs:6942"
+      "src/app.mjs:5627",
+      "src/app.mjs:6962",
+      "src/app.mjs:6978"
     ],
     "context": "if (builderMode?.active) return toast(interfaceText(\"app.finishTheFigureOrReturnToAnimateTo2\"), \"app.finishTheFigureOrReturnToAnimateTo2\", {});"
   },
   "app.finishTheFigureOrReturnToAnimateTo3": {
     "locations": [
       "src/app.mjs:4429",
-      "src/app.mjs:5598"
+      "src/app.mjs:5634"
     ],
     "context": "run: () => { if (builderMode?.active) return toast(interfaceText(\"app.finishTheFigureOrReturnToAnimateTo3\"), \"app.finishTheFigureOrReturnToAnimateTo3\", {}); ope"
   },
@@ -543,25 +543,25 @@
   },
   "app.finishTheFigureOrReturnToAnimateTo5": {
     "locations": [
-      "src/app.mjs:4936"
+      "src/app.mjs:4972"
     ],
     "context": "if (builderMode?.active) return toast(interfaceText(\"app.finishTheFigureOrReturnToAnimateTo5\"), \"app.finishTheFigureOrReturnToAnimateTo5\", {});"
   },
   "app.finishTheFigureOrReturnToAnimateTo6": {
     "locations": [
-      "src/app.mjs:4977"
+      "src/app.mjs:5013"
     ],
     "context": "if (builderMode?.active) return toast(interfaceText(\"app.finishTheFigureOrReturnToAnimateTo6\"), \"app.finishTheFigureOrReturnToAnimateTo6\", {});"
   },
   "app.finishTheFigureOrReturnToAnimateTo7": {
     "locations": [
-      "src/app.mjs:5084"
+      "src/app.mjs:5120"
     ],
     "context": "if (builderMode?.active) return toast(interfaceText(\"app.finishTheFigureOrReturnToAnimateTo7\"), \"app.finishTheFigureOrReturnToAnimateTo7\", {});"
   },
   "app.finishTheFigureOrReturnToAnimateTo8": {
     "locations": [
-      "src/app.mjs:5089"
+      "src/app.mjs:5125"
     ],
     "context": "if (builderMode?.active) return toast(interfaceText(\"app.finishTheFigureOrReturnToAnimateTo8\"), \"app.finishTheFigureOrReturnToAnimateTo8\", {});"
   },
@@ -575,7 +575,7 @@
   "app.fitSelection": {
     "locations": [
       "src/app.mjs:4478",
-      "src/app.mjs:4969"
+      "src/app.mjs:5005"
     ],
     "context": "messageTuple([\"zoom-selection\", \"center\", interfaceText(\"app.fitSelection\"), \"Shift 2\", !editor.object], {2: {key: \"app.fitSelection\", params: {}}}),"
   },
@@ -618,7 +618,7 @@
   },
   "app.frameCopied": {
     "locations": [
-      "src/app.mjs:6662"
+      "src/app.mjs:6698"
     ],
     "context": "notify(interfaceText(\"app.frameCopied\", {count}), \"app.frameCopied\", {count});"
   },
@@ -636,13 +636,13 @@
   },
   "app.groupMade3D": {
     "locations": [
-      "src/app.mjs:4898"
+      "src/app.mjs:4934"
     ],
     "context": "status(side === null ? {messageKey: \"app.groupMade3D\", messageParams: {count: result.pieces}}"
   },
   "app.groupMade3DFromSideView": {
     "locations": [
-      "src/app.mjs:4899"
+      "src/app.mjs:4935"
     ],
     "context": ": {messageKey: \"app.groupMade3DFromSideView\", messageParams: {count: result.pieces, matched: result.matched}});"
   },
@@ -709,7 +709,7 @@
   },
   "app.invertSelection": {
     "locations": [
-      "src/app.mjs:4961"
+      "src/app.mjs:4997"
     ],
     "context": "messageTuple([\"select-invert\", \"cursor\", interfaceText(\"app.invertSelection\")], {2: {key: \"app.invertSelection\", params: {}}}),"
   },
@@ -727,7 +727,7 @@
   },
   "app.jointMadeFree3D": {
     "locations": [
-      "src/app.mjs:4911"
+      "src/app.mjs:4947"
     ],
     "context": "status({messageKey: \"app.jointMadeFree3D\", messageParams: {}});"
   },
@@ -751,7 +751,7 @@
   },
   "app.layerChangeCancelled": {
     "locations": [
-      "src/app.mjs:6584"
+      "src/app.mjs:6620"
     ],
     "context": "status({messageKey: \"app.layerChangeCancelled\", messageParams: {}});"
   },
@@ -769,7 +769,7 @@
   },
   "app.loadingThePivotConverterFirstUseOnly": {
     "locations": [
-      "src/app.mjs:7039"
+      "src/app.mjs:7075"
     ],
     "context": "if (state === \"loading\") status(stage === \"runtime\" ? {messageKey: \"app.loadingThePivotConverterFirstUseOnly\", messageParams: {}} : {messageKey: \"app.startingTh"
   },
@@ -793,25 +793,25 @@
   },
   "app.makeGroup3DTitle": {
     "locations": [
-      "src/app.mjs:4889"
+      "src/app.mjs:4925"
     ],
     "context": "const text = await promptText({overlays, t: kitT, title: interfaceText(\"app.makeGroup3DTitle\"), titleKey: \"app.makeGroup3DTitle\","
   },
   "app.manageCopies": {
     "locations": [
-      "src/app.mjs:6413"
+      "src/app.mjs:6449"
     ],
     "context": "...(browserRecovery || records.length > 1 ? [{ label: interfaceText(\"app.manageCopies\"), labelKey: \"app.manageCopies\", id: \"manage-recovery\", dismiss: false, ru"
   },
   "app.matchNextPose": {
     "locations": [
-      "src/app.mjs:4965"
+      "src/app.mjs:5001"
     ],
     "context": "messageTuple([\"locate-next\", \"match-next\", interfaceText(\"app.matchNextPose\"), \"Shift L\"], {2: {key: \"app.matchNextPose\", params: {}}}),"
   },
   "app.matchPreviousPose": {
     "locations": [
-      "src/app.mjs:4964"
+      "src/app.mjs:5000"
     ],
     "context": "messageTuple([\"locate-previous\", \"match-prev\", interfaceText(\"app.matchPreviousPose\"), \"L\"], {2: {key: \"app.matchPreviousPose\", params: {}}}),"
   },
@@ -823,19 +823,19 @@
   },
   "app.moreFigureActions2": {
     "locations": [
-      "src/app.mjs:4970"
+      "src/app.mjs:5006"
     ],
     "context": "], lastMenuAnchor || viewport, { label: interfaceText(\"app.moreFigureActions2\"), labelKey: \"app.moreFigureActions2\" }),"
   },
   "app.motionPathsOff": {
     "locations": [
-      "src/app.mjs:5359"
+      "src/app.mjs:5395"
     ],
     "context": "status(state.motionPaths ? {messageKey: \"app.motionPathsOn\", messageParams: {}} : {messageKey: \"app.motionPathsOff\", messageParams: {}});"
   },
   "app.motionPathsOn": {
     "locations": [
-      "src/app.mjs:5359"
+      "src/app.mjs:5395"
     ],
     "context": "status(state.motionPaths ? {messageKey: \"app.motionPathsOn\", messageParams: {}} : {messageKey: \"app.motionPathsOff\", messageParams: {}});"
   },
@@ -895,13 +895,13 @@
   },
   "app.notNow": {
     "locations": [
-      "src/app.mjs:6412"
+      "src/app.mjs:6448"
     ],
     "context": "{ label: interfaceText(\"app.notNow\"), labelKey: \"app.notNow\", id: \"dismiss-recovery\" },"
   },
   "app.nudgeCamera": {
     "locations": [
-      "src/app.mjs:5713"
+      "src/app.mjs:5749"
     ],
     "context": "editor.beginCameraDrag({ indices: rangeFrames(), label: interfaceText(\"app.nudgeCamera\"), labelKey: \"app.nudgeCamera\" });"
   },
@@ -980,8 +980,8 @@
   },
   "app.pastingFrames": {
     "locations": [
-      "src/app.mjs:6616",
-      "src/app.mjs:6646"
+      "src/app.mjs:6652",
+      "src/app.mjs:6682"
     ],
     "context": "paste: interfaceText(\"app.pastingFrames\"),"
   },
@@ -1023,7 +1023,7 @@
   },
   "app.pose": {
     "locations": [
-      "src/app.mjs:4963"
+      "src/app.mjs:4999"
     ],
     "context": "{ label: interfaceText(\"app.pose\"), labelKey: \"app.pose\" },"
   },
@@ -1041,14 +1041,14 @@
   },
   "app.preparingCanvasAndEffects": {
     "locations": [
-      "src/app.mjs:7009"
+      "src/app.mjs:7045"
     ],
     "context": "status({messageKey: \"app.preparingCanvasAndEffects\", messageParams: {}}, false, true);"
   },
   "app.preservingAnimation": {
     "locations": [
-      "src/app.mjs:6547",
-      "src/app.mjs:6566"
+      "src/app.mjs:6583",
+      "src/app.mjs:6602"
     ],
     "context": "localizedText($(\"layer-progress-label\"), (latest.phase === \"staging\" ? \"app.applyingLayerChanges\" : \"app.preservingAnimation\"), (latest.phase === \"staging\" ? {}"
   },
@@ -1077,20 +1077,20 @@
       "src/app.mjs:3673",
       "src/app.mjs:3934",
       "src/app.mjs:3942",
-      "src/app.mjs:7022",
-      "src/app.mjs:7157"
+      "src/app.mjs:7058",
+      "src/app.mjs:7193"
     ],
     "context": "onReady(){state.editingPacket=null;status({messageKey: \"app.ready\", messageParams: {}});warmPlayback();},"
   },
   "app.reconnectCanvas": {
     "locations": [
-      "src/app.mjs:7183"
+      "src/app.mjs:7219"
     ],
     "context": "localizedMarkup($(\"renderer-error\"), `<p data-i18n=\"app.theGraphicsDeviceWasResetReconnectingYourCanvas\">${messageHTML(\"app.theGraphicsDeviceWasResetReconnectin"
   },
   "app.recoveryCopies": {
     "locations": [
-      "src/app.mjs:6405"
+      "src/app.mjs:6441"
     ],
     "context": "const messageKey = record ? \"app.recoveryOffer\" : \"app.recoveryCopies\";"
   },
@@ -1098,19 +1098,19 @@
     "locations": [
       "src/app.mjs:226",
       "src/app.mjs:4043",
-      "src/app.mjs:6381"
+      "src/app.mjs:6417"
     ],
     "context": "checkpointFailed: (error) => status({messageKey: \"app.recoveryCopyCouldNotBeWritten\", messageParams: {message: error.message}}, true),"
   },
   "app.recoveryCouldNotBeRead": {
     "locations": [
-      "src/app.mjs:6399"
+      "src/app.mjs:6435"
     ],
     "context": "}).catch(error => status({messageKey: \"app.recoveryCouldNotBeRead\", messageParams: {message: error.message}}, true));"
   },
   "app.recoveryOffer": {
     "locations": [
-      "src/app.mjs:6405"
+      "src/app.mjs:6441"
     ],
     "context": "const messageKey = record ? \"app.recoveryOffer\" : \"app.recoveryCopies\";"
   },
@@ -1135,13 +1135,13 @@
   },
   "app.restore": {
     "locations": [
-      "src/app.mjs:6414"
+      "src/app.mjs:6450"
     ],
     "context": "{ label: interfaceText(\"app.restore\"), labelKey: \"app.restore\", id: \"restore-recovery\", variant: \"outline\", dismiss: false, run: guarded(() => restore()) },"
   },
   "app.restoreUnsavedWork": {
     "locations": [
-      "src/app.mjs:6408"
+      "src/app.mjs:6444"
     ],
     "context": "slot: \"recovery\", icon: \"clock\", title: interfaceText(\"app.restoreUnsavedWork\"), titleKey: \"app.restoreUnsavedWork\", key: \"recovery\","
   },
@@ -1266,7 +1266,7 @@
   },
   "app.select": {
     "locations": [
-      "src/app.mjs:4959"
+      "src/app.mjs:4995"
     ],
     "context": "{ label: interfaceText(\"app.select\"), labelKey: \"app.select\" },"
   },
@@ -1284,7 +1284,7 @@
   },
   "app.selectASegmentOrBranchToDelete": {
     "locations": [
-      "src/app.mjs:5188"
+      "src/app.mjs:5224"
     ],
     "context": "if (builderMode?.active) return toast(interfaceText(\"app.selectASegmentOrBranchToDelete\"), \"app.selectASegmentOrBranchToDelete\", {});"
   },
@@ -1296,13 +1296,13 @@
   },
   "app.selectSameFigure": {
     "locations": [
-      "src/app.mjs:4960"
+      "src/app.mjs:4996"
     ],
     "context": "messageTuple([\"select-same\", \"person\", interfaceText(\"app.selectSameFigure\")], {2: {key: \"app.selectSameFigure\", params: {}}}),"
   },
   "app.selectTheFiguresTheCameraShouldFollow": {
     "locations": [
-      "src/app.mjs:4937"
+      "src/app.mjs:4973"
     ],
     "context": "if (!selection().size) return toast(interfaceText(\"app.selectTheFiguresTheCameraShouldFollow\"), \"app.selectTheFiguresTheCameraShouldFollow\", {});"
   },
@@ -1332,13 +1332,13 @@
   },
   "app.sideViewFrameOptional": {
     "locations": [
-      "src/app.mjs:4890"
+      "src/app.mjs:4926"
     ],
     "context": "label: interfaceText(\"app.sideViewFrameOptional\"), labelKey: \"app.sideViewFrameOptional\","
   },
   "app.sideViewFramePlaceholder": {
     "locations": [
-      "src/app.mjs:4891"
+      "src/app.mjs:4927"
     ],
     "context": "placeholder: interfaceText(\"app.sideViewFramePlaceholder\"), placeholderKey: \"app.sideViewFramePlaceholder\","
   },
@@ -1350,7 +1350,7 @@
   },
   "app.startingThePivotConverter": {
     "locations": [
-      "src/app.mjs:7039"
+      "src/app.mjs:7075"
     ],
     "context": "if (state === \"loading\") status(stage === \"runtime\" ? {messageKey: \"app.loadingThePivotConverterFirstUseOnly\", messageParams: {}} : {messageKey: \"app.startingTh"
   },
@@ -1398,31 +1398,31 @@
   },
   "app.theCameraFollowsTheSelectedFigures": {
     "locations": [
-      "src/app.mjs:4943"
+      "src/app.mjs:4979"
     ],
     "context": "status(selection().size > 1 ? {messageKey: \"app.theCameraFollowsTheSelectedFigures\", messageParams: {}} : {messageKey: \"app.theCameraFollowsThisFigure\", message"
   },
   "app.theCameraFollowsThisFigure": {
     "locations": [
-      "src/app.mjs:4943"
+      "src/app.mjs:4979"
     ],
     "context": "status(selection().size > 1 ? {messageKey: \"app.theCameraFollowsTheSelectedFigures\", messageParams: {}} : {messageKey: \"app.theCameraFollowsThisFigure\", message"
   },
   "app.theCanvasCouldNotReconnectYourAnimationIs": {
     "locations": [
-      "src/app.mjs:7095"
+      "src/app.mjs:7131"
     ],
     "context": "localizedText($(\"renderer-error\").querySelector('p'), \"app.theCanvasCouldNotReconnectYourAnimationIs\", {});"
   },
   "app.theCanvasUsesCompatibilityRenderingWhichCanBe": {
     "locations": [
-      "src/app.mjs:7161"
+      "src/app.mjs:7197"
     ],
     "context": "toasts.show({ message: interfaceText(\"app.theCanvasUsesCompatibilityRenderingWhichCanBe\", {value:reason}), messageKey: \"app.theCanvasUsesCompatibilityRenderingW"
   },
   "app.theGraphicsDeviceWasResetReconnectingYourCanvas": {
     "locations": [
-      "src/app.mjs:7183"
+      "src/app.mjs:7219"
     ],
     "context": "localizedMarkup($(\"renderer-error\"), `<p data-i18n=\"app.theGraphicsDeviceWasResetReconnectingYourCanvas\">${messageHTML(\"app.theGraphicsDeviceWasResetReconnectin"
   },
@@ -1502,14 +1502,14 @@
   },
   "app.updatingFrames": {
     "locations": [
-      "src/app.mjs:6644",
-      "src/app.mjs:6646"
+      "src/app.mjs:6680",
+      "src/app.mjs:6682"
     ],
     "context": "labels[kind] || interfaceText(\"app.updatingFrames\"),"
   },
   "app.valueCanvasCompatibilityRenderingIsActive": {
     "locations": [
-      "src/app.mjs:7155"
+      "src/app.mjs:7191"
     ],
     "context": "if (compatibility) localizedAttribute($(\"renderer-label\"), 'title', 'app.valueCanvasCompatibilityRenderingIsActive', {value:reason});"
   },
@@ -1539,7 +1539,7 @@
   },
   "app.webgpuIsUnavailable": {
     "locations": [
-      "src/app.mjs:7154"
+      "src/app.mjs:7190"
     ],
     "context": "const reason = message.reasonKey ? {messageKey:message.reasonKey, messageParams:message.reasonParams} : message.reason || {messageKey:\"app.webgpuIsUnavailable\"}"
   },
@@ -7455,8 +7455,8 @@
       "src/app-dialogs.mjs:98",
       "src/app-dialogs.mjs:147",
       "src/app-dialogs.mjs:328",
-      "src/app.mjs:6566",
-      "src/app.mjs:6645",
+      "src/app.mjs:6602",
+      "src/app.mjs:6681",
       "src/builder-surface-ui.mjs:23",
       "src/color-picker.mjs:155",
       "src/color-picker.mjs:157",
@@ -12316,20 +12316,20 @@
   },
   "errors.app.selectFiguresInOneConnectedGroup": {
     "locations": [
-      "src/app.mjs:5105"
+      "src/app.mjs:5141"
     ],
     "context": "throw messageError(new Error(''), \"errors.app.selectFiguresInOneConnectedGroup\", {});"
   },
   "errors.app.selectionChangedReopenTheColorPicker": {
     "locations": [
-      "src/app.mjs:7214",
-      "src/app.mjs:7221"
+      "src/app.mjs:7250",
+      "src/app.mjs:7257"
     ],
     "context": "if(editor.report!==report||editor.tick!==tick||[...editor.selectedUids].join(',')!==uids)throw messageError(new Error(''), \"errors.app.selectionChangedReopenThe"
   },
   "errors.app.selectionChangedReopenThePalette": {
     "locations": [
-      "src/app.mjs:7207"
+      "src/app.mjs:7243"
     ],
     "context": "if(editor.report!==report||editor.selectedUid!==uid||editor.figure!==figure||editor.tick!==tick)throw messageError(new Error(''), \"errors.app.selectionChangedRe"
   },
@@ -12359,25 +12359,25 @@
   },
   "errors.app.theGraphicsDeviceWasLost": {
     "locations": [
-      "src/app.mjs:7166"
+      "src/app.mjs:7202"
     ],
     "context": "telemetry.error(Object.assign(messageError(new Error(''), \"errors.app.theGraphicsDeviceWasLost\", {}), { name: 'GPUError', telemetryCode: 'device_lost' }), 'gpu'"
   },
   "errors.app.theRecoveryCopyChangedReopenStykanimateToSee": {
     "locations": [
-      "src/app.mjs:6436"
+      "src/app.mjs:6472"
     ],
     "context": "if (!copy || copy.savedAt !== chosen.savedAt || copy.token !== chosen.token) throw messageError(new Error(''), \"errors.app.theRecoveryCopyChangedReopenStykanima"
   },
   "errors.app.theRecoveryFileIsNoLongerAvailable": {
     "locations": [
-      "src/app.mjs:6433"
+      "src/app.mjs:6469"
     ],
     "context": "if (!copy) throw messageError(new Error(''), \"errors.app.theRecoveryFileIsNoLongerAvailable\", {});"
   },
   "errors.app.thisRecoveryCopyIsOpenInAnotherTab": {
     "locations": [
-      "src/app.mjs:6427"
+      "src/app.mjs:6463"
     ],
     "context": "if (browserRecovery && !reservation) throw messageError(new Error(''), \"errors.app.thisRecoveryCopyIsOpenInAnotherTab\", {});"
   },
@@ -21636,7 +21636,7 @@
   },
   "errors.spatialConvert.enterAFrameNumberFrom1ToCount": {
     "locations": [
-      "src/app.mjs:4892"
+      "src/app.mjs:4928"
     ],
     "context": "validate: value => { const v = value.trim(); return !v || (/^\\d+$/.test(v) && +v >= 1 && +v <= count) ? null : interfaceText(\"errors.spatialConvert.enterAFrameN"
   },
@@ -30832,7 +30832,7 @@
   },
   "modeler.face2d.paintSaved": {
     "locations": [
-      "src/app.mjs:4855"
+      "src/app.mjs:4891"
     ],
     "context": "if (keep) notify(interfaceText(session.target.kind === \"texture\" ? \"modeler.paint.saved\" : \"modeler.face2d.paintSaved\"), session.target.kind === \"texture\" ? \"mo"
   },
@@ -32496,6 +32496,32 @@
     ],
     "context": "onPaintTexture && q.mesh.faces.some(f => f.t !== undefined && f.uv) ? menuItem(t(\"modeler.paint.button\"), () => { S.active = q.id; paintTexture(q.mesh.faces.fin"
   },
+  "modeler.paint.preview": {
+    "locations": [
+      "src/modeler/model-preview.mjs:48",
+      "src/modeler/model-preview.mjs:49",
+      "src/modeler/model-preview.mjs:55"
+    ],
+    "context": "this.canvas.setAttribute('role', 'img'); this.canvas.setAttribute('aria-label', text('modeler.paint.preview'));"
+  },
+  "modeler.paint.previewHide": {
+    "locations": [
+      "src/modeler/model-preview.mjs:63"
+    ],
+    "context": "this.toggle.textContent = this.text(folded ? 'modeler.paint.previewShow' : 'modeler.paint.previewHide');"
+  },
+  "modeler.paint.previewHint": {
+    "locations": [
+      "src/modeler/model-preview.mjs:51"
+    ],
+    "context": "this.hint = Object.assign(document.createElement('p'), {className: 'model-preview-hint', textContent: text('modeler.paint.previewHint')});"
+  },
+  "modeler.paint.previewShow": {
+    "locations": [
+      "src/modeler/model-preview.mjs:63"
+    ],
+    "context": "this.toggle.textContent = this.text(folded ? 'modeler.paint.previewShow' : 'modeler.paint.previewHide');"
+  },
   "modeler.paint.projectName": {
     "locations": [
       "src/app.mjs:4775",
@@ -32505,7 +32531,7 @@
   },
   "modeler.paint.saved": {
     "locations": [
-      "src/app.mjs:4855"
+      "src/app.mjs:4891"
     ],
     "context": "if (keep) notify(interfaceText(session.target.kind === \"texture\" ? \"modeler.paint.saved\" : \"modeler.face2d.paintSaved\"), session.target.kind === \"texture\" ? \"mo"
   },
@@ -35640,7 +35666,7 @@
   },
   "overlays.palette.figureIn": {
     "locations": [
-      "src/app.mjs:6011"
+      "src/app.mjs:6047"
     ],
     "context": "meta: kitText(kitT, isMovieclip(figure) ? \"overlays.palette.movieclipIn\" : \"overlays.palette.figureIn\", { layer }), metaKey: isMovieclip(figure) ? \"overlays.pal"
   },
@@ -35665,13 +35691,13 @@
   },
   "overlays.palette.layer": {
     "locations": [
-      "src/app.mjs:6000"
+      "src/app.mjs:6036"
     ],
     "context": "if (match) rows.push({ id: `layer:${layer.id}`, label: layer.name, icon: \"layers\", meta: kitText(kitT, \"overlays.palette.layer\"), metaKey: \"overlays.palette.lay"
   },
   "overlays.palette.movieclipIn": {
     "locations": [
-      "src/app.mjs:6011"
+      "src/app.mjs:6047"
     ],
     "context": "meta: kitText(kitT, isMovieclip(figure) ? \"overlays.palette.movieclipIn\" : \"overlays.palette.figureIn\", { layer }), metaKey: isMovieclip(figure) ? \"overlays.pal"
   },
@@ -35691,7 +35717,7 @@
   },
   "overlays.palette.project": {
     "locations": [
-      "src/app.mjs:5994"
+      "src/app.mjs:6030"
     ],
     "context": "get label() { return kitText(kitT, \"overlays.palette.project\"); },"
   },
@@ -35703,13 +35729,13 @@
   },
   "overlays.palette.settingIn": {
     "locations": [
-      "src/app.mjs:6028"
+      "src/app.mjs:6064"
     ],
     "context": ".map(({ entry, match }) => ({ id: entry.setting, label: entry.label, icon: \"settings\", meta: kitText(kitT, \"overlays.palette.settingIn\", { tab: entry.tabLabel }"
   },
   "overlays.palette.settings": {
     "locations": [
-      "src/app.mjs:6022"
+      "src/app.mjs:6058"
     ],
     "context": "get label() { return kitText(kitT, \"overlays.palette.settings\"); },"
   },
@@ -36095,7 +36121,7 @@
   "projectTabs.openProjects": {
     "locations": [
       "src/app.mjs:4329",
-      "src/app.mjs:5483",
+      "src/app.mjs:5519",
       "src/shell/project-switcher.mjs:59",
       "src/shell/project-switcher.mjs:64"
     ],
@@ -36524,7 +36550,7 @@
   "rendererStatus.deviceLost": {
     "locations": [
       "src/app.mjs:2030",
-      "src/app.mjs:7152"
+      "src/app.mjs:7188"
     ],
     "context": "else if (state.renderer.stats?.backend === \"WebGPU device lost\") localizedText($(\"renderer-label\"), \"rendererStatus.deviceLost\");"
   },
@@ -36542,7 +36568,7 @@
   },
   "rendererStatus.reconnectionFailed": {
     "locations": [
-      "src/app.mjs:7126"
+      "src/app.mjs:7162"
     ],
     "context": "fallbackReason: `Graphics reconnection failed: ${error.message}`, fallbackReasonKey:'rendererStatus.reconnectionFailed',"
   },
