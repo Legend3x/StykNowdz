@@ -121,3 +121,22 @@ test('Unwrap falls back to Smart UV Project for a closed piece, which cannot lie
   unwrapParts('unwrap', [{mesh: s, faces}]);
   assert.ok(s.faces.every(f => f.uv?.every(p => p.every(x => x >= 0 && x <= 1))));
 });
+
+test('Unwrap lays a symmetric face out symmetric: pins its mirror image maps onto themselves, not two on a diagonal', async () => {
+  const {readModel} = await import('../src/modeler/model.mjs'), {objectTransform} = await import('../src/modeler/mesh.mjs');
+  for (const name of ['kettle', 'juniper']) {
+    const model = readModel((await import(`../src/modeler/examples/${name}.mjs`)).default), head = model.parts.find(p => p.name === 'Head');
+    const to = objectTransform(head), points = head.mesh.verts.map(to), zs = points.map(p => p[2]), mid = (Math.min(...zs) + Math.max(...zs)) / 2;
+    // The front of the head, as you would pick the face to paint it.
+    const faces = new Set(head.mesh.faces.map((f, i) => [f, i]).filter(([f]) => f.v.reduce((s, v) => s + points[v][2], 0) / f.v.length > mid).map(([, i]) => i));
+    unwrapParts('unwrap', [{mesh: head.mesh, faces, points}]);
+    const uv = new Map(); for (const fi of faces) head.mesh.faces[fi].v.forEach((v, k) => uv.set(v, head.mesh.faces[fi].uv[k]));
+    const ids = [...uv.keys()], twin = new Map(ids.map(a => [a, ids.find(b => Math.hypot(points[b][0] + points[a][0], points[b][1] - points[a][1], points[b][2] - points[a][2]) < 1e-4)]));
+    const size = Math.max(...[0, 1].map(k => Math.max(...ids.map(i => uv.get(i)[k])) - Math.min(...ids.map(i => uv.get(i)[k]))));
+    const gap = (a, b) => Math.hypot(uv.get(a)[0] - uv.get(b)[0], uv.get(a)[1] - uv.get(b)[1]);
+    // Any two points are as far apart in the layout as their mirror twins.
+    let worst = 0;
+    for (const a of ids) for (const b of ids) if (a < b && twin.get(a) !== undefined && twin.get(b) !== undefined) worst = Math.max(worst, Math.abs(gap(a, b) - gap(twin.get(a), twin.get(b))) / size);
+    assert.ok(worst < .03, `${name}'s face: the halves differ by ${(worst * 100).toFixed(1)}% of the layout (it was 17.5% on Kettle with two pins on a diagonal)`);
+  }
+});

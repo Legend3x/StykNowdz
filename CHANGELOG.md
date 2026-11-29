@@ -87,6 +87,7 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 - 3D Nowdz's Pose preview now bends your model exactly as it will move in your animation.
 - Weight colours in 3D Nowdz now match Blender's and blend smoothly across faces instead of showing one flat colour per face.
+- Fixed Unwrap in 3D Nowdz laying out a face with one half larger and skewed. A symmetric face now unwraps symmetric; unwrap it again to get the even layout.
 - Fixed weight painting in 3D Nowdz quietly changing other bones' weights where a point is moved by more than four bones. Every bone's weight is now kept, and models open with exactly the weights they were saved with.
 - Rigged .glb models from Blender come into 3D Nowdz cleaner: only the bones that move the model come in, a model built with Mirror gets both halves, and toon or unlit textures show.
 - Fixed 3D Nowdz foot bones moving nothing when the boots or shoes cover the ankles. The foot now moves the bottom of the boot and the shin moves the top.

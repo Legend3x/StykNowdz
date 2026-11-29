@@ -165,6 +165,23 @@ function borderOf(mesh, island) {
   for (const fi of island) mesh.faces[fi].v.forEach((a, i, v) => { const k = key(a, v[(i + 1) % v.length]); uses.set(k, (uses.get(k) ?? 0) + 1); });
   return new Set([...uses].filter(([, c]) => c === 1).flatMap(([k]) => k.split(',').map(Number)));
 }
+/** Pins for a piece across the model's middle (x = 0) that its mirror image maps onto themselves, so that on
+ * a symmetric piece the one best layout is its own mirror image: its lowest and highest middle points, or where
+ * no points lie on the middle (an even number around), the border point and mirror twin farthest apart. Used
+ * when they are at least half as far apart as the border's farthest pair; null otherwise. */
+function symmetricPins(points, tris, border, tolerance) {
+  const [fa, fb] = farPair(points, border), span = len(sub(points[fb], points[fa])), enough = (a, b) => len(sub(points[b], points[a])) >= .5 * span;
+  const middle = [...new Set(tris.flat())].filter(id => Math.abs(points[id][0]) <= tolerance).sort((a, b) => points[a][1] - points[b][1]);
+  if (middle.length >= 2 && enough(middle[0], middle.at(-1))) return [middle[0], middle.at(-1)];
+  const near = Math.max(tolerance, span * 1e-4), list = [...border];
+  let best = null, far = 0;
+  for (const a of list) {
+    if (points[a][0] <= tolerance) continue;
+    const twin = list.find(b => Math.hypot(points[b][0] + points[a][0], points[b][1] - points[a][1], points[b][2] - points[a][2]) <= near);
+    if (twin !== undefined && points[a][0] * 2 > far) { far = points[a][0] * 2; best = [twin, a]; }
+  }
+  return best && enough(...best) ? best : null;
+}
 /** The two points of `ids` farthest apart (two sweeps). */
 function farPair(points, ids) {
   const list = [...ids], far = from => list.reduce((b, id) => len(sub(points[id], points[from])) > len(sub(points[b], points[from])) ? id : b, list[0]);
@@ -203,7 +220,10 @@ function unwrapIslands(mesh, faces, points, mirror, tolerance = 1e-4) {
       const ends = [...middle].sort((a, b) => points[a][1] - points[b][1]), lo = ends[0], hi = ends.at(-1);
       uv = conformalMap(points, tris, new Map([[lo, [0, 0]], [hi, [0, Math.max(len(sub(points[hi], points[lo])), 1e-6)]]]), middle);
     } else if (border.size >= 2) {
-      const [a, b] = farPair(points, border);
+      // The two pins decide how the piece is spread (a least squares conformal map depends on them): on a piece
+      // across the model's middle (a face), pins the mirror maps onto themselves, so a symmetric piece lies flat
+      // symmetric (symmetricPins); else the two border points farthest apart. Two pins on a diagonal spread a face unevenly.
+      const [a, b] = symmetricPins(points, tris, border, tolerance) ?? farPair(points, border);
       uv = conformalMap(points, tris, new Map([[a, [0, 0]], [b, [Math.max(len(sub(points[b], points[a])), 1e-6), 0]]]));
     }
     if (!uv) { for (const corners of islandsOf('smart', {mesh, faces: new Set(island), points})) out.push([corners, {middle: false}]); continue; }

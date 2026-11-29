@@ -677,7 +677,15 @@ them back. Figures made by older versions keep theirs in `modelSource`.
   one piece, keeping its shape, by a least squares conformal map solved with
   conjugate gradients; turned so up on the model is up in the texture and sized
   by its area on the model; a closed piece, which can't lie flat in one, falls
-  back to Smart UV Project), Smart UV Project (faces join an island while their normal stays within
+  back to Smart UV Project. The map holds two points still and spreads the rest
+  around them, and how it spreads depends on which two: on a piece across the
+  model's middle (x = 0), such as a face, the pins are ones its mirror image
+  maps onto themselves, the lowest and highest middle points, or with no point
+  on the middle the border point and mirror twin farthest apart, so a
+  symmetric face lies flat symmetric; elsewhere the two border points farthest
+  apart. Before, a face was pinned by two corners on a diagonal and one half
+  came out larger and skewed: up to 17.5% of the layout on Kettle's head, now
+  under 2%), Smart UV Project (faces join an island while their normal stays within
   66° of its first face; each island lies flat along its area-weighted average
   normal and is turned to fill its box), Cube Projection (by the side a face
   points at most), Project from View (the faces as the camera sees them, as one
