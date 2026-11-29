@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Editor} from '../src/editor.mjs';
 import {emptyModel, addPart, readModel, evaluatePart} from '../src/modeler/model.mjs';
 import {baseCharacter} from '../src/modeler/primitives.mjs';
 import {baseCharacterSkeleton, partWeights, boneState, completeSkin} from '../src/modeler/armature.mjs';
@@ -153,7 +152,7 @@ test('a swap set: one choice shows in the view; the rest are left out of the vie
 });
 
 test('updating a placed figure keeps each frame\'s choice and hides choices it didn\'t have', () => {
-  const {model, set} = mouthModel(), e = new Editor({demo: false}); e.load({...emptyDocument()});
+  const {model, set} = mouthModel(), e = ownedEditorFor({demo: false}, {...emptyDocument()});
   e.importFigure(modelDocument(model).document, {position: {x: 400, y: 400}});
   const typeId = e.figure.figure_type_id, g = poseChoiceGroups(e.figure, e.object).find(x => x.name === 'Mouth');
   e.setPoseChoice('Mouth', g.choices.find(c => c.label === 'O').id);
@@ -229,17 +228,17 @@ test('Stick to face presses a part onto the face from the view, just in front of
 });
 
 test('a project with face sets saves and opens again with each frame\'s choices', () => {
-  const {model} = mouthModel(), e = new Editor({demo: false}); e.load({...emptyDocument()});
+  const {model} = mouthModel(), e = ownedEditorFor({demo: false}, {...emptyDocument()});
   e.importFigure(modelDocument(model).document, {position: {x: 400, y: 400}});
   const g = poseChoiceGroups(e.figure, e.object).find(x => x.name === 'Mouth');
   e.duplicateFrame(); e.setPoseChoice('Mouth', g.choices.find(c => c.label === 'O').id);
-  const saved = JSON.parse(JSON.stringify(e.report)), again = new Editor({demo: false}); again.load(saved);
+  const saved = JSON.parse(JSON.stringify(e.report)), again = ownedEditorFor({demo: false}, saved);
   const label = index => { again.selectFrame(index); again.select(again.frame.objects.find(o => o.figure_type_id === e.figure.figure_type_id).unique_id, -1); const x = poseChoiceGroups(again.figure, again.object).find(y => y.name === 'Mouth'); return x.choices.find(c => c.id === x.value)?.label; };
   assert.equal(label(0), 'Closed'); assert.equal(label(1), 'O');
 });
 
 test('renaming a choice or its set keeps the choice in every frame', () => {
-  const {model, set} = mouthModel(), e = new Editor({demo: false}); e.load({...emptyDocument()});
+  const {model, set} = mouthModel(), e = ownedEditorFor({demo: false}, {...emptyDocument()});
   e.importFigure(modelDocument(model).document, {position: {x: 400, y: 400}});
   const typeId = e.figure.figure_type_id, g = poseChoiceGroups(e.figure, e.object).find(x => x.name === 'Mouth');
   e.setPoseChoice('Mouth', g.choices.find(c => c.label === 'Open').id);
@@ -271,6 +270,7 @@ test('a folder inside a swap set is one choice (both its parts swap together); a
 // ---------- Add Mesh settings ----------
 import {PRIMITIVES, PRIMITIVE_SETTINGS, primitiveSettings, cylinder, circle} from '../src/modeler/primitives.mjs';
 import {emptyDocument} from '../src/demo.mjs';
+import {ownedEditorFor} from './support/owned-editor.mjs';
 
 test('shapes are added with Blender\'s settings: vertices, sizes and cap fill, always valid', () => {
   for (const kind of Object.keys(PRIMITIVE_SETTINGS)) for (const fill of ['ngon', 'fan', 'none']) for (const n of [3, 7, 64]) {

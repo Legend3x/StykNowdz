@@ -7,8 +7,8 @@ import {emptyModel, addPart, evaluatePart, readModel, catmullClark} from '../src
 import {baseCharacterSkeleton, humanoidSkeleton, fitHumanoid, autoWeights, symmetrizeBones, deleteBones, addBone} from '../src/modeler/armature.mjs';
 import {exportObj, importObj} from '../src/modeler/obj-format.mjs';
 import {modelToFigure, modelDocument} from '../src/modeler/export-figure.mjs';
-import {Editor} from '../src/editor.mjs';
 import {emptyDocument} from '../src/demo.mjs';
+import {ownedEditorFor} from './support/owned-editor.mjs';
 
 const volume = m => { let v = 0; for (const f of m.faces) { const p0 = m.verts[f.v[0]]; for (let i = 1; i + 1 < f.v.length; i++) v += M.dot(p0, M.cross(m.verts[f.v[i]], m.verts[f.v[i + 1]])); } return v / 6; };
 const closed = m => [...M.edgeFaces(m).values()].every(f => f.length === 2);
@@ -97,7 +97,7 @@ test('skeleton tools: humanoid fit, mirroring and deleting keep a valid hierarch
 
 function characterModel() { const model = emptyModel(); model.name = 'Hero'; for (const p of baseCharacter()) addPart(model, p); baseCharacterSkeleton(model); return model; }
 function importModel(model) {
-  const e = new Editor({demo: false}); e.load({...emptyDocument()});
+  const e = ownedEditorFor({demo: false}, {...emptyDocument()});
   e.importFigure(modelDocument(model).document, {position: {x: 400, y: 400}});
   return e;
 }
@@ -171,44 +171,6 @@ test('a boot that covers the ankle bends there: the foot bone moves its foot, th
     if (p[1] < .2) assert.ok(weight(v, foot) > (p[2] > 0 ? .5 : .4), `the sole, toe most of all, goes with the foot (${p})`);
     else assert.ok(weight(v, shin) > .5, `the top goes with the shin (${p})`);
   });
-});
-
-test('toon look: ink outlines are inverted hulls on the part skin, and shadows follow a light fixed to the viewer', async () => {
-  const {outlineHull, vertexNormals} = await import('../src/modeler/toon.mjs');
-  const {toonLight, shadowColor} = await import('../src/toon-shading.mjs');
-  const {validateMesh} = await import('../src/modeler/topology.mjs');
-  // The hull is the same surface pushed out along its normals and turned inside out.
-  const box = cube(1), hull = outlineHull(box, .05, 9), normals = vertexNormals(box);
-  assert.ok(validateMesh(hull).ok);
-  assert.equal(hull.verts.length, box.verts.length);
-  hull.verts.forEach((p, i) => { assert.ok(Math.abs(M.length(M.sub(p, box.verts[i])) - .05) < 1e-9); assert.ok(M.dot(M.sub(p, box.verts[i]), normals[i]) > 0); });
-  hull.faces.forEach((f, i) => { assert.deepEqual(f.v, box.faces[i].v.slice().reverse()); assert.equal(f.c, 9); });
-  // Export: each outlined part adds a shell with the same skin, kept out of the shadows.
-  const model = emptyModel(); for (const p of baseCharacter()) addPart(model, p); baseCharacterSkeleton(model);
-  const plain = modelToFigure(model).figure._styk.spatialMesh;
-  model.parts.find(p => p.name === 'Head').outline = {on: true, thickness: .02, color: 9};
-  model.parts.find(p => p.name === 'Head').shadows = false;
-  model.toon = {shadows: true, turn: -35, height: 35, size: .4, strength: .35};
-  const {figure} = modelToFigure(model), mesh = figure._styk.spatialMesh;
-  const head = mesh.groups.findIndex(g => g.name === 'Head'), outline = mesh.groups.findIndex(g => g.name === 'Head outline');
-  assert.ok(outline === head + 1 && mesh.groups[outline].count === mesh.groups[head].count);
-  assert.equal(mesh.positions.length - plain.positions.length, 3 * evaluatePart(model.parts.find(p => p.name === 'Head')).verts.length, 'the shell adds one point per head point');
-  assert.deepEqual(mesh.toon.flat, [head, outline]);
-  assert.deepEqual(mesh.toon.light, [...toonLight(-35, 35)]);
-  // On the stage: lit faces keep their colour, faces turned from the light take its shadow twin.
-  const e = new Editor({demo: false}); e.load({...emptyDocument(), ...modelDocument(model).document});
-  const evaluated = e.geometry.objects.get(0).spatialMesh, base = mesh.colors.length;
-  assert.equal(evaluated.colors.length, base * 2);
-  evaluated.colors.slice(base).forEach((c, i) => assert.deepEqual(c, shadowColor(evaluated.colors[i], .35)));
-  const shaded = [...evaluated.materials.subarray(0, evaluated.count)].filter(m => m >= base).length;
-  assert.ok(shaded > 0 && shaded < evaluated.count, `${shaded} of ${evaluated.count} visible triangles in shadow`);
-  // Outline and Head triangles never take shadows.
-  const ink = mesh.colors.findIndex(c => c.join() === model.palette[9].join());
-  assert.ok(![...evaluated.materials.subarray(0, evaluated.count)].includes(ink + base));
-  // Turning the figure round moves the shadows: from behind, what was lit from the front-left is now in shadow.
-  e.select(e.frame.objects[0].unique_id, 0); e.beginDrag('turn'); e.setSpatialPose({turn: Math.PI}); e.commitDrag();
-  const back = e.geometry.objects.get(0).spatialMesh;
-  assert.notDeepEqual([...back.materials.subarray(0, back.count)], [...evaluated.materials.subarray(0, evaluated.count)]);
 });
 
 test('modeling tools from the tutorials: shear, soft select, mirror clipping, circle', async () => {

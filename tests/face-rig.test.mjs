@@ -71,8 +71,8 @@ import {cube} from '../src/modeler/primitives.mjs';
 import {emptyModel, addPart, readModel} from '../src/modeler/model.mjs';
 import {addTexture} from '../src/modeler/uv.mjs';
 import {modelDocument} from '../src/modeler/export-figure.mjs';
-import {Editor} from '../src/editor.mjs';
 import {createBlankDocument} from '../src/startup-document.mjs';
+import {ownedEditorFor} from './support/owned-editor.mjs';
 
 const REAL_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=';
 function facedModel() {
@@ -87,7 +87,7 @@ function facedModel() {
 }
 /** A scene holding the model, placed by the editor as Add to animation does. */
 function sceneWith(model) {
-  const e = new Editor({demo: false, layerTimeline: true}); e.load(createBlankDocument({canvas: {width: 400, height: 400}}), 'Face');
+  const e = ownedEditorFor({demo: false, layerTimeline: true}, createBlankDocument({canvas: {width: 400, height: 400}}));
   e.importFigure(modelDocument(model).document);
   return e;
 }

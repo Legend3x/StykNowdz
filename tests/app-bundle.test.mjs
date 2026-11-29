@@ -74,7 +74,10 @@ test('the bundle holds the page, its workers and the chunks they share, and refe
   assert.match(index, /<script type="module" src="\.\/src\/app\.mjs">/);
   assert.match(index, /rel="preload" href="\.\/src\/engine\/pkg\/styk_engine_bg\.wasm"/);
   assert.ok(result.preloads.includes('./src/app.mjs') && result.preloads.includes('./src/engine/engine-start.mjs'));
-  assert.ok(result.preloads.length < 15, `${result.preloads.length} files load at launch`);
+  // StykNowdz: 16, one more than StykAnimate. The Model tab (3D Nowdz) loads only when it is first used, so the
+  // modules it shares with the page are one more small file at launch; loading 3D Nowdz itself at launch would cost
+  // far more than that file's fixed request time (docs/RUST-PORT.md).
+  assert.ok(result.preloads.length < 16, `${result.preloads.length} files load at launch`);
   for (const href of result.preloads) assert.ok((await stat(path.join(output, href))).isFile(), `${href} exists`);
   // The module graph is one: a page script that imports the engine meets the application's engine, not another copy.
   const engineChunks = [...(await readFile(path.join(output, 'src/engine/engine.mjs'), 'utf8')).matchAll(/chunks\/[^"']+\.mjs/g)].map(match => `./src/${match[0]}`);
