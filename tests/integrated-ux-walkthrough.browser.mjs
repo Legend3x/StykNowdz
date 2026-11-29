@@ -2,8 +2,11 @@ import { chromium } from "./support/playwright.mjs";
 import path from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
 
-import {corpusPath} from './support/corpus.mjs';
-const akaneSource = process.env.STYK_AKANE_SOURCE || corpusPath("Downloads/16 Akane vs Akato Segundo round (3).piv");
+import {corpusFile} from './support/corpus.mjs';
+import {missingFixture} from './helpers/local-fixtures.mjs';
+// The "akane" step needs this private sample project; without it that step is skipped and the others run.
+const akaneSource = process.env.STYK_AKANE_SOURCE || corpusFile("Downloads/16 Akane vs Akato Segundo round (3).piv");
+const akaneMissing = missingFixture(akaneSource);
 const out = "artifacts/integrated-ux-walkthrough";
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ channel: "chrome", headless: true });
@@ -51,6 +54,7 @@ async function mode(value) {
 }
 async function step(name, fn) {
   if (requestedSteps && !requestedSteps.includes(name)) return;
+  if (name === "akane" && akaneMissing) return console.log("SKIP STEP akane", akaneMissing);
   console.log("STEP", name);
   try {
     await fn();
@@ -342,7 +346,7 @@ try {
       return chosen;
     });
     await settle();
-    await page.locator('[data-tool="pose"]').click();
+    await page.locator('[data-tool="select"]').click();
     const p = await canvasPoint(attached.point);
     await page.mouse.move(p.x, p.y);
     await page.mouse.down();
@@ -463,6 +467,7 @@ try {
     await page.setViewportSize({ width: 1100, height: 740 });
     await mode("simple");
     await settle();
+    // A card is a key time of the shown layers, not a keyframe index (Akane has fewer key times than keyframes).
     check(
       "Switching to Simple reveals the current late native frame",
       await page.evaluate(() => {
@@ -471,7 +476,7 @@ try {
           .getBoundingClientRect();
         const card = document
           .querySelector(
-            `.sheet-filmstrip-card[data-frame="${styk.editor.frameIndex}"] .sheet-preview`,
+            ".sheet-filmstrip-card[data-current=\"true\"] .sheet-preview",
           )
           ?.getBoundingClientRect();
         return card && card.left >= strip.left && card.right <= strip.right;
@@ -480,7 +485,7 @@ try {
     await page.waitForFunction(
       () =>
         document.querySelector(
-          `.sheet-filmstrip-card[data-frame="${styk.editor.frameIndex}"] canvas`,
+          ".sheet-filmstrip-card[data-current=\"true\"] canvas",
         ),
       null,
       { timeout: 15000 },
@@ -506,16 +511,16 @@ try {
   });
   await step("simple-initial-reveal", async () => {
     const hidden = await page.evaluate(async () => {
-      const { SimpleTimeline } = await import("/src/simple-timeline.mjs");
-      const { Editor } = await import("/src/editor.mjs");
-      const editor = new Editor({ demo: true, layerTimeline:true });
+      const { SheetFilmstrip } = await import("/src/sheet-filmstrip.mjs");
+      const { pageEditor } = await import("/tests/support/page-editor.mjs");
+      const editor = pageEditor({ demo: true, layerTimeline:true });
       editor.selectFrame(23);
       const host = document.createElement("div");
       host.id = "simple-hidden-mount";
       host.style.cssText =
         "position:fixed;left:20px;top:60px;width:600px;height:205px;z-index:80;display:none!important";
       document.body.append(host);
-      const ui = new SimpleTimeline(host, editor);
+      const ui = new SheetFilmstrip(host, editor);
       window.hiddenSimpleTest = { host, ui, editor };
       return ui.revealPending && ui.strip.clientWidth === 0;
     });
@@ -574,7 +579,7 @@ try {
       drag: styk.state.drag?.kind,
       dragging: !!styk.editor.dragging,
     }));
-    await page.evaluate(() => styk.state.renderer.device.destroy());
+    await page.evaluate(() => styk.state.renderer.loseDevice());
     await page.locator("#retry-renderer").waitFor({ state: "visible" });
     const lost = await page.evaluate(() => ({
       drag: styk.state.drag?.kind,
@@ -620,7 +625,7 @@ try {
     }));
     await page.keyboard.down("ArrowRight");
     const held = await page.evaluate(() => !!styk.editor.dragging);
-    await page.evaluate(() => styk.state.renderer.device.destroy());
+    await page.evaluate(() => styk.state.renderer.loseDevice());
     await page.locator("#retry-renderer").waitFor({ state: "visible" });
     await page.keyboard.up("ArrowRight");
     await settle();
@@ -681,7 +686,7 @@ try {
     await page.mouse.down();
     await page.mouse.move(x + 18, y, { steps: 5 });
     const active = await page.evaluate(() => !!styk.properties.gesture);
-    await page.evaluate(() => styk.state.renderer.device.destroy());
+    await page.evaluate(() => styk.state.renderer.loseDevice());
     await page.locator("#retry-renderer").waitFor({ state: "visible" });
     await page.mouse.up();
     await settle();
@@ -711,7 +716,7 @@ try {
       () => styk.editor.report.keyframes.length,
     );
     await page.keyboard.down("Space");
-    await page.evaluate(() => styk.state.renderer.device.destroy());
+    await page.evaluate(() => styk.state.renderer.loseDevice());
     await page.locator("#retry-renderer").waitFor({ state: "visible" });
     await page.keyboard.up("Space");
     await settle();
@@ -732,7 +737,7 @@ try {
         document.querySelector("#renderer-error").hidden,
     );
   });
-  await step("compatibility", async () => {
+  await step("webgl2-backend", async () => {
     const fallback = await browser.newPage({
       viewport: { width: 1100, height: 740 },
     });
@@ -742,28 +747,26 @@ try {
       );
       await fallback.goto(process.env.STYK_URL || "http://127.0.0.1:47831");
       await fallback.waitForFunction(() => window.styk?.ready);
+      await fallback.waitForFunction(
+        () => document.querySelector("#renderer-label")?.textContent === "WebGL2",
+      );
       const label = await fallback.locator("#renderer-label").evaluate((e) => ({
         text: e.textContent,
-        title: e.title,
         display: getComputedStyle(e).display,
         backend: styk.state.renderer.stats.backend,
       }));
       check(
-        "Unavailable WebGPU reveals stable compatibility label and reason",
-        label.text === "Compatibility mode" &&
-          label.title.includes("unavailable") &&
-          label.display !== "none" &&
-          label.backend === "Canvas 2D fallback",
+        "Without WebGPU the engine draws with WebGL2 and the status text names it",
+        label.text === "WebGL2" && label.backend === "WebGL2",
         label,
       );
       await fallback.evaluate(() => styk.editor.moveSelection(10, 0));
       await fallback.waitForTimeout(60);
       check(
-        "Compatibility label remains stable while editing",
-        (await fallback.locator("#renderer-label").textContent()) ===
-          "Compatibility mode",
+        "The backend label remains stable while editing",
+        (await fallback.locator("#renderer-label").textContent()) === "WebGL2",
       );
-      await fallback.screenshot({ path: `${out}/compatibility-1100.png` });
+      await fallback.screenshot({ path: `${out}/webgl2-1100.png` });
     } finally {
       await fallback.close();
     }

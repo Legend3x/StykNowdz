@@ -16,7 +16,7 @@ __pycache__/
 !.env.sample
 
 # Generated per-package source identity (contains no user information).
-desktop/telemetry-build.json
+desktop/build-channel.json
 
 # Local scratch output, Cloudflare dry-run builds, and sample projects.
 tmp/
@@ -32,7 +32,6 @@ native/bin/darwin-*/
 
 # Not part of the app: kept outside the public repository.
 /AssetReleases/
-/labs/
 /videos/
 /website/
 /cloud/

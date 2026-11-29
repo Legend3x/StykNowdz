@@ -26,6 +26,24 @@ const messageError = (error, key, params) => diagnosticError(error, diagnosticEn
 
 const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
+// A developer launch (desktop/devtools.cjs, never packaged): run the developer tools' early script before the page's
+// first script, and expose the bridge its control channel answers through. The main process sends both; without the
+// launch argument nothing here runs.
+if ((process.argv ?? []).includes('--styk-developer')) {
+  try {
+    const developer = ipcRenderer.sendSync('styk:developer-early');
+    if (developer?.script && typeof developer.bridge === 'string') {
+      contextBridge.exposeInMainWorld(developer.bridge, Object.freeze({
+        reply: (ticket, answer) => ipcRenderer.send('styk:developer-reply', ticket, answer),
+        ready: () => ipcRenderer.send('styk:developer-ready'),
+        // This renderer process's memory as the system counts it (bytes), for the tools' memory by owner.
+        processMemory: () => ipcRenderer.invoke('styk:developer-process-memory'),
+      }));
+      webFrame.executeJavaScript(developer.script);
+    }
+  } catch { /* the app starts without its developer tools */ }
+}
+
 function subscribe(channel, callback) {
   if (typeof callback !== 'function') throw messageError(new TypeError(''), 'desktop.preload.errors.aCallbackIsRequired', {});
   const listener = (_event, value) => callback(value);
@@ -39,11 +57,6 @@ function systemMemoryBytes() {
   try { return ipcRenderer.sendSync('styk:memory-bytes') || 0; } catch { return 0; }
 }
 
-// The loopback codec rejects /api/* requests without this per-launch token.
-function apiToken() {
-  try { return ipcRenderer.sendSync('styk:api-token') || ''; } catch { return ''; }
-}
-
 // Where this window starts ('home' or 'editor'), when the launch decides it (main.cjs startupView); else null.
 function startupView() {
   const value = (process.argv ?? []).find(argument => argument.startsWith('--styk-startup-view='))?.slice('--styk-startup-view='.length);
@@ -54,7 +67,6 @@ function startupView() {
 // Node.js, Electron object, or arbitrary IPC channel crosses this boundary.
 contextBridge.exposeInMainWorld('stykDesktop', Object.freeze({
   isDesktop: true,
-  apiToken: apiToken(),
   startupView: startupView(),
   // Page zoom keeps CSS layout, pointer coordinates and devicePixelRatio aligned.
   setUIScale: percent => {
@@ -81,7 +93,6 @@ contextBridge.exposeInMainWorld('stykDesktop', Object.freeze({
   getReleaseInfo: (startup = false) => ipcRenderer.invoke('styk:release-info', Boolean(startup)),
   getReleaseHistory: () => ipcRenderer.invoke('styk:release-history'),
   openDonate: () => ipcRenderer.invoke('styk:donate'),
-  getTelemetryState: () => ipcRenderer.invoke('styk:telemetry-state'),
   getSupportContext: () => ipcRenderer.invoke('styk:support-context'),
   saveSupportState: value => ipcRenderer.invoke('styk:support-save-state', value),
   supportRequest: value => ipcRenderer.invoke('styk:support-request', value),
@@ -91,16 +102,16 @@ contextBridge.exposeInMainWorld('stykDesktop', Object.freeze({
   copySupportAccess: () => ipcRenderer.invoke('styk:support-copy-access'),
   restoreSupportAccess: key => ipcRenderer.invoke('styk:support-restore', key),
   downloadSupportFile: value => ipcRenderer.invoke('styk:support-download', value),
-  setTelemetryConsent: value => ipcRenderer.invoke('styk:telemetry-consent', value),
-  recordTelemetry: value => ipcRenderer.invoke('styk:telemetry-record', value),
-  previewTelemetry: () => ipcRenderer.invoke('styk:telemetry-preview'),
-  syncTelemetry: () => ipcRenderer.invoke('styk:telemetry-sync'),
-  exportTelemetry: () => ipcRenderer.invoke('styk:telemetry-export'),
-  deleteTelemetry: () => ipcRenderer.invoke('styk:telemetry-delete'),
-  sendTelemetryFeedback: value => ipcRenderer.invoke('styk:telemetry-feedback', value),
+  // Statistics (docs/STATISTICS.md, the bridge table): nothing else of desktop/stats.cjs reaches the page.
+  getStatsState: () => ipcRenderer.invoke('styk:stats-state'),
+  setStatsEnabled: on => ipcRenderer.invoke('styk:stats-enabled', on),
+  markStatsNoticeSeen: () => ipcRenderer.invoke('styk:stats-notice-seen'),
+  markStatsNoticeShown: () => ipcRenderer.invoke('styk:stats-notice-shown'),
+  sendStatsSession: (summary, facts) => ipcRenderer.invoke('styk:stats-session', summary, facts),
+  sendStatsReport: report => ipcRenderer.invoke('styk:stats-report', report),
+  previewStats: () => ipcRenderer.invoke('styk:stats-preview'),
+  onStatsState: callback => subscribe('styk:stats-state-changed', callback),
   openServicePage: page => ipcRenderer.invoke('styk:service-page', page),
-  recordPerformanceTrace: () => ipcRenderer.invoke('styk:performance-trace'),
-  onTelemetryState: callback => subscribe('styk:telemetry-state-changed', callback),
   listLibrary: folder => ipcRenderer.invoke('styk:library-list', folder),
   createLibraryFolder: options => ipcRenderer.invoke('styk:library-mkdir', options),
   getLibraryThumbnail: path => ipcRenderer.invoke('styk:library-thumbnail', path),
@@ -120,6 +131,8 @@ contextBridge.exposeInMainWorld('stykDesktop', Object.freeze({
   savePublicLibraryAsset: options => ipcRenderer.invoke('styk:public-library-save', options),
   openPublicLibraryPage: id => ipcRenderer.invoke('styk:public-library-page', id),
   takePublicLibraryLink: () => ipcRenderer.invoke('styk:public-library-link'),
+  // The page's listeners for what the main process pushes (menu actions, the launch file) are on.
+  pageListening: () => ipcRenderer.invoke('styk:page-listening'),
   onPublicLibraryLink: callback => subscribe('styk:public-library-link', callback),
   getWorkspacePreferences: () => ipcRenderer.invoke('styk:workspace-preferences-get'),
   setWorkspacePreferences: (preferences) => ipcRenderer.invoke('styk:workspace-preferences-set', preferences),
@@ -184,8 +197,6 @@ contextBridge.exposeInMainWorld('stykDesktop', Object.freeze({
   beginFileWrite: (options) => ipcRenderer.invoke('styk:file-write-begin', options),
   beginProjectWrite: (options) => ipcRenderer.invoke('styk:project-write-begin', options),
   beginRecoveryWrite: (options) => ipcRenderer.invoke('styk:recovery-write-begin', options),
-  beginClipboardWrite: (options) => ipcRenderer.invoke('styk:clipboard-write-begin', options),
-  beginClipboardRead: () => ipcRenderer.invoke('styk:clipboard-read-begin'),
   writeFileChunk: (token, bytes) => ipcRenderer.invoke('styk:file-write-chunk', token, bytes),
   patchFileWrite: (token, offset, bytes) => ipcRenderer.invoke('styk:file-write-patch', token, offset, bytes),
   finishFileWrite: (token) => ipcRenderer.invoke('styk:file-write-finish', token),
@@ -206,5 +217,7 @@ contextBridge.exposeInMainWorld('stykDesktop', Object.freeze({
   onMenuAction: (callback) => subscribe('styk:menu-action', callback),
   onOpenFile: (callback) => subscribe('styk:file-opened', callback),
   onWindowState: (callback) => subscribe('styk:window-state', callback),
-  onBackendError: (callback) => subscribe('styk:backend-error', callback),
+  // The sample list ({ok, samples}) and one sample's bytes ({ok, name, bytes} or {ok: false, status, code, error}).
+  listSamples: () => ipcRenderer.invoke('styk:samples-list'),
+  readSample: (relative) => ipcRenderer.invoke('styk:sample-read', typeof relative === 'string' ? relative : null),
 }));

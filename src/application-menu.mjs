@@ -92,7 +92,23 @@ export function applicationMenuItems(name, editor, desktop) {
       null,
       messageTuple(['delete-frame', 'trash', interfaceText("applicationMenu.deleteKeyframe")], {2: {key: "applicationMenu.deleteKeyframe", params: {}}}),
     ],
-    help: [messageTuple(['help', 'help', interfaceText("applicationMenu.keyboardShortcuts"), '?'], {2: {key: "applicationMenu.keyboardShortcuts", params: {}}}), messageTuple(['tutorials', 'learn', interfaceText("commands.tutorials")], {2: {key: "commands.tutorials", params: {}}}), messageTuple(['performance', 'activity', interfaceText("applicationMenu.performance")], {2: {key: "applicationMenu.performance", params: {}}}), ...(desktop?.sendTelemetryFeedback ? [null, messageTuple(['feedback', 'help', interfaceText("applicationMenu.sendFeedbackReportABug")], {2: {key: "applicationMenu.sendFeedbackReportABug", params: {}}})] : []), ...(desktop?.getUpdateState ? [null, messageTuple(['check-updates', 'import', interfaceText("applicationMenu.checkForUpdates")], {2: {key: "applicationMenu.checkForUpdates", params: {}}}), messageTuple(['release-notes', 'file', interfaceText("applicationMenu.whatSNew")], {2: {key: "applicationMenu.whatSNew", params: {}}}), messageTuple(['donate', 'help', interfaceText("applicationMenu.supportDevelopment")], {2: {key: "applicationMenu.supportDevelopment", params: {}}})] : []), ...(desktop?.getTelemetryState ? [null, messageTuple(['privacy', 'settings', interfaceText("applicationMenu.privacyDiagnostics")], {2: {key: "applicationMenu.privacyDiagnostics", params: {}}}), messageTuple(['website', 'help', interfaceText("applicationMenu.stykanimateWebsite")], {2: {key: "applicationMenu.stykanimateWebsite", params: {}}})] : [])],
+    help: [messageTuple(['help', 'help', interfaceText("applicationMenu.keyboardShortcuts"), '?'], {2: {key: "applicationMenu.keyboardShortcuts", params: {}}}), messageTuple(['tutorials', 'learn', interfaceText("commands.tutorials")], {2: {key: "commands.tutorials", params: {}}}), messageTuple(['performance', 'activity', interfaceText("applicationMenu.performance")], {2: {key: "applicationMenu.performance", params: {}}}), ...(desktop?.supportRequest ? [null, messageTuple(['feedback', 'help', interfaceText("applicationMenu.sendFeedbackReportABug")], {2: {key: "applicationMenu.sendFeedbackReportABug", params: {}}})] : []), ...(desktop?.getUpdateState ? [null, messageTuple(['check-updates', 'import', interfaceText("applicationMenu.checkForUpdates")], {2: {key: "applicationMenu.checkForUpdates", params: {}}}), messageTuple(['release-notes', 'file', interfaceText("applicationMenu.whatSNew")], {2: {key: "applicationMenu.whatSNew", params: {}}}), messageTuple(['donate', 'help', interfaceText("applicationMenu.supportDevelopment")], {2: {key: "applicationMenu.supportDevelopment", params: {}}})] : []), ...(desktop?.getStatsState ? [null, messageTuple(['privacy', 'settings', interfaceText("commands.privacy")], {2: {key: "commands.privacy", params: {}}}), messageTuple(['website', 'help', interfaceText("applicationMenu.stykanimateWebsite")], {2: {key: "applicationMenu.stykanimateWebsite", params: {}}})] : [])],
   };
   return (menus[name] || menus.file).map(item => item && HOTKEY_BY_ID.has(item[0]) ? messageTuple([item[0], item[1], item[2], shortcutLabel(undefined, item[0]), item[4]], tupleMessages(item)) : item);
+}
+/**
+ * The mark's menu (the StykAnimate menu, top left): Search commands…, then File, Edit, View, Joint, Animation and
+ * Help as submenus (`menus`), the open projects where the band has no room for them (`projects`, or null) and
+ * Settings. Every other command has its home in one of those menus, the band or the canvas, so it is not repeated
+ * here. `palette` is the Search commands… row, which the command registry labels.
+ */
+export function markMenuItems({palette, menus, projects = null}) {
+  return [
+    palette,
+    null,
+    ...menus,
+    ...(projects ? [null, projects] : []),
+    null,
+    messageTuple(['settings', 'settings', interfaceText("app.settings"), 'Ctrl ,'], {2: {key: "app.settings", params: {}}}),
+  ];
 }

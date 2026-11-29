@@ -10,8 +10,9 @@ page.on('pageerror',e=>errors.push(e.message));
 page.on('console',message=>{if (/^(?:ReferenceError|TypeError|SyntaxError):/.test(message.text())) errors.push(message.text());});
 const check=(name,condition)=>{assert.ok(condition,name);checks.push(name);console.log('PASS',name);};
 try {
-  await page.goto(process.env.STYK_TEST_URL||'http://127.0.0.1:47831');
+  await page.goto(process.env.STYK_URL||process.env.STYK_TEST_URL||'http://127.0.0.1:47831');
   await page.waitForFunction(()=>window.styk?.ready);
+  await page.evaluate(async()=>{const {loadLocales}=await import('/src/localization.mjs');await loadLocales();});
   await page.waitForFunction(()=>styk.assets.count.getAttribute('data-i18n')==='counts.figures');
   check('Asset library connects its count after startup without swallowed binding errors',await page.evaluate(()=>styk.assets.count.getAttribute('data-i18n')==='counts.figures'&&styk.assets.count.textContent===styk.localization.t('counts.figures',{count:styk.assets.records.length})));
 
@@ -23,7 +24,7 @@ try {
   await page.evaluate(async()=>{
     const {createToasts}=await import('/src/ui/ui-toast.mjs');
     window.taskToasts=createToasts({document});
-    window.localizedTask=taskToasts.task({title:'Preparing canvas',titleKey:'app.preparingCanvas',meta:'Camera effects preview restored.',metaKey:'rendererStatus.effectsRestored',delay:0});
+    window.localizedTask=taskToasts.task({title:'Preparing canvas and effects…',titleKey:'app.preparingCanvasAndEffects',meta:'Graphics device lost',metaKey:'rendererStatus.deviceLost',delay:0});
   });
   await page.waitForSelector('.ui-toast-progress');
   await page.evaluate(()=>{window.retainedStatus=document.querySelector('#status');styk.localization.localization.setPseudo('long');});
@@ -199,9 +200,9 @@ try {
   check('Localized timeline menu commands retain their action',await page.evaluate(()=>timelineCaptionActionRan));
   await page.evaluate(()=>{timelineCaptionHost.scroll.remove();styk.localization.localization.setPseudo(null);});
   await page.locator('.brand[data-action=menu]').click();
-  await page.locator('#menu [data-action=save]').focus();
+  await page.locator('#menu [data-action=settings]').focus();
   await page.evaluate(()=>{window.menuRow=document.activeElement;styk.localization.localization.setPseudo('long');});
-  check('Open menu rows update long captions while retaining focus, row and shortcut nodes',await page.evaluate(()=>document.activeElement===menuRow&&menuRow.isConnected&&menuRow.querySelector('span').textContent.includes('［')&&menuRow.querySelector('kbd').textContent==='Ctrl+S'));
+  check('Open menu rows update long captions while retaining focus, row and shortcut nodes',await page.evaluate(()=>document.activeElement===menuRow&&menuRow.isConnected&&menuRow.querySelector('span').textContent.includes('［')&&menuRow.querySelector('kbd').textContent==='Ctrl+,'));
   await page.keyboard.press('Escape');
   await page.evaluate(async()=>{
     const {createDialog}=await import('/src/ui/ui-dialog.mjs');
@@ -439,23 +440,27 @@ try {
   await page.evaluate(()=>{publicCard.remove();localClipCard.remove();styk.localization.localization.setPseudo(null);});
   await page.evaluate(async()=>{
     const {createDockKeyboard}=await import('/src/shell/dock-keyboard.mjs');
+    const {dockTargets,zoneLabelKey}=await import('/src/shell/dock-tabs.mjs');
     window.dockMoves=[];window.dockSpeech=[];
+    // The app's own dock host, with the workspace commit recorded instead of applied.
+    const host=Object.create(styk.shell,{workspace:{value:{float:id=>dockMoves.push(['float',id]),move:(id,target)=>dockMoves.push(['move',id,target])}},showPanel:{value(){}}});
+    window.dockPlaces=dockTargets(host,{panel:'properties'}).map(zoneLabelKey);
     window.dockDraft=document.createElement('input');dockDraft.value='Panel draft';document.body.append(dockDraft);dockDraft.focus();dockDraft.setSelectionRange(1,4);
-    window.dockProbe=createDockKeyboard({host:{registry:new Map([['properties',{title:'Properties',titleKey:'shell.panel.properties'}]]),canPlace:()=>true,presentation:()=> 'docked',solution:{panels:{properties:{side:'right'}}},workspace:{float:id=>dockMoves.push(['float',id]),dock:(id,target)=>dockMoves.push(['dock',id,target])},showPanel(){}},announce:text=>dockSpeech.push(text)});
+    window.dockProbe=createDockKeyboard({host,announce:text=>dockSpeech.push(text)});
     dockProbe.startMove('properties');window.dockCaption=document.querySelector('.shell-drop .ui-drop-label');
     styk.localization.localization.setPseudo('rtl');
   });
   check('Keyboard panel-move preview follows RTL in its original caption without moving the panel or disturbing focus and drafts',await page.evaluate(()=>
-    dockCaption.textContent===styk.localization.t('dockKeyboard.floatHere')&&dockMoves.length===0
+    dockPlaces.length>1&&dockCaption.textContent===styk.localization.t(dockPlaces[0])&&dockMoves.length===0
     &&document.activeElement===dockDraft&&dockDraft.value==='Panel draft'&&dockDraft.selectionStart===1&&dockDraft.selectionEnd===4));
   await page.evaluate(()=>window.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true})));
-  check('Keyboard movement keeps physical arrow choices and announces the current localized placement',await page.evaluate(()=>
-    dockCaption===document.querySelector('.shell-drop .ui-drop-label')&&dockProbe.moving.target==='left'
-    &&dockCaption.textContent===styk.localization.t('dockKeyboard.dockLeft')&&dockSpeech.at(-1)===styk.localization.t('dockKeyboard.dockLeft')));
+  check('Keyboard movement steps to the next placement and announces it localized in the same caption',await page.evaluate(()=>
+    dockCaption===document.querySelector('.shell-drop .ui-drop-label')&&dockProbe.moving.id==='properties'
+    &&dockCaption.textContent===styk.localization.t(dockPlaces[1])&&dockSpeech.at(-1)===styk.localization.t(dockPlaces[1])));
   await page.evaluate(()=>window.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true})));
   check('Keyboard placement preserves the canonical panel and side while announcing its translated title',await page.evaluate(()=>
-    JSON.stringify(dockMoves)===JSON.stringify([['dock','properties','left']])
-    &&dockSpeech.at(-1)===styk.localization.t('dockKeyboard.panelLocation',{title:{messageKey:'shell.panel.properties'},place:{messageKey:'dockKeyboard.dockLeft'}})));
+    dockMoves.length===1&&dockMoves[0][0]!=='float'&&dockMoves[0][1]==='properties'
+    &&dockSpeech.at(-1)===styk.localization.t('dockKeyboard.panelLocation',{title:{messageKey:'shell.panel.properties'},place:{messageKey:dockPlaces[1]}})));
   await page.evaluate(()=>{dockProbe.destroy();dockDraft.remove();styk.localization.localization.setPseudo(null);});
   await page.evaluate(async()=>{
     const {VfwExportControls}=await import('/src/vfw-export-controls.mjs');const {appendLocalized}=await import('/src/localization-bindings.mjs');
@@ -474,9 +479,9 @@ try {
     &&vfwOption.textContent==='Artist codec (64-bit)'&&vfwOption.value==='vfw:x64:00000000'&&vfwOption.disabled));
   await page.evaluate(()=>{vfwProbe.dispose();vfwDialog.close();vfwDialog.remove();window.stykDesktop=vfwDesktopBefore;styk.localization.localization.setPseudo(null);});
   await page.evaluate(async()=>{
-    const {Editor}=await import('/src/editor.mjs');const {emptyDocument}=await import('/src/demo.mjs');const {vfxProperty}=await import('/src/vfx.mjs');
+    const { pageEditor }=await import('/tests/support/page-editor.mjs');const {emptyDocument}=await import('/src/demo.mjs');const {vfxProperty}=await import('/src/vfx.mjs');
     const {openVfxChannelMenu}=await import('/src/vfx-key-channel-menu.mjs');
-    window.effectEditor=new Editor({demo:false}).load(emptyDocument());const id=effectEditor.addVfxClip({kind:'scene'},'glow');const clip=effectEditor.getVfxClips()[0],effect=clip.effects[0];
+    window.effectEditor=pageEditor({demo:false}).load(emptyDocument());const id=effectEditor.addVfxClip({kind:'scene'},'glow');const clip=effectEditor.getVfxClips()[0],effect=clip.effects[0];
     for(const parameter of ['radius','intensity'])effectEditor.setVfxClipParameter(id,effect.id,parameter,1,{key:true,tick:0});
     window.effectBytes=JSON.stringify(effectEditor.report);window.effectUndo=effectEditor._undo.length;
     window.effectAnchor=document.createElement('button');effectAnchor.textContent='Effect keys';document.body.append(effectAnchor);window.closeEffects=openVfxChannelMenu(effectEditor,effectEditor.getVfxClips()[0],effectAnchor);
@@ -485,10 +490,10 @@ try {
   check('Effect-channel picker retains focus, key IDs and document history while captions change',await page.evaluate(()=>document.activeElement===effectInput&&effectInput.dataset.channelProperty===effectProperty&&effectInput.closest('label').textContent.includes('［')&&JSON.stringify(effectEditor.report)===effectBytes&&effectEditor._undo.length===effectUndo));
   await page.evaluate(()=>{closeEffects();effectAnchor.remove();styk.localization.localization.setPseudo(null);});
   await page.evaluate(async()=>{
-    const {Editor}=await import('/src/editor.mjs');const {createDemo}=await import('/src/demo.mjs');
+    const { pageEditor }=await import('/tests/support/page-editor.mjs');const {createDemo}=await import('/src/demo.mjs');
     const {rigSections}=await import('/src/rig-controls.mjs');const {renderInspector,renderRow}=await import('/src/inspector-kit.mjs');
     const {PropertyControls}=await import('/src/property-controls.mjs');const {appendLocalized,localizedMarkup}=await import('/src/localization-bindings.mjs');
-    window.rigCaptionEditor=new Editor({demo:false}).load(createDemo());rigCaptionEditor.select(1,2);
+    window.rigCaptionEditor=pageEditor({demo:false}).load(createDemo());rigCaptionEditor.select(1,2);
     const weighted=rigCaptionEditor.addWeightedJoint(0,[{joint:rigCaptionEditor.figure.segments[0].segment_id,weight:.5}]);
     rigCaptionEditor.select(1,rigCaptionEditor.figure.segments.findIndex(segment=>segment.segment_id===weighted.segment_id));
     window.rigCaptionProbe=document.createElement('div');rigCaptionProbe.style.cssText='position:fixed;top:40px;right:10px;width:400px;max-height:600px;overflow:auto;background:white;z-index:10';appendLocalized(document.body,rigCaptionProbe);
@@ -534,9 +539,9 @@ try {
   check('One-sided numeric bounds retain their original infinity value in translated validation',await page.evaluate(()=>validationInput.validationMessage===styk.localization.t('propertyControls.enterValueBetween',{min:-Infinity,max:10})&&validationInput.value==='12'));
   await page.evaluate(()=>{validationControls.destroy();rigCaptionProbe.remove();styk.localization.localization.setPseudo(null);});
   await page.evaluate(async()=>{
-    const {Editor}=await import('/src/editor.mjs');const {emptyDocument}=await import('/src/demo.mjs');const {Timeline}=await import('/src/timeline.mjs');
+    const { pageEditor }=await import('/tests/support/page-editor.mjs');const {emptyDocument}=await import('/src/demo.mjs');const {Timeline}=await import("/src/layer-timeline.mjs");
     const {appendLocalized}=await import('/src/localization-bindings.mjs');
-    window.organizationEditor=new Editor({demo:false,layerTimeline:true}).load(emptyDocument());const artist=organizationEditor.createLayer('Artist layer',{activate:false});
+    window.organizationEditor=pageEditor({demo:false,layerTimeline:true}).load(emptyDocument());const artist=organizationEditor.createLayer('Artist layer',{activate:false});
     window.organizationHost=document.createElement('div');organizationHost.className='workspace';organizationHost.dataset.mode='animate';organizationHost.style.cssText='position:fixed;top:40px;right:10px;width:760px;height:300px;background:white;z-index:10';appendLocalized(document.body,organizationHost);
     window.organizationTimeline=new Timeline(organizationHost,organizationEditor);organizationTimeline.selectedLayers=new Set([artist.id]);organizationTimeline.selectedTrackId=artist.id;organizationTimeline.focusSelectedLayers();organizationTimeline.setLayerFilter('Artist');
     window.organizationBytes=JSON.stringify(organizationEditor.report);window.organizationUndo=organizationEditor._undo.length;window.organizationButton=organizationTimeline.newLayerButton;window.organizationIcon=organizationButton.firstElementChild;
@@ -558,39 +563,7 @@ try {
   check('Draw workspace refresh retains the translated drawing-layer action in RTL',await page.evaluate(()=>organizationTimeline.newLayerButton.getAttribute('aria-label')===styk.localization.t('timeline.newDrawingLayer')&&organizationTimeline.newLayerButton.firstElementChild===organizationIcon));
   await page.evaluate(()=>{organizationTimeline.destroy();organizationHost.remove();styk.localization.localization.setPseudo(null);});
   await page.evaluate(async()=>{
-    const {Editor}=await import('/src/editor.mjs');const {createDemo}=await import('/src/demo.mjs');const {InsertInbetweenDialog}=await import('/src/insert-inbetween-dialog.mjs');
-    window.inbetweenCaptionEditor=new Editor({demo:false}).load(createDemo());window.inbetweenCaptionProbe=new InsertInbetweenDialog({editor:inbetweenCaptionEditor,renderThumbnail:async()=>true});inbetweenCaptionProbe.open([0,1]);
-    window.inbetweenCaptionBytes=JSON.stringify(inbetweenCaptionEditor.report);window.inbetweenCaptionUndo=inbetweenCaptionEditor._undo.length;
-  });
-  await page.waitForFunction(()=>!inbetweenCaptionProbe.applyButton.disabled);
-  await page.evaluate(()=>{
-    window.inbetweenDraft=inbetweenCaptionProbe.$('[type=number]');inbetweenDraft.focus();inbetweenDraft.value='37.5';
-    window.inbetweenCaptionNodes=[inbetweenCaptionProbe.applyButton,inbetweenCaptionProbe.statusCaption,inbetweenCaptionProbe.statusSuffix,inbetweenCaptionProbe.$('.styk-inbetween-onions span')];
-    styk.localization.localization.setPseudo('long');
-  });
-  check('Inbetween range insertion and onion captions translate in place while the ratio draft and source keyframes remain unchanged',await page.evaluate(()=>{
-    const probe=inbetweenCaptionProbe,t=(key,params)=>styk.localization.t(key,params);
-    return document.activeElement===inbetweenDraft&&inbetweenDraft.value==='37.5'&&probe.applyButton===inbetweenCaptionNodes[0]
-      &&probe.applyButton.textContent===t('insertInbetweenDialog.insertFrames',{count:2})
-      &&probe.$('.styk-inbetween-onions span').textContent===t('insertInbetweenDialog.onionSkinsBeforeAfter')
-      &&probe.$('.styk-inbetween-onions').getAttribute('aria-label')===t('insertInbetweenDialog.onionSkinsBeforeAfter')
-      &&JSON.stringify(inbetweenCaptionEditor.report)===inbetweenCaptionBytes&&inbetweenCaptionEditor._undo.length===inbetweenCaptionUndo;
-  }));
-  await page.evaluate(()=>{
-    const probe=inbetweenCaptionProbe;window.inbetweenCaptionJob={session:probe.session,controller:new AbortController()};probe.applyJob=inbetweenCaptionJob;probe.setApplying(true);
-    for(let index=0;index<1000;index++)probe.updateProgress(inbetweenCaptionJob,{phase:'sampling',completed:index,total:1000});
-    styk.localization.localization.setPseudo('rtl');
-  });
-  check('Inbetween progress reuses a bounded pair of nodes and translates its current phase without changing numeric progress',await page.evaluate(()=>{
-    const probe=inbetweenCaptionProbe;return probe.statusCaption===inbetweenCaptionNodes[1]&&probe.statusSuffix===inbetweenCaptionNodes[2]&&probe.$('[role=status]').childNodes.length===2
-      &&probe.statusCaption.textContent===styk.localization.t('insertInbetweenDialog.preparingPoses')&&probe.statusSuffix.nodeValue===' · 999 / 1000'
-      &&probe.applyButton.textContent===styk.localization.t('insertInbetweenDialog.preparing')&&probe.$('progress').value===999;
-  }));
-  await page.evaluate(()=>{inbetweenCaptionProbe.setApplying(false);inbetweenCaptionProbe.showError(new Error('External validation detail'));styk.localization.localization.setPseudo('long');});
-  check('Inbetween error clearing does not revive a stale progress phase or busy action after language switching',await page.evaluate(()=>inbetweenCaptionProbe.$('[role=status]').textContent===''&&inbetweenCaptionProbe.applyButton.textContent===styk.localization.t('insertInbetweenDialog.insertFrames',{count:2})&&JSON.stringify(inbetweenCaptionEditor.report)===inbetweenCaptionBytes));
-  await page.evaluate(()=>{inbetweenCaptionProbe.destroy();styk.localization.localization.setPseudo(null);});
-  await page.evaluate(async()=>{
-    const {Editor}=await import('/src/editor.mjs');const {createDemo}=await import('/src/demo.mjs');
+    const { pageEditor }=await import('/tests/support/page-editor.mjs');const {createDemo}=await import('/src/demo.mjs');
     const {vfxPresetStore}=await import('/src/vfx-user-presets.mjs');const {appendLocalized}=await import('/src/localization-bindings.mjs');
     await vfxPresetStore.load();window.vfxPresetsBefore=vfxPresetStore.presets;
     vfxPresetStore.presets=[{id:'localization-artist',name:'Artist preset',effects:[{id:'artist-glow',type:'glow',params:{}}],keys:{'artist-glow.radius':[]}}];
@@ -598,7 +571,7 @@ try {
     // Import under a different initial language: display captions must never
     // become the canonical category values used to sort the catalogue.
     const {VfxInspector}=await import('/src/vfx-inspector.mjs?initial-language-review');
-    window.vfxCaptionEditor=new Editor({demo:false}).load(createDemo());vfxCaptionEditor.select(1);vfxCaptionEditor.figure.name='Artist figure';
+    window.vfxCaptionEditor=pageEditor({demo:false}).load(createDemo());vfxCaptionEditor.select(1);vfxCaptionEditor.figure.name='Artist figure';
     window.vfxCaptionRoot=document.createElement('div');vfxCaptionRoot.style.cssText='position:fixed;top:40px;right:10px;width:400px;height:500px;background:white;z-index:10';appendLocalized(document.body,vfxCaptionRoot);
     window.vfxCaptionProbe=new VfxInspector({editor:vfxCaptionEditor,root:vfxCaptionRoot,beforeEdit(){},onChange(){},onError(error){throw error;}});
     vfxCaptionProbe.visible=true;vfxCaptionProbe.sync();
@@ -606,7 +579,7 @@ try {
     window.vfxCaptionAnchor=vfxCaptionRoot.querySelector('[data-vfx-action=add]');vfxCaptionProbe.openPopup(vfxCaptionAnchor,'add');
   });
   check('A non-English initial language preserves the canonical generated-effects catalogue order',await page.evaluate(async()=>{
-    const {categoryMessages}=await import('/src/vfx-localization.mjs');return vfxCaptionProbe.popup.querySelector('.vfx-catalog-results h3').getAttribute('data-i18n')===categoryMessages.Generate;
+    const {catalogueKey}=await import('/src/vfx-presentation.mjs');return vfxCaptionProbe.popup.querySelector('.vfx-catalog-results h3').getAttribute('data-i18n')===catalogueKey('generate');
   }));
   await page.evaluate(()=>{
     window.vfxCaptionSearch=vfxCaptionProbe.popup.querySelector('input');vfxCaptionSearch.value='Unsubmitted search';
@@ -660,9 +633,9 @@ try {
     &&JSON.stringify(backgroundCaptionReport)===backgroundCaptionBytes));
   await page.evaluate(()=>{backgroundCaptionDialog.close();backgroundCaptionDialog.remove();styk.localization.localization.setPseudo(null);});
   await page.evaluate(async()=>{
-    const {Editor}=await import('/src/editor.mjs');const {createDemo}=await import('/src/demo.mjs');const {openRigTest}=await import('/src/rig-test-ui.mjs');
+    const { pageEditor }=await import('/tests/support/page-editor.mjs');const {createDemo}=await import('/src/demo.mjs');const {openRigTest}=await import('/src/rig-test-ui.mjs');
     const {appendLocalized,localizedMarkup}=await import('/src/localization-bindings.mjs');
-    window.rigOptionEditor=new Editor({demo:false}).load(createDemo());rigOptionEditor.select(1,0);
+    window.rigOptionEditor=pageEditor({demo:false}).load(createDemo());rigOptionEditor.select(1,0);
     rigOptionEditor.figure.segments[0].name='';rigOptionEditor.figure.segments[1].name='Artist control';
     window.rigOptionBytes=JSON.stringify(rigOptionEditor.report);window.rigOptionUndo=rigOptionEditor._undo.length;
     window.rigOptionDialog=document.createElement('dialog');appendLocalized(document.body,rigOptionDialog);
@@ -702,7 +675,7 @@ try {
   }));
   await page.evaluate(()=>{touchCaptionProbe.events.abort();touchCaptionRoot.remove();styk.localization.localization.setPseudo(null);});
   await page.evaluate(async()=>{
-    const {Editor}=await import('/src/editor.mjs');const {emptyDocument,createFrame,createObject}=await import('/src/demo.mjs');
+    const { pageEditor }=await import('/tests/support/page-editor.mjs');const {emptyDocument,createFrame,createObject}=await import('/src/demo.mjs');
     const {construction}=await import('/src/rig-examples-3d.mjs');
     const {spatialSections,installSpatialControls}=await import('/src/spatial-controls.mjs');const {renderInspector}=await import('/src/inspector-kit.mjs');
     const {appendLocalized,localizedMarkup}=await import('/src/localization-bindings.mjs');
@@ -710,7 +683,7 @@ try {
     const bone=(parent,origin,tip,name)=>{const turn=q.add(0,0,0,name+' turn'),pitch=q.add(0,0,0,name+' tilt'),v=tip.map((n,i)=>n-origin[i]);return q.add(parent,Math.hypot(...v),Math.atan2(v[1],v[0]),name,{control:true,rig:{spatial:{parent,origin,tip,turn,pitch}}});};
     const chest=bone(0,[0,0,0],[0,40,0],'Chest');bone(chest,[0,40,0],[10,60,0],'Artist hair');const unnamed=bone(chest,[0,40,0],[-10,60,0],'');
     const figure={figure_type_id:1,segments:q.segments,polyfills:[],image_assets:[],text_assets:[]};
-    window.spatialCaptionEditor=new Editor({demo:false}).load({...emptyDocument(),figure_types:[figure],keyframes:[createFrame([createObject(figure,1,200,100)])]});
+    window.spatialCaptionEditor=pageEditor({demo:false}).load({...emptyDocument(),figure_types:[figure],keyframes:[createFrame([createObject(figure,1,200,100)])]});
     spatialCaptionEditor.select(1,q.segments.findIndex(segment=>segment.segment_id===chest));
     window.spatialCaptionBytes=JSON.stringify(spatialCaptionEditor.report);window.spatialCaptionUndo=spatialCaptionEditor._undo.length;
     window.spatialCaptionRoot=document.createElement('div');spatialCaptionRoot.style.cssText='position:fixed;top:24px;right:24px;width:440px;height:640px;overflow:auto;background:white;z-index:10';appendLocalized(document.body,spatialCaptionRoot);
@@ -739,19 +712,19 @@ try {
   await page.evaluate(()=>{
     styk.actions['layout-menu']();
     window.layoutCaptionRoot=document.querySelector('#layout-popover');
-    window.layoutCaptionControls=[...layoutCaptionRoot.querySelectorAll('select')];
-    window.layoutCaptionOptions=layoutCaptionControls.flatMap(select=>[...select.options]);
-    window.layoutCaptionValues=layoutCaptionControls.map(select=>select.value);
-    window.layoutCaptionDraft=layoutCaptionRoot.querySelector('[data-layout-position=vfx]');layoutCaptionDraft.focus();
+    // Since the dock (2026-11-09) the popover lists every panel as a show/hide row under its translated title.
+    window.layoutCaptionControls=[...layoutCaptionRoot.querySelectorAll('.shell-layout-panel')];
+    window.layoutCaptionValues=layoutCaptionControls.map(row=>row.getAttribute('aria-checked'));
+    window.layoutCaptionDraft=layoutCaptionRoot.querySelector('.shell-layout-panel[data-panel=vfx]');layoutCaptionDraft.focus();
     window.layoutCaptionBytes=JSON.stringify(styk.editor.report);window.layoutCaptionUndo=styk.editor._undo.length;
     styk.localization.localization.setPseudo('rtl');
   });
-  check('Layout position captions and retained options use actual catalog keys without losing focus, selection or authored data',await page.evaluate(()=>{
+  check('Layout panel captions and retained rows use actual catalog keys without losing focus, state or authored data',await page.evaluate(()=>{
     const root=layoutCaptionRoot,t=(key,params)=>styk.localization.t(key,params);
-    return layoutCaptionControls.every((select,index)=>select===root.querySelectorAll('select')[index]&&select.value===layoutCaptionValues[index])
-      &&layoutCaptionOptions.every(option=>option===option.parentElement.options[option.index]&&option.textContent===t(option.dataset.i18n))
-      &&root.querySelector('[data-layout-position=vfx]').getAttribute('aria-label')===t('layoutPopover.vfxPosition')
-      &&root.querySelector('[data-layout-position=vfx]').closest('.ui-row').querySelector('.ui-row-label').textContent===t('chrome.vfx')
+    return layoutCaptionControls.length>1&&layoutCaptionControls.every((row,index)=>row===root.querySelectorAll('.shell-layout-panel')[index]&&row.getAttribute('aria-checked')===layoutCaptionValues[index]
+        &&row.textContent===t(styk.shell.registry.get(row.dataset.panel).titleKey))
+      &&layoutCaptionDraft.textContent===t('shell.panel.vfx')
+      &&root.querySelector('.shell-layout-rows').getAttribute('aria-label')===t('layoutPopover.panels')
       &&document.activeElement===layoutCaptionDraft&&JSON.stringify(styk.editor.report)===layoutCaptionBytes&&styk.editor._undo.length===layoutCaptionUndo;
   }));
   await page.evaluate(()=>{styk.actions['layout-menu']();styk.localization.localization.setPseudo(null);});
@@ -861,7 +834,7 @@ try {
     return vfxClipCaptionInputs.every((input,index)=>input===root.querySelectorAll('input')[index]&&input.getAttribute('aria-label')===t(input.dataset.i18nAriaLabel))
       &&root.querySelector('[data-i18n="vfxClipInspector.start"]').textContent===t('vfxClipInspector.start')
       &&root.querySelector('[data-i18n="vfxClipInspector.duration"]').textContent===t('vfxClipInspector.duration')
-      &&document.activeElement===vfxClipCaptionInputs[0]&&vfxClipCaptionInputs[0].value==='17'&&root.querySelector('input[type=range]').value==='75'
+      &&document.activeElement===vfxClipCaptionInputs[0]&&vfxClipCaptionInputs[0].value==='17'&&root.querySelector('input[data-clip-field="strength"]').value==='75'
       &&JSON.stringify([...vfxClipCaptionHost.bindings])===vfxClipCaptionBindings&&JSON.stringify(vfxClipCaptionRecord)===vfxClipCaptionBytes;
   }));
   await page.evaluate(()=>{vfxClipCaptionRoot.remove();styk.localization.localization.setPseudo(null);styk.localization.setLocale('en');});

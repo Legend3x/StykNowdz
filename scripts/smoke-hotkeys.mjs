@@ -7,7 +7,8 @@ const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const output=path.join(root,'artifacts','hotkeys-desktop');
 const profile=path.join(output,`profile-${Date.now()}`);
 await mkdir(profile,{recursive:true});
-await writeFile(path.join(profile,'telemetry-state.json'),JSON.stringify({decided:true,consent:{analytics:false,diagnostics:false,policyVersion:'2026-09-10',updatedAt:Date.now()}}));
+// Statistics off (docs/STATISTICS.md): a script's runs are not counted and nothing waits to be sent.
+await writeFile(path.join(profile, 'stats-state.json'), JSON.stringify({v: 1, enabled: false, noticeSeen: true}));
 const checks=[],errors=[];
 const check=(name,value=true)=>{assert.ok(value,name);checks.push(name);console.log('PASS',name);};
 let app;
@@ -55,10 +56,8 @@ try {
   check('The old native Undo accelerator stays disabled',await page.evaluate(()=>styk.editor.totalTicks)===original+1);
   await page.keyboard.press('Control+Alt+u');
   check('Reassigned Undo works in Electron',await page.evaluate(()=>styk.editor.totalTicks)===original);
-  const firstOrigin=await page.evaluate(()=>location.origin);
-  await stop();page=await launch();
+  await page.evaluate(()=>localStorage.clear());await stop();page=await launch();
   check('Custom shortcuts survive an actual desktop process restart',await page.evaluate(()=>styk.hotkeys.label('add-frame')==='B'&&styk.hotkeys.label('undo')==='Ctrl+Alt+U'));
-  check('Persistence is independent of the local server origin',await page.evaluate(()=>location.origin)!==firstOrigin);
   const restored=await page.evaluate(()=>styk.editor.totalTicks);
   await page.locator('#overlay').focus();await page.keyboard.press('a');
   check('Old A remains disabled after restart',await page.evaluate(()=>styk.editor.totalTicks)===restored);

@@ -39,19 +39,18 @@ jobs:
           - os: windows-latest
             platform: win32
             target: win
-          # Ubuntu 24.04: setup-python has no Python 3.12.9 for 26.04 yet.
           - os: ubuntu-24.04
             platform: linux
             target: linux
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '24.11.0'
           cache: npm
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12.9'
           cache: pip
@@ -63,21 +62,22 @@ jobs:
       - name: Prepare Linux display
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb
+          # The runner image ships xvfb; the package index is only read where it does not.
+          command -v xvfb-run > /dev/null || { sudo apt-get update; sudo apt-get install -y xvfb; }
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # The unit tests open Pivot files through the codec module the engine build produces.
+      - uses: ./.github/actions/engine-build
+        with:
+          optimize: 'true'
       - name: Validate release and source
         run: |
           npm run changelog:check
           npm run check
           npm test
           python -m unittest discover -s backend -p 'test_*.py'
-      - name: Build standalone codecs and video encoder
+      - name: Build the installed-codec helpers and video encoder
         run: |
-          npm run build:frame-scan
           if [ "$RUNNER_OS" = Windows ]; then npm run build:vfw; fi
-          npm run build:sidecar
-          npm run verify:sidecar
           npm run build:video-encoder
       - name: Package the release
         env:
@@ -98,6 +98,8 @@ jobs:
         run: |
           npm run verify:package
           if [ "$RUNNER_OS" = Linux ]; then display=(xvfb-run -a); else display=(); fi
+          # The Linux runner has no GPU: the packaged app runs on its WebGL 2 path there (desktop/gpu-switches.cjs).
+          if [ "$RUNNER_OS" = Linux ]; then export STYK_GPU_UNSAFE=0; fi
           "${display[@]}" npm run test:boot:packaged
           "${display[@]}" npm run test:export:packaged
           "${display[@]}" npm run test:updates:desktop
@@ -107,7 +109,7 @@ jobs:
             xvfb-run -a npm run test:updates:linux
           fi
       - name: Upload release assets
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-assets-${{ matrix.platform }}
           path: |
@@ -122,11 +124,10 @@ jobs:
         run: node scripts/verify-release-install.mjs
       - name: Upload verification evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-evidence-${{ matrix.platform }}
           path: |
-            artifacts/sidecar-smoke.json
             artifacts/package-manifest.json
             artifacts/updates/smoke.json
             artifacts/updates/appimage-smoke.json
@@ -147,8 +148,8 @@ jobs:
       STYK_CANDIDATE_RUN: ${{ inputs.verify_windows_run }}
       VERIFY_PUBLIC_FEED: ${{ inputs.verify_public_feed }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '24.11.0'
           cache: npm
@@ -156,7 +157,7 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           echo "RELEASE_VERSION=$(node -p 'JSON.parse(require("fs").readFileSync("package.json")).version')" >> "$GITHUB_ENV"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release-assets-win32
           run-id: ${{ inputs.verify_windows_run }}
@@ -181,7 +182,7 @@ jobs:
         run: node scripts/verify-github-update.mjs
       - name: Upload verification evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: retained-installer-evidence
           path: |
@@ -191,11 +192,11 @@ jobs:
   publish:
     needs: [desktop, web]
     if: startsWith(github.ref, 'refs/tags/') || inputs.publish || inputs.upload_draft
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '24.11.0'
           cache: npm
@@ -203,7 +204,7 @@ jobs:
         run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
       - name: Select version
         run: echo "RELEASE_VERSION=$(node -p 'JSON.parse(require("fs").readFileSync("package.json")).version')" >> "$GITHUB_ENV"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: release-assets-*
           merge-multiple: true

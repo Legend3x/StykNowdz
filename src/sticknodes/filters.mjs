@@ -23,7 +23,11 @@
  * Camera wobble on main-timeline frames becomes Handheld camera moves (`wobbleClips`).
  */
 import {createVfx} from '../vfx.mjs';
-import {createCameraMotion,CAMERA_MOTION_LIMIT} from '../camera-motion.mjs';
+import {CAMERA_MOTION_LIMIT} from '../camera-motion.mjs';
+/** A Handheld camera clip as the importer writes it into the document before the engine has it (the engine's session creates
+ * clips from the interface; this is the same clip: every parameter of a non-follow clip, Handheld's preset over the defaults). */
+const HANDHELD = Object.freeze({strength:1,moveX:3,moveY:2,roll:.3,zoom:0,frequency:.7,roughness:.5,direction:0,recovery:5,phase:0,fadeIn:2,fadeOut:4,seed:1});
+const createCameraMotion = (type, id, start = 0, duration = 24) => ({id, type, start, duration, enabled: true, params: {...HANDHELD}});
 
 export const FILTERS_VERSION=1;
 const ORDER=['grade','tint','pixelate','blur','outline','glow','shadow'];

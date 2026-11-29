@@ -4,7 +4,7 @@ import {messageError} from './localized-error.mjs';
 import {t as interfaceText, messageText as sayTimeline} from './localization.mjs';
 
 import {installVfxTimeline,paintVfxRow} from './vfx-clip-timeline.mjs';
-import {setText} from './ui/dom-write.mjs';
+import {setAttr, setCanvasSize, setHidden, setProp, setStyle, setText} from './ui/dom-write.mjs';
 import {vfxIcon} from './vfx-icons.mjs';
 import {vfxChannelLabel,vfxChannelRevision,vfxChannelMessage} from './vfx-key-channels.mjs';
 import {mountTimelineNavigation,EDGE,edgeSpeed,edgeStep} from './timeline-navigation.mjs';
@@ -21,7 +21,6 @@ import {motionRows,paintMotionRow,paintMotionRibbon,MOTION_COLORS,cameraMotionTi
 import {attachTimelineHotkeys} from './timeline-hotkeys.mjs';
 import {pasteSheetClipboard} from './shared-clipboard.mjs';
 import {sheetKeyAt} from './layer-sheet.mjs';
-import {initializeLayerSheet} from './editor-layer-sheet.mjs';
 import {drawingMetadata} from './drawing-model.mjs';
 import {icon} from './icons.mjs';
 import {showTimelineMenu, timelineLayerMenuGroups} from './timeline-menu.mjs';
@@ -31,6 +30,7 @@ import {openMenu,menuFor} from './ui/ui-menu.mjs';
 
 import {ROW,HEADER,sheetRowLayout,shortSheet} from './timeline-rows.mjs';
 import {TOUCH_ZOOM,timelineTouchMethods} from './touch/timeline-scrubber.mjs';
+import {findFigureType} from './figure-types.mjs';
 
 /** The tall tier's content row and ruler (timeline-rows.mjs holds the whole row geometry: 24px Camera and Scene,
  * 28px rows and a 24px ruler at the short tier). */
@@ -47,7 +47,6 @@ export class Timeline{
     this.editor=editor;this.container=container;Object.assign(this,options);this.events=new AbortController();this.labels=[];this.pxPerTick=this._touch()?TOUCH_ZOOM.initial:14;this.labelWidth=220;
     this.ownsLayerView=!options.layerView;this.layerView??=new TimelineLayerView(editor);
     this.selectedLayers=new Set([editor.activeLayerId]);this.start=this.end=Math.max(0,Math.floor(editor.tick));this.selectedTrackId=editor.activeLayerId;
-    if(!editor.report._styk.layerSheet){initializeLayerSheet(editor.report);editor._invalidate({timing:true});}
     attachTimelineHotkeys(this);
     this.root=element('div',container,'layer-timeline');this.dirty=true;
     // The touch interface's timeline (docs/TOUCH.md): finger-tall rows, a centred playhead, the header's action bar.
@@ -133,7 +132,6 @@ export class Timeline{
   get loopRange(){return this.end>this.start?{start:this.start,end:this.end+1}:null;}
   _reindex(){
     this.focusedLayerIds=this.editor.getLayerFocus()?.ids??null;
-    if(!this.editor.report._styk.layerSheet){initializeLayerSheet(this.editor.report);this.editor._invalidate({timing:true});}
     this.motionState=this.editor.report._styk.cameraMotion;
     this.collapsedFolders??=new Set();
     this.tracks=organizeTimelineRows([this.editor.getLayer('camera'),...(this.cameraMotionsCollapsed?[]:motionRows(this.editor)),this.editor.getLayer('scene'),...layerFolderRows(this.editor.layers.filter(l=>l.kind==='layer').reverse(),this.editor.report._styk.layers,this.layerQuery||this.focusedLayerIds?new Set():this.collapsedFolders)],this.layerQuery,this.focusedLayerIds);
@@ -145,7 +143,7 @@ export class Timeline{
     if(!this.editor.getLayer(this.selectedTrackId))this.selectedTrackId=this.editor.activeLayerId;
     this.selectedLayers=new Set([...this.selectedLayers].filter(id=>this.editor.getLayer(id)));if(!this.selectedLayers.size)this.selectedLayers.add(this.selectedTrackId);
     this.labelSignature=null;this.dirty=true;
-    this.scroll.setAttribute('aria-rowcount',String(this.tracks.length));this.scroll.setAttribute('aria-colcount',String(this.editor.report._styk.layerSheet.duration));this._extent();
+    setAttr(this.scroll,'aria-rowcount',String(this.tracks.length));setAttr(this.scroll,'aria-colcount',String(this.editor.report._styk.layerSheet.duration));this._extent();
   }
   _extent(){
     this._cachedOffsetX=undefined;
@@ -213,7 +211,7 @@ export class Timeline{
   resize(){
     this.audio?.update();
     this._extent();const ratio=window.devicePixelRatio||1,width=Math.round(this.width*ratio),height=Math.round(this.height*ratio);
-    if(this.canvas.width!==width||this.canvas.height!==height){this.canvas.width=width;this.canvas.height=height;this.canvas.style.width=`${this.width}px`;this.canvas.style.height=`${this.height}px`;}
+    setCanvasSize(this.canvas,width,height);setStyle(this.canvas,'width',`${this.width}px`);setStyle(this.canvas,'height',`${this.height}px`);
     const css=getComputedStyle(this.root),token=name=>css.getPropertyValue(name).trim(),color=name=>token(`--sheet-${name}`);
     this.colors=Object.fromEntries(['surface','hover','line','ink','muted','accent','selected','span','tween','camera-accent','camera-tint','scene-accent','scene-tint',
       'key-outline','cel','cel-line','draw-line','fx','layer','row-alt','lane','end','tick','cell','cell-tween','cell-blank','cell-divider','cell-selected',...MOTION_COLORS].map(name=>[name,color(name)]));
@@ -231,7 +229,8 @@ export class Timeline{
     if(anchor===undefined){const tick=Math.floor(this.editor.tick)+.5,x=tick*old-this._offsetX();anchor=this._touch()||x<0||x>this.width?this.width/2:x;center=tick;}
     else center=(this._offsetX()+anchor)/old;
     this.pxPerTick=clamp(Number(value)||14,range.min,range.max);this.header?.setZoom(this.pxPerTick);this._extent();this._scrollToX(center*this.pxPerTick-anchor);this.audio?.update();}
-  setPaused(value){const resumed=this.paused&&!value;this.paused=value;this.update(Boolean(resumed));if(resumed)this._centerSoon();}
+  /** A pause that changes nothing asks for no frame: a stepping key calls it before the seek, and a frame it asked for would run before the stage's own. */
+  setPaused(value){if(this.paused===value)return;const resumed=this.paused&&!value;this.paused=value;this.update(Boolean(resumed));if(resumed)this._centerSoon();}
   update(dirty=true){
     this.dirty||=dirty;if(this.disposed||this.raf)return;
     this.raf=requestAnimationFrame(()=>{this._flushScrub();if(this.dirty){this.dirty=false;this._paint();}this._syncPlayhead();this.raf=null;
@@ -393,7 +392,7 @@ export class Timeline{
           ctx.beginPath();ctx.roundRect(Math.max(-6,left),top,Math.max(1,Math.min(w+6,right)-Math.max(-6,left)),height,5);
           if(!blank){ctx.fillStyle=c.cel;ctx.fill();}
           ctx.lineWidth=current?1.5:1;ctx.strokeStyle=current?c['accent-line']:c['cel-line'];ctx.stroke();
-          if(!blank&&right-left>34){const source=key.value?.frameId&&this.editor.getFrameById(key.value.frameId),object=source?.objects.find(o=>this.editor.layerForUid(o.unique_id)===layer.id),figure=object&&this.editor.report.figure_types.find(f=>f.figure_type_id===object.figure_type_id);if(figure&&drawingMetadata(figure)){const thumb=this.editor.drawingResources.thumbnail(figure,()=>{if(!this.disposed)this.update();});if(thumb){const width=Math.min(40,right-left-24);if(width>8)ctx.drawImage(thumb,left+16,top+2,width,height-4);}}}
+          if(!blank&&right-left>34){const source=key.value?.frameId&&this.editor.getFrameById(key.value.frameId),object=source?.objects.find(o=>this.editor.layerForUid(o.unique_id)===layer.id),figure=object&&findFigureType(this.editor.report.figure_types, object.figure_type_id);if(figure&&drawingMetadata(figure)){const thumb=this.editor.drawingResources.thumbnail(figure,()=>{if(!this.disposed)this.update();});if(thumb){const width=Math.min(40,right-left-24);if(width>8)ctx.drawImage(thumb,left+16,top+2,width,height-4);}}}
         }
         this._paintSelection(ctx,layer,y,size,sx);
       }
@@ -473,7 +472,7 @@ export class Timeline{
    */
   _paintLabels(first,last,sy){
     const layout=this.layout,pinned=layout.pinned?layout.system:0;
-    const signature=[pinned,layout.header,layout.row,this.editor.layerRevision,this.editor.activeLayerId,this.editor._selectedCameraMotion,this.editor._selectedVfxClip,vfxChannelRevision(this.editor),this.layerDrag?.active?`${this.layerDrag.id}/${this.layerDrag.inside}`:'',...this.ids].join(':');
+    const signature=[pinned,layout.header,layout.row,this.editor.layerViewKey,this.editor.activeLayerId,this.editor._selectedCameraMotion,this.editor._selectedVfxClip,vfxChannelRevision(this.editor),this.layerDrag?.active?`${this.layerDrag.id}/${this.layerDrag.inside}`:'',...this.ids].join(':');
     if(signature!==this.labelSignature){this.labelSignature=signature;this.labelStamp=(this.labelStamp??0)+1;this.labelWindow=null;}
     const view=`${first}:${last}:${sy}`;if(view===this.labelWindow)return;this.labelWindow=view;
     const rows=[];for(let index=0;index<pinned;index++)rows.push(index);for(let index=Math.max(first,pinned);index<last;index++)rows.push(index);
@@ -500,20 +499,20 @@ export class Timeline{
       previous=node;
       if(node._y!==y){node._y=y;node.style.transform=`translateY(${y}px)`;}
       if(!moved&&node._stamp===this.labelStamp&&node._index===index)continue;
-      node._stamp=this.labelStamp;node._index=index;node.hidden=false;node._id=layer.id;node.dataset.layerId=layer.id;node.dataset.dragging=String(Boolean(this.layerDrag?.active&&(this.layerDrag.ids.has(layer.id)||this.layerDrag.id===layer.id)));node.dataset.drop=this.layerDrag?.active&&this.layerDrag.inside===layer.id?'inside':'';node.dataset.selected=String(layer.kind==='motion'?layer.motions.some(clip=>clip.id===this.editor._selectedCameraMotion):this.selectedLayers.has(layer.id));node.dataset.active=String(layer.id===this.editor.activeLayerId);
+      node._stamp=this.labelStamp;node._index=index;node.hidden=false;node._id=layer.id;setAttr(node,'data-layer-id',layer.id);setAttr(node,'data-dragging',String(Boolean(this.layerDrag?.active&&(this.layerDrag.ids.has(layer.id)||this.layerDrag.id===layer.id))));setAttr(node,'data-drop',this.layerDrag?.active&&this.layerDrag.inside===layer.id?'inside':'');setAttr(node,'data-selected',String(layer.kind==='motion'?layer.motions.some(clip=>clip.id===this.editor._selectedCameraMotion):this.selectedLayers.has(layer.id)));setAttr(node,'data-active',String(layer.id===this.editor.activeLayerId));
       // Pinned rows stay over the rows that scroll beneath them; each row is as tall as the canvas draws it.
       if(node._size!==size){node._size=size;node.style.height=`${size}px`;}
       if(node._still!==still){node._still=still;node.toggleAttribute('data-pinned',still);}
-      node.style.setProperty('--layer-color',LAYER_COLORS[layer.color]??'transparent');node.dataset.color=layer.color??'';node.dataset.kind=layer.kind;node.dataset.drawing=String(Boolean(layer.drawing));node.dataset.hidden=String(layer.visible===false);node.dataset.locked=String(Boolean(layer.locked));node.setAttribute('aria-selected',node.dataset.selected);
+      setStyle(node,'--layer-color',LAYER_COLORS[layer.color]??'transparent');setAttr(node,'data-color',layer.color??'');setAttr(node,'data-kind',layer.kind);setAttr(node,'data-drawing',String(Boolean(layer.drawing)));setAttr(node,'data-hidden',String(layer.visible===false));setAttr(node,'data-locked',String(Boolean(layer.locked)));setAttr(node,'aria-selected',node.dataset.selected);
       // One marker per row: Camera's and Scene's type glyph, a motion or effect lane's glyph, a layer's colour dot (a
       // drawing layer adds a muted brush after its name).
       const visualKind=layer.drawing?'drawing':layer.kind;if(node._kind!==visualKind){const lead=layer.kind==='vfx'?vfxIcon('effects'):['camera','scene','motion','folder'].includes(layer.kind)?icon(layer.kind==='motion'?'activity':layer.kind):'<span class="ui-dot sheet-layer-dot" aria-hidden="true"></span>';
         localizedMarkup(node._name, `${lead}<span class="sheet-layer-text"></span>${layer.drawing?icon('brush','sheet-layer-kind'):''}`);node._text=node._name.querySelector('.sheet-layer-text');node._dot=node._name.querySelector('.sheet-layer-dot');node._kind=visualKind;node._dotColor=null;}
       const dotColor=LAYER_COLORS[layer.color]??'var(--sheet-layer)';if(node._dot&&node._dotColor!==dotColor){node._dotColor=dotColor;node._dot.style.setProperty('--dot',dotColor);}
-      node.style.setProperty('--folder-indent',layer.folderId?'16px':'0px');node._lock.hidden=layer.kind==='motion'||layer.kind.startsWith('vfx');node._eye.hidden=layer.kind.startsWith('vfx')||layer.kind==='folder';node._lock.hidden||=layer.kind==='folder';node._lock.disabled=Boolean(layer.focusLocked);
-      const clip=layer.kind==='vfx'&&layer.clips.find(c=>c.id===this.editor._selectedVfxClip);node._channels.hidden=!clip||!Object.values(clip.keys).some(keys=>keys.length);if(clip){const label=vfxChannelLabel(this.editor,clip);const caption=vfxChannelMessage(this.editor,clip);localizedText(node._channels.lastChild,caption.messageKey,caption.messageParams);localizedAttribute(node._channels, "title", "layerTimeline.visibleEffectKeys2", {label: caption});}
-      node._disclosure.hidden=layer.kind!=='folder'&&(layer.kind!=='camera'||!this.editor.getCameraMotions().length);
-      node._disclosure.setAttribute('aria-expanded',String(layer.kind==='folder'?!layer.collapsed:!this.cameraMotionsCollapsed));localizedAttribute(node._disclosure, "title", "layerTimeline.cameraMotions", {value: this.cameraMotionsCollapsed?{messageKey: "layerTimeline.expand"}:{messageKey: "layerTimeline.collapse"}});node._disclosure.setAttribute('aria-label',node._disclosure.title);if(layer.kind==='folder'){for(const attribute of ['title','aria-label'])localizedAttribute(node._disclosure,attribute,layer.collapsed?'layerFolders.expand':'layerFolders.collapse',{name:layer.name});}
+      setStyle(node,'--folder-indent',layer.folderId?'16px':'0px');setHidden(node._lock,layer.kind==='motion'||layer.kind.startsWith('vfx')||layer.kind==='folder');setHidden(node._eye,layer.kind.startsWith('vfx')||layer.kind==='folder');setProp(node._lock,'disabled',Boolean(layer.focusLocked));
+      const clip=layer.kind==='vfx'&&layer.clips.find(c=>c.id===this.editor._selectedVfxClip);setHidden(node._channels,!clip||!Object.values(clip.keys).some(keys=>keys.length));if(clip){const label=vfxChannelLabel(this.editor,clip);const caption=vfxChannelMessage(this.editor,clip);localizedText(node._channels.lastChild,caption.messageKey,caption.messageParams);localizedAttribute(node._channels, "title", "layerTimeline.visibleEffectKeys2", {label: caption});}
+      setHidden(node._disclosure,layer.kind!=='folder'&&(layer.kind!=='camera'||!this.editor.getCameraMotions().length));
+      setAttr(node._disclosure,'aria-expanded',String(layer.kind==='folder'?!layer.collapsed:!this.cameraMotionsCollapsed));localizedAttribute(node._disclosure, "title", "layerTimeline.cameraMotions", {value: this.cameraMotionsCollapsed?{messageKey: "layerTimeline.expand"}:{messageKey: "layerTimeline.collapse"}});if(layer.kind!=='folder')setAttr(node._disclosure,'aria-label',node._disclosure.title);if(layer.kind==='folder'){for(const attribute of ['title','aria-label'])localizedAttribute(node._disclosure,attribute,layer.collapsed?'layerFolders.expand':'layerFolders.collapse',{name:layer.name});}
       const name = layer.kind === 'camera' ? {messageKey: 'layerTimeline.camera'} : layer.kind === 'scene' ? {messageKey: 'layerTimeline.scene'} : layer.kind === 'motion' ? {messageKey: layer.nameKey} : layer.name;
       const suffix = layer.kind === 'camera' && this.cameraMotionsCollapsed ? {messageKey: 'layerTimeline.motionCount', messageParams: {count: this.editor.getCameraMotions().length}}
         : layer.kind === 'motion' && layer.motions.length > 1 ? {messageKey: 'layerTimeline.motionCount', messageParams: {count: layer.motions.length}}
@@ -578,14 +577,14 @@ export class Timeline{
     const row=y<layout.header?-1:layout.pinned&&y<layout.contentTop?layout.at(y-layout.header):layout.at(y-layout.header+this._offsetY());
     return {tick:clamp(Math.floor((x+this._offsetX())/this.pxPerTick),0,9999999),row,x,y};}
   _contains(hit){return hit.row>=0&&this.selectedLayers.has(this.tracks[hit.row]?.id)&&hit.tick>=this.start&&hit.tick<=this.end;}
-  _selectCell(hit,{extend=false,notify=true}={}){
-    const wait=this.beforeCommand?.();if(wait)return wait.then(()=>this._selectCell(hit,{extend,notify})).catch(error=>this.onError?.(error));
+  _selectCell(hit,{extend=false,notify=true,evaluate=true}={}){
+    const wait=this.beforeCommand?.();if(wait)return wait.then(()=>this._selectCell(hit,{extend,notify,evaluate})).catch(error=>this.onError?.(error));
     const layer=this.tracks[hit.row];if(!layer||layer.kind==='folder')return;if(layer.kind.startsWith('vfx'))return this._selectVfxRow(layer);if(layer.kind==='motion')return this._selectMotionRow(layer,hit.tick);this.editor._selectedCameraMotion=null;const changed=this.selectedTrackId!==layer.id,anchor=this.anchor??={tick:this.start,id:this.selectedTrackId};
     if(extend){this.start=Math.min(anchor.tick,hit.tick);this.end=Math.max(anchor.tick,hit.tick);this.selectedLayers=this._layerRange(anchor.id,layer.id);}
     else{this.start=this.end=hit.tick;this.selectedLayers=new Set([layer.id]);this.anchor={tick:hit.tick,id:layer.id};}
     this.selectedTrackId=layer.id;
     if(this.editor._sheetSelection?.id!==layer.id)this.editor.selectSheetLayer(layer.id,{contents:layer.id!=='camera'});
-    this.selecting=true;try{if(this.editor.tick!==hit.tick)this.editor.seek(hit.tick,{allowBeyondEnd:true});}finally{this.selecting=false;}
+    this.selecting=true;try{if(this.editor.tick!==hit.tick)this.editor.seek(hit.tick,{allowBeyondEnd:true,evaluate});}finally{this.selecting=false;}
     if(notify||changed)this.onTrackSelect?.(this.trackById.get(layer.id));
     if(this.end>this.start)localizedText(this.live,'layerTimeline.frameRange',{name:layer.name,first:this.start+1,last:this.end+1});
     else localizedText(this.live,'layerTimeline.frame',{name:layer.name,value:this.start+1,value2:''});
@@ -703,9 +702,10 @@ export class Timeline{
     this.onRangeChange?.(this.selectedFrameIndices);this.update();this._centerSoon();
   }
   _cancelGesture(){this._edge=this._edgeClock=null;if(this.motionTip)this.motionTip.hidden=true;if(this.gesture?.kind==='scrub')this.onScrubEnd?.();if(this.gesture?.kind==='camera-motion')this.onCameraMotionPreview?.(null);this.gesture=null;this.pendingScrub=null;this.pendingCell=null;this.update();}
-  seek(tick){if(!Number.isInteger(tick)||tick<0)throw messageError(new Error(''), "errors.layerTimeline.chooseAValidFrame", {});this.onSeek?.();this.start=this.end=tick;this.editor.seek(tick,{allowBeyondEnd:true});this.update();}
+  /** `evaluate: false`: a step of a run of steps in a dense scene, which shows prepared frames (docs/TIMELINE.md). */
+  seek(tick,{evaluate=true}={}){if(!Number.isInteger(tick)||tick<0)throw messageError(new Error(''), "errors.layerTimeline.chooseAValidFrame", {});this.onSeek?.();this.start=this.end=tick;this.editor.seek(tick,{allowBeyondEnd:true,evaluate});this.update();}
   revealPlayhead(){if(this._touch())return this.centerTick(undefined,{smooth:true});const x=this.editor.tick*this.pxPerTick,left=this._offsetX();if(x<left)this._scrollToX(x);else if(x>left+this.width-30)this._scrollToX(x-this.width+60);}
-  jumpKey(direction){const keys=this.editor.layerFrameKeys(this.selectedTrackId),tick=direction<0?[...keys].reverse().find(k=>k.tick<this.editor.tick)?.tick:keys.find(k=>k.tick>this.editor.tick)?.tick;if(tick!==undefined){this.seek(tick);this.revealPlayhead();}}
+  jumpKey(direction,{evaluate=true}={}){const keys=this.editor.layerFrameKeys(this.selectedTrackId),tick=direction<0?[...keys].reverse().find(k=>k.tick<this.editor.tick)?.tick:keys.find(k=>k.tick>this.editor.tick)?.tick;if(tick!==undefined){this.seek(tick,{evaluate});this.revealPlayhead();}}
   /** Add Frame inserts a key at the selected cell. When every selected layer
    * already holds a key there, it instead duplicates the current pose into the
    * following cell, shifting later keys. */

@@ -18,12 +18,12 @@ import {t as interfaceText, messageText as sayTimeline} from './localization.mjs
  * import: createTimelineHost() wires the header when it is called.
  *
  * ctx (from app.mjs): {editor, state, $, actions, guarded, audioEngine,
- * onionController, hotkeys, play, pause, finishKeyboardHandle, cancelDrag,
+ * onionController, hotkeys, play, pause, finishKeyboardHandle,
  * cancelPolygonDraft, interruptRecovery, cancelWarmPlayback, warmPlayback,
  * scheduleRecovery, requestRender, queueUI, renderInspector,
  * syncSelectionControls, rangeFrames(all), selectTrack, previewScrub,
- * scrubAudio(tick), stopAudioScrub(), changeFigureLayer,
- * runClipboardOperation, confirmDiscardFrame, simpleFrameCount, fail,
+ * scrubStarted({steps}), scrubEnded(), scrubDear({first}), scrubAudio(tick), stopAudioScrub(), changeFigureLayer,
+ * confirmDiscardFrame, simpleFrameCount, fail,
  * setTimelineMode(mode), onMount(timeline), and getters for what app.mjs
  * creates later: propertyControls(), cameraMotionControls(), drawing(),
  * builder(), sharedClipboard(), thumbnails(), localization(), touch()}; optionally
@@ -31,7 +31,6 @@ import {t as interfaceText, messageText as sayTimeline} from './localization.mjs
  */
 import {Timeline} from './layer-timeline.mjs';
 import {SheetFilmstrip as SimpleTimeline} from './sheet-filmstrip.mjs';
-import {InsertInbetweenDialog} from './insert-inbetween-dialog.mjs';
 import {drawingResourcesFor} from './drawing-resources.mjs';
 import {refreshHotkeyHints} from './hotkey-hints.mjs';
 import {icon} from './icons.mjs';
@@ -39,11 +38,12 @@ import {setAttr, setMarkup, setProp, setText} from './ui/dom-write.mjs';
 import {createTimelineHeader} from './timeline-header.mjs';
 import {normalizePlaybackRange} from './playback-window.mjs';
 import {TimelineLayerView} from './timeline-layer-view.mjs';
+import {createStepRun} from './engine/engine-scrub.mjs';
 
 export function createTimelineHost(ctx) {
   const {editor, state, $, actions} = ctx;
   const layerView = new TimelineLayerView(editor);
-  let timeline = null, inbetweenDialog, shownPlayback = null;
+  let timeline = null, shownPlayback = null;
   const header = createTimelineHeader(ctx, {
     get timeline() { return timeline; },
     goToFrame: (number) => goToFrame(number),
@@ -97,6 +97,47 @@ export function createTimelineHost(ctx) {
       storedFrames: !editor.report._styk?.layerSheet && state.settings.timelineMode === "simple",
     });
 
+  /**
+   * The playhead is steered (a drag of it, or a run of frame steps) until `endSteering`: the chrome waits for the end, and a scene
+   * whose editing frame is dear shows prepared frames meanwhile (docs/TIMELINE.md, "Scrubbing a dense scene").
+   */
+  function startSteering({steps: stepping = false} = {}) {
+    ctx.pause();
+    ctx.interruptRecovery();
+    ctx.cancelWarmPlayback();
+    state.scrubbing = true;
+    // A scene whose editing frame is dear scrubs from prepared frames until the release (docs/TIMELINE.md).
+    ctx.scrubStarted?.({steps: stepping});
+    const drawing=drawingResourcesFor(editor.report);if(drawing)drawing.busy=true;
+    ctx.requestRender();
+  }
+  function steerTo(tick) {
+    ctx.previewScrub(tick);
+    ctx.scrubAudio(tick);
+  }
+  function endSteering() {
+    ctx.stopAudioScrub();
+    state.scrubbing = false;
+    ctx.scrubEnded?.();
+    const drawing=drawingResourcesFor(editor.report);if(drawing)drawing.busy=false;
+    ctx.queueUI();
+    ctx.requestRender();
+    ctx.warmPlayback();
+    if (editor.dirty) ctx.scheduleRecovery();
+  }
+  // A run of frame steps (a held key) in a scene whose editing frame is dear steers the playhead as a drag does, from its second step
+  // to its end (docs/TIMELINE.md, "Stepping through a dense scene"); elsewhere, and during a drag, every step is exact.
+  const steps = createStepRun({
+    begin: ({first} = {}) => {
+      if (state.scrubbing || !ctx.scrubDear?.({first})) return false;
+      startSteering({steps: true});
+      return true;
+    },
+    end: endSteering,
+  });
+  /** The playhead moved: a step of a run shows its tick as a drag's move does. */
+  function stepped() { if (steps.active) steerTo(editor.tick); }
+
   /** Replaces the timeline with a new one for the current mode; returns it. */
   function mount() {
     ctx.pause();
@@ -132,7 +173,6 @@ export function createTimelineHost(ctx) {
       localizationText: (key, params) => ctx.localization?.()?.t?.(key, params) ?? key,
       onDeleteLayer: id => ctx.changeFigureLayer(interfaceText("timelineHost.deleteLayer"),options=>editor.deleteLayerAsync(id,options), {labelKey:"timelineHost.deleteLayer"}),
       hotkeys: ctx.hotkeys,
-      runClipboardOperation: ctx.runClipboardOperation,
       sharedClipboard: ctx.sharedClipboard(),
       confirmDiscardFrame: ctx.confirmDiscardFrame,
       onTrackSelect: ctx.selectTrack,
@@ -143,21 +183,6 @@ export function createTimelineHost(ctx) {
         ctx.queueUI();
       },
       renderThumbnail,
-      onInsertInbetween: (indices) => {
-        ctx.finishKeyboardHandle();
-        ctx.pause();
-        ctx.cancelDrag();
-        ctx.propertyControls()?.cancel();
-        inbetweenDialog ??= new InsertInbetweenDialog({
-          editor,
-          getSettings: () => state.settings,
-          renderThumbnail,
-          onApply: ctx.queueUI,
-          onClose: ctx.queueUI,
-          onError: ctx.fail,
-        });
-        inbetweenDialog.open(indices);
-      },
       onUpdateFrame: () => {
         if (editor.dragging) editor.commitDrag();
         ctx.queueUI();
@@ -166,34 +191,20 @@ export function createTimelineHost(ctx) {
       beforeCommand: () => ctx.drawing()?.settle({selection:true}),
       // Wait for both preparation and its canvas submission before another seek.
       // The timeline retains only the latest pointer target during this interval.
-      canScrub: () => !state.editablePreparing && !state.dirtyRender,
+      canScrub: () => !state.dirtyRender,
       onScrubStart: () => {
-        ctx.pause();
-        ctx.interruptRecovery();
-        ctx.cancelWarmPlayback();
-        state.scrubbing = true;
-        const drawing=drawingResourcesFor(editor.report);if(drawing)drawing.busy=true;
-        ctx.requestRender();
+        // The drag takes over a run of frame steps; its release draws the exact frame.
+        steps.cancel();
+        startSteering();
       },
-      onScrub: tick => {
-        ctx.previewScrub(tick);
-        ctx.scrubAudio(tick);
-      },
-      onScrubEnd: () => {
-        ctx.stopAudioScrub();
-        state.scrubbing = false;
-        const drawing=drawingResourcesFor(editor.report);if(drawing)drawing.busy=false;
-        ctx.queueUI();
-        ctx.requestRender();
-        ctx.warmPlayback();
-        if (editor.dirty) ctx.scheduleRecovery();
-      },
+      onScrub: steerTo,
+      onScrubEnd: endSteering,
       onError: ctx.fail,
       onRangeChange: (indices) => {
         state.rangeIndices = indices;
         if (!ctx.rangeFrames(true)) state.applyRange = false;
-        ctx.syncSelectionControls();
-        if (!state.scrubbing) ctx.renderInspector();
+        // While the playhead is steered (a run of Simple frame steps) the chrome waits for the end, whose pass syncs it.
+        if (!state.scrubbing) { ctx.syncSelectionControls(); ctx.renderInspector(); }
         localizedText($("selection-summary"), "timelineHost.keyframeSelected", {count: indices.length});
       },
     });
@@ -279,7 +290,7 @@ export function createTimelineHost(ctx) {
 
   return {
     get timeline() { return timeline; },
-    header,
+    header, steps, stepped,
     mount, attach, updateTransport, syncPlayButton, syncRangeEdit, syncMode, goToFrame,
   };
 }

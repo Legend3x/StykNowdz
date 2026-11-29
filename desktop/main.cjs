@@ -1,20 +1,21 @@
 'use strict';
-const { t, messageError, localization, normalizeLocale } = require('./localization.cjs');
+const { t, messageError, useLocale } = require('./localization.cjs');
 
 
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell, session, clipboard, contentTracing } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell, session, clipboard, protocol } = require('electron');
 const path = require('node:path');
 const os = require('node:os');
 const fs = require('node:fs/promises');
 const { mkdirSync, existsSync } = require('node:fs');
-const { startDesktopHost } = require('./web-host.cjs');
+const { registerAppScheme, handleAppProtocol } = require('./web-host.cjs');
 const { applyGpuSwitches, relaunchOnX11 } = require('./gpu-switches.cjs');
 const { RecoveryStore, atomicWrite } = require('./recovery.cjs');
 const { FileStreams } = require('./file-streams.cjs');
+const { PagePushes } = require('./page-pushes.cjs');
 const { SharedClipboard } = require('./shared-clipboard.cjs');
 const { workspaceDirectory } = require('./workspace-instance.cjs');
 const { spawn } = require('node:child_process');
-const { randomBytes } = require('node:crypto');
+const { sampleRoot, listSamples, readSample } = require('./samples.cjs');
 const { WorkspacePreferences } = require('./preferences.cjs');
 const { SupportService } = require('./support.cjs');
 const { ProjectFiles } = require('./project-files.cjs');
@@ -28,12 +29,14 @@ const { RecentFiles } = require('./recent-files.cjs');
 const { ProjectLibrary } = require('./project-library.cjs');
 const { LibraryStore } = require('./library-store.cjs');
 const { PublicLibrary, DownloadLedger, isPublicId } = require('./public-library.cjs');
-const { TelemetryService } = require('./telemetry.cjs');
-const { UpdateService, updateAvailabilityDetails } = require('./updates.cjs');
+const { StatsService, machineFacts, statsEndpoint } = require('./stats.cjs');
 const serviceConfig = require('./service-config.json');
+const { UpdateService, updateAvailabilityDetails } = require('./updates.cjs');
 const releaseInfo = require('./release-info.json');
-let telemetryBuild = {};
-try { telemetryBuild = require('./telemetry-build.json'); } catch { /* Unpackaged/older source has unknown build metadata. */ }
+const getReleaseHistory = require('./release-history.cjs').createReleaseHistory();
+// An internal test build (STYK_INTERNAL_BUILD=1 while packaging) reports on the channel `internal` (scripts/before-pack.cjs).
+let buildChannel = {};
+try { buildChannel = require('./build-channel.json'); } catch { /* A source checkout and older packages have none. */ }
 const { RELEASES_URL, DONATE_URL } = require('./release-links.cjs');
 
 // On Wayland the window cannot show WebGPU content, and Chromium picks its display
@@ -52,9 +55,8 @@ const fileFilters = () => [
   { name: t('desktop.main.stykanimateProject'), extensions: ['styk', 'json'] },
 ];
 let window;
-let backend;
-// Per-launch secret required by the loopback codec API; never persisted.
-const apiToken = randomBytes(32).toString('hex');
+// The origin the editor page is served from: the app scheme (web-host.cjs).
+let webHost;
 let fileStreams;
 let videoExports;
 let audioImports;
@@ -62,13 +64,13 @@ let vfwExports;
 let recentFiles;
 let projectLibrary;
 let library;
-let telemetry;
-let telemetryReady;
-let telemetryClosed = false;
+let stats;
+let statsReady;
+let statsClosed = false;
 let updates;
 let startupShown = false;
-let traceRunning = false;
-let pageLoaded = false;
+// What the main process sends to the page on its own waits here until the page's listeners are on (desktop/page-pushes.cjs).
+const pushes = new PagePushes((channel, args) => { if (window && !window.isDestroyed()) window.webContents.send(channel, ...args); });
 let pendingProtocol = process.argv.find(value => /^stykanimate:\/\//i.test(value));
 // A public library link (stykanimate://library/<id>) waits here until the
 // workspace takes it, so a link that starts the app is not lost during startup.
@@ -79,10 +81,10 @@ function handleProtocol(value) {
     if (url.protocol !== 'stykanimate:' || url.username || url.password || url.search || url.hash || url.port) return false;
     const root = ['', '/'].includes(url.pathname), asset = /^\/([^/]+)\/?$/.exec(url.pathname)?.[1];
     if (!(root && ['open', 'privacy', 'library'].includes(url.hostname)) && !(url.hostname === 'library' && isPublicId(asset))) return false;
-    if (!window || !pageLoaded) { pendingProtocol = value; return true; }
+    if (!window) { pendingProtocol = value; return true; }
     if (window.isMinimized()) window.restore(); window.show(); window.focus();
     if (url.hostname === 'privacy') sendAction('privacy');
-    if (url.hostname === 'library') { publicLibraryLink = asset ?? ''; window.webContents.send('styk:public-library-link'); }
+    if (url.hostname === 'library') { publicLibraryLink = asset ?? ''; pushes.send('styk:public-library-link'); }
     return true;
   } catch { return false; }
 }
@@ -96,6 +98,23 @@ let pendingFiles = process.argv.slice(app.isPackaged ? 1 : 2).filter((arg) => /\
 // Windows and macOS use Chromium's normal driver allowlist. Linux needs the
 // Vulkan WebGPU opt-in to reach the GPU; see gpu-switches.cjs.
 applyGpuSwitches(app.commandLine);
+// After the GPU process crashes twice (a driver reset, a hung GPU), Chromium refuses WebGPU and WebGL to the page for
+// the rest of the run, so the stage could not start again and the canvas stayed dead until a restart. The editor
+// reconnects its canvas itself (app.mjs `scheduleGpuRecovery`): it needs those APIs back once the GPU process is up.
+app.disableDomainBlockingFor3DAPIs();
+registerAppScheme(protocol);
+
+// STYK_BACKGROUND_WINDOW=1 (scripts and agents driving the app, packaged smoke tests too) opens the
+// window off-screen, out of the taskbar and without taking focus, and keeps it drawing there
+// (Windows would otherwise count an off-screen window as occluded and stop its frames).
+const backgroundWindow = process.env.STYK_BACKGROUND_WINDOW === '1';
+if (backgroundWindow) app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
+// The developer tools (docs/DEVTOOLS.md): only a source checkout started with --styk-developer (npm run dev) or
+// STYK_DEVELOPER=1 loads them. Their module is not packaged, and a packaged app never looks for it.
+const developer = !app.isPackaged && (process.argv.includes('--styk-developer') || process.env.STYK_DEVELOPER === '1') ? require('./devtools.cjs') : null;
+let developerTools = null;
+// The profiling command attaches to the page through the inspector protocol, on the port it names.
+if (developer && /^\d+$/.test(process.env.STYK_REMOTE_DEBUGGING_PORT ?? '')) app.commandLine.appendSwitch('remote-debugging-port', process.env.STYK_REMOTE_DEBUGGING_PORT);
 
 app.setName('StykNowdz');
 const profileDirectory = process.env.STYK_USER_DATA_DIR || (!app.isPackaged ? path.join(APP_ROOT, '.desktop-data') : null);
@@ -112,8 +131,18 @@ if (!primaryInstance) {
   app.setPath('sessionData', instanceDirectory);
   app.setPath('crashDumps', path.join(instanceDirectory, 'crashes'));
 }
+/**
+ * IndexedDB here is temporary worker storage (undo caches), so the previous launch's is reclaimed before any editor or
+ * worker can use the session. The folder goes before Chromium opens its storage, which happens after `ready`: far quicker
+ * than clearing it through the session, and the page loads once it is gone. Local storage stays: the origin is the same on
+ * every launch, so recent colours, palettes and the brush library last, as in the browser; settings, layout, hotkeys and
+ * recovery live in native files (`scripts/smoke-storage.mjs`, and the restart smokes clear local storage to prove it).
+ */
+let browserStorageCleared = Promise.resolve();
 if (!primaryInstance && pendingProtocol) app.quit();
 else {
+  browserStorageCleared = fs.rm(path.join(app.getPath('sessionData'), 'IndexedDB'), {recursive: true, force: true})
+    .then(() => {}, error => console.warn('Temporary browser storage cleanup:', error.message));
   app.on('second-instance', (_event, argv) => {
     // Each ordinary launch owns its project. Protocol links still target the
     // primary workspace without opening an extra editor.
@@ -129,7 +158,7 @@ else {
 
 function trusted(event) {
   const url = event.senderFrame?.url || '';
-  if (!window || event.sender !== window.webContents || !backend || new URL(url).origin !== backend.origin) {
+  if (!window || event.sender !== window.webContents || !webHost || !webHost.owns(url)) {
     throw messageError(new Error(''), 'desktop.main.errors.thisOperationIsRestrictedToTheStykAnimateWorkspace', {});
   }
 }
@@ -147,7 +176,7 @@ function handle(channel, listener) {
 
 function sendAction(action) {
   if (!window || window.isDestroyed()) return;
-  window.webContents.send('styk:menu-action', action);
+  pushes.send('styk:menu-action', action);
 }
 
 function windowState() {
@@ -209,7 +238,8 @@ async function readImportFile(file) {
   // The renderer transfers these compact source bytes to its import worker.
   // Expanded JSON is never parsed or transported through Electron main.
   return {
-    bytes: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+    // A file this large owns its buffer: sent as it is, not copied.
+    bytes: bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes.buffer : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
     filename: path.basename(file),
     nativePath: file,
     openToken: projectFiles.rememberOpen(path.resolve(file)),
@@ -230,15 +260,12 @@ async function rememberRecent(file) {
 }
 
 async function queueOpenFile(file) {
-  if (!window || !backend || !pageLoaded) { pendingFiles.push(file); return; }
-  try { window.webContents.send('styk:file-opened', await readImportFile(file)); }
+  if (!window || !webHost) { pendingFiles.push(file); return; }
+  try { pushes.send('styk:file-opened', await readImportFile(file)); }
   catch (error) { dialog.showErrorBox(t('desktop.main.unableToOpenFile'), error.message); }
 }
 
-// loadURL resolves around did-finish-load while webContents.isLoading() may
-// still report true, so opens queued here must be flushed by the load events
-// rather than a one-shot drain. did-finish-load also guarantees the renderer's
-// module scripts ran, so its onOpenFile/menu-action listeners are registered.
+// Opens and links that came before the window existed go to the page once it does; the page's listeners may not be on yet, which `pushes` waits for.
 async function flushPendingOpens() {
   if (pendingProtocol) { const value = pendingProtocol; pendingProtocol = null; handleProtocol(value); }
   const files = pendingFiles.splice(0);
@@ -293,13 +320,13 @@ function registerIpc() {
         if (answer.response === 0) { sendAction('save-and-update'); return false; }
         if (answer.response !== 2) return false;
       }
-      if (telemetry && !telemetryClosed) { await telemetry.close().catch(() => {}); telemetryClosed = true; }
+      if (stats && !statsClosed) { await stats.close().catch(() => {}); statsClosed = true; }
       if (documentState.revision !== revision || !documentActionCurrent(checkpoint)) return false;
       quitting = true;
       return true;
     }, () => { quitting = false; });
   });
-  const withTelemetry = handler => async (event, value) => { trusted(event); await telemetryReady; if (!telemetry) throw messageError(new Error(''), 'desktop.main.errors.privacySettingsAreUnavailablePleaseRestartStykAnimate', {}); return handler(value); };
+  const withStats = handler => async (event, ...args) => { trusted(event); await statsReady; if (!stats) throw messageError(new Error(''), 'desktop.main.errors.privacySettingsAreUnavailablePleaseRestartStykAnimate', {}); return handler(...args); };
   const support = new SupportService({ directory: app.getPath('userData'), version: app.getVersion(), development: !app.isPackaged });
   handle('styk:support-context', event => { trusted(event); return support.context(); });
   handle('styk:support-live', (event, id) => { trusted(event); return support.connectLive(id, value => { if (!event.sender.isDestroyed()) event.sender.send('styk:support-live-event', value); }); });
@@ -320,37 +347,21 @@ function registerIpc() {
     if (destination.canceled || !destination.filePath) return { saved: false };
     await atomicWrite(destination.filePath, Buffer.from(result.bytes)); return { saved: true };
   });
-  handle('styk:telemetry-state', withTelemetry(() => telemetry.getState()));
-  handle('styk:telemetry-consent', withTelemetry(value => telemetry.setConsent(value)));
-  handle('styk:telemetry-record', withTelemetry(value => telemetry.record(value)));
-  handle('styk:telemetry-preview', withTelemetry(() => telemetry.preview()));
-  handle('styk:telemetry-sync', withTelemetry(async () => { await telemetry.upload(); return telemetry.getState(); }));
-  handle('styk:telemetry-delete', withTelemetry(() => telemetry.deleteData()));
-  handle('styk:telemetry-feedback', withTelemetry(value => telemetry.feedback(value)));
-  handle('styk:telemetry-export', withTelemetry(async () => {
-    const result = await dialog.showSaveDialog(window, { title: t('desktop.main.saveOptionalTelemetryReport'), defaultPath: 'StykNowdz-telemetry.json', filters: [{ name: t('desktop.main.jsonReport'), extensions: ['json'] }] });
-    if (result.canceled || !result.filePath) return { saved: false };
-    await fs.writeFile(result.filePath, JSON.stringify(telemetry.preview(), null, 2), 'utf8'); return { saved: true };
-  }));
-  handle('styk:service-page', withTelemetry(page => {
-    const route = { home: '/', download: '/download/' }[page];
-    if (!route) throw messageError(new Error(''), 'desktop.main.errors.unknownStykAnimatePage', {});
-    if (!telemetry.siteUrl) throw messageError(new Error(''), 'desktop.main.errors.thePublicWebsiteIsNotConfiguredYetContactAleRipresoGmailCom', {});
-    return shell.openExternal(telemetry.siteUrl + route);
-  }));
-  handle('styk:performance-trace', async event => {
+  // Statistics (docs/STATISTICS.md): the bridge's calls, and nothing else of the service.
+  handle('styk:stats-state', withStats(() => stats.getState()));
+  handle('styk:stats-enabled', withStats(on => stats.setEnabled(on)));
+  handle('styk:stats-notice-seen', withStats(() => stats.markNoticeSeen()));
+  handle('styk:stats-notice-shown', withStats(() => stats.markNoticeShown()));
+  handle('styk:stats-session', withStats((summary, facts) => stats.recordSession(summary, facts)));
+  handle('styk:stats-report', withStats(report => stats.recordReport(report)));
+  handle('styk:stats-preview', withStats(() => stats.preview()));
+  handle('styk:service-page', (event, page) => {
     trusted(event);
-    if (traceRunning) throw messageError(new Error(''), 'desktop.main.errors.aPerformanceRecordingIsAlreadyRunning', {});
-    traceRunning = true;
-    let temporary;
-    try {
-      await contentTracing.startRecording({ included_categories: ['v8.execute', 'disabled-by-default-v8.cpu_profiler', 'devtools.timeline'], recording_mode: 'record-until-full', trace_buffer_size_in_kb: 16384 });
-      await new Promise(resolve => setTimeout(resolve, !app.isPackaged && process.env.STYK_TRACE_TEST === '1' ? 2000 : 30000));
-      temporary = await contentTracing.stopRecording();
-      const result = await dialog.showSaveDialog(window, { title: t('desktop.main.saveLocalPerformanceTraceReviewBeforeSharing'), defaultPath: 'StykNowdz-performance-trace.json', filters: [{ name: t('desktop.main.chromePerfettoTrace'), extensions: ['json'] }] });
-      if (result.canceled || !result.filePath) return { saved: false };
-      await fs.copyFile(temporary, result.filePath); return { saved: true };
-    } finally { traceRunning = false; if (temporary) await fs.unlink(temporary).catch(() => {}); }
+    const route = { home: '/', download: '/download/', privacy: '/privacy/' }[page];
+    if (!route) throw messageError(new Error(''), 'desktop.main.errors.unknownStykAnimatePage', {});
+    const site = statsEndpoint(!app.isPackaged ? process.env.STYK_SITE_URL || serviceConfig.siteUrl : serviceConfig.siteUrl, !app.isPackaged);
+    if (!site) throw messageError(new Error(''), 'desktop.main.errors.thePublicWebsiteIsNotConfiguredYetContactAleRipresoGmailCom', {});
+    return shell.openExternal(site + route);
   });
   for (const [channel, method] of [['list','list'], ['mkdir','createFolder'], ['thumbnail','thumbnail'], ['save-begin','beginSave'], ['write','write'], ['finish','finish'], ['cancel','cancel'], ['read-begin','beginRead'], ['read','read'], ['change','change']])
     handle(`styk:library-${channel}`, (event, ...args) => { trusted(event); return library[method](...args); });
@@ -374,6 +385,8 @@ function registerIpc() {
     return library.saveBytes({folder: typeof options?.folder === 'string' ? options.folder : '', name: item.name, extension, kind: item.kind, thumbnail: options?.thumbnail, bytes});
   });
   handle('styk:public-library-page', (event, id) => { trusted(event); return shell.openExternal(publicLibrary.pageFor(id)); });
+  // The page's listeners for what the main process pushes are on: everything held until now goes out.
+  handle('styk:page-listening', event => { trusted(event); pushes.listen(); return true; });
   handle('styk:public-library-link', event => { trusted(event); const id = publicLibraryLink; publicLibraryLink = null; return id; });
   recentFiles = new RecentFiles({directory: app.getPath('userData'), limit: 20});
   handle('styk:recent-list', event => { trusted(event); return recentFiles.list(); });
@@ -527,28 +540,14 @@ function registerIpc() {
   handle('styk:editor-settings-set', async (event, value) => {
     trusted(event);
     await editorSettings.set(value);
-    if (localization.setLocale(normalizeLocale(value?.locale))) nativeMenu();
+    if (useLocale(value?.locale)) nativeMenu();
     return {saved: true};
   });
   handle('styk:vfx-presets-get', (event) => { trusted(event); return vfxPresets.get(); });
   handle('styk:vfx-presets-set', (event, value) => { trusted(event); return vfxPresets.set(value); });
-  fileStreams = new FileStreams({onCommitError:error=>telemetry?.error(error?.name||'Error','app',null,{code:error?.code||'write_failed',stage:'write'})});
-  const clipboardFile = path.join(app.getPath('userData'), 'frame-clipboard.styk');
-  let clipboardWriteToken = null, clipboardControl = Promise.resolve();
-  handle('styk:clipboard-write-begin', (event, options) => {
-    trusted(event); fileStreams.validateSize(options?.size);
-    if (!options.size) throw messageError(new Error(''), 'desktop.main.errors.theFrameClipboardIsEmpty', {});
-    const pending = clipboardControl.then(async () => {
-      if (clipboardWriteToken) await fileStreams.cancel(clipboardWriteToken);
-      const transfer = await fileStreams.beginWrite({destination: clipboardFile, size: options.size});
-      clipboardWriteToken = transfer.token; return transfer;
-    });
-    clipboardControl = pending.catch(() => {}); return pending;
-  });
-  handle('styk:clipboard-read-begin', async event => {
-    trusted(event); const transfer = await fileStreams.beginRead(clipboardFile);
-    return transfer ? {...transfer, name: 'Copied keyframes'} : null;
-  });
+  // A file already committed whose clean-up failed: a problem for statistics, never a failed save.
+  fileStreams = new FileStreams({onCommitError: error => stats?.recordReport({kind: 'problem', type: 'error', message: /^\w{1,40}$/.test(error?.code ?? '') ? error.code : 'Error',
+    stack: [], doing: 'saving', trail: [], times: 1})});
   const projectTransfers = new Map();
   let projectRequestPending = false;
   // A save belongs to the project in front: bringing another one there ends what the previous one had in flight.
@@ -770,10 +769,14 @@ function registerIpc() {
     return windowState();
   });
   handle('styk:window-state', (event) => { trusted(event); return windowState(); });
-  // Only the trusted workspace frame receives the codec session token.
-  ipcMain.on('styk:api-token', (event) => {
-    try { trusted(event); event.returnValue = apiToken; }
-    catch { event.returnValue = ''; }
+  // The sample list and the bytes of one sample, under the rules in samples.cjs.
+  handle('styk:samples-list', async (event) => {
+    trusted(event);
+    return listSamples(await sampleRoot({ appRoot: APP_ROOT, packaged: app.isPackaged }));
+  });
+  handle('styk:sample-read', async (event, relative) => {
+    trusted(event);
+    return readSample(await sampleRoot({ appRoot: APP_ROOT, packaged: app.isPackaged }), relative);
   });
   ipcMain.on('styk:memory-bytes', (event) => {
     try { trusted(event); event.returnValue = os.totalmem(); }
@@ -785,6 +788,7 @@ function registerIpc() {
     const unsaved = Number.isSafeInteger(state?.unsaved) ? Math.max(dirty ? 1 : 0, Math.min(64, state.unsaved)) : dirty ? 1 : 0;
     documentState = { name, dirty, revision: String(state?.revision || '').slice(0, 160), unsaved,
       unsavedName: String(state?.unsavedName || name).slice(0, 180) };
+    stats?.noteUnsaved(dirty);
     // The title names the project in front; its dot is that project's own.
     window.setTitle(`${(state?.activeDirty ?? dirty) ? '• ' : ''}${name} — StykNowdz`);
     window.setDocumentEdited(dirty);
@@ -802,10 +806,13 @@ function startupView() {
   return pendingFiles.length || pendingProtocol ? 'editor' : null;
 }
 
-async function createWindow() {
+/** `storageCleared` settles when the previous launch's browser storage is gone: the page loads after it. */
+async function createWindow(storageCleared = Promise.resolve()) {
   const view = startupView();
+  if (developer) developerTools ??= developer.startDevtools({ appRoot: APP_ROOT, page: () => window?.webContents ?? null, openFile: queueOpenFile });
   window = new BrowserWindow({
     width: 1560, height: 1000, minWidth: 1000, minHeight: 680,
+    ...(backgroundWindow ? { x: -20000, y: -20000, skipTaskbar: true } : {}),
     backgroundColor: '#0a0b0f', show: false,
     title: 'StykNowdz',
     icon: path.join(__dirname, 'assets', 'stykanimate.png'),
@@ -816,8 +823,8 @@ async function createWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true, nodeIntegration: false, sandbox: true,
       webSecurity: true, allowRunningInsecureContent: false,
-      backgroundThrottling: true, spellcheck: false,
-      additionalArguments: view ? [`--styk-startup-view=${view}`] : [],
+      backgroundThrottling: !backgroundWindow, spellcheck: false,
+      additionalArguments: [...(view ? [`--styk-startup-view=${view}`] : []), ...(developerTools ? [developerTools.preloadArgument] : [])],
     },
   });
   window.webContents.setWindowOpenHandler(({ url }) => {
@@ -825,9 +832,18 @@ async function createWindow() {
     return { action: 'deny' };
   });
   window.webContents.on('will-navigate', (event, url) => {
-    if (new URL(url).origin !== backend.origin) event.preventDefault();
+    if (!webHost.owns(url)) event.preventDefault();
   });
   window.webContents.on('will-attach-webview', (event) => event.preventDefault());
+  if (developerTools) {
+    // F12 and Ctrl+Shift+I open the browser inspector in a developer launch.
+    window.webContents.on('before-input-event', (event, input) => {
+      if (input.type !== 'keyDown' || !(input.key === 'F12' || (input.control && input.shift && input.key.toLowerCase() === 'i'))) return;
+      event.preventDefault();
+      window?.webContents.toggleDevTools();
+    });
+    window.webContents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => { if (mainFrame && !inPlace) developerTools.pageChanged(); });
+  }
   const editorWindow = window;
   let rendererFailed = false, crashDialogPending = false;
   async function offerRendererRecovery() {
@@ -842,7 +858,7 @@ async function createWindow() {
       if (editorWindow.isDestroyed() || !rendererFailed) return;
       if (answer.response === 0) {
         documentState = { name: 'Untitled', dirty: false, unsaved: 0, unsavedName: '' };
-        await editorWindow.loadURL(backend.origin);
+        await editorWindow.loadURL(webHost.origin);
       } else if (answer.response === 2) {
         // The dead renderer cannot save. Closing this window must retain the
         // existing recovery file and must not wait for a save acknowledgement.
@@ -856,16 +872,16 @@ async function createWindow() {
   }
   window.webContents.on('render-process-gone', (_event, details) => {
     if (details.reason === 'clean-exit' || quitting) return;
-    rendererFailed = true; pageLoaded = false;
-    telemetry?.error('RendererCrash', 'renderer', 'renderer_crashes');
-    // One bounded, local diagnostic survives even when optional telemetry is
-    // disabled. It contains no document contents or user identifiers.
+    rendererFailed = true; pushes.reset();
+    stats?.windowGone(details.reason);
+    // One bounded, local diagnostic survives even when statistics are off.
+    // It contains no document contents or user identifiers.
     void atomicWrite(path.join(instanceDirectory, 'last-renderer-crash.json'), Buffer.from(JSON.stringify({
       version: app.getVersion(), occurredAt: new Date().toISOString(), reason: details.reason, exitCode: details.exitCode,
     }))).catch(() => {});
     void offerRendererRecovery();
   });
-  window.on('unresponsive', () => telemetry?.error('RendererHang', 'renderer', 'renderer_hangs'));
+  window.on('unresponsive', () => stats?.unresponsive());
   for (const event of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'focus', 'blur']) {
     window.on(event, () => window.webContents.send('styk:window-state', windowState()));
   }
@@ -884,21 +900,22 @@ async function createWindow() {
     }
   });
   window.on('closed', () => { window = null; });
-  window.once('ready-to-show', () => window.show());
-  window.webContents.on('did-start-loading', () => { pageLoaded = false; });
+  window.once('ready-to-show', () => backgroundWindow ? window.showInactive() : window.show());
+  window.webContents.on('did-start-loading', () => { pushes.reset(); });
   // A page that loads again opens its own documents; the previous page's cannot be written any more.
   window.webContents.on('did-start-navigation', (event, _url, inPlace, mainFrame) => {
     if ((event.isMainFrame ?? mainFrame) && !(event.isSameDocument ?? inPlace)) projectFiles.clear();
   });
-  window.webContents.on('did-finish-load', () => { rendererFailed = false; pageLoaded = true; void flushPendingOpens(); });
-  await window.loadURL(backend.origin);
+  window.webContents.on('did-finish-load', () => { rendererFailed = false; });
+  await storageCleared;
+  await window.loadURL(webHost.origin);
   if (process.env.STYK_DEVTOOLS === '1') window.webContents.openDevTools({ mode: 'detach' });
   await flushPendingOpens();
 }
 
 async function start() {
   const saved = await new WorkspacePreferences(app.getPath('userData'), {filename: 'editor-settings.json'}).get();
-  localization.setLocale(normalizeLocale(saved.locale));
+  useLocale(saved.locale);
   const availability = updateAvailabilityDetails({ packaged: app.isPackaged, platform: process.platform,
     appImage: process.env.APPIMAGE, disabled: serviceConfig.updates === false,
     portable: Boolean(process.env.PORTABLE_EXECUTABLE_DIR), installed: existsSync(path.join(path.dirname(process.execPath), 'Uninstall StykNowdz.exe')) });
@@ -912,40 +929,37 @@ async function start() {
     onState: value => { if (value.status === 'error') quitting = false; if (window && !window.isDestroyed()) window.webContents.send('styk:update-state-changed', value); },
   });
   if (app.isPackaged) app.setAsDefaultProtocolClient('stykanimate');
-  telemetryReady = new TelemetryService({ directory: app.getPath('userData'), schemaPath: path.join(app.isPackaged ? path.join(process.resourcesPath, 'web') : APP_ROOT, 'src', 'telemetry-schema.mjs'), version: app.getVersion(), development: !app.isPackaged,
-    build: telemetryBuild.build, internal: telemetryBuild.internal === true,
-    onState: value => { if (window && !window.isDestroyed()) window.webContents.send('styk:telemetry-state-changed', value); },
-  }).init().then(service => { telemetry = service; return service; }).catch(() => { /* Optional reporting cannot prevent startup. */ });
-  const memoryTimer = setInterval(() => {
-    if (telemetry?.state.consent.diagnostics && window?.isFocused()) {
-      const metrics = app.getAppMetrics();
-      const phase=telemetry.resourcePhase||'unknown',epoch=telemetry.epoch;
-      telemetry.sampleResources({memory_process:metrics.reduce((sum,item)=>sum+(item.memory?.workingSetSize||0),0)/1024},phase);
-      if(backend?.origin)void fetch(backend.origin+'/api/health',{signal:AbortSignal.timeout(1500)}).then(response=>response.json()).then(value=>{
-        if(telemetry.epoch===epoch&&window?.isFocused()&&Number.isFinite(value.processMemoryMiB))telemetry.sampleResources({memory_backend:value.processMemoryMiB},phase);
-      }).catch(()=>{});
-      telemetry.sampleMemory(metrics.reduce((sum, item) => sum + (item.memory?.workingSetSize || 0), 0) / 1024);
-      telemetry.record({ epoch: telemetry.epoch, data: { gauges: { process_cpu_percent: metrics.reduce((sum, item) => sum + (item.cpu?.percentCPUUsage || 0), 0) } } });
-    }
-  }, 60000); memoryTimer.unref();
-  library = new LibraryStore(process.env.STYK_LIBRARY_DIR || path.join(app.getPath('documents'), 'StykNowdz', 'library'));
+  // Statistics (desktop/stats.cjs): a development run uploads only to a local site that STYK_SITE_URL names.
+  const localSite = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/?$/.test(process.env.STYK_SITE_URL ?? '') ? process.env.STYK_SITE_URL : '';
+  // StykNowdz: statistics stay off. They would go to StykAnimate's own site (service-config.json `stats: false`).
+  statsReady = new StatsService({ directory: app.getPath('userData'), instanceDirectory, env: serviceConfig.stats === false ? { ...process.env, STYK_NO_STATS: '1' } : process.env,
+    schemaPath: path.join(app.isPackaged ? path.join(process.resourcesPath, 'web') : APP_ROOT, 'src', 'stats', 'schema.mjs'), version: app.getVersion(),
+    channel: !app.isPackaged ? 'development' : buildChannel.internal === true ? 'internal' : serviceConfig.channel,
+    siteUrl: app.isPackaged ? serviceConfig.siteUrl : localSite,
+    machine: machineFacts({ totalmem: os.totalmem(), cores: os.availableParallelism() }),
+    onState: value => { if (window && !window.isDestroyed()) window.webContents.send('styk:stats-state-changed', value); },
+  }).init().then(service => { stats = service; return service; }).catch(() => { /* Statistics never keep the app from starting. */ });
+  // The graphics card's vendor and kind, once the GPU process has answered (never its model).
+  void Promise.all([app.getGPUInfo('basic'), statsReady]).then(([gpuInfo, service]) => {
+    if (service) service.machine = machineFacts({ gpuInfo, totalmem: os.totalmem(), cores: os.availableParallelism() });
+  }).catch(() => {});
+  library = new LibraryStore(process.env.STYK_LIBRARY_DIR || path.join(app.getPath('documents'), 'StykAnimate', 'library'));
   // A temporarily unavailable Documents volume should not prevent animation work.
   void library.init().catch(error => console.warn('Library initialization:', error.message));
-  backend = await startDesktopHost({
-    appRoot: APP_ROOT, resourcesPath: process.resourcesPath, packaged: app.isPackaged, token: apiToken,
-    log: (message) => { if (process.env.STYK_DEBUG === '1') process.stderr.write(message); },
-    onError: (message) => { telemetry?.error('BackendError', 'backend', 'backend_errors'); if (window && !window.isDestroyed()) window.webContents.send('styk:backend-error', message); },
-  });
+  // The packaged app ships its scripts bundled (scripts/build-app.mjs); from source the page loads the modules, unless
+  // STYK_BUNDLE_DIR names a bundle built with `npm run app:bundle`.
+  const packagedBundle = path.join(process.resourcesPath || '', 'bundle');
+  const bundleRoot = app.isPackaged ? (existsSync(packagedBundle) ? packagedBundle : null) : process.env.STYK_BUNDLE_DIR || null;
+  webHost = await handleAppProtocol({ protocol, appRoot: APP_ROOT, resourcesPath: process.resourcesPath, packaged: app.isPackaged, bundleRoot });
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
-  // Each workspace owns a separate Chromium session directory, and each
-  // launch gets a new loopback origin. IndexedDB here is temporary worker
-  // storage only; native recovery, preferences and library data live in files.
-  // Reclaim old-origin undo caches before any editor/worker can use the session.
-  await session.defaultSession.clearStorageData({storages:['indexdb']}).catch(error=>console.warn('Temporary drawing cache cleanup:',error.message));
+  // Each workspace owns a separate Chromium session directory. IndexedDB here is
+  // temporary worker storage only; native recovery, preferences and library data
+  // live in files. Reclaim the previous launch's undo caches before any
+  // editor/worker can use the session.
   nativeMenu();
   registerIpc();
-  await createWindow();
+  await createWindow(browserStorageCleared);
   updates.start();
   app.on('activate', () => { if (!window) createWindow(); });
 }
@@ -954,10 +968,10 @@ app.on('before-quit', (event) => {
   if (window && documentState.dirty && !quitting) { event.preventDefault(); window.close(); }
   else {
     quitting = true;
-    if (telemetry && !telemetryClosed) { event.preventDefault(); telemetryClosed = true; void telemetry.close().catch(() => {}).finally(() => app.quit()); }
+    if (stats && !statsClosed) { event.preventDefault(); statsClosed = true; void stats.close().catch(() => {}).finally(() => app.quit()); }
   }
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('will-quit', () => updates?.dispose());
-app.on('will-quit', () => { backend?.stop(); library?.dispose().catch(() => {}); fileStreams?.dispose().catch(() => {}); videoExports?.dispose().catch(() => {}); vfwExports?.dispose().catch(() => {}); audioImports?.dispose().catch(() => {}); });
-process.on('exit', () => backend?.stop());
+app.on('will-quit', () => developerTools?.close());
+app.on('will-quit', () => { library?.dispose().catch(() => {}); fileStreams?.dispose().catch(() => {}); videoExports?.dispose().catch(() => {}); vfwExports?.dispose().catch(() => {}); audioImports?.dispose().catch(() => {}); });

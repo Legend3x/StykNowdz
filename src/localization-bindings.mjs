@@ -17,6 +17,7 @@ const textBindings = new WeakMap();
 const runtimeParameters = new WeakMap();
 const escape = value => String(value).replace(/[&<>"']/g, character => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[character]);
 
+/** Writes an attribute only when it differs: translating again an element that already shows its text writes nothing. */
 function bindingAttribute(element, name, value) {
   if (element.getAttribute(name) !== value) element.setAttribute(name, value);
 }
@@ -103,20 +104,11 @@ export function appendLocalized(parent, ...nodes) {
   parent.append(...nodes);
   for (const node of nodes) if (typeof node !== 'string') connectTranslations(node);
 }
-export function appendChildLocalized(parent, node) {
-  const result = parent.appendChild(node);
-  connectTranslations(parent);
-  return result;
-}
 
 /** Descriptor keys belong to the feature; renderers only attach the binding. */
 export function descriptorAttributes(descriptor, property = 'label', attribute = 'text') {
   const key = descriptor?.[`${property}Key`];
   return key ? ' ' + messageAttributes(key, descriptor[`${property}Params`], attribute) : '';
-}
-export function descriptorText(descriptor, property = 'label') {
-  const key = descriptor?.[`${property}Key`];
-  return key ? interfaceLocalization.t(key, descriptor[`${property}Params`]) : descriptor?.[property];
 }
 
 function caption(element, text) {
@@ -169,15 +161,15 @@ function translateElement(element, localization) {
         continue;
       }
       if (attribute === 'aria-label' && element.dataset.hotkeyHint !== undefined && element.dataset.hotkeyTitle === element.getAttribute('aria-label'))
-        element.dataset.hotkeyTitle = text;
+        bindingAttribute(element, 'data-hotkey-title', text);
       if (attribute === 'title' && element.dataset.hotkeyHint !== undefined) {
         // A shortcut control (hotkey-hints.mjs): the tooltip shows this name and
         // the shortcut, so no native title. A name derived from it follows it.
         const base = text.replace(/\s*·.*$/, ''), previous = element.dataset.hotkeyTitle;
-        element.dataset.hotkeyTitle = base;
-        element.removeAttribute('title');
+        bindingAttribute(element, 'data-hotkey-title', base);
+        if (element.hasAttribute('title')) element.removeAttribute('title');
         if (!element.hasAttribute('data-i18n-aria-label') && previous !== undefined && element.getAttribute('aria-label') === previous)
-          element.setAttribute('aria-label', base);
+          bindingAttribute(element, 'aria-label', base);
         continue;
       }
       if (element.getAttribute(attribute) !== text) element.setAttribute(attribute, text);
@@ -195,8 +187,6 @@ export const APP_CHROME_BINDINGS = Object.freeze([
   ['#window-controls [data-action="close"]', { 'aria-label': 'chrome.close' }],
   ['.left-panel .panel-tabs [data-tab="layers"]', { text: 'layers.title' }],
   ['.left-panel .panel-tabs [data-tab="assets"]', { text: 'chrome.assets' }],
-  ['.right-panel .panel-tabs [data-inspector="design"]', { text: 'chrome.design' }],
-  ['.right-panel .panel-tabs [data-inspector="animation"]', { text: 'settings.animation' }],
   ['.panel-bottom [data-action="import"]', { text: 'chrome.importFigures' }],
   ['.panel-bottom [data-action="help"]', { title: 'menu.shortcuts' }],
   ['.timeline-title', { text: 'timeline.title' }],

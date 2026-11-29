@@ -80,7 +80,7 @@ and dynamic-branch double-click semantics.
 - `node tests/connected-selection.browser.mjs`: connected/branch selection and
   copy/paste regression passed. Its count now reads the displayed selection
   frame, which includes authored figures, rather than the native source frame.
-- `node scripts/benchmark-node-selection.mjs`: a synthetic 30,000-segment rig
+- A Node measurement of hit-testing (September 2026, with a script since removed): a synthetic 30,000-segment rig
   (29,000 static nodes) took about 22 ms for cold selection descriptors, 9 ms
   for its first spatial index and 0.0084 ms at the 95th percentile of 1,000 warm
   picks on this workstation. These are Node hit-testing measurements, not an
@@ -128,8 +128,7 @@ figures still animated by legacy property curves.
 
 ### Implementation
 
-`editor-disconnect.mjs` publishes one compound history step (the existing
-`movieclipBatch` collector) of three commands. A `disconnect` command inserts
+The engine session (`styk-edit/src/disconnect.rs`) publishes one compound history step of three commands. A `disconnect` command inserts
 the new instance beside the source in each native keyframe and pose source that
 holds it, forking a shared definition; its definitions travel in
 `figureDefinitionSplice` and its layer membership in `frameUidCounts`, so undo,

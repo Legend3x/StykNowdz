@@ -7,7 +7,7 @@ import {localizedMarkup} from './localization-bindings.mjs';
  * progress, and writing the result (saveBlob, finishExport).
  *
  * The export commands register themselves in the app's `actions` map, before
- * app.mjs wraps every action (drawing barrier, polygon guard, telemetry).
+ * app.mjs wraps every action (drawing barrier, polygon guard, statistics).
  * Every export runs from an explicit ExportRequest (export-request.mjs): the
  * request holds the choices, and exportJob() derives the options, file name
  * and encoder arguments from it and the editor's state. The export dialog
@@ -21,8 +21,7 @@ import {localizedMarkup} from './localization-bindings.mjs';
  * dialog of its own when the export was not started from it.
  *
  * DOM-free at import. ctx (from app.mjs): {editor, state, actions, desktop,
- * importer, telemetry, audioEngine, exportJobs, playback,
- * editablePreparation, fail, status, toast, persistentFailure,
+ * stats, audioEngine, exportJobs, playback, fail, status, toast, persistentFailure,
  * finishCurrentEdit, pause, interruptRecovery, runDocumentExport,
  * writeNativeBlob, currentFrame, nameOf, simpleFrameCount}; optionally
  * overlays (the overlay stack), localization() and commitSettings(patch),
@@ -35,28 +34,26 @@ import { encodeVfwVideo } from "./vfw-video-export.mjs";
 import { VfwExportControls } from "./vfw-export-controls.mjs";
 import { getExportCapabilities, exportFormat } from "./export-capabilities.mjs";
 import { audioState, audibleClips } from "./audio-model.mjs";
-import { workload } from "./telemetry-workload.mjs";
-import { sizeBucket } from "./telemetry-schema.mjs";
-import { openExportSink as openExportSinkRaw } from "./export-sink.mjs";
-import { materializeSimpleFrameDraftForPivot } from "./pivot-frame-draft.mjs";
-import { exportAnimation } from "./image-export.mjs";
+import { openExportSink } from "./export-sink.mjs";
+import { exportAnimation, prewarmImageExport } from "./image-export.mjs";
 import { defaultGIFDither } from "./gif-options.mjs";
-import { ExportFrameRenderer } from "./export-frame-renderer.mjs";
+import { createExportFrameRenderer, prewarmExportRenderer } from "./engine/engine-export.mjs";
 import { exportProgressMarkup, mountExportProgress } from "./export-progress.mjs";
 import { checkExportContext } from "./export-canvas.mjs";
 import { buildExportRequest, exportFormatInfo, exportJob } from "./export-request.mjs";
 import { openExportSheet, openExportProgress } from "./export-sheet.mjs";
-import { ThumbnailRenderer } from "./thumbnail-renderer.mjs";
+import { createThumbnailRenderer } from "./engine/engine-thumbnails.mjs";
 import { isMovieclip } from "./movieclips.mjs";
 import { icon } from "./icons.mjs";
 
 export function createExportFlow(ctx) {
   const {
-    editor, state, actions, desktop, importer, telemetry, audioEngine, exportJobs, playback, editablePreparation,
+    editor, state, actions, desktop, stats, audioEngine, exportJobs, playback,
     fail, status, toast, persistentFailure, finishCurrentEdit, pause, interruptRecovery,
     runDocumentExport, writeNativeBlob, currentFrame, nameOf, simpleFrameCount,
   } = ctx;
-  const exportTelemetry = new WeakMap();
+  /** The running raster export of a signal: its start, stage and size (statistics), its progress and renderer. */
+  const runningExports = new WeakMap();
   const t = (key, params) => ctx.localization?.()?.t(key, params);
   const glyph = name => icon(name);
   /** The open export dialog (export-sheet.mjs), or null. */
@@ -68,13 +65,6 @@ export function createExportFlow(ctx) {
     sessionPreferences = preferences;
     ctx.commitSettings?.({ exportPreferences: preferences });
   }
-  async function openExportSink(options){
-    const enabled=telemetry.consent.diagnostics,context=enabled?telemetry.performance.context():null,epoch=telemetry.epoch,started=enabled?performance.now():0;
-    const onTiming=(metric,ms)=>{if(epoch===telemetry.epoch)telemetry.performance.record(metric,ms,context);};
-    const sink=await openExportSinkRaw({...options,...(enabled?{onTiming}:{})});
-    if(enabled)onTiming('dialog',performance.now()-started);
-    return sink;
-  }
   /** Says an export finished and where: the file's name as saved (the save dialog may rename it). */
   function exported(saved, filename) {
     const path = typeof saved === "string" ? saved : typeof saved?.path === "string" ? saved.path : "";
@@ -83,15 +73,10 @@ export function createExportFlow(ctx) {
     toast(interfaceText("exportFlow.exported", {name: name}));
   }
   async function saveBlob(blob, filename, signal) {
-    const measurement = signal && exportTelemetry.get(signal), writeStarted = performance.now();
-    measurement?.onProgress?.({phase: 'saving'});
-    measurement?.releaseRenderer?.();
-    if (measurement) {
-      measurement.context.size = sizeBucket(blob.size);
-      telemetry.timing('export_ms', writeStarted - measurement.started);
-      telemetry.operation({ ...measurement.context, operation: 'export', stage: 'encode', outcome: 'succeeded' }, writeStarted - measurement.started);
-      measurement.stage = 'write';
-    }
+    const running = signal && runningExports.get(signal);
+    running?.onProgress?.({phase: 'saving'});
+    running?.releaseRenderer?.();
+    if (running) { running.bytes = blob.size; running.stage = 'write'; }
     let saved;
     if (desktop) {
       saved = await writeNativeBlob(desktop, blob, {
@@ -113,7 +98,6 @@ export function createExportFlow(ctx) {
     setTimeout(() => URL.revokeObjectURL(url), 10000);
       saved = true;
     }
-    if (measurement) telemetry.operation({ ...measurement.context, operation: 'export', stage: 'write', outcome: saved ? 'succeeded' : 'cancelled' }, performance.now() - writeStarted);
     return saved;
   }
   /** Route an encoder result to its saved state: a Blob goes through the
@@ -121,16 +105,8 @@ export function createExportFlow(ctx) {
   async function finishExport(output, filename, signal) {
     const blob = output instanceof Blob ? output : output?.blob;
     if (blob) return saveBlob(blob, filename, signal);
-    const measurement = signal && exportTelemetry.get(signal), finished = performance.now();
-    if (measurement) {
-      measurement.context.size = sizeBucket(output?.size ?? 0);
-      telemetry.timing('export_ms', finished - measurement.started);
-      telemetry.performance.record('encode',finished-measurement.started);
-      telemetry.operation({ ...measurement.context, operation: 'export', stage: 'encode', outcome: 'succeeded' }, finished - measurement.started);
-      measurement.stage = 'write';
-      measurement.releaseRenderer?.();
-      telemetry.operation({ ...measurement.context, operation: 'export', stage: 'write', outcome: output?.saved ? 'succeeded' : 'cancelled' }, 0);
-    }
+    const running = signal && runningExports.get(signal);
+    if (running) { running.bytes = output?.size; running.stage = 'write'; running.releaseRenderer?.(); }
     return Boolean(output?.saved);
   }
   /**
@@ -167,10 +143,6 @@ export function createExportFlow(ctx) {
       vfw: request.format === "vfw" ? (sheet?.open ? sheet.vfwContext() : { available: false }) : undefined,
     };
   }
-  const playedReport = () =>
-    state.settings.timelineMode === "simple"
-      ? materializeSimpleFrameDraftForPivot(editor.report)
-      : editor.report;
   /** An editable file: .piv, .stk, .stkz, or .stykmov (the figure type of a selected movieclip). */
   async function exportPivot(type = "piv") {
     finishCurrentEdit();
@@ -211,18 +183,15 @@ export function createExportFlow(ctx) {
     if ([...exportJobs].some(job => job.raster)) throw messageError(new Error(''), "errors.exportFlow.anExportIsAlreadyRunningWaitForIt", {});
     pause();
     interruptRecovery();
-    // Drop speculative playback pixels while keeping the editable document and
-    // active scene. Workers reload their disposable cache when playback resumes.
-    editablePreparation.cancel();
-    state.editingPacket = null;
+    // Drop speculative playback frames while keeping the editable document and
+    // active scene. The engine prepares them again when playback resumes.
     playback.invalidate();
-    state.renderer?.clearPreparedFrames?.();
     const controller = new AbortController(),
       job = { controller, recovery: false, raster: true },
       source = editor.report;
     exportJobs.add(job);
-    const measurement = { started: performance.now(), stage: 'prepare', context: telemetry.consent.diagnostics ? workload({ format, report, fps }) : {} };
-    telemetry.count('export_started'); exportTelemetry.set(controller.signal, measurement);
+    const running = { started: performance.now(), stage: 'prepare', bytes: undefined };
+    runningExports.set(controller.signal, running);
     let frameRenderer;
     const host = progressHost(title),
       cancel = () => controller.abort();
@@ -230,24 +199,23 @@ export function createExportFlow(ctx) {
     // Closing the dialog while the export runs cancels it.
     host.onClose(cancel);
     const progressUI = mountExportProgress(host.content, {frames, passes, start}, cancel);
-    measurement.onProgress = value => progressUI.update(value);
-    measurement.releaseRenderer = () => frameRenderer?.dispose();
+    running.onProgress = value => progressUI.update(value);
+    running.releaseRenderer = () => frameRenderer?.dispose();
     try {
-      frameRenderer = new ExportFrameRenderer({
+      // The engine draws the frames (src/engine/engine-export.mjs); an SVG is the engine's vector output.
+      frameRenderer = createExportFrameRenderer({
         width: options.width,
         height: options.height,
         smoothing: options.smoothing,
-        baseURL: importer.baseURL,
-        token: importer.token,
         signal: controller.signal,
         onFrame: ({stage, tick}) => stage === 'rendering' ? progressUI.frameStarted(tick) : progressUI.frameRendered(),
         getRevision: () =>
           editor.report === source
-            ? `${editor.revision}:${editor.frameDraftRevision}`
+            ? `${editor.revision}`
             : "replaced",
-      });
+      }, {stage: state.renderer, revision: editor.revision, range: [start, start + frames - 1], vector: format === 'svg'});
       await frameRenderer.load(report);
-      measurement.stage = 'encode';
+      running.stage = 'encode';
       const saved = await render(
         frameRenderer,
         controller.signal,
@@ -258,14 +226,10 @@ export function createExportFlow(ctx) {
           if (value.completed === frames * passes) frameRenderer.dispose();
         },
       );
-      telemetry.count(saved ? 'export_succeeded' : 'export_cancelled');
-      telemetry.operation({ ...measurement.context, operation: 'export', stage: 'complete', outcome: saved ? 'succeeded' : 'cancelled' }, performance.now() - measurement.started);
-      if (saved) telemetry.milestone('first_export');
+      stats.file('export', format, saved ? {ms: performance.now() - running.started} : {cancelled: true});
       return saved;
     } catch (error) {
-      telemetry.count(error.name === 'AbortError' ? 'export_cancelled' : 'export_failed');
-      telemetry.operation({ ...measurement.context, operation: 'export', stage: 'complete', outcome: error.name === 'AbortError' ? 'cancelled' : 'failed' }, performance.now() - measurement.started);
-      if (error.name !== 'AbortError') telemetry.error(error, 'export', { ...measurement.context, stage: measurement.stage });
+      stats.file('export', format, {error, stage: running.stage, bytes: running.bytes, ms: performance.now() - running.started});
       if (error.name === "AbortError") {
         status(interfaceText("exportFlow.exportCancelled"));
         return false;
@@ -274,14 +238,13 @@ export function createExportFlow(ctx) {
     } finally {
       frameRenderer?.dispose();
       progressUI.dispose();
-      exportTelemetry.delete(controller.signal);
+      runningExports.delete(controller.signal);
       exportJobs.delete(job);
       host.onClose(null);
       host.close();
     }
   }
   async function exportPNG() {
-    telemetry.count('export_png');
     finishCurrentEdit();
     const request = currentRequest("png"),
       { options, filename } = exportJob(request, jobContext(request)),
@@ -306,7 +269,6 @@ export function createExportFlow(ctx) {
     );
   }
   async function exportSVGFrame() {
-    telemetry.count('export_svg');
     finishCurrentEdit();
     // SVG keeps vector paths: its options say "edges" whatever the request's smoothing.
     const request = currentRequest("svg"),
@@ -325,11 +287,10 @@ export function createExportFlow(ctx) {
     );
   }
   async function exportImages(format) {
-    telemetry.count(format.startsWith('svg') ? 'export_svg' : format.startsWith('gif') ? 'export_gif' : format.startsWith('jpeg') ? 'export_jpeg' : 'export_png');
     finishCurrentEdit();
     // The options, frame count, rate, name and GIF repeat (the Loop setting) come from the request.
     const request = currentRequest(format),
-      report = playedReport(),
+      report = editor.report,
       { options, ticks, fps, filename, animation } = exportJob(request, jobContext(request, report));
     if ([...exportJobs].some(job => job.raster)) throw messageError(new Error(''), "errors.exportFlow.anExportIsAlreadyRunningWaitForIt", {});
     // Streamed exports pick their destination up front, then write while encoding.
@@ -339,7 +300,7 @@ export function createExportFlow(ctx) {
       desktop,
     });
     if (!sink) {
-      telemetry.count('export_cancelled');
+      stats.file('export', format, {cancelled: true});
       return false;
     }
     try {
@@ -354,6 +315,7 @@ export function createExportFlow(ctx) {
             onProgress,
             sink,
             renderFrame: (index) => renderer.renderTick(index + options.start),
+            renderPixels: (index) => renderer.renderPixelsTick(index + options.start),
             renderPNGFrame: (index) => renderer.renderNativeTick(index + options.start, {preserveAlpha: true}),
             renderSVGFrame: (index) =>
               renderer.renderSVGTick(index + options.start),
@@ -370,14 +332,13 @@ export function createExportFlow(ctx) {
     }
   }
   async function exportVideo(format = "webm") {
-    telemetry.count('export_video');
     finishCurrentEdit();
     // The request gives the encoder, codec, quality or bitrate, Windows codec
     // options, size, range and whether sound goes in; a request that cannot be
     // encoded (sound with a browser encoder, a VFW codec still being checked)
     // throws here with the reason, before a file is chosen.
     const request = currentRequest(format),
-      report = playedReport(),
+      report = editor.report,
       plan = exportJob(request, jobContext(request, report)),
       { options, ticks, fps, extension, filename, includeAudio } = plan;
     const encode = { vfw: encodeVfwVideo, webcodecs: format === "mp4" ? encodeMP4 : encodeWebM, native: encodeNativeVideo }[plan.encoder];
@@ -401,7 +362,7 @@ export function createExportFlow(ctx) {
           desktop,
         });
     if (!directSave && !sink) {
-      telemetry.count('export_cancelled');
+      stats.file('export', format, {cancelled: true});
       return false;
     }
     try {
@@ -437,13 +398,13 @@ export function createExportFlow(ctx) {
       throw error;
     }
   }
-  /** The export dialog's frame previews: the thumbnail worker, only while the dialog shows them. */
+  /** The export dialog's frame previews: thumbnails (the engine's for documents it draws), only while the dialog shows them. */
   function previewFrames() {
     let renderer = null;
     return {
       render(tick, canvas, { signal } = {}) {
         if (!editor.totalTicks || signal?.aborted) return Promise.resolve(false);
-        renderer ??= new ThumbnailRenderer(editor, { baseURL: importer.baseURL, token: importer.token, onError: () => {} });
+        renderer ??= createThumbnailRenderer(editor, { stage: () => state.renderer });
         const rows = editor.timeline, index = Math.max(0, rows.findLastIndex((row) => row.start <= tick));
         return renderer.renderThumbnail(index, canvas, { tick, storedFrames: false, signal });
       },
@@ -456,6 +417,9 @@ export function createExportFlow(ctx) {
   function showExport() {
     finishCurrentEdit();
     sheet?.close();
+    // The engine's export worker and its GPU device start while the choices are made.
+    prewarmExportRenderer({ stage: state.renderer });
+    prewarmImageExport();
     const report = editor.report, audio = audioState(report), clips = audibleClips(audio);
     const fps = report.frame_delay_ms ? 1000 / report.frame_delay_ms : report.fps;
     const opened = sheet = openExportSheet({

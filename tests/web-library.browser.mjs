@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { BROWSER, launchBrowser } from './support/cross-browser.mjs';
+import { BROWSER, launchBrowser, requireDrawing, watchEditorStart } from './support/cross-browser.mjs';
 import { startCommunitySite } from './support/community-site.mjs';
 import { buildWeb } from '../scripts/build-web.mjs';
 import { startWebServer } from '../scripts/serve-web.mjs';
@@ -19,6 +19,7 @@ const existing = process.env.STYK_WEB_DIR && path.resolve(process.env.STYK_WEB_D
 const community = await startCommunitySite();
 const site = await startWebServer({ root: existing ?? (await buildWeb({ output: path.join(temp, 'site') })).output, upstream: community.upstream });
 const browser = await launchBrowser();
+await requireDrawing(browser, site.origin, async () => { await browser.close(); await site.close(); await rm(temp, { recursive: true, force: true }); });
 const checks = [];
 const check = (name, condition) => { assert.ok(condition, `[${BROWSER}] ${name}`); checks.push(name); console.log('PASS', `[${BROWSER}]`, name); };
 const until = async (description, read, timeout = 45000) => {
@@ -33,7 +34,7 @@ const until = async (description, read, timeout = 45000) => {
 
 async function open(context, { blockStorage = false } = {}) {
   const page = await context.newPage();
-  const problems = [];
+  const problems = [], start = watchEditorStart(page);
   page.on('pageerror', (error) => problems.push(error.message));
   page.on('console', (message) => { if (message.type() === 'error' && !/Failed to load resource|Viewport argument key "interactive-widget"/.test(message.text())) problems.push(message.text()); });
   await page.addInitScript((block) => {
@@ -42,9 +43,8 @@ async function open(context, { blockStorage = false } = {}) {
     if (block) IDBFactory.prototype.open = () => { throw new DOMException('Storage is blocked.', 'SecurityError'); };
   }, blockStorage);
   await page.goto(site.origin, { waitUntil: 'load' });
-  await page.waitForFunction(() => window.styk?.ready === true, undefined, { timeout: 90000 });
-  await page.evaluate(() => document.querySelector('.styk-privacy [data-decline]')?.click());
-  return { page, problems };
+  await start.ready();
+  return { page, problems, start };
 }
 const panel = (page) => page.locator('#user-library');
 const cards = (page) => panel(page).locator('.library-card:not(.is-skeleton)');
@@ -176,6 +176,7 @@ try {
   await source(page, 'public');
   await until('the community cards again', async () => (await cards(page).count()) === 1);
   await cards(page).first().dblclick();
+  // eslint-disable-next-line no-self-compare -- two reads of the page: the count has stopped changing
   await until('the insert after reload', async () => (await figureCount(page)) === (await figureCount(page)) && /added to the scene/i.test(await message(page)));
   check('A later visit reads the public file directly and does not count again', community.state.counted.length === 1);
   check('No console errors, page errors or CSP violations', problems.length === 0 || (console.error(problems), false));
