@@ -336,6 +336,61 @@ try {
     assert.ok(tools.allUndone, 'and undoes step by step');
     await page.evaluate(() => preset('add'));
   });
+  await step('Vertex groups: the list with locks; a group without a bone is added, painted as a mask (bones untouched), renamed, locked and removed', async () => {
+    const setup = await page.evaluate(async () => {
+      m.setView('front'); m.state.camera.target = [0, 1.2, 0]; m.state.camera.dist = 1.6; m.refresh(); await wait(50);
+      const {completeSkin} = await import('/src/modeler/armature.mjs');
+      window.torsoSkin = () => { const p = m.model.parts.find(q => q.name === 'Torso'), skin = completeSkin(m.model, p); return p.mesh.verts.map((_, v) => skin[v] ?? []); };
+      window.groupRows = () => [...document.querySelectorAll('.modeler-group-list [data-group]')].map(b => ({id: Number(b.dataset.group), name: b.textContent.trim(), active: b.getAttribute('aria-current') === 'true'}));
+      window.groupButton = text => [...document.querySelectorAll('.modeler button')].find(b => b.textContent.trim() === text);
+      const rows = groupRows(), undo = m.state.undo.length, before = torsoSkin();
+      groupButton('Add group').click(); await wait(50);
+      const added = groupRows().at(-1), steps = m.state.undo.length - undo;
+      window.maskId = added.id;
+      if (!m.state.brush.on) groupButton('Paint weights').click();
+      await wait(50); preset('add'); m.state.brush.strength = 1; await wait(20);
+      const box = document.querySelector('.modeler canvas').getBoundingClientRect(), {cameraFrame} = await import('/src/modeler/viewport.mjs');
+      const f = cameraFrame(m.state.camera, box.width, box.height), at = p => { const q = f.project(p); return [box.left + q.x, box.top + q.y]; };
+      window.maskBefore = before;
+      return {rows: rows.length, bones: m.model.bones.length, added, steps, hint: [...document.querySelectorAll('.modeler-hint')].some(p => p.textContent.startsWith('Paint Group:')), bar: document.querySelector('.modeler-paint-bone')?.textContent.trim(),
+        from: at([-.12, 1.15, .14]), to: at([.12, 1.15, .14])};
+    });
+    assert.equal(setup.rows, setup.bones, 'a group for every bone');
+    assert.deepEqual({name: setup.added.name, active: setup.added.active, steps: setup.steps}, {name: 'Group', active: true, steps: 1}, 'Add group: a new active group, one undo step');
+    assert.ok(setup.hint, 'the Weight painting section paints the group');
+    assert.equal(setup.bar, 'Group', 'the paint bar names it');
+    await page.mouse.move(...setup.from); await page.mouse.down(); await page.mouse.move(...setup.to, {steps: 10}); await page.mouse.up();
+    const painted = await page.evaluate(async () => {
+      await wait(50);
+      const now = torsoSkin(), mask = now.filter(pairs => pairs.some(([g, w]) => g === maskId && w > .01)).length;
+      const of = (pairs, id) => pairs.find(([g]) => g === id)?.[1] ?? 0, bones = new Set(m.model.bones.map(b => b.id));
+      const bonesKept = now.every((pairs, v) => [...new Set([...pairs, ...maskBefore[v]].map(([g]) => g))].filter(g => bones.has(g)).every(g => Math.abs(of(pairs, g) - of(maskBefore[v], g)) < 1e-4));
+      // Rename, then lock: painting stops; then remove: its weights go.
+      const name = document.querySelector('[data-group-name]'); name.value = 'Belly mask'; name.dispatchEvent(new Event('change', {bubbles: true})); await wait(40);
+      const renamed = groupRows().find(r => r.id === maskId)?.name;
+      document.querySelector(`[data-group-lock="${maskId}"]`).click(); await wait(40);
+      const locked = {pressed: document.querySelector(`[data-group-lock="${maskId}"]`).getAttribute('aria-pressed'), hint: [...document.querySelectorAll('.modeler-hint')].some(p => p.textContent.includes('Belly mask') && /locked/i.test(p.textContent))};
+      document.querySelector(`[data-group-lock="${maskId}"]`).click(); await wait(40);
+      const undo = m.state.undo.length;
+      groupButton('Remove group').click(); await wait(50);
+      const removed = {gone: !groupRows().some(r => r.id === maskId), weights: torsoSkin().every(pairs => !pairs.some(([g]) => g === maskId)), steps: m.state.undo.length - undo};
+      press('z', {ctrlKey: true}); await wait(40);
+      const back = torsoSkin().filter(pairs => pairs.some(([g, w]) => g === maskId && w > .01)).length;
+      // Picking a bone's group selects the bone.
+      const chest = m.model.bones.find(b => b.name === 'Chest').id;
+      document.querySelector(`.modeler-group-list [data-group="${chest}"]`).click(); await wait(40);
+      return {mask, bonesKept, renamed, locked, removed, back, chestSelected: m.state.bones.size === 1 && m.state.bones.has(chest)};
+    });
+    assert.ok(painted.mask > 0, 'the stroke painted the mask');
+    assert.ok(painted.bonesKept, 'and left every bone weight as it was');
+    assert.equal(painted.renamed, 'Belly mask');
+    assert.equal(painted.locked.pressed, 'true', 'the lock icon shows it locked');
+    assert.ok(painted.locked.hint, 'a locked group can\'t be painted');
+    assert.deepEqual(painted.removed, {gone: true, weights: true, steps: 1}, 'Remove group takes it and its weights, one undo step');
+    assert.equal(painted.back, painted.mask, 'undo brings the group and its weights back');
+    assert.ok(painted.chestSelected, 'clicking a bone\'s group selects the bone');
+    await page.evaluate(async () => { press('z', {ctrlKey: true}); await wait(30); });
+  });
   await step('Weights: Gradient fades a bone along one piece, Ctrl+X fills the piece under the pointer, Shift+X samples, F sizes the brush', async () => {
     const setup = await page.evaluate(async () => {
       const fore = m.model.bones.find(b => b.name === 'LowerArm.L'); m.state.bones = new Set([fore.id]); m.state.parts = new Set(); m.refresh(); await wait(100);

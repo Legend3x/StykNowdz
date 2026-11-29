@@ -1,3 +1,5 @@
+import {setStoredWeights} from './weight-manager.mjs';
+
 /** 3D Nowdz vertex groups (docs/BLENDER-LITE.md, "Vertex groups and stored weights"): the named
  * sets of point weights Blender keeps on a mesh, kept on the model as `model.groups`.
  *
@@ -6,7 +8,13 @@
  *   saved before groups existed open with nothing to convert.
  * - A group with no bone ({id, name}) holds weights that move nothing (Blender's non-deforming
  *   groups, kept for masks and tools). Its id comes from model.nextId, so it never matches a bone.
- * - `lock: true` marks a locked group (Blender's lock icon). Painting does not use locks yet.
+ *   Painting it changes only its own weight (Auto Normalize keeps bones adding up to 1, not it),
+ *   and painting a bone leaves it as it is. Names are unique among all groups, bones' included
+ *   (uniqueGroupName: Blender's .001, .002…), so a name still says which group it is in Blender.
+ * - `lock: true` marks a locked group (Blender's lock icon): painting can't change its weights,
+ *   and painting another bone shares only what a locked bone leaves.
+ * - The Vertex groups panel (modeler-ui) lists them, locks them, and adds, renames and removes
+ *   groups without a bone. A bone's group takes the bone's name and goes with the bone.
  *
  * A bone's group is made when it is first asked for (syncGroups); a deleted bone's group goes with
  * it, as its weights already stop counting. */
@@ -58,18 +66,56 @@ export function setGroupLock(model, id, lock) {
   return true;
 }
 
-/** A new group with no bone (its weights move nothing), at the end of the list. */
+/** `name` if no other group (bones' included) has it, else with Blender's .001, .002… added. `except`: a
+ * group whose own name doesn't count (renaming it to what it is). */
+export function uniqueGroupName(model, name, except = null) {
+  const base = String(name ?? '').trim().slice(0, 120) || 'Group';
+  const taken = new Set(vertexGroups(model).filter(g => g.id !== except).map(g => groupName(model, g)));
+  if (!taken.has(base)) return base;
+  const stem = base.replace(/\.\d{3}$/, '').slice(0, 116);
+  for (let i = 1; ; i++) { const next = `${stem}.${String(i).padStart(3, '0')}`; if (!taken.has(next)) return next; }
+}
+
+/** A new group with no bone (its weights move nothing), at the end of the list, with a name of its own. */
 export function addGroup(model, name = 'Group') {
   vertexGroups(model);
-  const group = {id: model.nextId++, name: String(name).slice(0, 120) || 'Group'};
+  const group = {id: model.nextId++, name: uniqueGroupName(model, name)};
   model.groups.push(group);
   return group;
+}
+
+/** Rename a group with no bone (a bone's group is named by its bone). Returns the name it got, or null. */
+export function renameGroup(model, id, name) {
+  if (!groupOf(model, id) || groupOf(model, id).bone !== undefined) return null;
+  // The name first: working it out brings the list up to date, which makes new group objects.
+  const next = uniqueGroupName(model, name, id);
+  groupOf(model, id).name = next;
+  return next;
+}
+
+/** Remove a group with no bone, and its weights from every part (Blender's Remove Vertex Group). A bone's
+ * group can't be removed: it goes with its bone. Returns how many points lost a weight, or null. */
+export function removeGroup(model, id) {
+  const group = groupOf(model, id);
+  if (!group || group.bone !== undefined) return null;
+  model.groups = model.groups.filter(g => g.id !== id);
+  let points = 0;
+  for (const part of model.parts) {
+    const skin = part.mesh?.vdata?.skin; if (!skin) continue;
+    for (const [v, pairs] of Object.entries(skin)) {
+      if (!pairs.some(([g]) => g === id)) continue;
+      setStoredWeights(part.mesh, Number(v), pairs.filter(([g]) => g !== id));
+      points++;
+    }
+    if (part.mesh.vdata.skin && !Object.keys(part.mesh.vdata.skin).length) delete part.mesh.vdata.skin;
+  }
+  return points;
 }
 
 /** The ids of every group (bones' and others'). */
 export const groupIds = model => new Set(vertexGroups(model).map(g => g.id));
 
 /** Auto Normalize (Blender's weight paint option): painting keeps a point's bone weights adding up
- * to 1. Stored with the model as weightPaint.autoNormalize = false when off; on by default. There is
- * no switch for it yet, so it is always on while painting. */
+ * to 1 (groups without a bone aren't counted). Stored with the model as weightPaint.autoNormalize =
+ * false when off; on by default. The paint bar's Auto Normalize switch sets it. */
 export const autoNormalizeOn = model => model.weightPaint?.autoNormalize !== false;

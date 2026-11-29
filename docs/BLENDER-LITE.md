@@ -1140,8 +1140,30 @@ group, any number of groups per point, each weight 0–1, and a lock per group.
   `model.nextId`, so it never matches a bone); `lock: true` on a locked group.
   Opening a model (`readModel`) and `syncGroups` make a group for every bone and
   drop the groups of bones that are gone (their weights stopped counting
-  already). There is no group list in the panel yet; a bone's lock is in the
-  Bone panel (Lock weights).
+  already). Names are unique among all groups, bones' included
+  (`uniqueGroupName`: Blender's `.001`, `.002`…), so a name still says which
+  group it is in Blender.
+- **The Vertex groups panel** (Bones mode, Blender's Object Data > Vertex
+  Groups): every group, bones' first, with a lock icon each (the same lock as
+  the Bone panel's Lock weights). Clicking a bone's group selects the bone, as
+  clicking a group does in Blender's Weight Paint; clicking a group without a
+  bone makes it the **active group** (`S.group`, used while no bone is
+  selected), and Weight painting paints it. **Add group** makes one without a
+  bone (named Group, Group.001…) and makes it active; **Remove group**
+  (`removeGroup`) takes the active one and its weights off every part, points
+  left with nothing going back to automatic; its Name field renames it
+  (`renameGroup`). A bone's group can't be removed or renamed here: it goes
+  with its bone and takes its name. Each is one undo step.
+- **Painting a group without a bone** changes only its own weight, with Auto
+  Normalize on or off (Auto Normalize keeps the bones adding up to 1 and
+  leaves such groups out, as Blender's applies to deform groups only), and
+  painting a bone leaves it as it is. A locked one can't be painted. Mirror
+  painting finds its other side by name (Mask.L ↔ Mask.R). Clean's closing up
+  scales the bones only. Deformation never sees these groups.
+- Groups without a bone, their names, locks and weights are saved with the
+  model. Open in Blender doesn't carry them yet: Blender gets the bones'
+  weights, and a part changed in Blender comes back with Blender's bone
+  weights only, so its masks are lost (parts not changed there keep theirs).
 - Stored weights (`mesh.vdata.skin`, `{point: [[group, weight], …]}`) are read
   and written through the Weight Manager (`setStoredWeights`,
   `clearStoredWeights`, `remapStoredWeights`, `readStoredWeights`). They are kept

@@ -19,6 +19,7 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 - Blur, Average and Smear weight brushes in 3D Nowdz, as in Blender. Blur replaces Smooth and softens evenly, however the brush crosses the model.
 - 3D Nowdz's weight Gradient can be Linear or Radial and fades back to the weights already there, without a hard edge where it ends. Gradient and Fill can now reach the whole model.
 - Invert, Clean, Levels, Quantize and Mirror for weights, in the Weight painting panel, as in Blender's Weights menu.
+- A Vertex groups list in 3D Nowdz's Bones mode, with a lock for each group. You can add, rename, remove and paint groups that move nothing, to use as masks.
 - Weight painting in 3D Nowdz gains Blender's options: Auto Normalize, Lock weights for a bone, Multi-Paint, Lock relative and Normalize all.
 - Zero weights in black, in 3D Nowdz's Bones panel, shows exactly which points a bone doesn't move at all.
 - Turn off Preserve volume in 3D Nowdz's Bones panel to bend joints Blender's default way; the Pose preview, your animation and Blender follow it.

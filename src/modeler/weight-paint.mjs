@@ -42,7 +42,7 @@
 import {completeSkin, autoWeights, otherSide, isMerged} from './armature.mjs';
 import {transformMesh, objectMatrix} from './mesh.mjs';
 import {setStoredWeights, clearStoredWeights, storedCount, storedWeights} from './weight-manager.mjs';
-import {autoNormalizeOn, isGroupLocked} from './vertex-groups.mjs';
+import {autoNormalizeOn, vertexGroups} from './vertex-groups.mjs';
 
 export const PAINT_MODES = Object.freeze(['draw', 'blur', 'smear', 'smooth', 'add', 'remove', 'set']);
 /** Blender's weight paint blends, in the order of its Blend menu. */
@@ -95,7 +95,10 @@ const weightIn = (pairs, bone) => pairs?.find(([b]) => b === bone)?.[1] ?? 0;
 export function mirrorBone(model, bone) {
   if (Array.isArray(bone)) { const other = bone.map(b => mirrorBone(model, b)); return other.every((b, i) => b === bone[i]) ? bone : other; }
   const name = model.bones.find(b => b.id === bone)?.name;
-  return model.bones.find(b => b.name === otherSide(name ?? ''))?.id ?? bone;
+  if (name !== undefined) return model.bones.find(b => b.name === otherSide(name))?.id ?? bone;
+  // A group without a bone: the one named for the other side (Mask.L ↔ Mask.R), as Blender's Flip Names.
+  const groups = model.groups ?? [], own = groups.find(g => g.id === bone && g.bone === undefined);
+  return own ? groups.find(g => g.bone === undefined && g.name === otherSide(own.name))?.id ?? bone : bone;
 }
 
 /** Hand off (not in Blender): where the painted bone moved a point on its own, lowering it gives
@@ -126,7 +129,8 @@ export function startStroke(model, part, bone, {accumulate = true} = {}) {
     for (let k = 0; k < 4; k++) if (w.bones[v * 4 + k] && w.bones[v * 4 + k] !== b && w.weights[v * 4 + k] > 0) pairs.push([w.bones[v * 4 + k], w.weights[v * 4 + k]]);
     return pairs;
   };
-  const locked = new Set(model.bones.filter(b => isGroupLocked(model, b.id)).map(b => b.id));
+  // Every locked group, bones' and others' (a locked mask can't be painted either).
+  const locked = new Set(vertexGroups(model).filter(g => g.lock).map(g => g.id));
   return {model, part, bone, skin, neighbours, fallback, bones: new Set(model.bones.map(b => b.id)), locked, autoNormalize: autoNormalizeOn(model), handOff: handOffOn(model),
     // Accumulate (see reached); each changed point's stored weights from before the stroke, for its undo step.
     accumulate, start: new Map(), alpha: new Map(), before: new Map(), touched: new Set(),
@@ -219,7 +223,8 @@ export function paintPoint(stroke, v, mode, amount, {bone = stroke.bone, value =
   // A locked group can't be painted (Blender refuses too).
   if (listOf(bone).some(b => stroke.locked?.has(b))) return false;
   if (Array.isArray(bone)) { if (bone.length > 1) return paintSeveral(stroke, v, brush, amount, bone); bone = bone[0]; }
-  if (stroke.autoNormalize === false) return paintAlone(stroke, v, brush, amount, bone);
+  // Auto Normalize keeps the bones adding up to 1; a group without a bone is painted on its own, as in Blender.
+  if (stroke.autoNormalize === false || !stroke.bones.has(bone)) return paintAlone(stroke, v, brush, amount, bone);
   // Weights in groups without a bone move nothing: painting a bone leaves them as they are.
   const aside = (skin[v] ?? []).filter(([b]) => !stroke.bones.has(b)), all = (skin[v] ?? []).filter(([b]) => stroke.bones.has(b));
   // A merged bone's weights are frozen, as are a locked group's: painting another bone shares only what they leave.

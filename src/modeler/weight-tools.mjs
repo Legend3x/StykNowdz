@@ -50,18 +50,20 @@ export function quantizeWeight(w, steps = 4) {
 }
 
 /** A point's weights without those at or below `limit` (locked bones kept). With `keepSingle` a point
- * keeps its largest rather than none. With `normalize` the remaining unlocked ones are scaled to the
- * share they and the removed ones had. Returns the same array when nothing goes. */
-export function cleanPairs(pairs, {limit = 0, keepSingle = false, locked = new Set(), normalize = false} = {}) {
+ * keeps its largest rather than none. With `normalize` the remaining unlocked ones in `deform` (the
+ * bones; every group when not given) are scaled to the share the unlocked deform ones had, so groups
+ * without a bone keep their own weights. Returns the same array when nothing goes. */
+export function cleanPairs(pairs, {limit = 0, keepSingle = false, locked = new Set(), normalize = false, deform = null} = {}) {
   const gone = pairs.filter(([b, w]) => !locked.has(b) && w <= limit);
   if (!gone.length) return pairs;
   let kept = pairs.filter(p => !gone.includes(p));
   if (!kept.length && keepSingle) kept = [gone.reduce((a, p) => (p[1] > a[1] ? p : a))];
   if (!normalize) return kept;
-  const free = kept.filter(([b]) => !locked.has(b)), had = total(pairs.filter(([b]) => !locked.has(b))), now = total(free);
+  const scaled = ([b]) => !locked.has(b) && (!deform || deform.has(b));
+  const had = total(pairs.filter(scaled)), now = total(kept.filter(scaled));
   if (!(now > 0)) return kept;
   const scale = had / now;
-  return kept.map(([b, w]) => [b, locked.has(b) ? w : w * scale]);
+  return kept.map(p => (scaled(p) ? [p[0], p[1] * scale] : p));
 }
 
 /** A point's weights as its mirror image has them: each bone exchanged for its other side's (`flip`). */

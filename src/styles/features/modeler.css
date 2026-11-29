@@ -239,6 +239,17 @@
   .modeler-paint-bar .modeler-paint-toggle { inline-size: auto; padding-inline: 8px; gap: 5px; }
   .modeler-paint-bar .modeler-paint-toggle svg { inline-size: 16px; block-size: 16px; }
   .modeler-paint-bar .modeler-spacer { flex: 1; }
+  /* Vertex groups list (Bones mode). */
+  .modeler-group-list { display: flex; flex-direction: column; gap: 1px; max-block-size: 240px; overflow-y: auto; margin-block: 4px; border: 1px solid var(--line-control); border-radius: var(--radius-sm); padding: 2px; }
+  .modeler-group-row { display: flex; align-items: center; gap: 4px; border-radius: var(--radius-sm); }
+  .modeler-group-row.is-active { background: var(--surface-selected); }
+  .modeler-group-name { flex: 1; min-inline-size: 0; display: flex; align-items: center; justify-content: flex-start; gap: 6px; padding: 3px 6px; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; border-radius: var(--radius-sm); }
+  .modeler-group-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .modeler-group-name svg { inline-size: 14px; block-size: 14px; flex: none; opacity: .75; }
+  .modeler-group-row.is-active .modeler-group-name { color: var(--accent-text-strong); font-weight: 600; }
+  .modeler-group-tag { font-size: .75em; opacity: .7; white-space: nowrap; }
+  .modeler-group-lock { inline-size: 26px; block-size: 26px; padding: 0; flex: none; }
+  .modeler-group-lock[aria-pressed="true"] { color: var(--accent-text-strong); }
   .modeler-paint-presets { display: inline-flex; gap: 2px; padding: 1px; border: 1px solid var(--line-control); border-radius: var(--radius-sm); }
   .modeler-paint-presets .modeler-paint-preset { inline-size: 28px; block-size: 28px; padding: 0; justify-content: center; border-radius: var(--radius-sm); }
   .modeler-paint-presets .modeler-paint-preset svg { inline-size: 16px; block-size: 16px; }

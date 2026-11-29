@@ -25,7 +25,7 @@ import {GRADIENT_TYPES, MIRROR_WAYS, gradientFactor, gradientWeight, invertWeigh
 import {startStroke, startDab, paintPoint, pointsAround, dabAverage, weightAt, clearPainted, paintedCount, mirrorBone, PAINT_MODES, BLENDS, invertedBrush, handOffOn, groupWeightIn} from './weight-paint.mjs';
 import {remapStoredWeights, normalizeStoredWeights, setStoredWeights, clearStoredWeights, storedWeights} from './weight-manager.mjs';
 import {pointerSample, spacedDabs, facesViewer, smearSource} from './paint-stroke.mjs';
-import {autoNormalizeOn, isGroupLocked, setGroupLock} from './vertex-groups.mjs';
+import {autoNormalizeOn, isGroupLocked, setGroupLock, vertexGroups, groupOf, groupName, addGroup, renameGroup, removeGroup} from './vertex-groups.mjs';
 import {poseFrames, posedBy, posedMesh, turnBone, axisAngle, isPosed} from './pose.mjs';
 import {defaultCamera, cameraFrame, VIEWS, paint, pickPolygon, insidePolygon, segmentPixelDistance, VIEW_COLORS, openOf, referenceCorners} from './viewport.mjs';
 import {createDepthPass} from './depth-pass.mjs';
@@ -821,10 +821,14 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   // ---------- weight painting ----------
   const brush = () => S.brush ??= {on: false, mode: 'draw', blend: 'mix', radius: 60, strength: .5, value: 1, falloff: 'smooth', seen: true};
   /** Paint what the selected bone moves, in the colours of "Show what the selected bone moves". */
-  /** The bones being painted: the selected one, or with Multi-Paint every selected bone (by id). */
-  const paintBones = () => { const ids = model.bones.filter(b => S.bones.has(b.id)).map(b => b.id); return brush().multi && ids.length > 1 ? ids : ids[0]; };
-  /** The locked groups (vertex-groups.mjs), for painting and Lock relative. */
-  const lockedGroups = () => new Set(model.bones.filter(b => isGroupLocked(model, b.id)).map(b => b.id));
+  /** The active group without a bone (picked in Vertex groups), while no bone is selected: what painting changes then. */
+  const activeGroup = () => { if (S.bones.size || S.group == null) return null; const g = groupOf(model, S.group); return g && g.bone === undefined ? g.id : null; };
+  /** The groups being painted: the selected bone, or with Multi-Paint every selected bone, else the active group without a bone (by id). */
+  const paintBones = () => { const ids = model.bones.filter(b => S.bones.has(b.id)).map(b => b.id); return brush().multi && ids.length > 1 ? ids : ids[0] ?? activeGroup() ?? undefined; };
+  /** A group's name by id (a bone's, or a group's own). */
+  const nameOfGroup = id => { const g = groupOf(model, id); return g ? groupName(model, g) : ''; };
+  /** The locked groups (vertex-groups.mjs), bones' and others', for painting and Lock relative. */
+  const lockedGroups = () => new Set(vertexGroups(model).filter(g => g.lock).map(g => g.id));
   /** A weight paint option stored with the model (weightPaint: only what differs from the default, on). */
   function setPaintOption(key, on) {
     commit(() => {
@@ -843,6 +847,31 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     let n = 0;
     commit(() => { for (const q of model.parts) if (!S.parts.size || S.parts.has(q.id)) n += normalizeStoredWeights(q.mesh, {deform: new Set(model.bones.map(b => b.id)), locked}); S.cache.clear(); });
     toast(t("modeler.normalizedAll", {count: n}));
+  }
+  /** Blender's Vertex Groups list (vertex-groups.mjs): every group, a bone's or one without a bone, with its lock.
+   * Picking a bone's group selects the bone (as clicking a group does in Blender's Weight Paint); picking another
+   * makes it the group painting changes. Groups without a bone can be added, renamed and removed. */
+  function vertexGroupsPanel() {
+    const groups = vertexGroups(model), active = S.bones.size === 1 ? [...S.bones][0] : activeGroup(), activePlain = activeGroup();
+    const pick = g => { if (g.bone !== undefined) { S.bones = new Set([g.id]); S.group = null; } else { S.bones = new Set(); S.group = g.id; } S.cache.clear(); refresh(); };
+    const rows = groups.map(g => {
+      const name = groupName(model, g), plain = g.bone === undefined, on = g.id === active;
+      const lock = iconButton(g.lock ? 'lock' : 'unlock', t(g.lock ? "modeler.groupUnlock" : "modeler.groupLock", {group: name}), () => { commit(() => { setGroupLock(model, g.id, !g.lock); S.cache.clear(); }); renderPaintTools(); }, 'modeler-group-lock');
+      lock.setAttribute('aria-pressed', String(Boolean(g.lock))); lock.dataset.groupLock = String(g.id);
+      return el('div', {class: `modeler-group-row${on ? ' is-active' : ''}`, role: 'listitem'}, [
+        el('button', {type: 'button', class: 'modeler-group-name', 'aria-current': on ? 'true' : null, 'data-group': String(g.id), title: plain ? t("modeler.groupNoBoneHint") : t("modeler.groupOfBoneHint"), onclick: () => pick(g)},
+          [glyph(plain ? 'layers' : 'joints'), el('span', {text: name})]),
+        plain ? el('span', {class: 'modeler-group-tag', text: t("modeler.groupNoBone")}) : null,
+        lock]);
+    });
+    return [
+      el('p', {class: 'modeler-hint', text: groups.length ? t("modeler.vertexGroupsHint") : t("modeler.vertexGroupsNone")}),
+      groups.length ? el('div', {class: 'modeler-group-list', role: 'list', 'aria-label': t("modeler.vertexGroups")}, rows) : null,
+      actions([[t("modeler.groupAdd"), () => { commit(() => { const g = addGroup(model, t("modeler.groupDefaultName")); S.bones = new Set(); S.group = g.id; S.cache.clear(); }); }, t("modeler.groupAddHint")],
+        ...(activePlain !== null ? [[t("modeler.groupRemove"), () => { let n = 0; commit(() => { n = removeGroup(model, activePlain) ?? 0; S.group = null; S.cache.clear(); }); toast(t("modeler.groupRemoved", {count: n})); }, t("modeler.groupRemoveHint")]] : [])]),
+      activePlain !== null ? el('label', {class: 'modeler-field modeler-wide'}, [el('span', {text: t("modeler.name")}), el('input', {type: 'text', value: nameOfGroup(activePlain), maxlength: '120', 'data-group-name': '',
+        onchange: e => commit(() => { renameGroup(model, activePlain, e.target.value); })})]) : null,
+    ];
   }
   /** Blender's Weights menu (weight-tools.mjs), on the picked points, else the highlighted parts, else the whole model. */
   const weightToolOptions = () => S.weightTools ??= {limit: .01, keepSingle: true, offset: 0, gain: 1, steps: 4, mirror: 'swap'};
@@ -876,13 +905,13 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   }
   /** Clean: every bone's weights at or below Limit leave the points (locked bones stay); with Auto Normalize the rest close up. */
   function cleanWeights() {
-    const W = weightToolOptions(), locked = lockedGroups(), normalize = autoNormalizeOn(model), {parts, has} = weightToolParts();
+    const W = weightToolOptions(), locked = lockedGroups(), normalize = autoNormalizeOn(model), {parts, has} = weightToolParts(), deform = new Set(model.bones.map(b => b.id));
     const changes = [];
     for (const q of parts) {
       const skin = completeSkin(model, q);
       q.mesh.verts.forEach((_, v) => {
         if (!has(q, v) || !skin[v]?.length) return;
-        const next = cleanPairs(skin[v], {limit: W.limit, keepSingle: W.keepSingle, locked, normalize});
+        const next = cleanPairs(skin[v], {limit: W.limit, keepSingle: W.keepSingle, locked, normalize, deform});
         if (next !== skin[v]) changes.push([q, v, next]);
       });
     }
@@ -917,13 +946,14 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     if (changes.length) commit(() => { for (const [q, v, next] of changes) setStoredWeights(q.mesh, v, next); S.cache.clear(); });
     toast([t("modeler.weightToolDone", {tool: t("modeler.weightTool.mirror"), count: changes.length}), alone ? t("modeler.weightMirrorAlone", {count: alone}) : '', held ? t("modeler.weightMirrorLocked", {count: held}) : ''].filter(Boolean).join(' '));
   }
+  /** `bone`: the bone (or first of several) being painted, or a group without a bone ({id, name}). */
   function weightPaintTools(bone) {
-    const B = brush(), painted = model.parts.reduce((n, q) => n + paintedCount(q), 0);
-    if (isMerged(bone)) return [el('p', {class: 'modeler-hint', text: t("modeler.mergedNoPaint", {bone: bone.name})})];
-    const lockedNow = model.bones.filter(b => S.bones.has(b.id) && isGroupLocked(model, b.id));
+    const B = brush(), painted = model.parts.reduce((n, q) => n + paintedCount(q), 0), plain = !boneById(bone.id);
+    if (!plain && isMerged(bone)) return [el('p', {class: 'modeler-hint', text: t("modeler.mergedNoPaint", {bone: bone.name})})];
+    const lockedNow = plain ? (isGroupLocked(model, bone.id) ? [bone] : []) : model.bones.filter(b => S.bones.has(b.id) && isGroupLocked(model, b.id));
     if (lockedNow.length) return [el('p', {class: 'modeler-hint', text: t("modeler.lockedNoPaint", {bone: lockedNow.map(b => b.name).join(', ')})})];
     return [
-      el('p', {class: 'modeler-hint', text: t("modeler.weightPaintHint", {bone: [].concat(paintBones() ?? bone.id).map(id => boneById(id)?.name).join(' + ')})}),
+      el('p', {class: 'modeler-hint', text: plain ? t("modeler.groupPaintHint", {group: bone.name}) : t("modeler.weightPaintHint", {bone: [].concat(paintBones() ?? bone.id).map(nameOfGroup).join(' + ')})}),
       el('button', {type: 'button', class: 'modeler-button modeler-toggle', 'aria-pressed': String(B.on), onclick: () => setPainting(!B.on)}, B.on ? t("modeler.weightPaintStop") : t("modeler.weightPaintStart")),
       B.on ? el('p', {class: 'modeler-hint', text: t("modeler.paintToolsWhere")}) : null,
       el('p', {class: 'modeler-hint', text: S.parts.size ? t("modeler.paintMaskOn", {count: S.parts.size}) : t("modeler.paintMaskOff")}),
@@ -978,7 +1008,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
         el('input', {type: 'range', min: String(min), max: String(max), step: String(step), value: String(v), oninput: e => { set(Number(e.target.value)); shown.textContent = format(Number(e.target.value)); draw(); }}), shown]);
     };
     const toggle = (name, label, pressed, onclick, title) => { const b = iconButton(name, title ?? label, onclick, 'modeler-paint-toggle'); b.setAttribute('aria-label', label); b.setAttribute('aria-pressed', String(Boolean(pressed))); b.append(el('span', {text: label})); return b; };
-    const painting = [].concat(paintBones() ?? []).map(boneById).filter(Boolean), brushTool = BRUSH_TOOLS.includes(B.mode), amount = ['draw', 'gradient', 'fill'].includes(B.mode);
+    const painting = [].concat(paintBones() ?? []).map(id => ({name: nameOfGroup(id)})).filter(g => g.name), brushTool = BRUSH_TOOLS.includes(B.mode), amount = ['draw', 'gradient', 'fill'].includes(B.mode);
     const preset = B.mode === 'draw' ? drawPreset(B) : null;
     const gap = () => el('span', {class: 'modeler-paint-divider', 'aria-hidden': 'true'});
     paintBar.replaceChildren(...[
@@ -1036,8 +1066,10 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     if (on) S.weights = true;
     renderProps(); renderPaintTools(); setStatus(); draw();
   }
-  const paintingNow = () => S.mode === 'bones' && brush().on && (S.bones.size === 1 || (brush().multi && S.bones.size > 1))
-    && model.bones.every(b => !S.bones.has(b.id) || (!isMerged(b) && !isGroupLocked(model, b.id)));
+  const paintingNow = () => S.mode === 'bones' && brush().on && ((S.bones.size === 1 || (brush().multi && S.bones.size > 1))
+    && model.bones.every(b => !S.bones.has(b.id) || (!isMerged(b) && !isGroupLocked(model, b.id)))
+    // Or a group without a bone, picked in Vertex groups (not while locked).
+    || activeGroup() !== null && !isGroupLocked(model, S.group));
   /** The surface point under the pointer (on the shown, smoothed shape), or null; `hitPart`
    * learns which part it is on. */
   function surfaceAt(x, y, hitPart = null) {
@@ -1449,6 +1481,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
         model.bones.length ? actions([[S.posing ? t("modeler.poseStop") : t("modeler.poseStart"), () => setPosing(!S.posing), t("modeler.poseHint")],
           ...(S.posing && isPosed(S.pose) ? [[t("modeler.poseReset"), resetPose]] : [])]) : null,
         el('p', {class: 'modeler-hint', text: S.posing ? t("modeler.poseStatus") : t("modeler.bonesHint")})]));
+      blocks.push(section(t("modeler.vertexGroups"), vertexGroupsPanel()));
       const merged = bone && isMerged(bone);
       if (bone) blocks.push(section(t("modeler.bone"), [
         el('p', {class: 'modeler-hint modeler-state-line'}, [badgeOf(t(`modeler.layer.${boneState(bone)}`), boneState(bone)), ' ', t(`modeler.layer.${boneState(bone)}Hint`)]),
@@ -1471,7 +1504,8 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
           ['', ...FACE_CUTS].map(c => el('option', {value: c, text: t(c ? `modeler.faceCut.${c}` : "modeler.faceCut.none"), selected: (bone.cut ?? '') === c})))]) : null,
         el('p', {class: 'modeler-hint', text: t("modeler.sideNamesHint")})]));
       const multi = !bone && brush().multi && S.bones.size > 1 ? model.bones.find(b => S.bones.has(b.id)) : null;
-      if (bone || multi) blocks.push(section(t("modeler.weightPaint"), weightPaintTools(bone ?? multi)));
+      const plain = !bone && !multi && activeGroup() !== null ? {id: S.group, name: nameOfGroup(S.group)} : null;
+      if (bone || multi || plain) blocks.push(section(t("modeler.weightPaint"), weightPaintTools(bone ?? multi ?? plain)));
     }
     // Blender tools, where the desktop app can run Blender's engine.
     if (desktop()?.runBlenderEngine && S.mode === 'object') blocks.push(section(t("modeler.blenderTools"), blenderTools(p)));
@@ -1551,7 +1585,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     const ctx = canvas.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     frame = cameraFrame(S.camera, w, h);
     const items = [];
-    const showWeights = S.mode === 'bones' && (S.weights || paintingNow()) && (S.bones.size === 1 || (brush().multi && S.bones.size > 1)) && model.bones.length;
+    const showWeights = S.mode === 'bones' && (S.weights || paintingNow()) && (S.bones.size === 1 || (brush().multi && S.bones.size > 1) || activeGroup() !== null) && (model.bones.length || activeGroup() !== null);
     // Multi-Paint shows the bones' sum (their average without Auto Normalize); Lock relative leaves out locked bones.
     const bone = showWeights ? paintBones() : 0, shownAs = {average: Array.isArray(bone) && !autoNormalizeOn(model), relative: S.lockRelative ? lockedGroups() : null};
     for (const p of model.parts) {
