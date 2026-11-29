@@ -11,6 +11,7 @@
 // node tests/support/weight-golden.mjs dump F  → writes the full results to F (for a side-by-side diff)
 // node tests/support/weight-golden.mjs         → lists which results changed
 import {readFileSync, writeFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import {readModel, evaluatePart, emptyModel, addPart} from '../../src/modeler/model.mjs';
 import {partWeights, addBone, skinningMethod} from '../../src/modeler/armature.mjs';
 import {poseFrames, posedMesh, axisAngle} from '../../src/modeler/pose.mjs';
@@ -18,7 +19,6 @@ import {startStroke, paintPoint} from '../../src/modeler/weight-paint.mjs';
 import {mergeBone} from '../../src/modeler/layers.mjs';
 import {skeletonFile, readSkeletonFile, applySkeleton} from '../../src/modeler/skeleton-file.mjs';
 import {exportGlb, importGltf} from '../../src/modeler/gltf-format.mjs';
-import {stageOf, evaluateOnStage} from './stage-pose.mjs';
 
 export const FIXTURE = new URL('../fixtures/weight-golden.json', import.meta.url);
 const bone = (model, name) => model.bones.find(b => b.name === name)?.id;
@@ -44,8 +44,6 @@ export function fixedPose(model) {
   return pose;
 }
 
-/** The stage figure's points in that pose ([x, y] per vertex, figure space). */
-export const stagedOf = model => { const stage = stageOf(model); return [...evaluateOnStage(stage, fixedPose(stage.model)).positions]; };
 
 /** Every part's points moved by a fixed pose (the modeler's Pose preview). */
 export function posedOf(model) {
@@ -92,7 +90,6 @@ export async function goldenResults() {
     const model = await example(name);
     out[`${name}.weights`] = weightsOf(model);
     out[`${name}.posed`] = posedOf(model);
-    out[`${name}.stage`] = stagedOf(model);
     out[`${name}.gltf`] = storedOf(modelFromGltf(exportGlb(model)));
   }
   const painted = await example('juniper');
@@ -147,9 +144,12 @@ export function sameSummary(a, b, tolerance = 1e-6) {
  * are single precision and may differ in their last digit between Node versions; else 0.000001. */
 export const toleranceOf = key => (key.endsWith('.stage') ? 1e-2 : 1e-6);
 
-if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1]) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const results = await goldenResults();
-  if (process.argv[2] === 'write') writeFileSync(FIXTURE, JSON.stringify(Object.fromEntries(Object.entries(results).map(([k, v]) => [k, summaryOf(v)])), null, 2) + '\n');
+  // Writing keeps the recorded `.stage` results, which nothing here computes until the engine port (docs/RUST-PORT.md).
+  const recorded = JSON.parse(readFileSync(FIXTURE, 'utf8')), summaries = Object.fromEntries(Object.entries(results).map(([k, v]) => [k, summaryOf(v)]));
+  const written = Object.fromEntries(Object.keys(recorded).filter(k => k.endsWith('.stage') || k in summaries).map(k => [k, summaries[k] ?? recorded[k]]));
+  if (process.argv[2] === 'write') writeFileSync(FIXTURE, JSON.stringify({...written, ...summaries}, null, 2) + '\n');
   else if (process.argv[2] === 'dump') writeFileSync(process.argv[3], JSON.stringify(results));
   else {
     const expected = JSON.parse(readFileSync(FIXTURE, 'utf8'));

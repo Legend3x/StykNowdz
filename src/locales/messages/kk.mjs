@@ -6317,7 +6317,7 @@ const messages = {
   "desktop.updates.windowsSetupRequired": "Автоматты жаңартуларды қосу үшін StykNowdz қолданбасын Windows Setup орнатқышымен орнатыңыз.",
   "desktop.updates.retryConnection": "Жаңартуды аяқтау мүмкін болмады. Қосылымыңызды тексеріп, қайталап көріңіз.",
   "settings.privacyLede": "Анонимді статистика бізге нені жылдамдату және нені түзету керегін көрсетеді.",
-  "privacy.notice.text": "StykAnimate жылдамдық пен ақаулы жабылулар туралы анонимді статистика жібереді. Анимацияларыңыздан ештеңе жіберілмейді.",
+  "privacy.notice.text": "StykNowdz жылдамдық пен ақаулы жабылулар туралы анонимді статистика жібереді. Анимацияларыңыздан ештеңе жіберілмейді.",
   "privacy.notice.details": "Не жіберіледі",
   "privacy.notice.turnOff": "Өшіру",
   "privacy.notice.ok": "Жарайды",
@@ -6330,7 +6330,7 @@ const messages = {
   "privacy.seeReport": "Соңғы есепті көру",
   "privacy.note": "Құпиялық туралы ескертпе",
   "privacy.reportTitle": "Соңғы есеп",
-  "privacy.reportIntro": "StykAnimate соңғы рет жіберген және жіберуді күтіп тұрған деректер дәл осындай.",
+  "privacy.reportIntro": "StykNowdz соңғы рет жіберген және жіберуді күтіп тұрған деректер дәл осындай.",
   "privacy.nothingSent": "Әзірге ештеңе жіберілген жоқ."
 };
 for (const message of Object.values(messages)) if (typeof message === 'object') Object.freeze(message);

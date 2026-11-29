@@ -117,7 +117,7 @@ try {
   // The browser can find the new version by itself the moment it is served, and the notice closes after ten seconds:
   // it is watched for from here on, whenever it comes (looking for it only later missed it most of the time).
   await page.evaluate(() => {
-    const told = () => document.body.textContent.includes('A new version of StykAnimate is ready');
+    const told = () => document.body.textContent.includes('A new version of StykNowdz is ready');
     window.__updateNotice = told();
     new MutationObserver(() => { if (told()) window.__updateNotice = true; }).observe(document.body, {subtree: true, childList: true, characterData: true});
   });

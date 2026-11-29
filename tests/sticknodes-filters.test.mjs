@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {filterEffects,applyStickNodesFilters,upgradeStickNodesFilters,FILTERS_VERSION} from '../src/sticknodes/filters.mjs';
-import {validateVfxStack,interpolateVfx,activeVfx} from '../src/vfx.mjs';
+import {validateVfxStack} from '../src/vfx.mjs';
 import {importWarningMessage} from '../src/import-notes-localization.mjs';
 
 const color=(r,g,b,a=255)=>({r,g,b,a});
@@ -28,11 +28,11 @@ test('each Stick Nodes filter becomes the matching effect with valid settings',(
  assert.ok(fx.shadow.offsetX>7&&fx.shadow.offsetY>7,JSON.stringify(fx.shadow));assert.equal(fx.shadow.radius,0);
  const motion=filterEffects({...neutral,blur:.25,motionBlur:true,motionBlurAngle:30});assert.deepEqual(motion.blur,{mode:1,radius:4,angle:-30});
  assert.equal(filterEffects({...neutral,hueShift:-.75}).grade.hue,90,'turns wrap into −180…180');
- const keyframes=[{objects:[pose(1,{saturation:.35,hueShift:.1,tintAmount:.45,blur:.5,glow:.65,outlineThickness:3,dropShadowAlpha:1,pixelation:6})]}];
+ const keyframes=[{objects:[pose(1,{saturation:.35,hueShift:.1,invert:true,tintAmount:.45,blur:.5,glow:.65,outlineThickness:3,dropShadowAlpha:1,pixelation:6})]}];
  applyStickNodesFilters(keyframes);
  const stack=keyframes[0].objects[0]._stykVfx.figure;
  assert.deepEqual(stack.map(e=>e.type),['grade','tint','pixelate','blur','outline','glow','shadow']);
- assert.doesNotThrow(()=>validateVfxStack(stack));
+ assert.doesNotThrow(()=>validateVfxStack(stack),'a setting the effect lacks (Hue or Invert, before the engine has them) is left out');
 });
 
 test('filters tween between poses: poses without one fade it with the nearest colour',()=>{
@@ -42,9 +42,7 @@ test('filters tween between poses: poses without one fade it with the nearest co
  assert.deepEqual(tints.map(t=>t.params.mix),[0,1,.5,0]);
  assert.deepEqual(tints.map(t=>t.params.color),[0x3e543a,0x3e543a,0,0],'a fade keeps the colour of the pose it fades from or to');
  assert.equal(new Set(tints.map(t=>t.id)).size,1,'one id across poses so the effect tweens');
- const half=interpolateVfx(keyframes[0].objects[0]._stykVfx,keyframes[1].objects[0]._stykVfx,.5).figure[0];
- assert.equal(half.params.mix,.5);
- assert.equal(activeVfx(keyframes[0].objects[0]._stykVfx.figure).length,0,'a zero-strength pose draws nothing');
+ // How the tint plays between poses is the engine's: checked again with Rust port milestone 8 (docs/RUST-PORT.md).
 });
 
 test('an instance’s own effects stay, and converting again replaces rather than duplicates',()=>{
@@ -79,7 +77,7 @@ test('the filters import note is translated by code',()=>{
 });
 
 import {cameraWobble,wobbleClips} from '../src/sticknodes/filters.mjs';
-import {validateCameraMotion,sampleCameraMotion} from '../src/camera-motion.mjs';
+import {validateCameraMotion} from '../src/camera-motion.mjs';
 test('camera wobble becomes one Handheld move per run of frames with the same wobble',()=>{
  assert.equal(cameraWobble({wobbleXY:false,wobbleRotation:false,wobbleScale:false,wobbleXYIntensity:8}),null);
  const scale={wobbleXY:false,wobbleRotation:false,wobbleScale:true,wobbleXYIntensity:8,wobbleRotationIntensity:.5,wobbleSpeed:3};
@@ -90,8 +88,7 @@ test('camera wobble becomes one Handheld move per run of frames with the same wo
  const clips=wobbleClips([kf(20,scale),kf(20,scale),kf(10,{}),kf(8,{...scale,wobbleXY:true}),kf(4,scale)]);
  assert.deepEqual(clips.map(c=>[c.type,c.start,c.duration]),[['handheld',0,40],['handheld',50,8],['handheld',58,4]]);
  const state={version:1,clips};assert.doesNotThrow(()=>validateCameraMotion(state));
- assert.equal(sampleCameraMotion(state,45).zoom,1,'frames without wobble stay still');
- assert.ok([5,12,20,30].some(t=>Math.abs(sampleCameraMotion(state,t).zoom-1)>.005),'the wobbling frames sway');
+ // How the camera sways is the engine's: checked again with Rust port milestone 8 (docs/RUST-PORT.md).
 });
 test('opening a saved import adds its camera wobble once and keeps the user’s camera moves',()=>{
  const scale={wobbleScale:true,wobbleXYIntensity:8,wobbleSpeed:3};

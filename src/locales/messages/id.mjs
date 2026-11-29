@@ -6276,7 +6276,7 @@ const messages = {
   "desktop.updates.windowsSetupRequired": "Pasang StykNowdz menggunakan program pemasang Windows Setup untuk mengaktifkan pembaruan otomatis.",
   "desktop.updates.retryConnection": "Pembaruan tidak dapat diselesaikan. Periksa koneksi dan coba lagi.",
   "settings.privacyLede": "Statistik anonim menunjukkan kepada kami apa yang perlu dipercepat dan apa yang perlu diperbaiki.",
-  "privacy.notice.text": "StykAnimate mengirim statistik anonim tentang kecepatan dan crash. Tidak ada apa pun dari animasi Anda.",
+  "privacy.notice.text": "StykNowdz mengirim statistik anonim tentang kecepatan dan crash. Tidak ada apa pun dari animasi Anda.",
   "privacy.notice.details": "Apa yang dikirim",
   "privacy.notice.turnOff": "Matikan",
   "privacy.notice.ok": "OK",
@@ -6289,7 +6289,7 @@ const messages = {
   "privacy.seeReport": "Lihat laporan terakhir",
   "privacy.note": "Catatan privasi",
   "privacy.reportTitle": "Laporan terakhir",
-  "privacy.reportIntro": "Inilah persis yang terakhir dikirim StykAnimate, dan yang sedang menunggu untuk dikirim.",
+  "privacy.reportIntro": "Inilah persis yang terakhir dikirim StykNowdz, dan yang sedang menunggu untuk dikirim.",
   "privacy.nothingSent": "Belum ada yang dikirim."
 };
 for (const message of Object.values(messages)) if (typeof message === 'object') Object.freeze(message);

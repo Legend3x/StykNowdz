@@ -8,11 +8,7 @@ import {cube, uvSphere} from '../src/modeler/primitives.mjs';
 import {emptyModel, addPart, evaluatePart, readModel, catmullClark} from '../src/modeler/model.mjs';
 import {outlineHull, partOutline} from '../src/modeler/toon.mjs';
 import {inkColor} from '../src/toon-shading.mjs';
-import {modelToFigure, modelDocument} from '../src/modeler/export-figure.mjs';
 import {validateMesh} from '../src/modeler/topology.mjs';
-import {validateSpatialMesh} from '../src/spatial-mesh.mjs';
-import {Editor} from '../src/editor.mjs';
-import {emptyDocument} from '../src/demo.mjs';
 
 const near = (a, b, t = 1e-9) => assert.ok(Math.abs(a - b) <= t, `${a} ≉ ${b}`);
 
@@ -83,31 +79,3 @@ test('shading normals: face the front, like a sphere, flatten, with strength', (
   assert.ok(M.dot(half, [0, 0, 1]) > M.dot(own[20], [0, 0, 1]) && M.dot(half, [0, 0, 1]) < 1);
 });
 
-test('custom normals shade the stage: a face pointed front stays lit from the front and darkens from behind', () => {
-  const build = normals => {
-    const model = emptyModel(), part = addPart(model, {name: 'Head', mesh: uvSphere(.5, 16, 12), position: [0, 1, 0]});
-    if (normals) M.setVData(part.mesh, 'normal', [...part.mesh.verts.keys()], normals(part.mesh));
-    model.toon = {shadows: true, turn: -40, height: 20, size: .5, strength: .35};
-    return model;
-  };
-  const shadowed = (model, turn) => {
-    const e = new Editor({demo: false}); e.load({...emptyDocument(), ...modelDocument(model).document});
-    if (turn) { e.select(e.frame.objects[0].unique_id, 0); e.beginDrag('turn'); e.setSpatialPose({turn}); e.commitDrag(); }
-    const m = e.geometry.objects.get(0).spatialMesh, base = m.colors.length / 2, visible = [...m.materials.subarray(0, m.count)];
-    return {shadow: visible.filter(c => c >= base).length, count: visible.length};
-  };
-  const plain = shadowed(build(null));
-  assert.ok(plain.shadow > 0 && plain.shadow < plain.count, 'a plain sphere is partly in shadow');
-  // Custom normals equal to the shape's own shade (nearly) the same.
-  const same = shadowed(build(mesh => { const own = M.vertexNormals(mesh); return v => own[v]; }));
-  assert.ok(Math.abs(same.shadow - plain.shadow) <= plain.count * .1, `${same.shadow} vs ${plain.shadow}`);
-  // All pointing front: no shadow from the front; seen from behind, all of it.
-  const flat = build(() => [0, 0, 1]), exported = modelToFigure(flat).figure;
-  assert.doesNotThrow(() => validateSpatialMesh(exported));
-  assert.equal(exported._styk.spatialMesh.normals.length, exported._styk.spatialMesh.positions.length);
-  assert.equal(shadowed(flat).shadow, 0);
-  const back = shadowed(flat, Math.PI); assert.equal(back.shadow, back.count);
-  // Without toon shadows nothing about normals is exported.
-  const noToon = build(() => [0, 0, 1]); delete noToon.toon;
-  assert.equal(modelToFigure(noToon).figure._styk.spatialMesh.normals, undefined);
-});

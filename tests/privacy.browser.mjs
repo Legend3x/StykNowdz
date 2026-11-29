@@ -11,7 +11,7 @@ const out = path.resolve('artifacts/privacy-browser');
 await mkdir(out, {recursive: true});
 const browser = await chromium.launch({channel: 'chrome', headless: true});
 const checks = [];
-const LINE = 'StykAnimate sends anonymous statistics about speed and crashes. Nothing from your animations.';
+const LINE = 'StykNowdz sends anonymous statistics about speed and crashes. Nothing from your animations.';
 const SENT = {lastSent: {v: 1, app: {version: '1.2.6', channel: 'stable'}, reports: [{kind: 'file', op: 'save', format: 'styk'}]}, waiting: [{kind: 'problem', type: 'error', times: 1}]};
 
 /**
@@ -140,7 +140,7 @@ try {
   report = page.locator('#privacy-report');
   await report.waitFor({state: 'visible'});
   assert.equal(await report.locator('.ui-dialog-title').textContent(), 'The last report');
-  assert.equal(await report.locator('.ui-dialog-desc').first().textContent(), 'This is exactly what StykAnimate last sent, and what is waiting to be sent.');
+  assert.equal(await report.locator('.ui-dialog-desc').first().textContent(), 'This is exactly what StykNowdz last sent, and what is waiting to be sent.');
   assert.equal(await report.locator('.privacy-report-empty').count(), 0);
   assert.deepEqual(JSON.parse(await report.locator('.privacy-report-json').textContent()), SENT, 'exactly what previewStats() returned');
   await report.locator('#privacy-report-copy').click();

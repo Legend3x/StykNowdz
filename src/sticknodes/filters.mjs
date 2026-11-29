@@ -70,7 +70,9 @@ function silenced(type,params){
  else if(type==='outline'||type==='shadow')p.opacity=0;else if(type==='glow')p.intensity=0;
  return p;
 }
-function effect(type,params){const base=createVfx(type,ID(type));return {...base,params:{...base.params,...params}};}
+/** An effect with the filter's settings. Only settings the effect has are kept: StykNowdz's Hue and Invert in Color
+ * grading wait for Rust port milestone 8 (docs/RUST-PORT.md), and come through by themselves once the effect has them. */
+function effect(type,params){const base=createVfx(type,ID(type));return {...base,params:{...base.params,...Object.fromEntries(Object.entries(params).filter(([key])=>Object.hasOwn(base.params,key)))}};}
 /** Every object's effect stack, by keyframe, for one timeline. Objects keep
  * any effects that are not Stick Nodes filters. Returns the number of poses changed. */
 export function applyStickNodesFilters(keyframes){

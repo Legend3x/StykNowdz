@@ -7,7 +7,8 @@ StykAnimate 1.3 moved the document, editing, drawing and exports from JavaScript
 - **Kept from StykNowdz:** the name, updates off, the release files, 3D Nowdz (`src/modeler/`), weight painting, the Blender link, and the interface around them. `src/model-workspace.mjs` connects the Model tab, Paint texture and the face panel to the app.
 - **Taken from StykAnimate:** every file the engine now owns (`src/editor.mjs` and the files it calls, effects, the renderer, loading). StykNowdz's changes to those files were set aside, because the engine has replaced the code they changed. They still exist on `main` (the table below says where) and come back one milestone at a time as Rust.
 - **Statistics are off.** StykAnimate 1.3 sends anonymous statistics to its own site. `desktop/service-config.json` has `"stats": false`, which `desktop/main.cjs` turns into `STYK_NO_STATS=1`.
-- **Features without an engine command yet are hidden or explain themselves.** Make 3D, Make free 3D joint and Make whole group 3D are left out of the figure menu. The face panel and Paint texture show "This StykNowdz feature isn't on the new engine yet" (`app.notOnEngineYet`). Each check looks for the editor command, so the feature comes back by itself when the command exists.
+- **Features without an engine command yet are hidden or explain themselves.** Make 3D, Make free 3D joint and Make whole group 3D are left out of the figure menu. The face panel and Paint texture show "This StykNowdz feature isn't on the new engine yet" (`app.notOnEngineYet`). Each check looks for the editor command, so the feature comes back by itself when the command exists. The Make 3D commands are also out of the command search (`src/ui/command-catalog.mjs`) until milestone 7, and Paint texture's session setup (`src/model-workspace.mjs`) until milestone 9.
+- **Stick Nodes import keeps only the settings an effect has.** StykAnimate's Color grading has no Hue or Invert, so those filters are left out until milestone 8 (`src/sticknodes/filters.mjs`).
 
 ## Where each set-aside change lives
 
@@ -27,6 +28,20 @@ StykAnimate 1.3 moved the document, editing, drawing and exports from JavaScript
 | Exports, the Blender link, the Windows app, a full check | `.github/workflows/build-windows.yml` | 10 |
 
 To see one of these changes on `main`: `git log main -- <file>`.
+
+## Tests waiting for their milestone
+
+These tests check what StykNowdz drew or edited on the stage through the JavaScript code the engine replaced, so they are not on this branch. Each stays on `main` and comes back in its milestone, rewritten to check the engine (`tests/support/owned-editor.mjs`). 3D Nowdz's own tests run here unchanged.
+
+| Milestone | Tests on `main` |
+| --- | --- |
+| 2 | `tests/authored-shapes.test.mjs` |
+| 3 | `tests/modeler.test.mjs`: "a model becomes a valid, posable 3D figure that faces the camera", "a toon-shaded, outlined model survives saving and reopening the project, and re-editing". `tests/modeler-layers.test.mjs`: "moving the origin keeps a placed, turned figure where it was on the stage", "between two keys a swap changes at the next key, never growing or shrinking", "on the stage a swap set is a choice…". `tests/modeler-uv.test.mjs`: "on the stage, every drawn corner of a textured face keeps the UV at its place…", "a saved animation keeps the model's textures and UVs…", "added to an animation, a textured model keeps its images and UVs in the figure". `tests/modeler-toon-art.test.mjs`: "custom normals shade the stage…" |
+| 4 | `tests/spatial-mesh-skinning.test.mjs`. `tests/skinning.test.mjs`: "the Pose preview bends … exactly as the stage does", "the two methods really differ on the stage at a bent joint", "a stage mesh may say linear, and nothing else". The weight-painting golden results' `.stage` entries (`tests/fixtures/weight-golden.json`), kept recorded: the engine must match them. |
+| 6 | `tests/face-rig.test.mjs`: "a model with a face reaches the stage…". `tests/modeler-face.test.mjs`: "face bone settings survive saving, symmetry and export, and become face controls", "on the stage face joints hide behind the head badge, and posing the jaw moves the chin" |
+| 7 | `tests/spatial-convert-group.test.mjs`, `tests/spatial-shared-controls.test.mjs`, `tests/spatial-convert.test.mjs`, `tests/squash.test.mjs`, `tests/movieclip-join-repair.test.mjs`; the Squash and stretch section in `tests/inspector-descriptors.test.mjs` |
+| 8 | `tests/sticknodes-filters.test.mjs`: how a filter tweens between poses, and how the camera wobble sways |
+| 9 | `tests/modeler-unwrap.test.mjs`: "Paint texture opens on an empty one-frame project the size of the texture" |
 
 ## Milestones
 

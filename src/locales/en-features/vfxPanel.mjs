@@ -355,7 +355,7 @@ export default Object.freeze({
   "vfxPanel.fadeOut": "Fade out",
   "vfxPanel.strength": "Strength",
   "vfxPanel.olderEffects": "From an older version",
-  "vfxPanel.olderEffectsTip": "Effects saved on poses by an older StykAnimate. They still work and keep their keys on the timeline.",
+  "vfxPanel.olderEffectsTip": "Effects saved on poses by an older StykNowdz. They still work and keep their keys on the timeline.",
   "vfxPanel.moreLabel": "More settings",
   // Notices on an effect, short and quiet.
   "vfxPanel.notice.reduced": "Drawn with fewer particles here, to keep the frame within its limits.",

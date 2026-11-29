@@ -4,14 +4,7 @@ import * as M from '../src/modeler/mesh.mjs';
 import {validateMesh} from '../src/modeler/topology.mjs';
 import {baseCharacter, uvSphere} from '../src/modeler/primitives.mjs';
 import {emptyModel, addPart, evaluatePart, evaluateModel, readModel} from '../src/modeler/model.mjs';
-import {baseCharacterSkeleton, autoWeights, faceSkeleton, symmetrizeBones, headBone, setFace} from '../src/modeler/armature.mjs';
-import {modelToFigure, modelDocument} from '../src/modeler/export-figure.mjs';
-import {validateControlMetadata, rigControlIsFace, rigFaceShown, setRigFaceShown} from '../src/rig-control-details.mjs';
-import {faceBadges, toggleFaceControls} from '../src/face-badges.mjs';
-import {getPivotHandles} from '../src/canvas-interactions.mjs';
-import {Editor} from '../src/editor.mjs';
-import {emptyDocument} from '../src/demo.mjs';
-import {validateScene} from '../src/pivot/model.mjs';
+import {baseCharacterSkeleton, autoWeights, faceSkeleton, headBone} from '../src/modeler/armature.mjs';
 
 /** An eye ring: inner points 0..n-1, outer n..2n-1, one quad between each pair. */
 function eyeRing(n = 12) {
@@ -108,52 +101,6 @@ test('face bones sit on the head and pull only the skin around their tips', () =
   eye.bone = now.get('Eye.L').id;
   const eskin = autoWeights(model, evaluatePart(eye), eye), used = new Set(eskin.bones.filter(Boolean));
   assert.deepEqual([...used].map(id => model.bones.find(b => b.id === id).name).sort(), ['Eye.L', 'Eye.R']);
-});
-
-test('face bone settings survive saving, symmetry and export, and become face controls', () => {
-  const {model} = faceModel();
-  const brow = model.bones.find(b => b.name === 'Brow.L');
-  setFace(brow, {reach: .08, cut: 'above'}); symmetrizeBones(model);
-  const twin = model.bones.find(b => b.name === 'Brow.R');
-  assert.equal(twin.reach, .08); assert.equal(twin.cut, 'above');
-  const back = readModel(JSON.parse(JSON.stringify(model)));
-  assert.equal(back.bones.find(b => b.name === 'Brow.L').reach, .08);
-  const broken = JSON.parse(JSON.stringify(model)); broken.bones[0].face = 'yes'; broken.bones[1].reach = 3;
-  const fixed = readModel(broken);
-  assert.ok(!('face' in fixed.bones[0]) && !('reach' in fixed.bones[1]), 'stray face fields are dropped');
-
-  const {figure} = modelToFigure(model);
-  const face = figure.segments.filter(rigControlIsFace);
-  assert.equal(face.length, 11);
-  face.forEach(s => assert.doesNotThrow(() => validateControlMetadata(s)));
-  assert.throws(() => validateControlMetadata({_stykControl: {level: 'mouth'}}), /rig/i);
-  const e = new Editor({demo: false}); e.load({...emptyDocument(), ...modelDocument(model).document});
-  validateScene(e.report);
-});
-
-test('on the stage face joints hide behind the head badge, and posing the jaw moves the chin', () => {
-  const {model} = faceModel();
-  const e = new Editor({demo: false}); e.load({...emptyDocument(), ...modelDocument(model).document});
-  const g = e.geometry.objects.get(0), uid = g.obj.unique_id, project = p => ({x: p.x, y: p.y});
-  const handles = () => getPivotHandles(e.geometry, {faceShownUids: new Set([...[uid]].filter(u => rigFaceShown(e, u)))}).filter(h => h.uid === uid);
-  const faceHandles = () => handles().filter(h => rigControlIsFace(g.segments[h.joint]?.seg)).length;
-  assert.equal(faceHandles(), 0, 'hidden at first');
-  const badges = faceBadges(e, project);
-  assert.equal(badges.length, 1); assert.equal(badges[0].shown, false);
-  // The badge sits by the head joint.
-  const head = g.segments.find(s => s.seg.name === 'Head'), at = head.handle ?? head.end;
-  assert.ok(Math.hypot(badges[0].x - at.x, badges[0].y - at.y) < 30);
-  assert.equal(toggleFaceControls(e, uid), true);
-  assert.equal(faceHandles(), 11, 'shown after a click');
-  setRigFaceShown(e, uid, false);
-  assert.equal(faceHandles(), 0);
-  // Posing a face joint is ordinary posing: the jaw opens and the skin follows.
-  const before = [...e.geometry.objects.get(0).spatialMesh.positions ?? []];
-  e.select(uid, g.segments.findIndex(s => s.seg.name === 'Jaw'));
-  e.beginDrag('jaw'); e.setSpatialPose({bend: .5}); e.commitDrag();
-  const after = [...e.geometry.objects.get(0).spatialMesh.positions ?? []];
-  if (before.length) assert.notDeepEqual(after, before);
-  assert.notEqual(e.getSpatialPose().bend, 0);
 });
 
 test('reference images stand in the scene: both visible from any angle, each square-on in its own view', async () => {

@@ -6276,7 +6276,7 @@ const messages = {
   "desktop.updates.windowsSetupRequired": "请使用 Windows Setup 安装 StykNowdz，以启用自动更新。",
   "desktop.updates.retryConnection": "无法完成更新。请检查网络连接后重试。",
   "settings.privacyLede": "匿名统计数据让我们知道哪些地方需要提速、哪些问题需要修复。",
-  "privacy.notice.text": "StykAnimate 会发送关于速度和崩溃的匿名统计数据，不含你动画中的任何内容。",
+  "privacy.notice.text": "StykNowdz 会发送关于速度和崩溃的匿名统计数据，不含你动画中的任何内容。",
   "privacy.notice.details": "发送了什么",
   "privacy.notice.turnOff": "关闭",
   "privacy.notice.ok": "确定",
@@ -6289,7 +6289,7 @@ const messages = {
   "privacy.seeReport": "查看最近一次报告",
   "privacy.note": "隐私说明",
   "privacy.reportTitle": "最近一次报告",
-  "privacy.reportIntro": "以下正是 StykAnimate 最近一次发送的内容，以及等待发送的内容。",
+  "privacy.reportIntro": "以下正是 StykNowdz 最近一次发送的内容，以及等待发送的内容。",
   "privacy.nothingSent": "尚未发送任何内容。"
 };
 for (const message of Object.values(messages)) if (typeof message === 'object') Object.freeze(message);

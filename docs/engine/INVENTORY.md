@@ -596,6 +596,7 @@ Interface: stays in JS.
 | `src/modeler/weight-manager.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
 | `src/modeler/weight-paint.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
 | `src/modeler/weight-tools.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
+| `src/modeler/workspace-parts.mjs` |  | stays | StykNowdz: what the Model tab loads the first time it is used |
 | `src/motion-path-controls.mjs` |  | stays |  |
 | `src/motion-path.mjs` |  | stays | trails and the pose at a trail point are sampled by styk-edit trails.rs; targets, the held trails, projection, hit testing and drawing stay, and keyTicksForTarget for editor-motion-path.mjs |
 | `src/movieclip-drawings-view.mjs` |  | stays |  |

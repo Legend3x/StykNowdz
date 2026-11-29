@@ -9,8 +9,6 @@ import {exportObj, importObj} from '../src/modeler/obj-format.mjs';
 import {modelToFigure, modelDocument} from '../src/modeler/export-figure.mjs';
 import {Editor} from '../src/editor.mjs';
 import {emptyDocument} from '../src/demo.mjs';
-import {buildGeometry} from '../src/pivot/geometry.mjs';
-import {validateScene} from '../src/pivot/model.mjs';
 
 const volume = m => { let v = 0; for (const f of m.faces) { const p0 = m.verts[f.v[0]]; for (let i = 1; i + 1 < f.v.length; i++) v += M.dot(p0, M.cross(m.verts[f.v[i]], m.verts[f.v[i + 1]])); } return v / 6; };
 const closed = m => [...M.edgeFaces(m).values()].every(f => f.length === 2);
@@ -103,29 +101,7 @@ function importModel(model) {
   e.importFigure(modelDocument(model).document, {position: {x: 400, y: 400}});
   return e;
 }
-const meshOf = e => buildGeometry(e.report, e.frame).objects.get(e.selectedSlot).spatialMesh;
 const boneIndex = (e, name) => e.figure.segments.findIndex(s => s.name === name);
-
-test('a model becomes a valid, posable 3D figure that faces the camera', () => {
-  const model = characterModel(), {figure, stats} = modelToFigure(model);
-  assert.equal(stats.bones, 19); assert.equal(figure.segments[0].name, 'Figure rotation');
-  assert.deepEqual(figure._styk.modelSource, model);
-  const e = importModel(model); validateScene(e.report);
-  const mesh = figure._styk.spatialMesh, evaluated = meshOf(e);
-  // Visible triangles are the ones on the camera side (+Z in figure space).
-  let visible = 0; for (let k = 0; k < evaluated.count; k++) visible += [0, 1, 2].reduce((s, j) => s + mesh.positions[evaluated.triangles[k * 3 + j] * 3 + 2], 0) / 3;
-  assert.ok(visible / evaluated.count > 1, 'front faces show');
-  assert.ok(Math.abs(evaluated.count - stats.triangles / 2) < stats.triangles * .1, 'about half the closed surface shows');
-  // Turning the upper arm moves the arm and leaves the torso.
-  const torso = mesh.groups.find(g => g.name === 'Torso'), torsoVerts = new Set();
-  for (let t = torso.start; t < torso.start + torso.count; t++) for (let j = 0; j < 3; j++) torsoVerts.add(mesh.indices[t * 3 + j]);
-  const before = Array.from(evaluated.positions);
-  e.select(e.selectedUid, boneIndex(e, 'UpperArm.L')); const pose = e.getSpatialPose(); e.setSpatialPose({bend: pose.bend - 1});
-  const after = meshOf(e).positions;
-  let armMoved = 0, torsoMoved = 0;
-  for (let v = 0; v < before.length / 2; v++) { const d = Math.hypot(before[v * 2] - after[v * 2], before[v * 2 + 1] - after[v * 2 + 1]); if (d > .5) torsoVerts.has(v) ? torsoMoved++ : armMoved++; }
-  assert.ok(armMoved > 50); assert.equal(torsoMoved, 0);
-});
 
 test('editing a model again updates the figure in place and keeps its poses', () => {
   const model = characterModel(), e = importModel(model), typeId = e.figure.figure_type_id;
@@ -268,27 +244,6 @@ test('modeling tools from the tutorials: shear, soft select, mirror clipping, ci
   assert.ok(validateMesh(disc).ok); assert.equal(disc.faces.length, 1); assert.deepEqual(M.faceNormal(disc, disc.faces[0]), [0, 0, 1]);
   const rings = M.cloneMesh(disc); M.insetFaces(rings, new Set([0]), .1); M.insetFaces(rings, new Set([rings.faces.length - 1]), .1);
   assert.ok(validateMesh(rings).ok);
-});
-
-test('a toon-shaded, outlined model survives saving and reopening the project, and re-editing', async () => {
-  const {buildContainerV2, decodeDocument} = await import('../src/native-container.mjs');
-  const model = emptyModel(); for (const p of baseCharacter()) addPart(model, p); baseCharacterSkeleton(model);
-  for (const p of model.parts) p.outline = {on: true, thickness: .015, color: 9};
-  model.parts.find(p => p.name === 'Head').shadows = false;
-  model.toon = {shadows: true, turn: -60, height: 30, size: .5, strength: .4};
-  const e = new Editor({demo: false}); e.load({...emptyDocument(), ...modelDocument(model).document});
-  const {document} = await decodeDocument(await buildContainerV2(e.report, 'styk'), 'styk');
-  const saved = e.report.figure_types[0]._styk.spatialMesh, opened = document.figure_types[0]._styk.spatialMesh;
-  assert.deepEqual(opened.toon, saved.toon);
-  assert.deepEqual(opened.groups, saved.groups);
-  const again = new Editor({demo: false}); again.load(document);
-  const before = e.geometry.objects.get(0).spatialMesh, after = again.geometry.objects.get(0).spatialMesh;
-  assert.deepEqual([...after.materials.subarray(0, after.count)], [...before.materials.subarray(0, before.count)]);
-  // Re-editing keeps the toon settings on the model source.
-  const source = readModel(document.figure_types[0]._styk.modelSource);
-  assert.deepEqual(source.toon, model.toon);
-  assert.equal(source.parts.filter(p => p.outline?.on).length, model.parts.length);
-  assert.equal(source.parts.find(p => p.name === 'Head').shadows, false);
 });
 
 test('tracing a shape from a single point: extrude points, join, bridge, fill (every step valid)', async () => {

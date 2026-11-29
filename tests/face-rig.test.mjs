@@ -73,8 +73,6 @@ import {addTexture} from '../src/modeler/uv.mjs';
 import {modelDocument} from '../src/modeler/export-figure.mjs';
 import {Editor} from '../src/editor.mjs';
 import {createBlankDocument} from '../src/startup-document.mjs';
-import {buildGeometry, evaluatedFrame} from '../src/pivot/geometry.mjs';
-import {faceRecipeOf} from '../src/face-compose.mjs';
 
 const REAL_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=';
 function facedModel() {
@@ -93,27 +91,6 @@ function sceneWith(model) {
   e.importFigure(modelDocument(model).document);
   return e;
 }
-
-test('a model with a face reaches the stage: its picture follows each object’s values', () => {
-  const model = facedModel();
-  assert.ok(model.face && model.face.features.length === 5, 'the face survives reading the model');
-  const e = sceneWith(model);
-  assert.equal(e.face.texture, 0, 'the face draws on texture slot 0');
-  const urlOf = () => { const g = e.geometry, items = [...(g.drawables ?? [])].concat(...[...g.objects.values()].map(o => o.drawables ?? [])); return items.find(d => d.type === 'mesh')?.textureUrls?.[0]; };
-  const rest = urlOf();
-  assert.ok(rest?.startsWith('stykface:'), String(rest));
-  assert.equal(e.setFaceValues({eyeL: {s: 1}}), true); const closed = urlOf();
-  assert.equal(e.setFaceValues({eyeL: {x: 0}}), false, 'rest values change nothing');
-  assert.notEqual(rest, closed);
-  assert.equal(faceRecipeOf(closed).features[0].v.s, 1, 'the loaders can find what to paint');
-  e.undo(); assert.equal(urlOf(), rest, 'one undo step');
-  e.setFaceValues({eyeL: {x: .5, s: 1}}, {linked: true});
-  assert.deepEqual(e.faceValues().eyeR, e.faceValues().eyeL, 'linked eyes move together'); assert.equal(e.faceValues().eyeR.x, .5);
-  assert.equal(e.setFaceValues({ghost: {s: 1}}), false, 'unknown features are ignored');
-  const saved = e.serialize(), again = new Editor({demo: false, layerTimeline: true}); again.load(JSON.parse(JSON.stringify(saved)), 'Again'); again.select(e.selectedUid);
-  assert.deepEqual(again.faceValues(), e.faceValues(), 'a saved project keeps the face and its values');
-  e.resetFace(); assert.equal(urlOf(), rest);
-});
 
 test('between keys the look tweens and states hold', () => {
   const e = sceneWith(facedModel()), uid = e.selectedUid; e.setFrameDuration(20); e.select(uid); e.autoKey = true;

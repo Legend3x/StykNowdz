@@ -6276,7 +6276,7 @@ const messages = {
   "desktop.updates.windowsSetupRequired": "Cài đặt StykNowdz bằng bộ cài Windows Setup để bật cập nhật tự động.",
   "desktop.updates.retryConnection": "Không thể hoàn tất cập nhật. Kiểm tra kết nối và thử lại.",
   "settings.privacyLede": "Số liệu thống kê ẩn danh cho chúng tôi biết cần tăng tốc điều gì và cần sửa điều gì.",
-  "privacy.notice.text": "StykAnimate gửi số liệu thống kê ẩn danh về tốc độ và sự cố. Không có gì từ hoạt hình của bạn.",
+  "privacy.notice.text": "StykNowdz gửi số liệu thống kê ẩn danh về tốc độ và sự cố. Không có gì từ hoạt hình của bạn.",
   "privacy.notice.details": "Những gì được gửi",
   "privacy.notice.turnOff": "Tắt",
   "privacy.notice.ok": "OK",
@@ -6289,7 +6289,7 @@ const messages = {
   "privacy.seeReport": "Xem báo cáo gần nhất",
   "privacy.note": "Thông báo về quyền riêng tư",
   "privacy.reportTitle": "Báo cáo gần nhất",
-  "privacy.reportIntro": "Đây chính xác là những gì StykAnimate đã gửi lần gần nhất và những gì đang chờ gửi.",
+  "privacy.reportIntro": "Đây chính xác là những gì StykNowdz đã gửi lần gần nhất và những gì đang chờ gửi.",
   "privacy.nothingSent": "Chưa có gì được gửi."
 };
 for (const message of Object.values(messages)) if (typeof message === 'object') Object.freeze(message);

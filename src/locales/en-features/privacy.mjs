@@ -1,6 +1,6 @@
 /** Statistics' interface (src/privacy-settings.mjs): Home's first-start line, Preferences › Privacy and the last report. */
 export default Object.freeze({
-  "privacy.notice.text": "StykAnimate sends anonymous statistics about speed and crashes. Nothing from your animations.",
+  "privacy.notice.text": "StykNowdz sends anonymous statistics about speed and crashes. Nothing from your animations.",
   "privacy.notice.details": "What is sent",
   "privacy.notice.turnOff": "Turn off",
   "privacy.notice.ok": "OK",
@@ -13,6 +13,6 @@ export default Object.freeze({
   "privacy.seeReport": "See the last report",
   "privacy.note": "Privacy note",
   "privacy.reportTitle": "The last report",
-  "privacy.reportIntro": "This is exactly what StykAnimate last sent, and what is waiting to be sent.",
+  "privacy.reportIntro": "This is exactly what StykNowdz last sent, and what is waiting to be sent.",
   "privacy.nothingSent": "Nothing has been sent yet.",
 });

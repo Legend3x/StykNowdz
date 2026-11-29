@@ -408,6 +408,7 @@ src/modeler/weight-display.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (d
 src/modeler/weight-manager.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md)
 src/modeler/weight-paint.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md)
 src/modeler/weight-tools.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md)
+src/modeler/workspace-parts.mjs	ui	-	stays	StykNowdz: what the Model tab loads the first time it is used
 src/motion-path-controls.mjs	ui	-	stays	
 src/motion-path-falloff.mjs	engine	styk-edit	ported	the falloff weights the overlay draws. Rust: falloffWeight (the sharp shape cubed as V8 does) and the falloff plan (styk-edit/src/motion_path.rs)
 src/motion-path.mjs	ui	-	stays	trails and the pose at a trail point are sampled by styk-edit trails.rs; targets, the held trails, projection, hit testing and drawing stay, and keyTicksForTarget for editor-motion-path.mjs

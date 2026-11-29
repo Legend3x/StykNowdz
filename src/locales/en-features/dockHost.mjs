@@ -15,7 +15,7 @@ export default Object.freeze({
   "dockHost.nameThePresetFirst": "Name the preset first.",
   "dockHost.thisPresetNoLongerExists": "This preset no longer exists.",
   "dockHost.layoutLimitReached": "{count} layouts saved. Delete one first.",
-  "dockHost.layoutFromNewerVersion": "This layout comes from a newer version of StykAnimate.",
-  "dockHost.layoutFileUnreadable": "This file is not a StykAnimate layout.",
+  "dockHost.layoutFromNewerVersion": "This layout comes from a newer version of StykNowdz.",
+  "dockHost.layoutFileUnreadable": "This file is not a StykNowdz layout.",
   "dockHost.stage": "Stage"
 });

@@ -4,13 +4,16 @@
  * docs/BLENDER-LITE.md, docs/FACE-RIG.md; what of it still waits for the Rust engine: docs/RUST-PORT.md. */
 import {t as interfaceText} from './localization.mjs';
 import {messageTuple} from './localization-bindings.mjs';
+import {spatialQuaternion, quatRotate} from './rig-spatial.mjs';
+import {animationRotation} from './animation-origin.mjs';
+import {encodeDrawingPNG} from './drawing-png.mjs';
 
 /** `app`: the editor and state, the project tabs, the live builder mode and drawing controller (getters), and the
  * app's own actions (status, notify, toast, fail, pause, finishCurrentEdit, syncShell, requestRender, queueUI,
- * scheduleRecovery, saveNative, bandSession, openProject, fit, selection, isLocked, invalidateHandles). */
+ * scheduleRecovery, saveNative, bandSession, selection, isLocked, invalidateHandles). */
 export function createModelWorkspace(app) {
   const {toast, notify, status, fail, pause, finishCurrentEdit, syncShell, requestRender, queueUI, scheduleRecovery, saveNative,
-    bandSession, openProject, fit, selection, isLocked, invalidateHandles} = app;
+    bandSession, selection, isLocked, invalidateHandles} = app;
   /** 3D Nowdz (docs/BLENDER-LITE.md): the 3D modeler. New models are imported as a
    * figure; a figure made in it reopens with its model and updates in place. */
   /** Open a .nowdz model file in 3D Nowdz (opening it first; it asks before replacing a model in progress). */
@@ -80,9 +83,9 @@ export function createModelWorkspace(app) {
     pause(); finishCurrentEdit();
     modelerOpen = true;
     let modules;
-    try { modules = await Promise.all([import("./modeler/modeler-ui.mjs"), import("./modeler/export-figure.mjs"), import("./rig-spatial.mjs"), import("./animation-origin.mjs")]); }
+    try { modules = await import("./modeler/workspace-parts.mjs"); }
     catch (error) { modelerOpen = false; fail(error); return; }
-    const [{openModeler}, {modelToFigure, modelDocument, originShift}, {spatialQuaternion, quatRotate}, {animationRotation}] = modules;
+    const {openModeler, modelToFigure, modelDocument, originShift} = modules;
     const typeId = editing ? app.editor.figure.figure_type_id : null, draftKey = editing ? String(typeId) : "new", draft = skipDraft ? null : modelDraftOf(draftKey);
     const owner = app.editor, ownerDoc = app.editor.report;
     app.state.modeling = true; document.body.dataset.modeling = "";
@@ -169,68 +172,18 @@ export function createModelWorkspace(app) {
   async function showFacePanel(uid, at) {
     // The face's commands lived in the JavaScript editor; they return with their Rust port (docs/RUST-PORT.md).
     if (typeof app.editor.faceValues !== "function") { status({messageKey: "app.notOnEngineYet", messageParams: {}}); return; }
-    if (!facePanel) { const {FacePanel} = await import("./face-panel.mjs"); facePanel ??= new FacePanel({editor: app.editor, changed: () => { invalidateHandles(); requestRender(); queueUI(); }}); }
+    if (!facePanel) { const {FacePanel} = await import("./modeler/workspace-parts.mjs"); facePanel ??= new FacePanel({editor: app.editor, changed: () => { invalidateHandles(); requestRender(); queueUI(); }}); }
     facePanel.editor = app.editor; facePanel.show(uid, at);
   }
   let paintRequest = null, paintSession = null;
-  /** What a paint request opens: the layers to paint (bottom first), a locked
-   * picture under and over them, and where Done writes the result. A texture
-   * paints over its UV layout; a 2D face drawing paints over the face around it. */
-  function paintJob(request) {
-    if (request.texture) {
-      const {texture, guide} = request;
-      return {name: interfaceText("modeler.paint.projectName", {name: texture.name}), width: texture.width, height: texture.height,
-        layers: [{key: "src", name: interfaceText("modeler.paint.textureLayer"), src: texture.src}], above: guide ? {name: interfaceText("modeler.paint.guideLayer"), src: guide} : null,
-        target: {kind: "texture", id: texture.id}, started: "modeler.paint.started"};
-    }
-    const {paint, target} = request;
-    return {name: interfaceText("modeler.paint.projectName", {name: paint.name}), width: paint.width, height: paint.height, layers: paint.layers,
-      below: paint.reference ? {name: interfaceText("modeler.face2d.aroundLayer"), src: paint.reference} : null, target, started: "modeler.face2d.paintStarted"};
-  }
-  /** A see-through PNG the size of the canvas, for a layer with nothing drawn yet. */
-  function clearPNG(width, height) { const c = document.createElement("canvas"); c.width = width; c.height = height; return c.toDataURL("image/png"); }
-  async function startTexturePainting({draftKey, editing, typeId, ...request}) {
-    const origin = app.projects.tabs.activeId, job = paintJob(request);
-    // The model as 3D Nowdz kept it, for the Model preview (taken now, while its project is the open one).
-    const previewModel = job.target.kind === "texture" && draftKey !== undefined ? modelDraftOf(draftKey)?.model : null;
-    pause();
-    const [{createImageFigure}, {createFrame, createObject}, {drawingSheetPlan, drawingSheetPublish}, {drawingId}, {createBlankDocument}] = await Promise.all([
-      import("./media-authoring.mjs"), import("./demo.mjs"), import("./editor-layer-sheet.mjs"), import("./drawing-model.mjs"), import("./startup-document.mjs")]);
-    // Paint texture wrote its layers through the JavaScript drawing sheets, which the engine replaced; it returns with its port (docs/RUST-PORT.md).
-    if (typeof drawingSheetPlan !== "function" || typeof drawingId !== "function" || typeof app.editor._identity !== "function") {
-      status({messageKey: "app.notOnEngineYet", messageParams: {}}); await reopenModel({draftKey, editing, typeId, origin}); return;
-    }
-    try {
-      const {name, width, height} = job;
-      if (!await openProject((session) => app.editor.load(createBlankDocument({canvas: {width, height}}), name, session))) { await reopenModel({draftKey, editing, typeId, origin}); return; }
-      // Each image becomes a drawing cel whose pixel (0, 0) sits on the canvas's top left.
-      const place = (layerId, dataUrl, label) => {
-        const typeIdNext = app.editor.report.figure_types.reduce((n, f) => Math.max(n, f.figure_type_id + 1), 1);
-        const figure = createImageFigure({width, height, dataUrl, figureTypeId: typeIdNext, name: label});
-        Object.assign(figure.image_assets[0], {display_width: width, display_height: height});
-        figure._styk.drawing = {version: 1, celId: drawingId(), width, height, pixelsPerUnit: 1, origin: {x: 0, y: 0},
-          crop: {x: 0, y: 0, width, height}, revision: 0, empty: false};
-        const anchor = figure.image_assets[0].anchor_start ?? {x: 0, y: 0}, object = createObject(figure, app.editor._identity(), anchor.x, anchor.y, {scale: 1});
-        const plan = drawingSheetPlan(app.editor, [layerId]); plan.definitions = [...editor.report.figure_types, figure];
-        plan.write(layerId, 0, createFrame([object]), {easing: {interpolation: "constant"}});
-        drawingSheetPublish(app.editor, plan, "Place texture", {assets: {figure_types: {added: [figure]}}});
-      };
-      const blankLayers = [...(app.editor.report._styk.layers?.order ?? [])], made = new Set();
-      const locked = (picture) => { const layer = app.editor.createDrawingLayer(picture.name); made.add(layer.id); place(layer.id, picture.src, picture.name); app.editor.setLayerLocked(layer.id, true); };
-      if (job.below) locked(job.below);
-      const layers = job.layers.map((entry) => { const layer = app.editor.createDrawingLayer(entry.name); made.add(layer.id); place(layer.id, entry.src ?? clearPNG(width, height), entry.name); return {key: entry.key, id: layer.id}; });
-      if (job.above) locked(job.above);
-      // The empty layer every new project starts with has no place here.
-      for (const id of blankLayers) if (!made.has(id)) try { app.editor.deleteLayer(id); } catch { /* keep it */ }
-      app.editor.setActiveLayer(layers.at(-1).id);
-      paintSession = {tab: app.projects.tabs.activeId, origin, name, layers, target: job.target, width, height, draftKey, editing, typeId};
-      if (previewModel) startPaintPreview(paintSession, structuredClone(previewModel));
-      app.editor.markSaved();
-      fit();
-      document.querySelector('.workspace-switch [data-workspace-mode="draw"]')?.click();
-      notify(interfaceText(job.started), job.started, {});
-    } catch (error) { fail(error); }
-    syncShell(); queueUI();
+  /** Paint texture (`onPaintTexture`): the texture or 2D face drawing opens as a project of its own, as drawing cels
+   * in the Draw tab. StykNowdz placed those cels through StykAnimate's JavaScript drawing sheets, which the engine
+   * replaced, so on this engine it says so and goes back to 3D Nowdz. It returns with Rust port milestone 9
+   * (docs/RUST-PORT.md; the full version is startTexturePainting in src/app.mjs on main). */
+  async function startTexturePainting({draftKey, editing, typeId}) {
+    const origin = app.projects.tabs.activeId;
+    status({messageKey: "app.notOnEngineYet", messageParams: {}});
+    await reopenModel({draftKey, editing, typeId, origin});
   }
   /** Paint texture's Model preview (src/modeler/model-preview.mjs): the model wearing the texture as painted so far,
    * shown while the paint session's tab is open in the Draw tab. Every quarter second it looks at the texture
@@ -238,7 +191,7 @@ export function createModelWorkspace(app) {
   let paintPreview = null;
   async function startPaintPreview(session, model) {
     stopPaintPreview();
-    const {ModelPreview} = await import("./modeler/model-preview.mjs");
+    const {ModelPreview} = await import("./modeler/workspace-parts.mjs");
     if (paintSession !== session) return;
     const preview = new ModelPreview({model, textureId: session.target.id, width: session.width, height: session.height, text: (key) => interfaceText(key)});
     let seen = -1, busy = false;
@@ -281,7 +234,7 @@ export function createModelWorkspace(app) {
     try {
       if (keep) {
         finishCurrentEdit(); await app.drawingController?.barrier();
-        const [{encodeDrawingPNG}] = await Promise.all([import("./drawing-png.mjs")]), images = {};
+        const images = {};
         for (const layer of session.layers) {
           const target = app.editor.drawingTarget(layer.id, 0);
           if (!target.figure) { images[layer.key] = null; continue; }
