@@ -74,7 +74,15 @@ decided by a tolerance of 2e-7 relative to the face, so the last bits matter.
    where each bone puts it instead. Skinned joints (`rig::skin_point`) blend the
    same way. `styk-wasm` `verify_skinned_mesh` skins a mesh for given frames, so
    the JavaScript tests compare the stage with 3D Nowdz's Pose preview), placed by the figure's rotation, scale and reflection, projected; faces
-   are kept by the reference parity and clipped at the near plane. The mesh is then
+   are kept by the reference parity and clipped at the near plane. A toon mesh
+   (StykNowdz `toon`, `ToonPlan`) adds each colour's shadow twin (`shadow_color`)
+   and gives every point a smooth view-space normal (area-weighted, signed by the
+   parity; a custom `normals` entry, turned by the point's bone rotation and the
+   figure's, replaces it); a face whose corners turn from the light takes the
+   shadow, a face straddling the cut-off is cut along it at points its neighbours
+   share, `flat` groups (outlines) keep their colour, and a textured face in
+   shadow darkens its picture by the shadow of white (styk-draw `toon_shade`).
+   `verify_mesh_faces` gives the tests the faces and colours. The mesh is then
    split where the figure's other visible primitives lie in painter order
    (`spatialMeshDrawables`; zero-width lines do not split it, a face tied with a
    level goes below it), faces regrouped by bucket in their order.

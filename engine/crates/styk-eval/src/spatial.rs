@@ -281,6 +281,9 @@ pub struct MeshGeometry {
     /// (1 without a camera). Empty for a mesh without textures.
     pub uvs: Vec<f32>,
     pub images: Vec<u32>,
+    /// A toon mesh's (StykNowdz): the first shadow colour (faces at or past it are in shadow) and the shadow strength,
+    /// which darkens a textured face in shadow as the shadow of white.
+    pub shadow: Option<(u16, f32)>,
     pub w: Vec<f32>,
 }
 
@@ -427,6 +430,11 @@ impl Faces {
         self.z.push(z as f32);
     }
 
+    /// A vertex's perspective divisor (1 for an untextured mesh).
+    fn divisor(&self, v: usize) -> f64 {
+        self.texture.as_ref().and_then(|(_, _, w)| w.get(v)).map_or(1.0, |&w| w as f64)
+    }
+
     /// Adds a projected vertex a near clip produced, its perspective divisor `w`.
     fn vertex(&mut self, x: f64, y: f64, d: f64, w: f64) -> u32 {
         self.positions.push(x as f32);
@@ -453,6 +461,7 @@ impl Faces {
             materials: self.materials,
             z: self.z,
             colors,
+            shadow: None,
             bounds: visible.then_some(self.bounds),
             z_min: self.range[0],
             z_max: self.range[1],
@@ -543,6 +552,73 @@ pub struct MeshPlan {
     pub texture_images: Vec<u32>,
     /// `skinning: 'linear'` (StykNowdz, Preserve Volume off): points between bones average where each bone puts them.
     pub linear: bool,
+    /// Toon (cel) shading (StykNowdz `toon`): faces turned from a view-space light take their colour's shadow.
+    pub toon: Option<ToonPlan>,
+    /// Custom shading normals (StykNowdz `normals`, toon meshes only): a unit normal per vertex in figure space, and
+    /// whether the vertex has one (otherwise its faces' smooth normal shades it).
+    pub normals: Option<(Vec<f64>, Vec<bool>)>,
+}
+
+/// `toonPlan` (StykNowdz src/spatial-mesh.mjs): the light as a unit vector, the lit/shadow cut-off, the shadow
+/// strength, and the triangles drawn without shadows (`flat` groups, such as ink outlines).
+#[derive(Clone, Debug, Default)]
+pub struct ToonPlan {
+    pub light: [f64; 3],
+    pub threshold: f64,
+    pub strength: f64,
+    pub flat: Vec<bool>,
+}
+
+impl ToonPlan {
+    fn compile(mesh: &Value, triangles: usize) -> Option<ToonPlan> {
+        let toon = mesh.get("toon")?;
+        let light = toon.get("light")?.numbers()?;
+        if light.len() != 3 {
+            return None;
+        }
+        let len = styk_math::norm(&light);
+        let mut flat = vec![false; triangles];
+        let groups: Vec<Value> = mesh.get("groups").and_then(Value::elements).map(|g| g.into_iter().collect()).unwrap_or_default();
+        for g in toon.get("flat").and_then(Value::numbers).unwrap_or_default() {
+            let Some(group) = groups.get(g as usize) else { continue };
+            let start = group.get("start").and_then(Value::as_f64).unwrap_or(0.0) as usize;
+            let count = group.get("count").and_then(Value::as_f64).unwrap_or(0.0) as usize;
+            flat[start.min(triangles)..(start + count).min(triangles)].fill(true);
+        }
+        Some(ToonPlan {
+            light: [light[0] / len, light[1] / len, light[2] / len],
+            threshold: toon.get("threshold").and_then(Value::as_f64)?,
+            strength: toon.get("strength").and_then(Value::as_f64)?,
+            flat,
+        })
+    }
+}
+
+/// `customNormals`: the unit custom normals of a toon mesh, or none when it has none (zero entries are skipped).
+fn custom_normals(mesh: &Value, vertices: usize) -> Option<(Vec<f64>, Vec<bool>)> {
+    let normals = mesh.get("normals")?.numbers()?;
+    if normals.len() != vertices * 3 {
+        return None;
+    }
+    let (mut out, mut has) = (vec![0.0; vertices * 3], vec![false; vertices]);
+    for v in 0..vertices {
+        let (x, y, z) = (normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2]);
+        let l = styk_math::norm(&[x, y, z]);
+        if l > 1e-6 {
+            out[v * 3..v * 3 + 3].copy_from_slice(&[x / l, y / l, z / l]);
+            has[v] = true;
+        }
+    }
+    has.iter().any(|&h| h).then_some((out, has))
+}
+
+/// `shadowColor` (src/toon-shading.mjs): a colour's toon shadow for a strength 0..1, darker with blue kept a little
+/// more than red and green, as painted anime shadows are.
+pub fn shadow_color(rgb: [u8; 3], strength: f64) -> [u8; 3] {
+    let s = strength.clamp(0.0, 1.0);
+    let keep = [1.0 - s, 1.0 - s * 0.92, 1.0 - s * 0.6];
+    // `Math.round` of a non-negative value.
+    std::array::from_fn(|k| (rgb[k] as f64 * keep[k] + 0.5).floor().clamp(0.0, 255.0) as u8)
 }
 
 impl MeshPlan {
@@ -620,6 +696,8 @@ impl MeshPlan {
         };
         Ok(MeshPlan {
             linear: mesh.get("skinning").and_then(Value::as_str) == Some("linear"),
+            toon: ToonPlan::compile(mesh, triangles),
+            normals: if mesh.get("toon").is_some() { custom_normals(mesh, vertices) } else { None },
             uvs,
             texture_slots,
             texture_images: Vec::new(),
@@ -764,6 +842,24 @@ fn blended(plan: &MeshPlan, bones: &[Bone], v: usize, [px, py, pz]: [f64; 3]) ->
     move_by_dual([x, y, z, w], [dx, dy, dz, dw], [px + ox, py + oy, pz + oz])
 }
 
+/// The blended rotation of a vertex bound to several bones (`blendedVertex`'s `rotation`): the weighted quaternions,
+/// each turned to agree with the first, normalised. Custom normals turn by it.
+fn blended_rotation(plan: &MeshPlan, bones: &[Bone], v: usize) -> [f64; 4] {
+    let base = v * 4;
+    let first = bones[plan.slots[base] as usize].q;
+    let mut q = [0.0; 4];
+    for k in 0..plan.counts[v] as usize {
+        let b = &bones[plan.slots[base + k] as usize];
+        let facing = b.q[0] * first[0] + b.q[1] * first[1] + b.q[2] * first[2] + b.q[3] * first[3];
+        let weight = plan.weights[base + k] * if facing < 0.0 { -1.0 } else { 1.0 };
+        for i in 0..4 {
+            q[i] += b.q[i] * weight;
+        }
+    }
+    let norm = styk_math::norm(&q);
+    q.map(|v| v / norm)
+}
+
 /// `moveByDual` (src/skinning.mjs): a point moved by a blended dual quaternion of any length (normalising divides by
 /// the total weight).
 pub(crate) fn move_by_dual([x, y, z, w]: [f64; 4], [dx, dy, dz, dw]: [f64; 4], [a, b, c]: [f64; 3]) -> [f64; 3] {
@@ -816,6 +912,12 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
     };
     let den = dx * dx + dy * dy;
     let flat = o.filter(|_| den >= 1e-16);
+    // Toon shading (StykNowdz): each point in view space (the figure's turn and mirror, unscaled), and custom normals
+    // turned with each point's (blended) bone rotation, then the figure's.
+    let toon = plan.toon.as_ref();
+    let custom = plan.normals.as_ref().filter(|_| toon.is_some());
+    let mut view = if toon.is_some() { vec![0f64; n * 3] } else { Vec::new() };
+    let mut custom_view = if custom.is_some() { vec![0f64; n * 3] } else { Vec::new() };
     for v in 0..n {
         let (mut px, mut py, mut pz) = (plan.positions[v * 3], plan.positions[v * 3 + 1], plan.positions[v * 3 + 2]);
         let point = if plan.counts[v] == 1 {
@@ -834,6 +936,18 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
         } else {
             blended(plan, &bones, v, [px, py, pz])
         };
+        if toon.is_some() {
+            view[v * 3] = point[0] * cs - point[1] * sign * sn;
+            view[v * 3 + 1] = point[0] * sn + point[1] * sign * cs;
+            view[v * 3 + 2] = point[2];
+        }
+        if let Some((normals, _)) = custom.filter(|(_, has)| has[v]) {
+            let q = if plan.counts[v] == 1 { bones[plan.slots[v * 4] as usize].q } else { blended_rotation(plan, &bones, v) };
+            let [nx, ny, nz] = crate::rig::quat_rotate(q, [normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2]]);
+            custom_view[v * 3] = nx * cs - ny * sign * sn;
+            custom_view[v * 3 + 1] = nx * sn + ny * sign * cs;
+            custom_view[v * 3 + 2] = nz;
+        }
         let x = root[0] + (point[0] * cs - point[1] * sign * sn) * scale;
         let y = root[1] + (point[0] * sn + point[1] * sign * cs) * scale;
         let (sx, sy, d);
@@ -872,6 +986,71 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
     if textured {
         faces = faces.textured(divisors, plan.triangles);
     }
+    // Toon shading: a face turned from the light takes its colour's shadow twin (`shadow_at` on). Its outward normal is
+    // the view-space cross product signed like the on-screen winding test, so it agrees with which faces show; smooth
+    // vertex normals (area-weighted face normals, or custom ones) give a clean shadow edge across small faces.
+    let mut colors = colors;
+    let shadow_at = colors.len() as u16;
+    if let Some(toon) = toon {
+        for i in 0..colors.len() {
+            let shadow = shadow_color(colors[i], toon.strength);
+            colors.push(shadow);
+        }
+    }
+    let normals: Option<Vec<f64>> = toon.filter(|_| parity == 1.0 || parity == -1.0).map(|_| {
+        let mut normals = vec![0.0; n * 3];
+        for t in 0..plan.triangles {
+            let (a, b, c) = (plan.indices[t * 3] as usize * 3, plan.indices[t * 3 + 1] as usize * 3, plan.indices[t * 3 + 2] as usize * 3);
+            let (ux, uy, uz) = (view[b] - view[a], view[b + 1] - view[a + 1], view[b + 2] - view[a + 2]);
+            let (vx, vy, vz) = (view[c] - view[a], view[c + 1] - view[a + 1], view[c + 2] - view[a + 2]);
+            let (nx, ny, nz) = ((uy * vz - uz * vy) * parity, (uz * vx - ux * vz) * parity, (ux * vy - uy * vx) * parity);
+            for v in [a, b, c] {
+                normals[v] += nx;
+                normals[v + 1] += ny;
+                normals[v + 2] += nz;
+            }
+        }
+        // Custom normals replace the smooth ones; turned like the points, they stay outward as they are.
+        if let Some((_, has)) = custom {
+            for v in (0..n).filter(|&v| has[v]) {
+                normals[v * 3..v * 3 + 3].copy_from_slice(&custom_view[v * 3..v * 3 + 3]);
+            }
+        }
+        normals
+    });
+    // A face's colour: its own, or its shadow when its corners' unit normals, averaged, turn from the light.
+    let material = |t: usize| -> u16 {
+        let m = plan.materials[t];
+        let (Some(toon), Some(normals)) = (toon, normals.as_ref()) else { return m };
+        if toon.flat[t] {
+            return m;
+        }
+        let (mut nx, mut ny, mut nz) = (0.0, 0.0, 0.0);
+        for k in 0..3 {
+            let v = plan.indices[t * 3 + k] as usize * 3;
+            let l = styk_math::norm(&normals[v..v + 3]);
+            let l = if l == 0.0 { 1.0 } else { l };
+            nx += normals[v] / l;
+            ny += normals[v + 1] / l;
+            nz += normals[v + 2] / l;
+        }
+        let len = styk_math::norm(&[nx, ny, nz]);
+        let l = toon.light;
+        if len > 0.0 && (nx * l[0] + ny * l[1] + nz * l[2]) / len < toon.threshold { m + shadow_at } else { m }
+    };
+    // A clean shadow edge: each point's distance past the cut-off; faces that straddle it are cut along the exact line,
+    // at points shared by neighbouring faces so nothing cracks.
+    let side: Option<Vec<f64>> = toon.zip(normals.as_ref()).map(|(toon, normals)| {
+        (0..n)
+            .map(|v| {
+                let (x, y, w) = (normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2]);
+                let l = styk_math::norm(&[x, y, w]);
+                if l > 0.0 { (x * toon.light[0] + y * toon.light[1] + w * toon.light[2]) / l - toon.threshold } else { 1.0 }
+            })
+            .collect()
+    });
+    let mut cuts: std::collections::HashMap<(usize, usize), u32> = std::collections::HashMap::new();
+    let mut cut_from: std::collections::HashMap<u32, (usize, usize, f64)> = std::collections::HashMap::new();
     // Triangle `t`'s corner texture coordinates and the picture it shows.
     let corner_uvs = |t: usize| -> [f32; 6] { if textured { plan.uvs[t * 6..t * 6 + 6].try_into().unwrap() } else { [0.0; 6] } };
     let image_of = |t: usize| -> u32 {
@@ -891,9 +1070,58 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
                 if (ux * vy - uy * vx) * parity <= js_max(ux * ux + uy * uy, vx * vx + vy * vy) * 2e-7 {
                     continue;
                 }
-                let z = (faces.depth[a] as f64 + faces.depth[b] as f64 + faces.depth[c] as f64) / 3.0;
-                faces.push(a as u32, b as u32, c as u32, plan.materials[t], z);
-                faces.texture(corner_uvs(t), image_of(t));
+                // A point's texture coordinates within face `t`: a corner's own, or blended along the edge a shadow cut is on.
+                let corner = |v: usize, k: usize| -> f64 {
+                    let at = if plan.indices[t * 3] as usize == v { 0 } else if plan.indices[t * 3 + 1] as usize == v { 1 } else { 2 };
+                    corner_uvs(t)[at * 2 + k] as f64
+                };
+                let uv_of = |v: u32, k: usize, cut_from: &std::collections::HashMap<u32, (usize, usize, f64)>| -> f32 {
+                    if (v as usize) < n {
+                        return corner(v as usize, k) as f32;
+                    }
+                    cut_from.get(&v).map_or(0.0, |&(lo, hi, s)| (corner(lo, k) + (corner(hi, k) - corner(lo, k)) * s) as f32)
+                };
+                let emit = |faces: &mut Faces, cut_from: &std::collections::HashMap<u32, (usize, usize, f64)>, [p, q, r]: [u32; 3], m: u16| {
+                    let z = (faces.depth[p as usize] as f64 + faces.depth[q as usize] as f64 + faces.depth[r as usize] as f64) / 3.0;
+                    faces.push(p, q, r, m, z);
+                    if textured {
+                        faces.texture([uv_of(p, 0, cut_from), uv_of(p, 1, cut_from), uv_of(q, 0, cut_from), uv_of(q, 1, cut_from), uv_of(r, 0, cut_from), uv_of(r, 1, cut_from)], image_of(t));
+                    }
+                };
+                let m = plan.materials[t];
+                match side.as_ref().filter(|_| !toon.is_some_and(|toon| toon.flat[t])) {
+                    None => emit(&mut faces, &cut_from, [a as u32, b as u32, c as u32], m),
+                    Some(side) => {
+                        let (la, lb, lc) = (side[a] >= 0.0, side[b] >= 0.0, side[c] >= 0.0);
+                        if la == lb && lb == lc {
+                            emit(&mut faces, &cut_from, [a as u32, b as u32, c as u32], if la { m } else { m + shadow_at });
+                        } else {
+                            // Turned so `p` is the corner alone on its side, keeping the winding.
+                            let (p, q, r, lit) = if la != lb && la != lc { (a, b, c, la) } else if lb != la && lb != lc { (b, c, a, lb) } else { (c, a, b, lc) };
+                            let mut cut = |faces: &mut Faces, cut_from: &mut std::collections::HashMap<u32, (usize, usize, f64)>, p: usize, q: usize| -> u32 {
+                                let (lo, hi) = (p.min(q), p.max(q));
+                                if let Some(&at) = cuts.get(&(lo, hi)) {
+                                    return at;
+                                }
+                                let s = side[lo] / (side[lo] - side[hi]);
+                                let lerp = |from: f32, to: f32| from as f64 + (to as f64 - from as f64) * s;
+                                let (x, y) = (lerp(faces.positions[lo * 2], faces.positions[hi * 2]), lerp(faces.positions[lo * 2 + 1], faces.positions[hi * 2 + 1]));
+                                let d = lerp(faces.depth[lo], faces.depth[hi]);
+                                let (wl, wh) = (faces.divisor(lo), faces.divisor(hi));
+                                let at = faces.vertex(x, y, d, wl + (wh - wl) * s);
+                                cuts.insert((lo, hi), at);
+                                cut_from.insert(at, (lo, hi, s));
+                                at
+                            };
+                            let pq = cut(&mut faces, &mut cut_from, p, q);
+                            let rp = cut(&mut faces, &mut cut_from, r, p);
+                            let (own, other) = if lit { (m, m + shadow_at) } else { (m + shadow_at, m) };
+                            emit(&mut faces, &cut_from, [p as u32, pq, rp], own);
+                            emit(&mut faces, &cut_from, [pq, q as u32, r as u32], other);
+                            emit(&mut faces, &cut_from, [pq, r as u32, rp], other);
+                        }
+                    }
+                }
                 used[a] = true;
                 used[b] = true;
                 used[c] = true;
@@ -932,8 +1160,9 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
             } else {
                 Vec::new()
             };
+            let shade = material(t);
             for i in 1..ids.len() - 1 {
-                faces.push(ids[0], ids[i], ids[i + 1], plan.materials[t], value);
+                faces.push(ids[0], ids[i], ids[i + 1], shade, value);
                 if textured {
                     let at = |k: usize| uv[k].map(|v| v as f32);
                     let (p, q, r) = (at(0), at(i), at(i + 1));
@@ -945,7 +1174,9 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
     for v in (0..n).filter(|&v| used[v]) {
         faces.include(v);
     }
-    Some(faces.finish(colors))
+    let mut geometry = faces.finish(colors);
+    geometry.shadow = toon.map(|toon| (shadow_at, toon.strength as f32));
+    Some(geometry)
 }
 
 // ------------------------------------------------------------ movieclip meshes
@@ -1223,6 +1454,67 @@ mod tests {
     fn shared(frames: [crate::rig::SpatialFrame; 2], weight: f64, point: [f64; 3], linear: bool) -> [f64; 3] {
         let plan = MeshPlan { counts: vec![2], slots: vec![0, 1, 0, 0], weights: vec![weight, 1.0 - weight, 0.0, 0.0], linear, ..Default::default() };
         blended(&plan, &frames.map(|f| Bone::of(&f, 0)), 0, point)
+    }
+
+    /// A strip bent round the Y axis (three columns at -60, 0 and 60 degrees, two rows), one bone, seen from the front.
+    fn bent_strip(toon: Option<ToonPlan>, reversed: bool) -> MeshGeometry {
+        let column = |degrees: f64| {
+            let a = degrees.to_radians();
+            [a.sin() * 10.0, a.cos() * 10.0]
+        };
+        let mut positions = Vec::new();
+        for y in [0.0, 10.0] {
+            for degrees in [-60.0, 0.0, 60.0] {
+                let [x, z] = column(degrees);
+                positions.extend([x, y, z]);
+            }
+        }
+        let mut indices = vec![0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4];
+        if reversed {
+            indices.chunks_mut(3).for_each(|t| t.swap(1, 2));
+        }
+        let plan = MeshPlan {
+            vertices: 6,
+            triangles: 4,
+            positions,
+            slots: vec![0; 24],
+            weights: (0..24).map(|i| if i % 4 == 0 { 1.0 } else { 0.0 }).collect(),
+            counts: vec![1; 6],
+            bones: vec![0],
+            indices,
+            materials: vec![0; 4],
+            palette: vec![[200, 100, 50]],
+            basis: [0, 1, 2],
+            view_slot: vec![u32::MAX; 6],
+            toon,
+            ..Default::default()
+        };
+        let identity = frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0);
+        let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
+        evaluate_mesh(&plan, &|_| Some(identity), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]] }).unwrap()
+    }
+
+    #[test]
+    fn toon_faces_turned_from_the_light_take_its_shadow_cut_along_a_shared_edge() {
+        // Whichever winding the strip shows from the front.
+        let reversed = bent_strip(None, false).materials.is_empty();
+        assert!(!bent_strip(None, reversed).materials.is_empty(), "one winding shows");
+        let toon = ToonPlan { light: [1.0, 0.0, 0.0], threshold: 0.0, strength: 0.35, flat: vec![false; 4] };
+        let shaded = bent_strip(Some(toon.clone()), reversed);
+        assert_eq!(shaded.colors, vec![[200, 100, 50], shadow_color([200, 100, 50], 0.35)]);
+        assert_eq!(shaded.shadow, Some((1, 0.35)));
+        assert!(shaded.materials.contains(&0) && shaded.materials.contains(&1), "lit and shadow faces: {:?}", shaded.materials);
+        // Faces that straddle the cut-off are cut along it, at points neighbouring faces share: no cracks.
+        let added = shaded.positions.len() / 2 - 6;
+        assert!(added > 0, "the shadow edge cuts faces");
+        for cut in 6..6 + added {
+            let uses = shaded.triangles.iter().filter(|&&v| v as usize == cut).count();
+            assert!(uses >= 2, "cut point {cut} is shared ({uses})");
+        }
+        // Flat triangles (an outline) keep their colour.
+        let flat = bent_strip(Some(ToonPlan { flat: vec![true; 4], ..toon }), reversed);
+        assert!(flat.materials.iter().all(|&m| m == 0));
+        assert_eq!(shadow_color([200, 100, 50], 0.35), [130, 68, 40], "as StykNowdz rounds it");
     }
 
     #[test]

@@ -640,15 +640,15 @@ impl Ctx<'_> {
         out.push(prim(K_DEPTH_RESET, 0, NO_PAINT, [x0, y0, x1, y1], [0.0; 4], [0.0; 4]), [x0, y0, x1, y1]);
         // `texture`: a textured face's corner texture coordinates and perspective divisors, and its picture's atlas place
         // (StykNowdz, styk-draw `F_TEXTURE`). An onion skin's tint draws faces in their colour.
-        let face = |out: &mut Out, color: [u8; 3], p: [[f32; 2]; 3], d: [f32; 3], texture: Option<([f32; 6], [f32; 3], &crate::assets::AtlasEntry)>| {
+        let face = |out: &mut Out, color: [u8; 3], p: [[f32; 2]; 3], d: [f32; 3], texture: Option<([f32; 6], [f32; 3], &crate::assets::AtlasEntry, f32)>| {
             let bounds = [p[0][0].min(p[1][0]).min(p[2][0]) as f64, p[0][1].min(p[1][1]).min(p[2][1]) as f64, p[0][0].max(p[1][0]).max(p[2][0]) as f64, p[0][1].max(p[1][1]).max(p[2][1]) as f64];
             out.grow(bounds[0], bounds[1], bounds[2], bounds[3]);
             let (mut kind, mut rows) = (K_TRI | F_DEPTH, 0.0f32);
-            if let Some((uv, w, entry)) = texture.filter(|_| self.tint.is_none()) {
+            if let Some((uv, w, entry, shadow)) = texture.filter(|_| self.tint.is_none()) {
                 let row = out.paints.len() as u32;
                 out.paints.push([uv[0], uv[1], uv[2], uv[3]]);
                 out.paints.push([uv[4], uv[5], w[0], w[1]]);
-                out.paints.push([w[2], entry.layer as f32, 1.0, 0.0]);
+                out.paints.push([w[2], entry.layer as f32, shadow, 0.0]);
                 out.paints.push(entry.uv());
                 kind |= F_TEXTURE;
                 rows = f32::from_bits(row);
@@ -674,7 +674,11 @@ impl Ctx<'_> {
                         .get(t)
                         .filter(|&&image| image != crate::spatial::NO_IMAGE)
                         .and_then(|&image| self.assets.image(image).filter(|entry| entry.valid))
-                        .map(|entry| (<[f32; 6]>::try_from(&mesh.uvs[t * 6..t * 6 + 6]).unwrap(), v.map(|v| mesh.w.get(v).copied().unwrap_or(1.0)), entry));
+                        .map(|entry| {
+                            // A toon face in shadow darkens its picture as the shadow of white (its strength; 0 when lit).
+                            let shadow = mesh.shadow.filter(|&(at, _)| mesh.materials[t] >= at).map_or(0.0, |(_, strength)| strength);
+                            (<[f32; 6]>::try_from(&mesh.uvs[t * 6..t * 6 + 6]).unwrap(), v.map(|v| mesh.w.get(v).copied().unwrap_or(1.0)), entry, shadow)
+                        });
                     face(out, color, v.map(|v| [mesh.positions[v * 2], mesh.positions[v * 2 + 1]]), v.map(|v| mesh.depth[v]), texture);
                 }
                 continue;

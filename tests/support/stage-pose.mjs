@@ -26,15 +26,18 @@ export function stageOf(source) {
 /** Stage frames (indexed like figure.segments) for a preview pose. Figure space is model space
  * scaled by (100, −100, 100) about the model's origin, so a rotation q becomes (−x, y, −z, w) and
  * a bone's move follows: rest start head, posed start at → t = place(at) − R·place(head). */
-export function stageFrames({model, figure, origin}, pose) {
+export function stageFrames({model, figure, origin}, pose, turn = 0) {
+  // The whole figure turned about its vertical axis (the stage's Turn), after the pose.
+  const r = [0, Math.sin(turn / 2), 0, Math.cos(turn / 2)];
   const frames = poseFrames(model, pose), byName = new Map(model.bones.map(b => [b.name, b]));
   const place = p => toFigure(sub(p, origin));
   return figure.segments.map(s => {
     const spatial = s._stykRig?.spatial, bone = byName.get(s.name), f = bone && frames.get(bone.id);
     const q = f ? [-f.turn[0], f.turn[1], -f.turn[2], f.turn[3]] : [0, 0, 0, 1];
     const head = f ? place(f.head) : spatial?.origin ?? [0, 0, 0], at = f ? place(f.at) : head;
-    const t = sub(at, rotate(q, head)), tip = spatial?.tip ?? head, d = sub(tip, head), length = Math.hypot(...d);
-    return {q, t, dual: quatMultiply([...t, 0], q).map(v => v / 2), origin: head, axis: length > 1e-9 ? d.map(v => v / length) : [0, 1, 0], stretch: 1, restLength: length || 1, nativeBend: 0};
+    const t0 = sub(at, rotate(q, head)), tip = spatial?.tip ?? head, d = sub(tip, head), length = Math.hypot(...d);
+    const turned = turn ? quatMultiply(r, q) : q, t = turn ? rotate(r, t0) : t0;
+    return {q: turned, t, dual: quatMultiply([...t, 0], turned).map(v => v / 2), origin: head, tip, axis: length > 1e-9 ? d.map(v => v / length) : [0, 1, 0], stretch: 1, restLength: length || 1, nativeBend: 0};
   });
 }
 
@@ -43,6 +46,14 @@ export async function evaluateOnStage(stage, pose) {
   const {verify_skinned_mesh} = await (await import('./engine-node.mjs')).engineBindings();
   const ids = Float64Array.from(stage.figure.segments.map(s => s.segment_id));
   return {positions: verify_skinned_mesh(JSON.stringify(stage.mesh), ids, JSON.stringify(stageFrames(stage, pose)))};
+}
+
+/** The faces the stage draws for a pose (`turn`: the whole figure turned about its vertical axis): `{materials, colors,
+ * shadowAt}`, each visible face's colour index, the palette, and where a toon mesh's shadow colours start. */
+export async function facesOnStage(stage, pose = new Map(), {turn = 0} = {}) {
+  const {verify_mesh_faces} = await (await import('./engine-node.mjs')).engineBindings();
+  const ids = Float64Array.from(stage.figure.segments.map(s => s.segment_id));
+  return JSON.parse(verify_mesh_faces(JSON.stringify(stage.mesh), ids, JSON.stringify(stageFrames(stage, pose, turn))));
 }
 
 /** Each stage vertex back in model space with its weights (bone ids), for the preview to move. */

@@ -469,7 +469,7 @@ impl<'a> Frame<'a> {
             let samples = t.samples(positions);
             // A textured face (styk-draw `F_TEXTURE`): its corners' texture coordinates and divisors in the triangle's order,
             // and its picture, as prim.wgsl's `shade_texture` reads them.
-            let texture = self.face_texture(face).map(|(uv, w, rect, picture)| (t.order.map(|k| uv[k]), t.order.map(|k| w[k]), rect, picture));
+            let texture = self.face_texture(face).map(|(uv, w, rect, picture, shade)| (t.order.map(|k| uv[k]), t.order.map(|k| w[k]), rect, picture, shade));
             // The pixel centre's offset from its corner in edge values: the mean of the samples' offsets.
             let centre: [f64; 3] = std::array::from_fn(|e| (0..n).map(|k| samples.offsets[e][k] as f64).sum::<f64>() / n as f64);
             // A sample's depth is linear in its edge values: the pixel corner's, plus each sample's offset.
@@ -478,7 +478,7 @@ impl<'a> Frame<'a> {
                 let at = ((y - y0) as usize * bw + (x - x0) as usize) * n;
                 // A textured face's colour here; a cut-out texel leaves the pixel and its depth as they were.
                 let mut textured = None;
-                if let Some((uv, w, rect, picture)) = &texture {
+                if let Some((uv, w, rect, picture, shade)) = &texture {
                     // Perspective-correct: the barycentric weights over each corner's divisor.
                     let b: [f64; 3] = std::array::from_fn(|e| (v[e] as f64 + centre[e]) / area / w[e].max(1e-6) as f64);
                     let sum = b[0] + b[1] + b[2];
@@ -486,7 +486,7 @@ impl<'a> Frame<'a> {
                         let at_uv = |c: usize| ((b[0] * uv[0][c] as f64 + b[1] * uv[1][c] as f64 + b[2] * uv[2][c] as f64) / sum) as f32;
                         match picture.as_ref().map(|picture| texture_texel(picture, *rect, [at_uv(0), at_uv(1)])) {
                             Some(texel) if texel[3] < 0.5 => return,
-                            Some(texel) => textured = Some([texel[0] / texel[3], texel[1] / texel[3], texel[2] / texel[3]].map(|c| c.clamp(0.0, 1.0))),
+                            Some(texel) => textured = Some([0, 1, 2].map(|c| (texel[c] / texel[3] * shade[c]).clamp(0.0, 1.0))),
                             None => {}
                         }
                     }
@@ -516,13 +516,13 @@ impl<'a> Frame<'a> {
 
     /// A textured depth face's corner texture coordinates and divisors, its picture's atlas rectangle, and the picture when this
     /// frame holds it (styk-draw `F_TEXTURE`; one not in yet draws the face's colour).
-    fn face_texture(&self, face: &Prim) -> Option<([[f32; 2]; 3], [f32; 3], [f32; 4], Option<crate::shade::Texture<'_>>)> {
+    fn face_texture(&self, face: &Prim) -> Option<([[f32; 2]; 3], [f32; 3], [f32; 4], Option<crate::shade::Texture<'_>>, [f32; 3])> {
         let row = texture_row(face)?;
         let rows = self.list.paints.get(row..row + 4)?;
         let uv = [[rows[0][0], rows[0][1]], [rows[0][2], rows[0][3]], [rows[1][0], rows[1][1]]];
         let w = [rows[1][2], rows[1][3], rows[2][0]];
         let rect = rows[3];
-        Some((uv, w, rect, self.images.sprite(crate::atlas_key(rows[2][1], rect))))
+        Some((uv, w, rect, self.images.sprite(crate::atlas_key(rows[2][1], rect)), styk_draw::toon_shade(rows[2][2])))
     }
 
     /// A sprite or a drawing cel tile over its world quad.

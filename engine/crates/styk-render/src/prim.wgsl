@@ -1479,7 +1479,7 @@ fn shade_image(in: VsOut, p: Prim, base: vec4<f32>) -> vec4<f32> {
 }
 
 // A textured mesh face (styk-draw `F_TEXTURE`), as StykNowdz draws it: the picture repeats, v points up, a texel under half
-// opacity is cut out, and the rest is opaque, its colour scaled by the row's shade. A picture not in yet shows the face's colour.
+// opacity is cut out, and the rest is opaque, darkened in a toon shadow by the shadow of white. A picture not in yet shows the face's colour.
 fn shade_texture(in: VsOut, p: Prim, base: vec4<f32>) -> vec4<f32> {
     let row = bitcast<u32>(p.c.w);
     let page = paint_row(row + 2u);
@@ -1501,7 +1501,10 @@ fn shade_texture(in: VsOut, p: Prim, base: vec4<f32>) -> vec4<f32> {
     if (tex.a < 0.5) {
         discard;
     }
-    return vec4<f32>(clamp(tex.rgb / tex.a * page.z, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
+    // A toon face in shadow: the shadow of white for its strength (styk-draw `toon_shade`).
+    let s = clamp(page.z, 0.0, 1.0);
+    let shade = floor(255.0 * vec3<f32>(1.0 - s, 1.0 - s * 0.92, 1.0 - s * 0.6) + 0.5) / 255.0;
+    return vec4<f32>(clamp(tex.rgb / tex.a * shade, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }
 
 // An isolated group's layer composited into its parent (K_COMPOSITE), in `base`'s opacity.

@@ -70,10 +70,18 @@ pub const F_DEPTH: u32 = 1 << 13;
 /// A textured face of a depth run (StykNowdz, 3D Nowdz textures; docs/SPATIAL-MESHES.md): a [`K_TRI`] | [`F_DEPTH`]
 /// whose `c.w` holds the bits of the first of its four rows in [`DrawList::paints`]: `[u0, v0, u1, v1]` and `[u2, v2, w0, w1]`
 /// (each corner's texture coordinates, v up and repeating outside 0..1, and its perspective divisor), `[w2, atlas layer,
-/// shade, 0]`, and the picture's atlas uv rectangle. A pixel takes the picture's texel there, with perspective; texels
-/// under half coverage are cut out, the rest draw opaque, multiplied by `shade` (1: unshaded). Its `color` is its plain
+/// shadow, 0]`, and the picture's atlas uv rectangle. A pixel takes the picture's texel there, with perspective; texels
+/// under half coverage are cut out, the rest draw opaque, multiplied by the toon shadow of white for strength `shadow`
+/// (0: lit, unshaded; [`toon_shade`]). Its `color` is its plain
 /// colour, drawn while the picture is not in (and by renderers that draw no pictures). Its `paint` is [`NO_PAINT`].
 pub const F_TEXTURE: u32 = 1 << 14;
+
+/// The colour a textured toon face in shadow multiplies its picture by: the toon shadow of white (StykNowdz
+/// `shadowColor([255, 255, 255], strength)`, rounded to 0..255 as it is), per channel 0..1. 1s for strength 0.
+pub fn toon_shade(strength: f32) -> [f32; 3] {
+    let s = strength.clamp(0.0, 1.0);
+    [1.0 - s, 1.0 - s * 0.92, 1.0 - s * 0.6].map(|keep| (255.0 * keep + 0.5).floor() / 255.0)
+}
 
 /// The first of the four paint rows of an [`F_TEXTURE`] face.
 pub fn texture_row(p: &Prim) -> Option<usize> {

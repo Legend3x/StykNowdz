@@ -32,21 +32,43 @@ fn frame(value: &Value) -> Option<SpatialFrame> {
     })
 }
 
+/// A mesh skinned and drawn for given frames: its plan and what the stage draws. A frame's `tip` (bind space, default its
+/// origin) places its joint, which the mesh's three reference joints need to tell its front faces.
+fn skinned(mesh_json: &str, segment_ids: &[f64], frames_json: &str) -> Result<(MeshPlan, styk_eval::spatial::MeshGeometry), JsError> {
+    let mesh = styk_doc::json::parse(mesh_json.as_bytes()).map_err(|_| JsError::new("the mesh is not JSON"))?;
+    let frames = styk_doc::json::parse(frames_json.as_bytes()).map_err(|_| JsError::new("the frames are not JSON"))?;
+    let frames: Vec<Value> = frames.elements().ok_or_else(|| JsError::new("the frames are not a list"))?.into_iter().collect();
+    let tips: Vec<Option<[f64; 3]>> = frames.iter().map(|f| triple(f.get("tip"))).collect();
+    let frames: Vec<SpatialFrame> = frames.iter().map(frame).collect::<Option<_>>().ok_or_else(|| JsError::new("a frame is incomplete"))?;
+    let plan = MeshPlan::compile(&mesh, &|id| segment_ids.iter().position(|&s| s == id as f64).map(|i| i as u32)).map_err(|reason| JsError::new(&reason))?;
+    let joint = |i: u32| -> Option<[f64; 2]> {
+        let f = frames.get(i as usize)?;
+        let [x, y, _] = styk_eval::rig::spatial_point(f, tips.get(i as usize).copied().flatten().unwrap_or(f.origin));
+        Some([x, y])
+    };
+    let colors = plan.palette.clone();
+    let geometry = evaluate_mesh(&plan, &|i| frames.get(i).copied(), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors })
+        .ok_or_else(|| JsError::new("a bone has no frame"))?;
+    Ok((plan, geometry))
+}
+
 /// The stage's posed mesh: `[x, y]` per vertex in figure space (no camera, turn or scale), as the engine skins it.
 /// `mesh_json` is a figure's `_styk.spatialMesh`, `segment_ids[i]` the segment id of segment `i`, and `frames_json` one
 /// frame per segment.
 #[wasm_bindgen]
 pub fn verify_skinned_mesh(mesh_json: &str, segment_ids: &[f64], frames_json: &str) -> Result<Box<[f32]>, JsError> {
-    let mesh = styk_doc::json::parse(mesh_json.as_bytes()).map_err(|_| JsError::new("the mesh is not JSON"))?;
-    let frames = styk_doc::json::parse(frames_json.as_bytes()).map_err(|_| JsError::new("the frames are not JSON"))?;
-    let frames: Vec<SpatialFrame> = frames.elements().ok_or_else(|| JsError::new("the frames are not a list"))?.into_iter().map(|f| frame(&f)).collect::<Option<_>>().ok_or_else(|| JsError::new("a frame is incomplete"))?;
-    let plan = MeshPlan::compile(&mesh, &|id| segment_ids.iter().position(|&s| s == id as f64).map(|i| i as u32)).map_err(|reason| JsError::new(&reason))?;
-    let colors = plan.palette.clone();
-    let geometry = evaluate_mesh(
-        &plan,
-        &|i| frames.get(i).copied(),
-        MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &|_| None, colors },
-    )
-    .ok_or_else(|| JsError::new("a bone has no frame"))?;
+    let (plan, geometry) = skinned(mesh_json, segment_ids, frames_json)?;
     Ok(geometry.positions[..plan.vertices * 2].into())
+}
+
+/// The faces the stage draws for those frames, as JSON: `{materials, colors, shadowAt}`, each visible face's colour
+/// index into `colors` (the palette, then a toon mesh's shadow colours from `shadowAt` on).
+#[wasm_bindgen]
+pub fn verify_mesh_faces(mesh_json: &str, segment_ids: &[f64], frames_json: &str) -> Result<String, JsError> {
+    let (_, geometry) = skinned(mesh_json, segment_ids, frames_json)?;
+    let list = |items: Vec<String>| format!("[{}]", items.join(","));
+    let materials = list(geometry.materials.iter().map(|m| m.to_string()).collect());
+    let colors = list(geometry.colors.iter().map(|c| format!("[{},{},{}]", c[0], c[1], c[2])).collect());
+    let shadow_at = geometry.shadow.map_or("null".to_string(), |(at, _)| at.to_string());
+    Ok(format!("{{\"materials\":{materials},\"colors\":{colors},\"shadowAt\":{shadow_at}}}"))
 }

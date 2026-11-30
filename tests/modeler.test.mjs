@@ -9,7 +9,7 @@ import {exportObj, importObj} from '../src/modeler/obj-format.mjs';
 import {modelToFigure, modelDocument} from '../src/modeler/export-figure.mjs';
 import {ownedEditorFor} from './support/owned-editor.mjs';
 import {engineBuilt} from './support/engine-node.mjs';
-import {stageOf, evaluateOnStage} from './support/stage-pose.mjs';
+import {stageOf, evaluateOnStage, facesOnStage} from './support/stage-pose.mjs';
 import {axisAngle} from '../src/modeler/pose.mjs';
 
 const volume = m => { let v = 0; for (const f of m.faces) { const p0 = m.verts[f.v[0]]; for (let i = 1; i + 1 < f.v.length; i++) v += M.dot(p0, M.cross(m.verts[f.v[i]], m.verts[f.v[i + 1]])); } return v / 6; };
@@ -124,6 +124,43 @@ test('a model becomes a valid, posable 3D figure that faces the camera', {skip: 
   let armMoved = 0, torsoMoved = 0;
   for (let v = 0; v < before.length / 2; v++) { const d = Math.hypot(before[v * 2] - after[v * 2], before[v * 2 + 1] - after[v * 2 + 1]); if (d > .5) torsoVerts.has(v) ? torsoMoved++ : armMoved++; }
   assert.ok(armMoved > 50, `the arm moves (${armMoved} points)`); assert.equal(torsoMoved, 0);
+});
+
+test('toon look: ink outlines are inverted hulls on the part skin, and shadows follow a light fixed to the viewer', {skip: !engineBuilt}, async () => {
+  const {outlineHull, vertexNormals} = await import('../src/modeler/toon.mjs');
+  const {toonLight, shadowColor} = await import('../src/toon-shading.mjs');
+  const {validateMesh} = await import('../src/modeler/topology.mjs');
+  // The hull is the same surface pushed out along its normals and turned inside out.
+  const box = cube(1), hull = outlineHull(box, .05, 9), normals = vertexNormals(box);
+  assert.ok(validateMesh(hull).ok);
+  assert.equal(hull.verts.length, box.verts.length);
+  hull.verts.forEach((p, i) => { assert.ok(Math.abs(M.length(M.sub(p, box.verts[i])) - .05) < 1e-9); assert.ok(M.dot(M.sub(p, box.verts[i]), normals[i]) > 0); });
+  hull.faces.forEach((f, i) => { assert.deepEqual(f.v, box.faces[i].v.slice().reverse()); assert.equal(f.c, 9); });
+  // Export: each outlined part adds a shell with the same skin, kept out of the shadows.
+  const model = characterModel();
+  const plain = modelToFigure(model).figure._styk.spatialMesh;
+  model.parts.find(p => p.name === 'Head').outline = {on: true, thickness: .02, color: 9};
+  model.parts.find(p => p.name === 'Head').shadows = false;
+  model.toon = {shadows: true, turn: -35, height: 35, size: .4, strength: .35};
+  const {figure} = modelToFigure(model), mesh = figure._styk.spatialMesh;
+  const head = mesh.groups.findIndex(g => g.name === 'Head'), outline = mesh.groups.findIndex(g => g.name === 'Head outline');
+  assert.ok(outline === head + 1 && mesh.groups[outline].count === mesh.groups[head].count);
+  assert.equal(mesh.positions.length - plain.positions.length, 3 * evaluatePart(model.parts.find(p => p.name === 'Head')).verts.length, 'the shell adds one point per head point');
+  assert.deepEqual(mesh.toon.flat, [head, outline]);
+  assert.deepEqual(mesh.toon.light, [...toonLight(-35, 35)]);
+  // The engine takes it, and on the stage lit faces keep their colour, faces turned from the light take its shadow twin.
+  assert.equal(importModel(model).figure._styk.spatialMesh.toon.strength, .35);
+  const stage = stageOf(model), evaluated = await facesOnStage(stage), base = mesh.colors.length;
+  assert.equal(evaluated.colors.length, base * 2); assert.equal(evaluated.shadowAt, base);
+  evaluated.colors.slice(base).forEach((c, i) => assert.deepEqual(c, shadowColor(evaluated.colors[i], .35)));
+  const shaded = evaluated.materials.filter(m => m >= base).length;
+  assert.ok(shaded > 0 && shaded < evaluated.materials.length, `${shaded} of ${evaluated.materials.length} visible triangles in shadow`);
+  // Outline and Head triangles never take shadows.
+  const ink = mesh.colors.findIndex(c => c.join() === model.palette[9].join());
+  assert.ok(!evaluated.materials.includes(ink + base));
+  // Turning the figure round moves the shadows: from behind, what was lit from the front-left is now in shadow.
+  const back = await facesOnStage(stage, new Map(), {turn: Math.PI});
+  assert.notDeepEqual(back.materials, evaluated.materials);
 });
 
 test('editing a model again updates the figure in place and keeps its poses', () => {
