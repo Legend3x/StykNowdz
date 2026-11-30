@@ -275,7 +275,7 @@ impl FacePlan {
             let pupil = (f.kind == "eye").then(|| record.get("pupil")).flatten().and_then(|pupil| {
                 let picture = image(record, &["pupil", "src"])?;
                 let range = pupil.get("range");
-                Some((picture, num(pupil.get("size"), 0.45).clamp(0.05, 1.5), [num(range.and_then(|r| r.item(0)), 0.28).clamp(0.0, 1.0), num(range.and_then(|r| r.item(1)), 0.2).clamp(0.0, 1.0)]))
+                Some((picture, num(pupil.get("size"), 0.45).clamp(0.05, 1.5), [num(range.and_then(|r| r.item(0)).as_ref(), 0.28).clamp(0.0, 1.0), num(range.and_then(|r| r.item(1)).as_ref(), 0.2).clamp(0.0, 1.0)]))
             });
             drawn.push(FeatureDrawing {
                 x: num(record.get("x"), 0.5).clamp(-1.0, 2.0),
