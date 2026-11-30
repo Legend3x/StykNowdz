@@ -67,9 +67,13 @@ decided by a tolerance of 2e-7 relative to the face, so the last bits matter.
    `z_order` plus the mean guide depth.
 4. **Figure meshes** (`spatial::evaluate_mesh`, `evaluateSpatialMeshSteps`): after the
    bones, every vertex is skinned (`framePoint` for one bone, with view targets
-   blended around the bone's heading; `blendedVertex` for several: dual quaternions,
-   or a linear blend while a bone stretches, radial proportions blended in bind
-   space), placed by the figure's rotation, scale and reflection, projected; faces
+   blended around the bone's heading; `blendedVertex` for several: each bone's
+   proportions, pose-choice scale and stretch applied in bind space and blended by
+   weight, then dual quaternions move the point, so stretched, twisted limbs keep
+   their thickness; a mesh with `skinning: 'linear'` (Preserve Volume off) averages
+   where each bone puts it instead. Skinned joints (`rig::skin_point`) blend the
+   same way. `styk-wasm` `verify_skinned_mesh` skins a mesh for given frames, so
+   the JavaScript tests compare the stage with 3D Nowdz's Pose preview), placed by the figure's rotation, scale and reflection, projected; faces
    are kept by the reference parity and clipped at the near plane. The mesh is then
    split where the figure's other visible primitives lie in painter order
    (`spatialMeshDrawables`; zero-width lines do not split it, a face tied with a

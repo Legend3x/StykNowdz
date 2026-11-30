@@ -541,6 +541,8 @@ pub struct MeshPlan {
     /// The document image each texture slot shows ([`NO_IMAGE`] for one that is no picture), set where the document is
     /// loaded ([`crate::load`]).
     pub texture_images: Vec<u32>,
+    /// `skinning: 'linear'` (StykNowdz, Preserve Volume off): points between bones average where each bone puts them.
+    pub linear: bool,
 }
 
 impl MeshPlan {
@@ -617,6 +619,7 @@ impl MeshPlan {
             (Vec::new(), Vec::new())
         };
         Ok(MeshPlan {
+            linear: mesh.get("skinning").and_then(Value::as_str) == Some("linear"),
             uvs,
             texture_slots,
             texture_images: Vec::new(),
@@ -674,7 +677,16 @@ impl Bone {
     }
 
     /// `framePoint`: `spatialPoint(frame, [x, y, z])` from the cached values, in the same order.
-    fn point(&self, [x0, y0, z0]: [f64; 3]) -> [f64; 3] {
+    fn point(&self, p: [f64; 3]) -> [f64; 3] {
+        let [x, y, z] = self.bind(p);
+        let [qx, qy, qz, qw] = self.q;
+        let (tx, ty, tz) = (2.0 * (qy * z - qz * y), 2.0 * (qz * x - qx * z), 2.0 * (qx * y - qy * x));
+        [x + qw * tx + qy * tz - qz * ty + self.t[0], y + qw * ty + qz * tx - qx * tz + self.t[1], z + qw * tz + qx * ty - qy * tx + self.t[2]]
+    }
+
+    /// `bindPoint`: the bone's part proportions, pose-choice scale and stretch, still in bind space (before its rotation
+    /// and move).
+    fn bind(&self, [x0, y0, z0]: [f64; 3]) -> [f64; 3] {
         let (mut x, mut y, mut z) = (x0, y0, z0);
         let [ox, oy, oz] = self.origin;
         let [ax, ay, az] = self.axis;
@@ -698,26 +710,42 @@ impl Bone {
             y += d * (s - 1.0) * ay;
             z += d * (s - 1.0) * az;
         }
-        let [qx, qy, qz, qw] = self.q;
-        let (tx, ty, tz) = (2.0 * (qy * z - qz * y), 2.0 * (qz * x - qx * z), 2.0 * (qx * y - qy * x));
-        [x + qw * tx + qy * tz - qz * ty + self.t[0], y + qw * ty + qz * tx - qx * tz + self.t[1], z + qw * tz + qx * ty - qy * tx + self.t[2]]
+        [x, y, z]
+    }
+
+    /// Whether [`Bone::bind`] moves a point at all.
+    fn deforms(&self) -> bool {
+        self.shape.is_some() || self.choice.is_some() || self.stretched
     }
 }
 
-/// `blendedVertex`: a vertex bound to several bones. Dual-quaternion blend, or a
-/// linear blend of bone positions while any bone stretches.
+/// `blendedVertex`: a vertex bound to several bones (StykNowdz, src/skinning.mjs). By default dual quaternions, scale
+/// separated: each bone's part proportions, pose-choice scale and stretch are applied in bind space and blended by
+/// weight, then the blended dual quaternion moves the point, so a stretched, twisted limb keeps its thickness. A mesh
+/// with `skinning: 'linear'` (Preserve Volume off) averages the point as each bone moves it instead.
 fn blended(plan: &MeshPlan, bones: &[Bone], v: usize, [px, py, pz]: [f64; 3]) -> [f64; 3] {
     let count = plan.counts[v] as usize;
     let base = v * 4;
+    if plan.linear {
+        let (mut sx, mut sy, mut sz, mut total) = (0.0, 0.0, 0.0, 0.0);
+        for k in 0..count {
+            let p = bones[plan.slots[base + k] as usize].point([px, py, pz]);
+            let weight = plan.weights[base + k];
+            sx += p[0] * weight;
+            sy += p[1] * weight;
+            sz += p[2] * weight;
+            total += weight;
+        }
+        return [sx / total, sy / total, sz / total];
+    }
     let first = &bones[plan.slots[base] as usize];
     let (mut x, mut y, mut z, mut w, mut dx, mut dy, mut dz, mut dw) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
-    let (mut stretch, mut shaped) = (false, false);
+    let (mut ox, mut oy, mut oz) = (0.0, 0.0, 0.0);
     for k in 0..count {
         let b = &bones[plan.slots[base + k] as usize];
-        stretch |= b.stretched;
-        shaped |= b.shape.is_some();
+        let own = plan.weights[base + k];
         let facing = b.q[0] * first.q[0] + b.q[1] * first.q[1] + b.q[2] * first.q[2] + b.q[3] * first.q[3];
-        let weight = plan.weights[base + k] * if facing < 0.0 { -1.0 } else { 1.0 };
+        let weight = own * if facing < 0.0 { -1.0 } else { 1.0 };
         x += b.q[0] * weight;
         y += b.q[1] * weight;
         z += b.q[2] * weight;
@@ -726,46 +754,27 @@ fn blended(plan: &MeshPlan, bones: &[Bone], v: usize, [px, py, pz]: [f64; 3]) ->
         dy += b.dual[1] * weight;
         dz += b.dual[2] * weight;
         dw += b.dual[3] * weight;
-    }
-    if stretch {
-        let (mut sx, mut sy, mut sz) = (0.0, 0.0, 0.0);
-        for k in 0..count {
-            let p = bones[plan.slots[base + k] as usize].point([px, py, pz]);
-            let weight = plan.weights[base + k];
-            sx += p[0] * weight;
-            sy += p[1] * weight;
-            sz += p[2] * weight;
+        if b.deforms() {
+            let [bx, by, bz] = b.bind([px, py, pz]);
+            ox += (bx - px) * own;
+            oy += (by - py) * own;
+            oz += (bz - pz) * own;
         }
-        return [sx, sy, sz];
     }
+    move_by_dual([x, y, z, w], [dx, dy, dz, dw], [px + ox, py + oy, pz + oz])
+}
+
+/// `moveByDual` (src/skinning.mjs): a point moved by a blended dual quaternion of any length (normalising divides by
+/// the total weight).
+pub(crate) fn move_by_dual([x, y, z, w]: [f64; 4], [dx, dy, dz, dw]: [f64; 4], [a, b, c]: [f64; 3]) -> [f64; 3] {
     let norm = styk_math::norm(&[x, y, z, w]);
     let (x, y, z, w, dx, dy, dz, dw) = (x / norm, y / norm, z / norm, w / norm, dx / norm, dy / norm, dz / norm, dw / norm);
-    let (tx, ty, tz) = (2.0 * (y * pz - z * py), 2.0 * (z * px - x * pz), 2.0 * (x * py - y * px));
-    let mut rx = px + w * tx + y * tz - z * ty + 2.0 * (-dw * x + dx * w - dy * z + dz * y);
-    let mut ry = py + w * ty + z * tx - x * tz + 2.0 * (-dw * y + dx * z + dy * w - dz * x);
-    let mut rz = pz + w * tz + x * ty - y * tx + 2.0 * (-dw * z - dx * y + dy * x + dz * w);
-    if shaped {
-        // Radial offsets blend in bind space, then rotate with the blended frame.
-        let (mut ox, mut oy, mut oz) = (0.0, 0.0, 0.0);
-        for k in 0..count {
-            let b = &bones[plan.slots[base + k] as usize];
-            let Some(shape) = b.shape else { continue };
-            let [ax, ay, az] = b.axis;
-            let (rx0, ry0, rz0) = (px - b.origin[0], py - b.origin[1], pz - b.origin[2]);
-            let d = rx0 * ax + ry0 * ay + rz0 * az;
-            let u = (d / b.rest_length).clamp(0.0, 1.0);
-            let amount = shape.width * (1.0 + shape.taper * u * u * (3.0 - 2.0 * u)) - 1.0;
-            let weight = plan.weights[base + k];
-            ox += (rx0 - d * ax) * amount * weight;
-            oy += (ry0 - d * ay) * amount * weight;
-            oz += (rz0 - d * az) * amount * weight;
-        }
-        let (ux, uy, uz) = (2.0 * (y * oz - z * oy), 2.0 * (z * ox - x * oz), 2.0 * (x * oy - y * ox));
-        rx += ox + w * ux + y * uz - z * uy;
-        ry += oy + w * uy + z * ux - x * uz;
-        rz += oz + w * uz + x * uy - y * ux;
-    }
-    [rx, ry, rz]
+    let (tx, ty, tz) = (2.0 * (y * c - z * b), 2.0 * (z * a - x * c), 2.0 * (x * b - y * a));
+    [
+        a + w * tx + y * tz - z * ty + 2.0 * (-dw * x + dx * w - dy * z + dz * y),
+        b + w * ty + z * tx - x * tz + 2.0 * (-dw * y + dx * z + dy * w - dz * x),
+        c + w * tz + x * ty - y * tx + 2.0 * (-dw * z - dx * y + dy * x + dz * w),
+    ]
 }
 
 /// What a pose gives a figure mesh besides its bone frames.
@@ -1197,6 +1206,88 @@ mod tests {
             z_min: z.iter().copied().fold(f32::INFINITY, f32::min),
             z_max: z.iter().copied().fold(f32::NEG_INFINITY, f32::max),
             ..Default::default()
+        }
+    }
+
+    /// A bone frame: turn by `q`, then move by `t` (its dual part ½·(t, 0)·q), origin at zero along Y.
+    fn frame(q: [f64; 4], t: [f64; 3], stretch: f64) -> crate::rig::SpatialFrame {
+        let dual = crate::rig::quat_multiply([t[0], t[1], t[2], 0.0], q).map(|v| v / 2.0);
+        crate::rig::SpatialFrame { q, t, dual, axis: [0.0, 1.0, 0.0], stretch, rest_length: 40.0, ..Default::default() }
+    }
+
+    fn about_y(angle: f64) -> [f64; 4] {
+        [0.0, (angle / 2.0).sin(), 0.0, (angle / 2.0).cos()]
+    }
+
+    /// One point bound to two bones with `weight` and 1 − weight.
+    fn shared(frames: [crate::rig::SpatialFrame; 2], weight: f64, point: [f64; 3], linear: bool) -> [f64; 3] {
+        let plan = MeshPlan { counts: vec![2], slots: vec![0, 1, 0, 0], weights: vec![weight, 1.0 - weight, 0.0, 0.0], linear, ..Default::default() };
+        blended(&plan, &frames.map(|f| Bone::of(&f, 0)), 0, point)
+    }
+
+    #[test]
+    fn a_stretched_limb_twisted_between_two_bones_keeps_its_thickness() {
+        // Two bones along Y, both stretched 1.5 times, the second twisted 170 degrees about the limb. A point shared half
+        // and half sits 10 units off the axis: dual quaternions keep it there, stretched along the limb.
+        let frames = [frame(about_y(0.0), [0.0; 3], 1.5), frame(about_y(170f64.to_radians()), [0.0; 3], 1.5)];
+        let point = shared(frames, 0.5, [10.0, 20.0, 0.0], false);
+        assert!((point[0].hypot(point[2]) - 10.0).abs() < 1e-9, "{point:?}");
+        assert!((point[1] - 30.0).abs() < 1e-9, "{point:?}");
+        // A skinned joint bound the same way (rig.rs) too.
+        let joint = crate::rig::skin_point([10.0, 20.0, 0.0], &[(1, 0.5), (2, 0.5)], None, &|id| Some(frames[id as usize - 1])).unwrap();
+        assert!((joint[0].hypot(joint[2]) - 10.0).abs() < 1e-9 && (joint[1] - 30.0).abs() < 1e-9, "{joint:?}");
+    }
+
+    #[test]
+    fn preserve_volume_off_averages_where_each_bone_puts_the_point_and_pinches() {
+        let frames = [frame(about_y(0.0), [0.0; 3], 1.0), frame(about_y(170f64.to_radians()), [0.0; 3], 1.0)];
+        let linear = shared(frames, 0.5, [10.0, 20.0, 0.0], true);
+        let a = Bone::of(&frames[0], 0).point([10.0, 20.0, 0.0]);
+        let b = Bone::of(&frames[1], 0).point([10.0, 20.0, 0.0]);
+        assert_eq!(linear, [(a[0] * 0.5 + b[0] * 0.5) / 1.0, (a[1] * 0.5 + b[1] * 0.5) / 1.0, (a[2] * 0.5 + b[2] * 0.5) / 1.0]);
+        assert!(linear[0].hypot(linear[2]) < 1.0, "the linear blend pulls it to the axis ({linear:?})");
+        let kept = shared(frames, 0.5, [10.0, 20.0, 0.0], false);
+        assert!((kept[0].hypot(kept[2]) - 10.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_hidden_swap_choice_shrinks_points_it_shares() {
+        let mut hidden = frame(about_y(0.0), [0.0; 3], 1.0);
+        hidden.choice_scale = Some(0.0);
+        let point = shared([hidden, frame(about_y(0.0), [0.0; 3], 1.0)], 0.5, [10.0, 20.0, 0.0], false);
+        assert!(point.iter().zip([5.0, 10.0, 0.0]).all(|(a, b)| (a - b).abs() < 1e-12), "{point:?}");
+    }
+
+    #[test]
+    fn mesh_points_skin_exactly_like_skinned_joints_with_stretch_scale_and_shape() {
+        // StykNowdz tests/spatial-mesh-skinning.test.mjs: the same frames move a mesh point and a joint bound alike.
+        let mut seed: u32 = 991;
+        let mut random = move || {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            seed as f64 / 4294967296.0
+        };
+        for sample in 0..120 {
+            let kind = sample % 4;
+            let mut frames = [0, 1].map(|_| {
+                let q = crate::rig::spatial_quaternion(random() * 6.0, random() * 6.0, random() * 6.0);
+                let t = [random() * 30.0, random() * 40.0, random() * 50.0];
+                let mut f = frame(q, t, 1.0);
+                f.origin = [0.0, 20.0, 0.0];
+                f
+            });
+            match kind {
+                1 => (frames[0].stretch, frames[1].stretch) = (1.6, 0.7),
+                2 => frames[1].choice_scale = Some(1.3),
+                3 => frames[1].shape = Some(crate::doc::SpatialShape { width: 1.4, taper: -0.3 }),
+                _ => {}
+            }
+            let weight = 0.2 + random() * 0.6;
+            let point = [random() * 20.0, 5.0 + random() * 40.0, random() * 10.0];
+            let mesh = shared(frames, weight, point, false);
+            let joint = crate::rig::skin_point(point, &[(1, weight), (2, 1.0 - weight)], None, &|id| Some(frames[id as usize - 1])).unwrap();
+            for i in 0..3 {
+                assert!((mesh[i] - joint[i]).abs() < 1e-9, "sample {sample}: {mesh:?} vs {joint:?}");
+            }
         }
     }
 

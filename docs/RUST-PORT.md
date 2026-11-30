@@ -18,7 +18,7 @@ StykAnimate 1.3 moved the document, editing, drawing and exports from JavaScript
 | Stick Nodes shapes (triangle, trapezoid, rounded ends, ellipse, polygon, curve) and the filled-circle fix | Done: `styk-edit/src/builder/shapes.rs`, `styk-eval/src/sticknodes.rs` (docs/sticknodes-import.md) | 2 |
 | Textured 3D models; the extra mesh fields (`toon`, `normals`, `textures`, `uvs`, `textureIndex`, `face`, `skinning`) open | Done: `styk-edit/src/load/figure.rs`, `styk-eval/src/spatial.rs`, `styk-eval/src/drawlist/mod.rs`, `styk-render/src/prim.wgsl`, `styk-raster/src/frame.rs` (docs/SPATIAL-MESHES.md) | 3 |
 | Swap sets (a model's swappable parts become stage choices), 3D Nowdz layers and loose bones, a moved origin, kept drafts and references | Done: `styk-edit/src/topology.rs` (`newLengths`, `moveOrigin`), `styk-edit/src/model_drafts.rs`, `styk-edit/src/tweener.rs`, `styk-eval/src/eval.rs` | 3 |
-| Skinning: dual quaternions, Preserve Volume, stretching bones | `src/rig-spatial.mjs`, `src/spatial-mesh.mjs`, `src/skinning.mjs` | 4 |
+| Skinning: dual quaternions, Preserve Volume, stretching bones | Done: `styk-eval/src/spatial.rs` (`blended`, `MeshPlan::linear`), `styk-eval/src/rig.rs` (`skin_point`), `styk-wasm/src/spatial.rs` (`verify_skinned_mesh`, for tests) | 4 |
 | Toon outlines and shadows on the stage, per-point line weight (tapered outlines), custom normals | `src/toon-shading.mjs`, `src/renderer.mjs`, `src/spatial-mesh.mjs` | 5 |
 | Face rigs: the badge, 2D face drawings, expression swaps | `src/editor-face.mjs`, `src/face-rig.mjs`, `src/face-compose.mjs`, `src/scene-preparation.mjs` | 6 |
 | Make 3D, Make free 3D joint, Make whole group 3D | `src/editor-make-3d.mjs`, `src/spatial-convert.mjs`, `src/spatial-convert-group.mjs` | 7 |
@@ -36,7 +36,6 @@ These tests check what StykNowdz drew or edited on the stage through the JavaScr
 
 | Milestone | Tests on `main` |
 | --- | --- |
-| 4 | `tests/modeler.test.mjs`: "a model becomes a valid, posable 3D figure that faces the camera". `tests/modeler-layers.test.mjs`: "on the stage a swap set is a choice…". These measure the evaluated mesh, which the interface doesn't read on this branch; they come back with the stage-against-preview checks. `tests/spatial-mesh-skinning.test.mjs`. `tests/skinning.test.mjs`: "the Pose preview bends … exactly as the stage does", "the two methods really differ on the stage at a bent joint", "a stage mesh may say linear, and nothing else". The weight-painting golden results' `.stage` entries (`tests/fixtures/weight-golden.json`), kept recorded: the engine must match them. |
 | 5 | `tests/modeler.test.mjs`: "toon look: ink outlines are inverted hulls on the part skin, and shadows follow a light fixed to the viewer". `tests/modeler-toon-art.test.mjs`: "custom normals shade the stage…" |
 | 6 | `tests/face-rig.test.mjs`: "a model with a face reaches the stage…", "between keys the look tweens and states hold", "blink: closed at the playhead, back as it was two frames on, the playhead kept". `tests/modeler-face.test.mjs`: "face bone settings survive saving, symmetry and export, and become face controls", "on the stage face joints hide behind the head badge, and posing the jaw moves the chin" |
 | 7 | `tests/spatial-convert-group.test.mjs`, `tests/spatial-shared-controls.test.mjs`, `tests/spatial-convert.test.mjs`, `tests/squash.test.mjs`, `tests/movieclip-join-repair.test.mjs`; the Squash and stretch section in `tests/inspector-descriptors.test.mjs` |
@@ -48,7 +47,7 @@ These tests check what StykNowdz drew or edited on the stage through the JavaScr
 1. **Bring it in.** The merge, the app starting, the checks and tests passing, the engine building in CI.
 2. **Stick Nodes shapes** drawn and edited by the engine. Done.
 3. **3D Nowdz models on the stage:** textured models open and draw, swap sets, layers and loose bones, a moved origin. Done. Main's "every drawn corner of a textured face keeps the UV" is replaced by the engine's own tests (`styk-eval/src/spatial.rs`, `styk-raster/tests/textured_mesh.rs`); the other milestone 3 tests are back, rewritten for the engine.
-4. **Skinning:** the stage matches 3D Nowdz's preview.
+4. **Skinning:** the stage matches 3D Nowdz's preview. Done. Main's skinning tests are back (`tests/skinning.test.mjs` against the engine, the weight-painting `.stage` golden results, and `tests/spatial-mesh-skinning.test.mjs` and the joint tests as engine tests in `styk-eval/src/spatial.rs`). Main's "a model becomes a valid, posable 3D figure that faces the camera" and "on the stage a swap set is a choice…" measure the stage mesh the way the editor shows it, with the figure's camera; they come back with the stage-against-preview helper (`tests/support/stage-pose.mjs`) in milestone 6, with the face rigs, where swap sets are posed.
 5. **Toon look** on the stage.
 6. **Face rigs.**
 7. **Make 3D, IK and editing.**

@@ -26,6 +26,7 @@ pub mod export;
 mod gpu;
 pub mod math;
 pub mod open;
+pub mod spatial;
 pub mod preview;
 pub mod stage;
 pub mod views;

@@ -552,6 +552,21 @@ pub fn shape_offset(f: &SpatialFrame, shape: crate::doc::SpatialShape, point: [f
 
 /// `spatialPoint(frame, point)`: a bind-space point carried by a bone's frame.
 pub fn spatial_point(f: &SpatialFrame, point: [f64; 3]) -> [f64; 3] {
+    let p = bind_space_point(f, point);
+    let mut r = quat_rotate(f.q, p);
+    for i in 0..3 {
+        r[i] += f.t[i];
+    }
+    r
+}
+
+/// `bindDeforms`: whether a frame's part proportions, pose-choice scale or stretch move points before its rotation.
+fn bind_deforms(f: &SpatialFrame) -> bool {
+    f.shape.is_some() || f.choice_scale.is_some() || (f.stretch - 1.0).abs() > SPATIAL_EPS
+}
+
+/// `bindSpacePoint`: a frame's part proportions, pose-choice scale and stretch, before its rotation and move.
+fn bind_space_point(f: &SpatialFrame, point: [f64; 3]) -> [f64; 3] {
     let mut p = point;
     if let Some(shape) = f.shape {
         let offset = shape_offset(f, shape, point);
@@ -565,11 +580,7 @@ pub fn spatial_point(f: &SpatialFrame, point: [f64; 3]) -> [f64; 3] {
             p[i] += d * (f.stretch - 1.0) * f.axis[i];
         }
     }
-    let mut r = quat_rotate(f.q, p);
-    for i in 0..3 {
-        r[i] += f.t[i];
-    }
-    r
+    p
 }
 
 /// `spatialViewInterpolation(frame)` for `count` evenly spaced views: the two
@@ -600,7 +611,7 @@ fn view_corrected(point: [f64; 3], views: &[[f64; 3]], f: &SpatialFrame) -> [f64
     ]
 }
 
-fn skin_point(point: [f64; 3], bindings: &[(u32, f64)], views: Option<&Vec<[f64; 3]>>, get: &dyn Fn(u32) -> Option<SpatialFrame>) -> Option<[f64; 3]> {
+pub(crate) fn skin_point(point: [f64; 3], bindings: &[(u32, f64)], views: Option<&Vec<[f64; 3]>>, get: &dyn Fn(u32) -> Option<SpatialFrame>) -> Option<[f64; 3]> {
     if bindings.len() == 1 {
         let f = get(bindings[0].0)?;
         let p = match views {
@@ -609,15 +620,15 @@ fn skin_point(point: [f64; 3], bindings: &[(u32, f64)], views: Option<&Vec<[f64;
         };
         return Some(spatial_point(&f, p));
     }
+    // Dual-quaternion skinning, scale separated (StykNowdz): each bone's part proportions, pose-choice scale and
+    // stretch are applied in bind space and blended by weight first, then the blended dual quaternion moves the point,
+    // so a stretched, twisted limb keeps its volume instead of pinching like a linear blend.
     let first = get(bindings[0].0)?.q;
     let (mut x, mut y, mut z, mut w, mut dx, mut dy, mut dz, mut dw) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
-    let mut stretch = false;
-    let mut shaped = false;
+    let mut offset = [0.0; 3];
     for &(joint, weight) in bindings {
         let f = get(joint)?;
         let (q, d) = (f.q, f.dual);
-        stretch |= (f.stretch - 1.0).abs() > SPATIAL_EPS;
-        shaped |= f.shape.is_some();
         let wgt = weight * if q[0] * first[0] + q[1] * first[1] + q[2] * first[2] + q[3] * first[3] < 0.0 { -1.0 } else { 1.0 };
         x += q[0] * wgt;
         y += q[1] * wgt;
@@ -627,44 +638,14 @@ fn skin_point(point: [f64; 3], bindings: &[(u32, f64)], views: Option<&Vec<[f64;
         dy += d[1] * wgt;
         dz += d[2] * wgt;
         dw += d[3] * wgt;
-    }
-    if stretch {
-        let mut p = [0.0; 3];
-        for &(joint, weight) in bindings {
-            let v = spatial_point(&get(joint)?, point);
+        if bind_deforms(&f) {
+            let p = bind_space_point(&f, point);
             for i in 0..3 {
-                p[i] += v[i] * weight;
+                offset[i] += (p[i] - point[i]) * weight;
             }
         }
-        return Some(p);
     }
-    let norm = norm(&[x, y, z, w]);
-    let (x, y, z, w, dx, dy, dz, dw) = (x / norm, y / norm, z / norm, w / norm, dx / norm, dy / norm, dz / norm, dw / norm);
-    let [a, b, c] = point;
-    let (tx, ty, tz) = (2.0 * (y * c - z * b), 2.0 * (z * a - x * c), 2.0 * (x * b - y * a));
-    let mut result = [
-        a + w * tx + y * tz - z * ty + 2.0 * (-dw * x + dx * w - dy * z + dz * y),
-        b + w * ty + z * tx - x * tz + 2.0 * (-dw * y + dx * z + dy * w - dz * x),
-        c + w * tz + x * ty - y * tx + 2.0 * (-dw * z - dx * y + dy * x + dz * w),
-    ];
-    // Radial offsets blend in bind space and rotate with the same normalized quaternion.
-    if shaped {
-        let mut offset = [0.0; 3];
-        for &(joint, weight) in bindings {
-            let f = get(joint)?;
-            if let Some(shape) = f.shape {
-                let d = shape_offset(&f, shape, point);
-                for i in 0..3 {
-                    offset[i] += d[i] * weight;
-                }
-            }
-        }
-        let rotated = quat_rotate([x, y, z, w], offset);
-        for i in 0..3 {
-            result[i] += rotated[i];
-        }
-    }
-    Some(result)
+    Some(crate::spatial::move_by_dual([x, y, z, w], [dx, dy, dz, dw], [point[0] + offset[0], point[1] + offset[1], point[2] + offset[2]]))
 }
 
 /// Periodic monotone cubic sampling of an angle path.

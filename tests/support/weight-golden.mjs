@@ -19,8 +19,11 @@ import {startStroke, paintPoint} from '../../src/modeler/weight-paint.mjs';
 import {mergeBone} from '../../src/modeler/layers.mjs';
 import {skeletonFile, readSkeletonFile, applySkeleton} from '../../src/modeler/skeleton-file.mjs';
 import {exportGlb, importGltf} from '../../src/modeler/gltf-format.mjs';
+import {stageOf, evaluateOnStage, engineBuilt} from './stage-pose.mjs';
 
 export const FIXTURE = new URL('../fixtures/weight-golden.json', import.meta.url);
+/** Whether the engine is built (`npm run engine:build`): only it computes the `.stage` results. */
+export {engineBuilt};
 const bone = (model, name) => model.bones.find(b => b.name === name)?.id;
 const part = (model, name) => model.parts.find(p => p.name === name);
 
@@ -44,6 +47,8 @@ export function fixedPose(model) {
   return pose;
 }
 
+/** The stage figure's points in that pose ([x, y] per vertex, figure space), as the engine skins them. */
+export const stagedOf = async model => { const stage = stageOf(model); return [...(await evaluateOnStage(stage, fixedPose(stage.model))).positions]; };
 
 /** Every part's points moved by a fixed pose (the modeler's Pose preview). */
 export function posedOf(model) {
@@ -90,6 +95,8 @@ export async function goldenResults() {
     const model = await example(name);
     out[`${name}.weights`] = weightsOf(model);
     out[`${name}.posed`] = posedOf(model);
+    // Where the stage draws each point: only with the engine built (`npm run engine:build`).
+    if (engineBuilt) out[`${name}.stage`] = await stagedOf(model);
     out[`${name}.gltf`] = storedOf(modelFromGltf(exportGlb(model)));
   }
   const painted = await example('juniper');
@@ -146,7 +153,7 @@ export const toleranceOf = key => (key.endsWith('.stage') ? 1e-2 : 1e-6);
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const results = await goldenResults();
-  // Writing keeps the recorded `.stage` results, which nothing here computes until the engine port (docs/RUST-PORT.md).
+  // Without the engine built, writing keeps the recorded `.stage` results, which it alone computes.
   const recorded = JSON.parse(readFileSync(FIXTURE, 'utf8')), summaries = Object.fromEntries(Object.entries(results).map(([k, v]) => [k, summaryOf(v)]));
   const written = Object.fromEntries(Object.keys(recorded).filter(k => k.endsWith('.stage') || k in summaries).map(k => [k, summaries[k] ?? recorded[k]]));
   if (process.argv[2] === 'write') writeFileSync(FIXTURE, JSON.stringify({...written, ...summaries}, null, 2) + '\n');

@@ -8,7 +8,8 @@ import {readModel} from '../src/modeler/model.mjs';
 import {skinningMethod} from '../src/modeler/armature.mjs';
 import {modelToFigure} from '../src/modeler/export-figure.mjs';
 import {poseFrames, posedPoint, axisAngle} from '../src/modeler/pose.mjs';
-const sub = (a, b) => a.map((v, i) => v - b[i]);
+import {validateSpatialMesh} from '../src/spatial-mesh.mjs';
+import {stageOf, evaluateOnStage, stageVertices, toFigure, sub, engineBuilt} from './support/stage-pose.mjs';
 
 const example = async name => (await import(`../src/modeler/examples/${name}.mjs`)).default;
 const close = (a, b, e = 1e-9) => a.every((v, i) => Math.abs(v - b[i]) <= e);
@@ -51,6 +52,55 @@ test('dual parts match the stage\'s own formula bit for bit', () => {
     assert.deepEqual(rigidDual(u, t), quatMultiply([...t, 0], u).map(n => n * .5));
   }
   assert.ok(close(moveRigid(motion([0, 0, 0, 1], [1, 2, 3]), [1, 1, 1]), [2, 3, 4]));
+});
+
+/** The largest distance (stage pixels, figure space) between the Pose preview and the stage (the engine). */
+async function gap(name, preserveVolume) {
+  const source = readModel(await example(name));
+  if (!preserveVolume) source.preserveVolume = false;
+  const stage = stageOf(source), model = stage.model, bone = n => model.bones.find(b => b.name === n)?.id;
+  const turns = [['UpperArm.L', [0, 0, 1], .9], ['LowerArm.L', [1, 0, 0], 1.4], ['LowerArm.R', [0, 1, 0], -1.2], ['Thigh.R', [1, 0, 0], -.8], ['Shin.L', [1, 0, 0], 1.1], ['Spine', [0, 1, 0], .5], ['Head', [1, 0, 0], .4]];
+  const pose = new Map(turns.filter(([n]) => bone(n)).map(([n, a, t]) => [bone(n), axisAngle(a, t)]));
+  if (!pose.size) model.bones.forEach((b, i) => pose.set(b.id, axisAngle([1, i % 2, 0], .3 + i * .1)));
+  const onStage = (await evaluateOnStage(stage, pose)).positions, {points, skin} = stageVertices(stage), frames = poseFrames(model, pose), method = skinningMethod(model);
+  assert.equal(stage.mesh.skinning, preserveVolume ? undefined : 'linear', 'the stage mesh says how to blend');
+  let worst = 0, multi = 0;
+  points.forEach((p, v) => {
+    const P = toFigure(sub(posedPoint(frames, skin, v, p, method), stage.origin));
+    worst = Math.max(worst, Math.hypot(P[0] - onStage[v * 2], P[1] - onStage[v * 2 + 1]));
+    if (skin.weights[v * 4 + 1] > 0) multi++;
+  });
+  assert.ok(multi > 100, `${name} has points between bones (${multi})`);
+  return worst;
+}
+
+for (const name of ['juniper', 'kettle']) for (const preserveVolume of [true, false]) {
+  test(`the Pose preview bends ${name} exactly as the stage does (Preserve Volume ${preserveVolume ? 'on' : 'off'})`, {skip: !engineBuilt}, async () => {
+    // Stage positions are single precision: 0.001 stage pixels is 0.00001 model units.
+    const worst = await gap(name, preserveVolume);
+    assert.ok(worst < 1e-3, `largest gap ${worst} stage pixels`);
+  });
+}
+
+test('the two methods really differ on the stage at a bent joint', {skip: !engineBuilt}, async () => {
+  const on = stageOf(readModel(await example('juniper'))), offSource = readModel(await example('juniper'));
+  offSource.preserveVolume = false;
+  // Juniper's arms are rigid pieces; its spine blends into the hips.
+  const off = stageOf(offSource), spine = on.model.bones.find(b => b.name === 'Spine').id, pose = new Map([[spine, axisAngle([1, 0, 0], 1.5)]]);
+  const a = (await evaluateOnStage(on, pose)).positions, b = (await evaluateOnStage(off, pose)).positions;
+  let most = 0; for (let i = 0; i < a.length; i++) most = Math.max(most, Math.abs(a[i] - b[i]));
+  assert.ok(most > 1, `a bent waist moves differently (${most} stage pixels)`);
+});
+
+test('a stage mesh may say linear, and nothing else', async () => {
+  const {figure} = modelToFigure(readModel(await example('kettle')));
+  validateSpatialMesh(figure);
+  figure._styk.spatialMesh.skinning = 'linear';
+  validateSpatialMesh(figure);
+  for (const bad of ['dual-quaternion', 'Linear', 1, null]) {
+    figure._styk.spatialMesh.skinning = bad;
+    assert.throws(() => validateSpatialMesh(figure));
+  }
 });
 
 test('Preserve Volume is stored with the model only when off, and reaches the stage mesh', async () => {

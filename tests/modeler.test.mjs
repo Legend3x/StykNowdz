@@ -9,6 +9,8 @@ import {exportObj, importObj} from '../src/modeler/obj-format.mjs';
 import {modelToFigure, modelDocument} from '../src/modeler/export-figure.mjs';
 import {ownedEditorFor} from './support/owned-editor.mjs';
 import {engineBuilt} from './support/engine-node.mjs';
+import {stageOf, evaluateOnStage} from './support/stage-pose.mjs';
+import {axisAngle} from '../src/modeler/pose.mjs';
 
 const volume = m => { let v = 0; for (const f of m.faces) { const p0 = m.verts[f.v[0]]; for (let i = 1; i + 1 < f.v.length; i++) v += M.dot(p0, M.cross(m.verts[f.v[i]], m.verts[f.v[i + 1]])); } return v / 6; };
 const closed = m => [...M.edgeFaces(m).values()].every(f => f.length === 2);
@@ -102,6 +104,27 @@ function importModel(model) {
   return e;
 }
 const boneIndex = (e, name) => e.figure.segments.findIndex(s => s.name === name);
+
+test('a model becomes a valid, posable 3D figure that faces the camera', {skip: !engineBuilt}, async () => {
+  const model = characterModel(), {figure, stats} = modelToFigure(model);
+  assert.equal(stats.bones, 19); assert.equal(figure.segments[0].name, 'Figure rotation');
+  assert.deepEqual(figure._styk.modelSource, model);
+  const e = importModel(model);
+  assert.equal(e.figure.segments.length, figure.segments.length, 'the engine takes the figure');
+  // About half the closed surface faces the camera (+Z in figure space, where the model's front is).
+  const mesh = figure._styk.spatialMesh, P = v => mesh.positions.slice(v * 3, v * 3 + 3), count = mesh.indices.length / 3;
+  let front = 0;
+  for (let k = 0; k < count; k++) { const [a, b, c] = [0, 1, 2].map(j => P(mesh.indices[k * 3 + j])); if (M.cross(M.sub(b, a), M.sub(c, a))[2] > 0) front++; }
+  assert.ok(Math.abs(front - count / 2) < count * .15, `front faces show (${front} of ${count})`);
+  // Turning the upper arm on the stage moves the arm and leaves the torso.
+  const stage = stageOf(model), torso = mesh.groups.find(g => g.name === 'Torso'), torsoVerts = new Set();
+  for (let t = torso.start; t < torso.start + torso.count; t++) for (let j = 0; j < 3; j++) torsoVerts.add(mesh.indices[t * 3 + j]);
+  const upper = stage.model.bones.find(b => b.name === 'UpperArm.L').id;
+  const before = (await evaluateOnStage(stage, new Map())).positions, after = (await evaluateOnStage(stage, new Map([[upper, axisAngle([0, 0, 1], -1)]]))).positions;
+  let armMoved = 0, torsoMoved = 0;
+  for (let v = 0; v < before.length / 2; v++) { const d = Math.hypot(before[v * 2] - after[v * 2], before[v * 2 + 1] - after[v * 2 + 1]); if (d > .5) torsoVerts.has(v) ? torsoMoved++ : armMoved++; }
+  assert.ok(armMoved > 50, `the arm moves (${armMoved} points)`); assert.equal(torsoMoved, 0);
+});
 
 test('editing a model again updates the figure in place and keeps its poses', () => {
   const model = characterModel(), e = importModel(model), typeId = e.figure.figure_type_id;
