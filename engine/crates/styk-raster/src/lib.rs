@@ -234,6 +234,13 @@ impl Images {
                         && let (Some(third), Some(rect)) = (list.paints.get(row + 2), list.paints.get(row + 3))
                     {
                         places.insert(Place(false, atlas_key(third[1], *rect)));
+                        // A 2D face decal's mask (an eye's white under its pupil).
+                        if third[3] == 1.0
+                            && let (Some(mask), Some(mask_rect)) = (list.paints.get(row + 5), list.paints.get(row + 6))
+                            && mask[0] >= 0.0
+                        {
+                            places.insert(Place(false, atlas_key(mask[0], *mask_rect)));
+                        }
                     }
                 }
             }

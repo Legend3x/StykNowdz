@@ -1,6 +1,7 @@
 import {validationLabel} from "./validation-labels.mjs";
 import {messageError} from './localized-error.mjs';
 import {editorSpatialMethods} from './editor-spatial.mjs';
+import {editorFaceMethods} from './editor-face.mjs';
 import {validateScene, syncDerived} from './pivot/model.mjs';
 import {resolveJoinSelection} from './pivot/structure.mjs';
 import {createDemo, emptyDocument, defaultFigure} from './demo.mjs';
@@ -272,6 +273,7 @@ Object.assign(Editor.prototype, editorSelectionMethods);
 Object.assign(Editor.prototype, editorLayerMethods);
 Object.defineProperties(Editor.prototype, Object.getOwnPropertyDescriptors(editorLayerFocusMethods));
 Object.defineProperties(Editor.prototype, Object.getOwnPropertyDescriptors(editorAnimationMethods));
+Object.defineProperties(Editor.prototype, Object.getOwnPropertyDescriptors(editorFaceMethods));
 Object.assign(Editor.prototype, editorFrameMethods);
 Object.assign(Editor.prototype, editorMovieclipMethods);
 Object.assign(Editor.prototype, editorLayerSheetMethods);

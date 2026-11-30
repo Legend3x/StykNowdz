@@ -284,6 +284,8 @@ pub struct MeshGeometry {
     /// A toon mesh's (StykNowdz): the first shadow colour (faces at or past it are in shadow) and the shadow strength,
     /// which darkens a textured face in shadow as the shadow of white.
     pub shadow: Option<(u16, f32)>,
+    /// A 2D face (StykNowdz): the document image it is painted on and its drawings for this pose.
+    pub face: Option<Arc<crate::face::FaceDraw>>,
     pub w: Vec<f32>,
 }
 
@@ -462,6 +464,7 @@ impl Faces {
             z: self.z,
             colors,
             shadow: None,
+            face: None,
             bounds: visible.then_some(self.bounds),
             z_min: self.range[0],
             z_max: self.range[1],
@@ -557,6 +560,9 @@ pub struct MeshPlan {
     /// Custom shading normals (StykNowdz `normals`, toon meshes only): a unit normal per vertex in figure space, and
     /// whether the vertex has one (otherwise its faces' smooth normal shades it).
     pub normals: Option<(Vec<f64>, Vec<bool>)>,
+    /// A 2D face painted on one of the mesh's textures (StykNowdz `face`; [`crate::face`]), set where the document is
+    /// loaded with its drawings as document images.
+    pub face: Option<Arc<crate::face::FacePlan>>,
 }
 
 /// `toonPlan` (StykNowdz src/spatial-mesh.mjs): the light as a unit vector, the lit/shadow cut-off, the shadow
@@ -698,6 +704,7 @@ impl MeshPlan {
             linear: mesh.get("skinning").and_then(Value::as_str) == Some("linear"),
             toon: ToonPlan::compile(mesh, triangles),
             normals: if mesh.get("toon").is_some() { custom_normals(mesh, vertices) } else { None },
+            face: None,
             uvs,
             texture_slots,
             texture_images: Vec::new(),
@@ -884,6 +891,8 @@ pub struct MeshContext<'a> {
     pub joint: &'a dyn Fn(u32) -> Option<[f64; 2]>,
     /// The palette as this pose draws it.
     pub colors: Vec<[u8; 3]>,
+    /// The pose's 2D face values (StykNowdz `_stykFace`), for a mesh with a face.
+    pub face: Option<&'a crate::face::FaceValues>,
 }
 
 /// `evaluateSpatialMeshSteps(plan, frames, context)`: skins and projects the
@@ -891,7 +900,7 @@ pub struct MeshContext<'a> {
 /// near plane. `frame(i)` is the spatial frame of segment `i`. `None` when a
 /// bone was not evaluated.
 pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, context: MeshContext<'_>) -> Option<MeshGeometry> {
-    let MeshContext { root, scale, figure_angle, mirror, camera, joint, colors } = context;
+    let MeshContext { root, scale, figure_angle, mirror, camera, joint, colors, face } = context;
     let bones: Vec<Bone> = plan.bones.iter().map(|&i| frame(i as usize).map(|f| Bone::of(&f, plan.views))).collect::<Option<_>>()?;
     let (o, bx, by) = (joint(plan.basis[0]), joint(plan.basis[1]), joint(plan.basis[2]));
     let n = plan.vertices;
@@ -1176,6 +1185,11 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
     }
     let mut geometry = faces.finish(colors);
     geometry.shadow = toon.map(|toon| (shadow_at, toon.strength as f32));
+    // A 2D face: its drawings for this pose, laid over the faces that show its texture.
+    geometry.face = plan.face.as_ref().and_then(|plan_face| {
+        let image = plan.texture_images.get(plan_face.slot).copied().filter(|&i| i != NO_IMAGE)?;
+        Some(Arc::new(crate::face::FaceDraw { image, decals: crate::face::decals(plan_face, face) }))
+    });
     Some(geometry)
 }
 
@@ -1491,7 +1505,7 @@ mod tests {
         };
         let identity = frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0);
         let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
-        evaluate_mesh(&plan, &|_| Some(identity), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]] }).unwrap()
+        evaluate_mesh(&plan, &|_| Some(identity), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None }).unwrap()
     }
 
     #[test]

@@ -165,8 +165,6 @@ export function createModelWorkspace(app) {
   // ---------- Face panel (docs/FACE-RIG.md): a 2D face posed from its badge ----------
   let facePanel = null;
   async function showFacePanel(uid, at) {
-    // The face's commands lived in the JavaScript editor; they return with their Rust port (docs/RUST-PORT.md).
-    if (typeof app.editor.faceValues !== "function") { status({messageKey: "app.notOnEngineYet", messageParams: {}}); return; }
     if (!facePanel) { const {FacePanel} = await import("./modeler/workspace-parts.mjs"); facePanel ??= new FacePanel({editor: app.editor, changed: () => { invalidateHandles(); requestRender(); queueUI(); }}); }
     facePanel.editor = app.editor; facePanel.show(uid, at);
   }

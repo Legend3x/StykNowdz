@@ -679,7 +679,47 @@ impl Ctx<'_> {
                             let shadow = mesh.shadow.filter(|&(at, _)| mesh.materials[t] >= at).map_or(0.0, |(_, strength)| strength);
                             (<[f32; 6]>::try_from(&mesh.uvs[t * 6..t * 6 + 6]).unwrap(), v.map(|v| mesh.w.get(v).copied().unwrap_or(1.0)), entry, shadow)
                         });
+                    let drawn = texture.is_some() && self.tint.is_none();
+                    let shadow = texture.map_or(0.0, |(_, _, _, shadow)| shadow);
                     face(out, color, v.map(|v| [mesh.positions[v * 2], mesh.positions[v * 2 + 1]]), v.map(|v| mesh.depth[v]), texture);
+                    // A 2D face (StykNowdz): its drawings over the faces that show its texture, at their depth, blended.
+                    if let Some(drawing) = mesh.face.as_ref().filter(|f| drawn && mesh.images.get(t) == Some(&f.image)) {
+                        let uv = &mesh.uvs[t * 6..t * 6 + 6];
+                        let corners = [0, 1, 2].map(|k| [uv[k * 2] as f64, uv[k * 2 + 1] as f64]);
+                        let p = v.map(|v| [mesh.positions[v * 2], mesh.positions[v * 2 + 1]]);
+                        let (d, w) = (v.map(|v| mesh.depth[v]), v.map(|v| mesh.w.get(v).copied().unwrap_or(1.0)));
+                        for decal in &drawing.decals {
+                            let st = corners.map(|c| decal.at(c));
+                            // A face wholly outside the drawing's box shows none of it.
+                            if (0..2).any(|k| st.iter().all(|c| c[k] < 0.0) || st.iter().all(|c| c[k] > 1.0)) {
+                                continue;
+                            }
+                            let Some(picture) = self.assets.image(decal.image).filter(|e| e.valid) else { continue };
+                            let mask = (decal.mask != crate::face::NO_IMAGE).then(|| self.assets.image(decal.mask).filter(|e| e.valid));
+                            if mask.is_some_and(|m| m.is_none()) {
+                                continue;
+                            }
+                            let row = out.paints.len() as u32;
+                            let st = st.map(|c| c.map(|x| x as f32));
+                            out.paints.push([st[0][0], st[0][1], st[1][0], st[1][1]]);
+                            out.paints.push([st[2][0], st[2][1], w[0], w[1]]);
+                            out.paints.push([w[2], picture.layer as f32, shadow, 1.0]);
+                            out.paints.push(picture.uv());
+                            out.paints.push(decal.picture.map(|x| x as f32));
+                            let mask = mask.flatten();
+                            out.paints.push([mask.map_or(-1.0, |m| m.layer as f32), decal.opacity, 0.0, 0.0]);
+                            out.paints.push(mask.map_or([0.0; 4], |m| m.uv()));
+                            out.prims.push(Prim {
+                                kind: K_TRI | F_DEPTH | F_TEXTURE,
+                                group: 0,
+                                color: rgba8([0, 0, 0], 0.0),
+                                paint: NO_PAINT,
+                                a: [p[0][0], p[0][1], p[1][0], p[1][1]],
+                                b: [p[2][0], p[2][1], d[0], d[1]],
+                                c: [d[2], z_min, range, f32::from_bits(row)],
+                            });
+                        }
+                    }
                 }
                 continue;
             }

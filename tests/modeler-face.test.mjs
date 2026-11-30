@@ -119,3 +119,63 @@ test('reference images stand in the scene: both visible from any angle, each squ
   const model = readModel({...emptyModel(), references: [{id: 'a', view: 'side', src: 'data:,', flip: true}, {id: 'b', view: 'front', src: 'data:,', flip: 'yes'}]});
   assert.equal(model.references[0].flip, true); assert.ok(!('flip' in model.references[1]));
 });
+
+// On the stage, with the engine: face bones become face controls hidden behind the head's badge.
+import {symmetrizeBones, setFace} from '../src/modeler/armature.mjs';
+import {modelToFigure, modelDocument} from '../src/modeler/export-figure.mjs';
+import {validateControlMetadata, rigControlIsFace, rigFaceShown, setRigFaceShown} from '../src/rig-control-details.mjs';
+import {faceBadges, toggleFaceControls} from '../src/face-badges.mjs';
+import {getPivotHandles} from '../src/canvas-interactions.mjs';
+import {validateScene} from '../src/pivot/model.mjs';
+import {ownedEditorFor} from './support/owned-editor.mjs';
+import {engineBuilt} from './support/engine-node.mjs';
+
+/** The model placed in a scene, as Add to animation does. */
+function onStage(model) {
+  const e = ownedEditorFor({demo: false, layerTimeline: true, propertyChannels: true});
+  e.importFigure(modelDocument(model).document, {position: {x: 400, y: 400}});
+  return e;
+}
+
+test('face bone settings survive saving, symmetry and export, and become face controls', {skip: !engineBuilt}, () => {
+  const {model} = faceModel();
+  const brow = model.bones.find(b => b.name === 'Brow.L');
+  setFace(brow, {reach: .08, cut: 'above'}); symmetrizeBones(model);
+  const twin = model.bones.find(b => b.name === 'Brow.R');
+  assert.equal(twin.reach, .08); assert.equal(twin.cut, 'above');
+  const back = readModel(JSON.parse(JSON.stringify(model)));
+  assert.equal(back.bones.find(b => b.name === 'Brow.L').reach, .08);
+  const broken = JSON.parse(JSON.stringify(model)); broken.bones[0].face = 'yes'; broken.bones[1].reach = 3;
+  const fixed = readModel(broken);
+  assert.ok(!('face' in fixed.bones[0]) && !('reach' in fixed.bones[1]), 'stray face fields are dropped');
+
+  const {figure} = modelToFigure(model);
+  const face = figure.segments.filter(rigControlIsFace);
+  assert.equal(face.length, 11);
+  face.forEach(s => assert.doesNotThrow(() => validateControlMetadata(s)));
+  assert.throws(() => validateControlMetadata({_stykControl: {level: 'mouth'}}), /rig/i);
+  validateScene(onStage(model).report);
+});
+
+test('on the stage face joints hide behind the head badge, and posing the jaw moves it', {skip: !engineBuilt}, () => {
+  const {model} = faceModel();
+  const e = onStage(model);
+  const g = [...e.geometry.objects.values()].find(o => o?.obj), uid = g.obj.unique_id, project = p => ({x: p.x, y: p.y});
+  const handles = () => getPivotHandles(e.geometry, {faceShownUids: new Set([uid].filter(u => rigFaceShown(e, u)))}).filter(h => h.uid === uid);
+  const faceHandles = () => handles().filter(h => rigControlIsFace(g.segments[h.joint]?.seg)).length;
+  assert.equal(faceHandles(), 0, 'hidden at first');
+  const badges = faceBadges(e, project);
+  assert.equal(badges.length, 1); assert.equal(badges[0].shown, false);
+  // The badge sits by the head joint.
+  const head = g.segments.find(s => s.seg.name === 'Head'), at = head.handle ?? head.end;
+  assert.ok(Math.hypot(badges[0].x - at.x, badges[0].y - at.y) < 30);
+  assert.equal(toggleFaceControls(e, uid), true);
+  assert.equal(faceHandles(), 11, 'shown after a click');
+  setRigFaceShown(e, uid, false);
+  assert.equal(faceHandles(), 0);
+  // Posing a face joint is ordinary posing: the jaw opens, in one undo step.
+  e.select(uid, g.segments.findIndex(s => s.seg.name === 'Jaw'));
+  e.beginDrag('jaw'); e.setSpatialPose({bend: .5}); e.commitDrag();
+  assert.notEqual(e.getSpatialPose().bend, 0);
+  e.undo(); assert.equal(e.getSpatialPose().bend, 0);
+});

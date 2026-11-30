@@ -46,7 +46,7 @@ fn skinned(mesh_json: &str, segment_ids: &[f64], frames_json: &str, joints_json:
         (p.len() == 2).then(|| [p[0], p[1]])
     };
     let colors = plan.palette.clone();
-    let geometry = evaluate_mesh(&plan, &|i| frames.get(i).copied(), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors })
+    let geometry = evaluate_mesh(&plan, &|i| frames.get(i).copied(), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors, face: None })
         .ok_or_else(|| JsError::new("a bone has no frame"))?;
     Ok((plan, geometry))
 }
@@ -70,4 +70,22 @@ pub fn verify_mesh_faces(mesh_json: &str, segment_ids: &[f64], frames_json: &str
     let colors = list(geometry.colors.iter().map(|c| format!("[{},{},{}]", c[0], c[1], c[2])).collect());
     let shadow_at = geometry.shadow.map_or("null".to_string(), |(at, _)| at.to_string());
     Ok(format!("{{\"materials\":{materials},\"colors\":{colors},\"shadowAt\":{shadow_at}}}"))
+}
+
+/// A figure's mesh as the stage draws it in a whole project at `tick` (its camera, pose, swap choices and turn): `[x, y]`
+/// per vertex on the stage, or an empty list when the object `uid` draws no mesh then. For tests that check the stage
+/// the editor shows (tests/support/stage-pose.mjs `stageMeshOf`).
+#[wasm_bindgen]
+pub fn verify_document_mesh(document_json: &str, tick: f64, uid: f64) -> Result<Box<[f32]>, JsError> {
+    let document = styk_eval::open_bytes(document_json.as_bytes(), "json", "verify").map_err(|e| JsError::new(&e.to_string()))?;
+    let prepared = styk_eval::prepare(document);
+    let frame = prepared.evaluate(tick);
+    let scene = styk_eval::geometry::build(&prepared.doc, &frame);
+    let slot = frame.objects.iter().position(|o| o.uid as f64 == uid);
+    let mesh = scene
+        .items
+        .iter()
+        .filter(|item| item.kind == styk_eval::geometry::ItemKind::Mesh && Some(item.slot as usize) == slot)
+        .find_map(|item| scene.mesh_of(item));
+    Ok(mesh.map_or_else(|| Box::from([]), |mesh| mesh.positions.clone().into_boxed_slice()))
 }

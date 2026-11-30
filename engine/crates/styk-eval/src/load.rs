@@ -672,6 +672,10 @@ impl Loader {
                 if !mesh.texture_slots.is_empty() {
                     let textures: Vec<Value> = source.get("textures").and_then(Value::elements).map(|t| t.into_iter().collect()).unwrap_or_default();
                     mesh.texture_images = textures.iter().map(|texture| self.image(texture, &["src"]).unwrap_or(crate::spatial::NO_IMAGE)).collect();
+                    // A 2D face (StykNowdz): its drawings are images of the document too, laid over the head as decals.
+                    if let Some(face) = source.get("face") {
+                        mesh.face = crate::face::FacePlan::compile(face, &textures, &mut |value, keys| self.image(value, keys)).map(Arc::new);
+                    }
                 }
                 Some(Arc::new(mesh))
             }
@@ -969,6 +973,7 @@ impl Loader {
             spatial: o.get("_stykSpatial").and_then(crate::spatial::parse_pose).map(Arc::new),
             sticknodes_sprite,
             origin: o.get("_stykAnimationOrigin").and_then(crate::origin::parse_pose).map(Arc::new),
+            face: crate::face::parse_values(o.get("_stykFace")),
             color_transition: o.get("color_transition").filter(|c| c.is_object()).map(|c| {
                 Arc::new(ColorTransition { from: js_uint32(num(c, "from")), to: js_uint32(num(c, "to")), t: num(c, "t").unwrap_or(f64::NAN) })
             }),

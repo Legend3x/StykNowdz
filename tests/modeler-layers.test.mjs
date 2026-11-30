@@ -351,3 +351,35 @@ test('a project with face sets saves and opens again with each frame\'s choices'
   const label = index => { again.selectFrame(index); again.select(uid, -1); const x = poseChoiceGroups(again.figure, again.object).find(y => y.name === 'Mouth'); return x.choices.find(c => c.id === x.value)?.label; };
   assert.equal(label(0), 'Closed'); assert.equal(label(1), 'Open');
 });
+
+/** How spread out a named group of the stage mesh is on screen (stage positions are x, y per point; 0 when collapsed). */
+function spreadOf(positions, figure, name) {
+  const group = figure._styk.spatialMesh.groups.find(g => g.name === name), xs = [], ys = [];
+  for (let t = group.start; t < group.start + group.count; t++) for (let k = 0; k < 3; k++) { const v = figure._styk.spatialMesh.indices[t * 3 + k]; xs.push(positions[v * 2]); ys.push(positions[v * 2 + 1]); }
+  return Math.max(...xs) - Math.min(...xs) + Math.max(...ys) - Math.min(...ys);
+}
+
+test('on the stage a swap set is a choice: only the shown one is drawn, picking another swaps them in one undo step', {skip: !engineBuilt}, async () => {
+  const {stageMeshOf} = await import('./support/stage-pose.mjs');
+  const {model} = mouthModel(), e = ownedEditorFor({demo: false, layerTimeline: true, propertyChannels: true});
+  e.importFigure(modelDocument(model).document, {position: {x: 400, y: 400}});
+  const figure = e.figure, groups = poseChoiceGroups(e.figure, e.object).filter(g => g.kind === 'visibility');
+  assert.deepEqual(groups.map(g => [g.name, g.choices.map(c => c.label)]), [['Mouth', ['Closed', 'Open', 'O']]]);
+  const closed = groups[0].choices.find(c => c.label === 'Closed');
+  assert.equal(groups[0].value, closed.id, 'the shown choice is picked at first');
+  const spreads = async () => { const p = await stageMeshOf(e); return Object.fromEntries(['Closed', 'Open', 'O'].map(n => [n, spreadOf(p, figure, n)])); };
+  let s = await spreads();
+  assert.ok(s.Closed > 1 && s.Open < 1e-6 && s.O < 1e-6, JSON.stringify(s));
+  const open = groups[0].choices.find(c => c.label === 'Open');
+  assert.ok(e.setPoseChoice('Mouth', open.id));
+  s = await spreads(); assert.ok(s.Open > 1 && s.Closed < 1e-6, JSON.stringify(s));
+  e.undo();
+  s = await spreads(); assert.ok(s.Closed > 1 && s.Open < 1e-6, JSON.stringify(s));
+  // The mouth turns with the head: tilt the head and the choice moves with it.
+  const before = await stageMeshOf(e);
+  e.select(e.selectedUid, e.figure.segments.findIndex(x => x.name === 'Head'));
+  const pose = e.getSpatialPose(); e.setSpatialPose({bend: pose.bend + .6, turn: pose.turn + .5, pitch: pose.pitch});
+  const after = await stageMeshOf(e), group = figure._styk.spatialMesh.groups.find(g => g.name === 'Closed'), v = figure._styk.spatialMesh.indices[group.start * 3];
+  assert.ok(Math.hypot(after[v * 2] - before[v * 2], after[v * 2 + 1] - before[v * 2 + 1]) > 1, 'the mouth follows the head');
+});
+

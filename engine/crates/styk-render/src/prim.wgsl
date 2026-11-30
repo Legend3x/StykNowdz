@@ -1484,6 +1484,9 @@ fn shade_texture(in: VsOut, p: Prim, base: vec4<f32>) -> vec4<f32> {
     let row = bitcast<u32>(p.c.w);
     let page = paint_row(row + 2u);
     let rect = paint_row(row + 3u);
+    if (page.w > 0.5) {
+        return shade_decal(in, row, page, rect);
+    }
     let size = vec2<f32>(textureDimensions(sprites).xy);
     let texel = 1.0 / size;
     let raw = rect.xy + vec2<f32>(fract(in.uv.x), 1.0 - fract(in.uv.y)) * (rect.zw - rect.xy);
@@ -1505,6 +1508,45 @@ fn shade_texture(in: VsOut, p: Prim, base: vec4<f32>) -> vec4<f32> {
     let s = clamp(page.z, 0.0, 1.0);
     let shade = floor(255.0 * vec3<f32>(1.0 - s, 1.0 - s * 0.92, 1.0 - s * 0.6) + 0.5) / 255.0;
     return vec4<f32>(clamp(tex.rgb / tex.a * shade, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
+}
+
+// A picture of the sprite atlas at `at` (0..1 across its rectangle, top to bottom), premultiplied, bilinear, clamped to its
+// own rectangle; transparent when it is not in.
+fn picture_sample(layer_f: f32, rect: vec4<f32>, at: vec2<f32>) -> vec4<f32> {
+    let texel = 1.0 / vec2<f32>(textureDimensions(sprites).xy);
+    let raw = rect.xy + at * (rect.zw - rect.xy);
+    let layer = picture_layer(layer_f, rect.xy);
+    if (layer < 0) {
+        return soft_sample(layer_f, rect, raw);
+    }
+    return textureSampleLevel(sprites, linear_sampler, clamp(raw, rect.xy + texel * 0.5, rect.zw - texel * 0.5), layer, 0.0);
+}
+
+// A 2D face decal (styk-draw `F_TEXTURE` mode 1, StykNowdz): a drawing over the face beneath it, at its depth, blended.
+// Outside the drawing's box, or the picture's, nothing; a pupil is cut to its eye's white; an extra fades; a face in a
+// toon shadow darkens it as it darkens its own picture.
+fn shade_decal(in: VsOut, row: u32, page: vec4<f32>, rect: vec4<f32>) -> vec4<f32> {
+    let st = in.uv;
+    if (st.x < 0.0 || st.x > 1.0 || st.y < 0.0 || st.y > 1.0) {
+        discard;
+    }
+    let to_picture = paint_row(row + 4u);
+    let at = vec2<f32>(st.x * to_picture.x + to_picture.y, st.y * to_picture.z + to_picture.w);
+    if (at.x < 0.0 || at.x > 1.0 || at.y < 0.0 || at.y > 1.0) {
+        discard;
+    }
+    var tex = picture_sample(page.y, rect, at);
+    let mask = paint_row(row + 5u);
+    if (mask.x >= 0.0) {
+        tex = tex * picture_sample(mask.x, paint_row(row + 6u), st).a;
+    }
+    tex = tex * mask.y;
+    if (tex.a <= 0.0) {
+        discard;
+    }
+    let s = clamp(page.z, 0.0, 1.0);
+    let shade = floor(255.0 * vec3<f32>(1.0 - s, 1.0 - s * 0.92, 1.0 - s * 0.6) + 0.5) / 255.0;
+    return vec4<f32>(tex.rgb * shade, tex.a);
 }
 
 // An isolated group's layer composited into its parent (K_COMPOSITE), in `base`'s opacity.

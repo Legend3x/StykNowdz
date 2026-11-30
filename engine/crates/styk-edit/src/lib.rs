@@ -13,6 +13,7 @@
 //! answers [`EditError::Unported`], so a facade knows to run it in JavaScript.
 
 mod audio;
+mod face;
 mod rebuild_check;
 mod authored;
 mod builder;
@@ -1010,6 +1011,9 @@ impl Editor {
             "setConnectorPosition" => self.set_connector_position(number(0)).map(Value::Bool),
             "slideConnector" => self.slide_selected_connector(number(0), number(1)).map(Value::Bool),
             "setSpatialPose" => self.set_spatial_pose(&arg(0), &arg(1)).map(Value::Bool),
+            "setFaceValues" => self.set_face_values(&arg(0), &arg(1)).map(Value::Bool),
+            "blinkFace" => self.blink_face(&arg(0), arg(1).as_f64()).map(Value::Bool),
+            "resetFace" => self.reset_face().map(Value::Bool),
             "setSpatialIKTarget" => self.set_spatial_ik_target(&arg(0)).map(Value::Bool),
             "importSceneBackground" => self.import_scene_background(&arg(0), &arg(1)),
             "renameSceneBackground" => self.rename_scene_background(&arg(0), &arg(1)).map(Value::Bool),

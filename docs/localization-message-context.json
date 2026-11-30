@@ -784,10 +784,9 @@
   },
   "app.notOnEngineYet": {
     "locations": [
-      "src/model-workspace.mjs:169",
-      "src/model-workspace.mjs:180"
+      "src/model-workspace.mjs:178"
     ],
-    "context": "if (typeof app.editor.faceValues !== \"function\") { status({messageKey: \"app.notOnEngineYet\", messageParams: {}}); return; }"
+    "context": "status({messageKey: \"app.notOnEngineYet\", messageParams: {}});"
   },
   "app.nudgeCamera": {
     "locations": [
@@ -13640,7 +13639,7 @@
   },
   "errors.editor.asynchronousImportRequiresASeparateIncomingDocument": {
     "locations": [
-      "src/editor.mjs:169"
+      "src/editor.mjs:170"
     ],
     "context": "if (report === this.report) throw messageError(new Error(''), \"errors.editor.asynchronousImportRequiresASeparateIncomingDocument\", {});"
   },
@@ -13652,20 +13651,20 @@
   },
   "errors.editor.selectExistingKeyframes": {
     "locations": [
-      "src/editor.mjs:260"
+      "src/editor.mjs:261"
     ],
     "context": "if (result.some(i => !Number.isInteger(i) || i < 0 || i >= this.report.keyframes.length)) throw messageError(new Error(''), \"errors.editor.selectExistingKeyfram"
   },
   "errors.editor.theDocumentChangedWhileImporting": {
     "locations": [
-      "src/editor.mjs:177"
+      "src/editor.mjs:178"
     ],
     "context": "throw messageError(new DOMException('', 'AbortError'), \"errors.editor.theDocumentChangedWhileImporting\", {});"
   },
   "errors.editor.theDocumentNameMustBeText": {
     "locations": [
-      "src/editor.mjs:171",
-      "src/editor.mjs:185"
+      "src/editor.mjs:172",
+      "src/editor.mjs:186"
     ],
     "context": "if(name!==undefined&&name!==null&&typeof name!=='string')throw messageError(new Error(''), \"errors.editor.theDocumentNameMustBeText\", {});"
   },
@@ -13713,7 +13712,7 @@
   },
   "errors.editorCamera.mustBeFinite": {
     "locations": [
-      "src/editor.mjs:30"
+      "src/editor.mjs:31"
     ],
     "context": "const finite = (value, label) => { if (!Number.isFinite(value)) throw messageError(new Error(''), \"errors.editorCamera.mustBeFinite\", {label: validationLabel(la"
   },
@@ -13846,7 +13845,7 @@
   },
   "errors.editorLoad.importCancelled": {
     "locations": [
-      "src/editor.mjs:174",
+      "src/editor.mjs:175",
       "src/engine/engine-open.mjs:76",
       "src/engine/engine-open.mjs:199",
       "src/import-wire.mjs:110",
@@ -24815,7 +24814,7 @@
   "modeler.editModel": {
     "locations": [
       "src/application-menu.mjs:31",
-      "src/model-workspace.mjs:269",
+      "src/model-workspace.mjs:267",
       "src/ui/command-catalog.mjs:222"
     ],
     "context": "messageTuple(['model-edit', 'depth', interfaceText(\"modeler.editModel\"), '', !editor.figure?._styk?.modelSource], {2: {key: \"modeler.editModel\", params: {}}}),"
@@ -25137,7 +25136,7 @@
   },
   "modeler.face2d.paintSaved": {
     "locations": [
-      "src/model-workspace.mjs:250"
+      "src/model-workspace.mjs:248"
     ],
     "context": "if (keep) notify(interfaceText(session.target.kind === \"texture\" ? \"modeler.paint.saved\" : \"modeler.face2d.paintSaved\"), session.target.kind === \"texture\" ? \"mo"
   },
@@ -26817,7 +26816,7 @@
   },
   "modeler.paint.saved": {
     "locations": [
-      "src/model-workspace.mjs:250"
+      "src/model-workspace.mjs:248"
     ],
     "context": "if (keep) notify(interfaceText(session.target.kind === \"texture\" ? \"modeler.paint.saved\" : \"modeler.face2d.paintSaved\"), session.target.kind === \"texture\" ? \"mo"
   },

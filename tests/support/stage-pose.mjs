@@ -80,3 +80,10 @@ export function stageVertices({model, figure, mesh, origin}) {
 }
 
 export {toFigure, sub};
+
+/** A figure's mesh as the stage shows it in the editor's project at the playhead (`[x, y]` per vertex; empty when it draws
+ * none): the engine opens and evaluates the whole project. */
+export async function stageMeshOf(editor, uid = editor.selectedUid) {
+  const {verify_document_mesh} = await (await import('./engine-node.mjs')).engineBindings();
+  return verify_document_mesh(JSON.stringify(editor.serialize()), editor.tick, uid);
+}

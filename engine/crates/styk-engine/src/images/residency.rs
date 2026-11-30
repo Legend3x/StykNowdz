@@ -44,6 +44,13 @@ pub fn pictures_of(list: &DrawList, index: &PlaceIndex) -> Vec<u32> {
     let mut pictures: Vec<u32> = Vec::new();
     let mut last = u32::MAX;
     for prim in &list.prims {
+        // A 2D face decal's mask (an eye's white under its pupil) is a picture the frame needs too.
+        if let Some((layer, u, v)) = styk_draw::decal_mask_place(&list.paints, prim)
+            && let Some(&picture) = index.pictures.get(&super::record_place(layer, u, v))
+            && !pictures.contains(&picture)
+        {
+            pictures.push(picture);
+        }
         let (layer, u, v) = match prim.kind & 255 {
             K_IMAGE if prim.kind & F_DRAWING == 0 => (prim.b[2], prim.c[0], prim.c[1]),
             K_BG_IMAGE => (prim.a[2], prim.c[0], prim.c[1]),

@@ -72,7 +72,14 @@ pub const F_DEPTH: u32 = 1 << 13;
 /// (each corner's texture coordinates, v up and repeating outside 0..1, and its perspective divisor), `[w2, atlas layer,
 /// shadow, 0]`, and the picture's atlas uv rectangle. A pixel takes the picture's texel there, with perspective; texels
 /// under half coverage are cut out, the rest draw opaque, multiplied by the toon shadow of white for strength `shadow`
-/// (0: lit, unshaded; [`toon_shade`]). Its `color` is its plain
+/// (0: lit, unshaded; [`toon_shade`]).
+///
+/// The row's last number is its mode. 1 is a *decal* (StykNowdz 2D faces): a drawing laid over a face at its depth and
+/// blended over it. Its corners' coordinates are in the drawing's box (s, t: 0..1 across, top to bottom; outside it the
+/// decal draws nothing), and three more rows follow: `[A, B, C, D]`, which takes the box to the picture (`(s·A + B,
+/// t·C + D)`, outside 0..1 nothing), `[mask layer, opacity, 0, 0]` and the mask's atlas uv rectangle. A mask layer of 0 or
+/// more cuts the decal to the mask's coverage, sampled in the box (an eye's white under its pupil). Its `color` has no
+/// alpha: a decal whose picture is not in draws nothing. Its `color` is its plain
 /// colour, drawn while the picture is not in (and by renderers that draw no pictures). Its `paint` is [`NO_PAINT`].
 pub const F_TEXTURE: u32 = 1 << 14;
 
@@ -90,6 +97,13 @@ pub fn texture_row(p: &Prim) -> Option<usize> {
 
 /// The atlas place of an [`F_TEXTURE`] face's picture: its page (atlas layer) and the corner of its uv rectangle, as
 /// [`K_IMAGE`] records name theirs (`b.z`, `c.xy`).
+/// A decal's mask picture ([`F_TEXTURE`] mode 1 with a mask): its atlas layer and the top left of its rectangle.
+pub fn decal_mask_place(paints: &[[f32; 4]], p: &Prim) -> Option<(f32, f32, f32)> {
+    let row = texture_row(p)?;
+    let (third, mask, rect) = (paints.get(row + 2)?, paints.get(row + 5)?, paints.get(row + 6)?);
+    (third[3] == 1.0 && mask[0] >= 0.0).then_some((mask[0], rect[0], rect[1]))
+}
+
 pub fn texture_place(paints: &[[f32; 4]], p: &Prim) -> Option<(f32, f32, f32)> {
     let row = texture_row(p)?;
     let (third, rect) = (paints.get(row + 2)?, paints.get(row + 3)?);

@@ -630,6 +630,10 @@ fn tween_object(s: &Sampler, fig: &Figure, o: &Object, next: &Object, recs: &[Op
     if let Some(stacks) = &o.vfx {
         out.vfx = Some(crate::vfx::interpolate(stacks, next.vfx.as_ref(), t));
     }
+    // The 2D face (StykNowdz): states hold until the next key, its numbers tween (`interpolateFace`).
+    if o.face.is_some() || next.face.is_some() {
+        out.face = crate::face::interpolate(o.face.as_deref(), next.face.as_deref(), t).map(Arc::new);
+    }
     // 3D: perspective and part proportions tween linearly within their limits (`interpolateSpatialPose`).
     if o.spatial.is_some() || next.spatial.is_some() {
         out.spatial = Some(Arc::new(crate::spatial::interpolate_pose(o, next, t)));

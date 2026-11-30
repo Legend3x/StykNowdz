@@ -1146,6 +1146,7 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
             camera,
             joint: &joint,
             colors: fig.mesh_colors.iter().map(|&c| object_rgb(c, obj.color, obj.color_transition.as_deref())).collect(),
+            face: obj.face.as_deref(),
         };
         if let Some(mut mesh) = crate::spatial::evaluate_mesh(mesh_plan, &|i| frames.get(i).copied().flatten(), context) {
             let mut levels: Vec<f64> = items.iter().map(|it| it.z).collect();

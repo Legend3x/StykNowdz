@@ -404,6 +404,8 @@ pub struct Object {
     pub sticknodes_sprite: Option<Arc<crate::sticknodes::Sprite>>,
     /// `_stykAnimationOrigin`: where the animation pivot of a figure with an origin is.
     pub origin: Option<Arc<crate::origin::PoseOrigin>>,
+    /// `_stykFace` (StykNowdz): the 2D face's values on this pose ([`crate::face`]).
+    pub face: Option<Arc<crate::face::FaceValues>>,
 }
 
 /// `color_transition` of a pose (`objectColor` of the recorded editor): each colour is

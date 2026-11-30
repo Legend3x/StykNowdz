@@ -469,26 +469,35 @@ impl<'a> Frame<'a> {
             let samples = t.samples(positions);
             // A textured face (styk-draw `F_TEXTURE`): its corners' texture coordinates and divisors in the triangle's order,
             // and its picture, as prim.wgsl's `shade_texture` reads them.
-            let texture = self.face_texture(face).map(|(uv, w, rect, picture, shade)| (t.order.map(|k| uv[k]), t.order.map(|k| w[k]), rect, picture, shade));
+            let texture = self.face_texture(face).map(|(uv, w, rect, picture, shade, decal)| (t.order.map(|k| uv[k]), t.order.map(|k| w[k]), rect, picture, shade, decal));
             // The pixel centre's offset from its corner in edge values: the mean of the samples' offsets.
             let centre: [f64; 3] = std::array::from_fn(|e| (0..n).map(|k| samples.offsets[e][k] as f64).sum::<f64>() / n as f64);
             // A sample's depth is linear in its edge values: the pixel corner's, plus each sample's offset.
             let dz: [f64; 4] = std::array::from_fn(|k| if k < n { (0..3).map(|e| samples.offsets[e][k] as f64 * z[e]).sum::<f64>() / area } else { 0.0 });
             t.scan(bounds, &samples, |x, y, cover, v| {
                 let at = ((y - y0) as usize * bw + (x - x0) as usize) * n;
-                // A textured face's colour here; a cut-out texel leaves the pixel and its depth as they were.
-                let mut textured = None;
-                if let Some((uv, w, rect, picture, shade)) = &texture {
+                // A textured face's colour here; a cut-out texel leaves the pixel and its depth as they were. A 2D face decal is
+                // blended over what is there, and draws nothing outside its drawing.
+                let mut textured: Option<[f32; 4]> = None;
+                if let Some((uv, w, rect, picture, shade, decal)) = &texture {
                     // Perspective-correct: the barycentric weights over each corner's divisor.
                     let b: [f64; 3] = std::array::from_fn(|e| (v[e] as f64 + centre[e]) / area / w[e].max(1e-6) as f64);
                     let sum = b[0] + b[1] + b[2];
                     if sum.abs() > 1e-12 {
                         let at_uv = |c: usize| ((b[0] * uv[0][c] as f64 + b[1] * uv[1][c] as f64 + b[2] * uv[2][c] as f64) / sum) as f32;
-                        match picture.as_ref().map(|picture| texture_texel(picture, *rect, [at_uv(0), at_uv(1)])) {
-                            Some(texel) if texel[3] < 0.5 => return,
-                            Some(texel) => textured = Some([0, 1, 2].map(|c| (texel[c] / texel[3] * shade[c]).clamp(0.0, 1.0))),
-                            None => {}
+                        let at = [at_uv(0), at_uv(1)];
+                        if let Some(decal) = decal {
+                            let Some(texel) = decal_texel(picture.as_ref(), *rect, decal, at) else { return };
+                            textured = Some([texel[0] * shade[0], texel[1] * shade[1], texel[2] * shade[2], texel[3]]);
+                        } else {
+                            match picture.as_ref().map(|picture| texture_texel(picture, *rect, at)) {
+                                Some(texel) if texel[3] < 0.5 => return,
+                                Some(texel) => textured = Some([0, 1, 2, 3].map(|c| if c == 3 { 1.0 } else { (texel[c] / texel[3] * shade[c]).clamp(0.0, 1.0) })),
+                                None => {}
+                            }
                         }
+                    } else if decal.is_some() {
+                        return;
                     }
                 }
                 let corner = (v[0] as f64 * z[0] + v[1] as f64 * z[1] + v[2] as f64 * z[2]) / area;
@@ -504,7 +513,7 @@ impl<'a> Frame<'a> {
                     }
                 }
                 if mask != 0 {
-                    let src = textured.map(|c| [c[0], c[1], c[2], 1.0]).or(solid).unwrap_or_else(|| {
+                    let src = textured.or(solid).unwrap_or_else(|| {
                         let (cx, cy) = (x as f64 + 0.5, y as f64 + 0.5);
                         premul(self.base(face, [(inv[0] * cx + inv[2] * cy + inv[4]) as f32, (inv[1] * cx + inv[3] * cy + inv[5]) as f32]))
                     });
@@ -516,13 +525,19 @@ impl<'a> Frame<'a> {
 
     /// A textured depth face's corner texture coordinates and divisors, its picture's atlas rectangle, and the picture when this
     /// frame holds it (styk-draw `F_TEXTURE`; one not in yet draws the face's colour).
-    fn face_texture(&self, face: &Prim) -> Option<([[f32; 2]; 3], [f32; 3], [f32; 4], Option<crate::shade::Texture<'_>>, [f32; 3])> {
+    fn face_texture(&self, face: &Prim) -> Option<([[f32; 2]; 3], [f32; 3], [f32; 4], Option<crate::shade::Texture<'_>>, [f32; 3], Option<Decal<'_>>)> {
         let row = texture_row(face)?;
         let rows = self.list.paints.get(row..row + 4)?;
         let uv = [[rows[0][0], rows[0][1]], [rows[0][2], rows[0][3]], [rows[1][0], rows[1][1]]];
         let w = [rows[1][2], rows[1][3], rows[2][0]];
         let rect = rows[3];
-        Some((uv, w, rect, self.images.sprite(crate::atlas_key(rows[2][1], rect)), styk_draw::toon_shade(rows[2][2])))
+        // A 2D face decal (mode 1): three more rows, its box to its picture, its mask and opacity.
+        let decal = (rows[2][3] == 1.0).then(|| self.list.paints.get(row + 4..row + 7)).flatten().map(|more| Decal {
+            to_picture: more[0],
+            mask: (more[1][0] >= 0.0).then(|| (more[2], self.images.sprite(crate::atlas_key(more[1][0], more[2])))),
+            opacity: more[1][1],
+        });
+        Some((uv, w, rect, self.images.sprite(crate::atlas_key(rows[2][1], rect)), styk_draw::toon_shade(rows[2][2]), decal))
     }
 
     /// A sprite or a drawing cel tile over its world quad.
@@ -869,6 +884,45 @@ fn texture_texel(picture: &crate::shade::Texture<'_>, rect: [f32; 4], uv: [f32; 
     let half = 0.5 / page;
     let q = [raw[0].clamp(rect[0] + half, rect[2] - half), raw[1].clamp(rect[1] + half, rect[3] - half)];
     // The sprite's texels sit after its one-texel gutter.
+    let origin = [(rect[0] * page).round() - 1.0, (rect[1] * page).round() - 1.0];
+    picture.nearest([q[0] * page - origin[0], q[1] * page - origin[1]])
+}
+
+/// A 2D face decal's rows (styk-draw `F_TEXTURE` mode 1): its box to its picture, its mask (rectangle, and the picture
+/// when this frame holds it) and opacity.
+struct Decal<'a> {
+    to_picture: [f32; 4],
+    mask: Option<([f32; 4], Option<crate::shade::Texture<'a>>)>,
+    opacity: f32,
+}
+
+/// A decal's colour at box coordinates `st`, premultiplied, as prim.wgsl's `shade_decal` gives it: none outside its box or
+/// its picture, or while its picture or mask is not in.
+fn decal_texel(picture: Option<&crate::shade::Texture<'_>>, rect: [f32; 4], decal: &Decal<'_>, st: [f32; 2]) -> Option<[f32; 4]> {
+    let inside = |p: [f32; 2]| (0.0..=1.0).contains(&p[0]) && (0.0..=1.0).contains(&p[1]);
+    if !inside(st) {
+        return None;
+    }
+    let m = decal.to_picture;
+    let at = [st[0] * m[0] + m[1], st[1] * m[2] + m[3]];
+    if !inside(at) {
+        return None;
+    }
+    let mut texel = sprite_texel(picture?, rect, at);
+    if let Some((mask_rect, mask)) = &decal.mask {
+        let cover = sprite_texel(mask.as_ref()?, *mask_rect, st)[3];
+        texel = texel.map(|c| c * cover);
+    }
+    texel = texel.map(|c| c * decal.opacity);
+    (texel[3] > 0.0).then_some(texel)
+}
+
+/// The nearest texel of a sprite at `at` (0..1 across its rectangle, top to bottom), clamped to its rectangle. Premultiplied.
+fn sprite_texel(picture: &crate::shade::Texture<'_>, rect: [f32; 4], at: [f32; 2]) -> [f32; 4] {
+    let page = PAGE as f32;
+    let raw = [rect[0] + at[0] * (rect[2] - rect[0]), rect[1] + at[1] * (rect[3] - rect[1])];
+    let half = 0.5 / page;
+    let q = [raw[0].clamp(rect[0] + half, rect[2] - half), raw[1].clamp(rect[1] + half, rect[3] - half)];
     let origin = [(rect[0] * page).round() - 1.0, (rect[1] * page).round() - 1.0];
     picture.nearest([q[0] * page - origin[0], q[1] * page - origin[1]])
 }

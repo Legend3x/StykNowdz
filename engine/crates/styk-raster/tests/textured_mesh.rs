@@ -31,12 +31,18 @@ fn base64(bytes: &[u8]) -> String {
 
 /// The weighted mesh fixture (12 vertices, 20 triangles), with every triangle showing `texture` when one is given.
 fn frame(texture: Option<[u8; 4]>, hold_pictures: bool) -> (Vec<u8>, styk_draw::DrawList) {
+    frame_with_face(texture, None, hold_pictures)
+}
+
+/// [`frame`], the mesh also carrying a 2D face (`spatialMesh.face` JSON, on texture slot 0).
+fn frame_with_face(texture: Option<[u8; 4]>, face: Option<&str>, hold_pictures: bool) -> (Vec<u8>, styk_draw::DrawList) {
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../styk-eval/tests/fixtures/picking-construction/spatial-weighted.json");
     let mut text = std::fs::read_to_string(file).unwrap();
     if let Some(rgba) = texture {
         let uvs = vec!["0.25"; 20 * 6].join(",");
         let index = vec!["0"; 20].join(",");
-        let fields = format!("\"spatialMesh\":{{\"textures\":[{{\"src\":\"{}\",\"width\":2,\"height\":2}}],\"uvs\":[{uvs}],\"textureIndex\":[{index}],", picture(rgba));
+        let face = face.map_or(String::new(), |face| format!("\"face\":{face},"));
+        let fields = format!("\"spatialMesh\":{{\"textures\":[{{\"src\":\"{}\",\"width\":2,\"height\":2}}],\"uvs\":[{uvs}],\"textureIndex\":[{index}],{face}", picture(rgba));
         assert_eq!(text.matches("\"spatialMesh\":{").count(), 1);
         text = text.replace("\"spatialMesh\":{", &fields);
     }
@@ -119,4 +125,24 @@ fn a_picture_the_frame_does_not_hold_shows_the_faces_colours() {
     let (plain, _) = frame(None, true);
     let (waiting, _) = frame(Some(MAGENTA), false);
     assert_eq!(plain, waiting);
+}
+
+#[test]
+fn a_2d_face_draws_its_drawings_over_the_head_and_hides_an_extra_at_rest() {
+    // One feature over the whole texture: a mouth always shows its state's drawing; an extra is hidden until it fades in.
+    let green = [0, 200, 0, 255];
+    let feature = |kind: &str| format!("{{\"texture\":0,\"features\":[{{\"id\":\"f\",\"kind\":\"{kind}\",\"x\":0.5,\"y\":0.5,\"w\":1,\"h\":1,\"angle\":0,\"states\":[{{\"name\":\"A\",\"over\":\"{}\"}}]}}]}}", picture(green));
+    let (plain, _) = frame(Some(MAGENTA), true);
+    let painted = pixels(&plain).filter(|&p| p == MAGENTA).count();
+    let (mouth, list) = frame_with_face(Some(MAGENTA), Some(&feature("mouth")), true);
+    let decals = list.prims.iter().filter(|p| styk_draw::texture_row(p).is_some_and(|row| list.paints[row + 2][3] == 1.0)).count();
+    assert!(decals > 0, "the head's faces carry the drawing as decals");
+    assert_eq!(Images::places(&list).len(), 2, "the texture and the drawing");
+    assert_eq!(pixels(&mouth).filter(|&p| p == green).count(), painted, "the drawing covers every pixel the texture did");
+    let (extra, _) = frame_with_face(Some(MAGENTA), Some(&feature("extra")), true);
+    assert_eq!(extra, plain, "an extra at rest is hidden");
+    // While the drawing is not in, the head shows its texture.
+    let (waiting, _) = frame_with_face(Some(MAGENTA), Some(&feature("mouth")), false);
+    let (waiting_plain, _) = frame(Some(MAGENTA), false);
+    assert_eq!(waiting, waiting_plain);
 }

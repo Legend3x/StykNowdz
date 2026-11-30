@@ -279,7 +279,10 @@ impl Uploaded {
             K_IMAGE => !self.places.contains(&record_place(p.b[2], p.c[0], p.c[1])),
             K_BG_IMAGE => !self.places.contains(&record_place(p.a[2], p.c[0], p.c[1])),
             // A textured mesh face's picture (StykNowdz), placed in its paint rows.
-            _ => styk_draw::texture_place(&list.paints, p).is_some_and(|(layer, u, v)| !self.places.contains(&record_place(layer, u, v))),
+            _ => [styk_draw::texture_place(&list.paints, p), styk_draw::decal_mask_place(&list.paints, p)]
+                .into_iter()
+                .flatten()
+                .any(|(layer, u, v)| !self.places.contains(&record_place(layer, u, v))),
         })
     }
 }

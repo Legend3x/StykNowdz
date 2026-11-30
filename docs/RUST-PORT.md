@@ -20,7 +20,7 @@ StykAnimate 1.3 moved the document, editing, drawing and exports from JavaScript
 | Swap sets (a model's swappable parts become stage choices), 3D Nowdz layers and loose bones, a moved origin, kept drafts and references | Done: `styk-edit/src/topology.rs` (`newLengths`, `moveOrigin`), `styk-edit/src/model_drafts.rs`, `styk-edit/src/tweener.rs`, `styk-eval/src/eval.rs` | 3 |
 | Skinning: dual quaternions, Preserve Volume, stretching bones | Done: `styk-eval/src/spatial.rs` (`blended`, `MeshPlan::linear`), `styk-eval/src/rig.rs` (`skin_point`), `styk-wasm/src/spatial.rs` (`verify_skinned_mesh`, for tests) | 4 |
 | Toon outlines and shadows on the stage, per-point line weight (tapered outlines), custom normals | Done: `styk-eval/src/spatial.rs` (`ToonPlan`, shadow cut), `styk-eval/src/drawlist/mod.rs`, `styk-render/src/prim.wgsl`, `styk-raster/src/frame.rs` (textured faces in shadow); outlines and line weight are 3D Nowdz's export, already here | 5 |
-| Face rigs: the badge, 2D face drawings, expression swaps | `src/editor-face.mjs`, `src/face-rig.mjs`, `src/face-compose.mjs`, `src/scene-preparation.mjs` | 6 |
+| Face rigs: the badge, 2D face drawings, expression swaps | Done: `styk-edit/src/face.rs` (commands), `styk-eval/src/face.rs` (tween, decals), `drawlist/mod.rs`, `prim.wgsl`, `styk-raster/src/frame.rs`; reads in `src/editor-face.mjs` (docs/FACE-RIG.md) | 6 |
 | Make 3D, Make free 3D joint, Make whole group 3D | `src/editor-make-3d.mjs`, `src/spatial-convert.mjs`, `src/spatial-convert-group.mjs` | 7 |
 | Squash and stretch, IK, Builder branches, the tweener | `src/editor-squash.mjs`, `src/squash.mjs`, `src/editor-ik.mjs`, `src/rig-constraints.mjs`, `src/spatial-projection.mjs` | 7 |
 | Movieclip join repair when opening a file | `src/movieclip-join-repair.mjs`, `src/editor-load.mjs`, `src/editor-movieclips.mjs` | 7 |
@@ -36,7 +36,6 @@ These tests check what StykNowdz drew or edited on the stage through the JavaScr
 
 | Milestone | Tests on `main` |
 | --- | --- |
-| 6 | `tests/face-rig.test.mjs`: "a model with a face reaches the stage…", "between keys the look tweens and states hold", "blink: closed at the playhead, back as it was two frames on, the playhead kept". `tests/modeler-face.test.mjs`: "face bone settings survive saving, symmetry and export, and become face controls", "on the stage face joints hide behind the head badge, and posing the jaw moves the chin" |
 | 7 | `tests/spatial-convert-group.test.mjs`, `tests/spatial-shared-controls.test.mjs`, `tests/spatial-convert.test.mjs`, `tests/squash.test.mjs`, `tests/movieclip-join-repair.test.mjs`; the Squash and stretch section in `tests/inspector-descriptors.test.mjs` |
 | 8 | `tests/sticknodes-filters.test.mjs`: how a filter tweens between poses, and how the camera wobble sways |
 | 9 | `tests/modeler-unwrap.test.mjs`: "Paint texture opens on an empty one-frame project the size of the texture" |
@@ -48,7 +47,7 @@ These tests check what StykNowdz drew or edited on the stage through the JavaScr
 3. **3D Nowdz models on the stage:** textured models open and draw, swap sets, layers and loose bones, a moved origin. Done. Main's "every drawn corner of a textured face keeps the UV" is replaced by the engine's own tests (`styk-eval/src/spatial.rs`, `styk-raster/tests/textured_mesh.rs`); the other milestone 3 tests are back, rewritten for the engine.
 4. **Skinning:** the stage matches 3D Nowdz's preview. Done. Main's skinning tests are back (`tests/skinning.test.mjs` against the engine, the weight-painting `.stage` golden results, and `tests/spatial-mesh-skinning.test.mjs` and the joint tests as engine tests in `styk-eval/src/spatial.rs`). Main's "a model becomes a valid, posable 3D figure that faces the camera" and "on the stage a swap set is a choice…" measure the stage mesh the way the editor shows it, with the figure's camera; they come back with the stage-against-preview helper (`tests/support/stage-pose.mjs`) in milestone 6, with the face rigs, where swap sets are posed.
 5. **Toon look:** ink outlines, toon shadows and custom normals on the stage. Done. Main's "toon look" and "custom normals shade the stage" tests are back, against the engine (`tests/support/stage-pose.mjs` `facesOnStage`).
-6. **Face rigs.**
+6. **Face rigs.** Done: the face's commands (`setFaceValues`, `blinkFace`, `resetFace`) and its tween are the engine's, and its drawings are laid over the head as decals by both renderers (docs/FACE-RIG.md). Main's face tests are back against the engine, with "on the stage a swap set is a choice…" (the engine's stage mesh through `tests/support/stage-pose.mjs` `stageMeshOf`).
 7. **Make 3D, IK and editing.**
 8. **Effects.**
 9. **Paint texture and Model preview** on the engine's drawing layers.

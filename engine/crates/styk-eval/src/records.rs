@@ -1226,6 +1226,15 @@ fn tween_record(o: &Value, next: &Value, source: &crate::doc::Object, out: &crat
             record.set("_stykSpatial", spatial_record(pose));
         }
     }
+    // `interpolateFace` (StykNowdz): written whenever either key has a face; nothing at all leaves it out.
+    if o.get("_stykFace").is_some_and(Value::truthy) || next.get("_stykFace").is_some_and(Value::truthy) {
+        match &out.face {
+            Some(face) => record.set("_stykFace", crate::face::record(face)),
+            None => {
+                record.remove("_stykFace");
+            }
+        }
+    }
     if let Some(stacks) = o.get("_stykVfx").filter(|v| v.truthy()) {
         record.set("_stykVfx", vfx_record(stacks, next.get("_stykVfx"), source.vfx.as_deref(), out.vfx.as_deref()));
     }
