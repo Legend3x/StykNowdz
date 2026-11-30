@@ -106,7 +106,10 @@ fn a_texel_under_half_opacity_is_cut_out() {
     let (plain, _) = frame(None, true);
     let (cut, _) = frame(Some([255, 0, 255, 100]), true);
     assert!(pixels(&cut).all(|p| !is_face(p) && p != MAGENTA), "the faces are cut out");
-    assert!(pixels(&cut).filter(|p| p[3] != 0).count() < pixels(&plain).filter(|p| p[3] != 0).count(), "the stage shows through");
+    // Where the faces were, the stage behind shows: mostly the project's background, as in the frame's corner.
+    let background = pixels(&plain).next().unwrap();
+    let (was_face, shows_background) = pixels(&plain).zip(pixels(&cut)).filter(|&(before, _)| is_face(before)).fold((0, 0), |(n, b), (_, after)| (n + 1, b + usize::from(after == background)));
+    assert!(was_face > 100 && shows_background * 2 > was_face, "the stage shows through ({shows_background} of {was_face})");
     let (kept, _) = frame(Some([255, 0, 255, 200]), true);
     assert!(pixels(&kept).filter(|&p| p == MAGENTA).count() > 100, "a texel at least half opaque draws, and opaque");
 }
