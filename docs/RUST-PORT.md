@@ -7,7 +7,6 @@ StykAnimate 1.3 moved the document, editing, drawing and exports from JavaScript
 - **Kept from StykNowdz:** the name, updates off, the release files, 3D Nowdz (`src/modeler/`), weight painting, the Blender link, and the interface around them. `src/model-workspace.mjs` connects the Model tab, Paint texture and the face panel to the app.
 - **Taken from StykAnimate:** every file the engine now owns (`src/editor.mjs` and the files it calls, effects, the renderer, loading). StykNowdz's changes to those files were set aside, because the engine has replaced the code they changed. They still exist on `main` (the table below says where) and come back one milestone at a time as Rust.
 - **Statistics are off.** StykAnimate 1.3 sends anonymous statistics to its own site. `desktop/service-config.json` has `"stats": false`, which `desktop/main.cjs` turns into `STYK_NO_STATS=1`.
-- **Features without an engine command yet explain themselves.** Paint texture shows "This StykNowdz feature isn't on the new engine yet" (`app.notOnEngineYet`) until milestone 9 (`src/model-workspace.mjs`).
 - **The Model tab loads when first used,** as one piece (`src/modeler/workspace-parts.mjs`). The modules it shares with the page make one more small file at launch, so `tests/app-bundle.test.mjs` allows 16 rather than StykAnimate's 15.
 
 ## Where each set-aside change lives
@@ -25,8 +24,8 @@ StykAnimate 1.3 moved the document, editing, drawing and exports from JavaScript
 | IK, Builder branches, the tweener | Done: StykNowdz's only changes there were squash and stretch's (a pointer on a squashed figure is taken back before IK and posing, `styk-edit/src/spatial.rs` `Context::unproject`), the Stick Nodes shapes (milestone 2) and swap sets (milestone 3) | 7 |
 | Movieclip join repair when opening a file | Done by StykAnimate 1.3.1 itself: its capture keeps joins and opening mends joins that loop (`styk-edit/src/load/joins.rs`); `tests/movieclip-join-repair.test.mjs` checks both | 7 |
 | Hue and Invert in Color grading, camera wobble, Stick Nodes filters | Done: StykAnimate 1.3.1 has Hue; Invert is `styk-eval/src/vfx/registry.rs`, `styk-render/src/effects/shaders/color.wgsl`, `styk-raster/src/effects.rs` and `src/vfx-registry.mjs`. Filters and wobble come in when a `.nodes` file is imported (`src/sticknodes/filters.mjs`); a StykNowdz project imported before filters became effects does not gain them when it opens here, so import the `.nodes` file again | 8 |
-| Paint texture and its Model preview | `src/app.mjs` on `main` (Paint texture), `src/modeler/model-preview.mjs` | 9 |
-| Exports, the Blender link, the Windows app, a full check | `.github/workflows/build-windows.yml` | 10 |
+| Paint texture and its Model preview | Done: `src/model-workspace.mjs` opens the picture as drawing cels through the engine (`prepareDrawingCel`, `commitDrawingPixels`, tiles from `src/drawing-tiles.mjs` `pictureTiles`); the Model preview reads the cel's pixels as before | 9 |
+| Exports, the Blender link, the Windows app, a full check | Done: exports draw through the engine's renderers, which draw textures, toon shadows and face decals; the Windows app workflow builds the engine first (`.github/workflows/build-windows.yml`, the `engine-build` action) and no longer builds the sidecar StykAnimate removed. Not drawn: textures in SVG export and in onion skins | 10 |
 
 To see one of these changes on `main`: `git log main -- <file>`.
 

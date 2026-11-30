@@ -159,3 +159,19 @@ export class TileStore {
     return out;
   }
 }
+
+/** The tiles of a picture (`width` × `height`, straight RGBA) that hold anything, as a drawing commit's changes: the
+ * picture's pixel (0, 0) on the cel's pixel (0, 0) (Paint texture, src/model-workspace.mjs). */
+export function pictureTiles(pixels,width,height){
+  const tiles=[];
+  for(let ty=0;ty*TILE<height;ty++)for(let tx=0;tx*TILE<width;tx++){
+    const after=new Uint8ClampedArray(TILE_BYTES);let any=false;
+    for(let y=0;y<TILE&&ty*TILE+y<height;y++){
+      const row=((ty*TILE+y)*width+tx*TILE)*4,count=Math.min(TILE,width-tx*TILE)*4;
+      after.set(pixels.subarray(row,row+count),y*TILE*4);
+      if(!any)for(let i=3;i<count;i+=4)if(pixels[row+i]){any=true;break;}
+    }
+    if(any)tiles.push({tx,ty,before:null,after});
+  }
+  return tiles;
+}

@@ -4164,7 +4164,7 @@ function disconnectSegment() {
 /** The Model tab (3D Nowdz, Paint texture, the face panel): src/model-workspace.mjs. */
 const models = createModelWorkspace({editor, state, projects, get builderMode() { return builderMode; }, get drawingController() { return drawingController; },
   toast, notify, status, fail, pause, finishCurrentEdit, syncShell, requestRender, queueUI, scheduleRecovery, saveNative,
-  bandSession, selection, isLocked, invalidateHandles: () => canvasHandleView.invalidate()});
+  bandSession, selection, isLocked, invalidateHandles: () => canvasHandleView.invalidate(), openProject, fit});
 const make3D = createMake3D({get editor() { return editor; }, get builderMode() { return builderMode; }, selection, isHidden, isLocked,
   prompt: (options) => promptText({...options, overlays, t: kitT}), status, fail, pause, finishCurrentEdit});
 function toggleFigureJoin() {

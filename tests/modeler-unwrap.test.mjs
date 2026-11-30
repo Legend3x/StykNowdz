@@ -64,6 +64,26 @@ test('UV editor moves: pick shared corners, linked islands, move, scale and rota
 });
 
 import {unwrapParts} from '../src/modeler/unwrap.mjs';
+import {createBlankDocument} from '../src/startup-document.mjs';
+import {pictureTiles, TILE} from '../src/drawing-tiles.mjs';
+import {ownedEditorFor} from './support/owned-editor.mjs';
+
+test('Paint texture opens on an empty one-frame project the size of the texture, its picture a drawing cel from the top left', () => {
+  const e = ownedEditorFor({demo: false, layerTimeline: true}, createBlankDocument({canvas: {width: 100, height: 70}}));
+  assert.deepEqual([e.report.canvas_width, e.report.canvas_height, e.report.keyframes.length, e.report.figure_types.length], [100, 70, 1, 0]);
+  assert.throws(() => createBlankDocument({canvas: {width: 0, height: 4}}), RangeError);
+  // A picture with one red pixel at (70, 65): only the tile holding it is placed, at the pixel's own place.
+  const pixels = new Uint8ClampedArray(100 * 70 * 4); pixels.set([255, 0, 0, 255], (65 * 100 + 70) * 4);
+  const tiles = pictureTiles(pixels, 100, 70);
+  assert.deepEqual(tiles.map(t => [t.tx, t.ty]), [[1, 1]]);
+  assert.deepEqual([...tiles[0].after.subarray(((65 - TILE) * TILE + 70 - TILE) * 4, ((65 - TILE) * TILE + 70 - TILE) * 4 + 4)], [255, 0, 0, 255]);
+  e.createDrawingLayer('Texture');
+  const target = e.prepareDrawingCel({pixelsPerUnit: 1, world: {x: 0, y: 0}});
+  e.commitDrawingPixels(target, tiles, 'Place texture');
+  const placed = e.drawingTarget();
+  assert.ok(placed.figure?._styk?.drawing, 'the layer holds a drawing cel');
+  assert.deepEqual([placed.object.root_x, placed.object.root_y].map(Math.round), [0, 0], 'at the canvas\'s top left');
+});
 test('several parts unwrap into one shared square, sized by their world size', () => {
   const a = M.cloneMesh(cube(2)), b = M.cloneMesh(cube(2));
   // b stands in for a part scaled 2× in the scene: its points are given in world space.

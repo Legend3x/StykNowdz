@@ -836,12 +836,6 @@
     ],
     "context": "{ label: interfaceText(\"app.notNow\"), labelKey: \"app.notNow\", id: \"dismiss-recovery\" },"
   },
-  "app.notOnEngineYet": {
-    "locations": [
-      "src/model-workspace.mjs:178"
-    ],
-    "context": "status({messageKey: \"app.notOnEngineYet\", messageParams: {}});"
-  },
   "app.nudgeCamera": {
     "locations": [
       "src/app.mjs:4954"
@@ -24872,19 +24866,19 @@
   },
   "modeler.draftCouldNotOpen": {
     "locations": [
-      "src/model-workspace.mjs:151"
+      "src/model-workspace.mjs:173"
     ],
     "context": "notify(interfaceText(\"modeler.draftCouldNotOpen\"), \"modeler.draftCouldNotOpen\", {});"
   },
   "modeler.draftKept": {
     "locations": [
-      "src/model-workspace.mjs:109"
+      "src/model-workspace.mjs:131"
     ],
     "context": "else if (unfinished) notify(interfaceText(\"modeler.draftKept\"), \"modeler.draftKept\", {});"
   },
   "modeler.draftResumed": {
     "locations": [
-      "src/model-workspace.mjs:156"
+      "src/model-workspace.mjs:178"
     ],
     "context": "if (draft && !quiet) notify(interfaceText(\"modeler.draftResumed\"), \"modeler.draftResumed\", {});"
   },
@@ -24964,7 +24958,7 @@
   "modeler.editModel": {
     "locations": [
       "src/application-menu.mjs:31",
-      "src/model-workspace.mjs:266",
+      "src/model-workspace.mjs:329",
       "src/ui/command-catalog.mjs:224"
     ],
     "context": "messageTuple(['model-edit', 'depth', interfaceText(\"modeler.editModel\"), '', !editor.figure?._styk?.modelSource], {2: {key: \"modeler.editModel\", params: {}}}),"
@@ -25155,6 +25149,12 @@
     ],
     "context": "liveSlider(t(\"modeler.face2d.angle\"), f.angle, -45, 45, 1, {format: x => `${Math.round(x)}°`, preview: a => { f.angle = a; S.faceCanvas = null; }}));"
   },
+  "modeler.face2d.aroundLayer": {
+    "locations": [
+      "src/model-workspace.mjs:205"
+    ],
+    "context": "below: paint.reference ? {name: interfaceText(\"modeler.face2d.aroundLayer\"), src: paint.reference} : null, target, started: \"modeler.face2d.paintStarted\"};"
+  },
   "modeler.face2d.blush": {
     "locations": [
       "src/modeler/modeler-ui.mjs:1804"
@@ -25286,9 +25286,15 @@
   },
   "modeler.face2d.paintSaved": {
     "locations": [
-      "src/model-workspace.mjs:248"
+      "src/model-workspace.mjs:311"
     ],
     "context": "if (keep) notify(interfaceText(session.target.kind === \"texture\" ? \"modeler.paint.saved\" : \"modeler.face2d.paintSaved\"), session.target.kind === \"texture\" ? \"mo"
+  },
+  "modeler.face2d.paintStarted": {
+    "locations": [
+      "src/model-workspace.mjs:205"
+    ],
+    "context": "below: paint.reference ? {name: interfaceText(\"modeler.face2d.aroundLayer\"), src: paint.reference} : null, target, started: \"modeler.face2d.paintStarted\"};"
   },
   "modeler.face2d.paintState": {
     "locations": [
@@ -25538,8 +25544,8 @@
   },
   "modeler.finishBuildFirst": {
     "locations": [
-      "src/model-workspace.mjs:21",
-      "src/model-workspace.mjs:73"
+      "src/model-workspace.mjs:43",
+      "src/model-workspace.mjs:95"
     ],
     "context": "if (app.builderMode?.active) { toast(interfaceText(\"modeler.finishBuildFirst\"), \"modeler.finishBuildFirst\", {}); return; }"
   },
@@ -26477,7 +26483,7 @@
   },
   "modeler.modelAdded": {
     "locations": [
-      "src/model-workspace.mjs:141"
+      "src/model-workspace.mjs:163"
     ],
     "context": "notify(interfaceText(\"modeler.modelAdded\", params), \"modeler.modelAdded\", params);"
   },
@@ -26501,7 +26507,7 @@
   },
   "modeler.modelUpdated": {
     "locations": [
-      "src/model-workspace.mjs:136"
+      "src/model-workspace.mjs:158"
     ],
     "context": "notify(interfaceText(\"modeler.modelUpdated\", {name: figure.name}), \"modeler.modelUpdated\", {name: figure.name});"
   },
@@ -26708,7 +26714,7 @@
   },
   "modeler.notAModel": {
     "locations": [
-      "src/model-workspace.mjs:86"
+      "src/model-workspace.mjs:108"
     ],
     "context": "if (editing && !canEditModel()) { toast(interfaceText(\"modeler.notAModel\"), \"modeler.notAModel\", {}); return; }"
   },
@@ -26926,10 +26932,16 @@
   },
   "modeler.paint.finishFirst": {
     "locations": [
-      "src/model-workspace.mjs:22",
-      "src/model-workspace.mjs:74"
+      "src/model-workspace.mjs:44",
+      "src/model-workspace.mjs:96"
     ],
     "context": "if (bandSession() === \"paint\") { toast(interfaceText(\"modeler.paint.finishFirst\"), \"modeler.paint.finishFirst\", {}); return; }"
+  },
+  "modeler.paint.guideLayer": {
+    "locations": [
+      "src/model-workspace.mjs:200"
+    ],
+    "context": "layers: [{key: \"src\", name: interfaceText(\"modeler.paint.textureLayer\"), src: texture.src}], above: guide ? {name: interfaceText(\"modeler.paint.guideLayer\"), sr"
   },
   "modeler.paint.hint": {
     "locations": [
@@ -26964,9 +26976,16 @@
     ],
     "context": "this.toggle.textContent = this.text(folded ? 'modeler.paint.previewShow' : 'modeler.paint.previewHide');"
   },
+  "modeler.paint.projectName": {
+    "locations": [
+      "src/model-workspace.mjs:199",
+      "src/model-workspace.mjs:204"
+    ],
+    "context": "return {name: interfaceText(\"modeler.paint.projectName\", {name: texture.name}), width: texture.width, height: texture.height,"
+  },
   "modeler.paint.saved": {
     "locations": [
-      "src/model-workspace.mjs:248"
+      "src/model-workspace.mjs:311"
     ],
     "context": "if (keep) notify(interfaceText(session.target.kind === \"texture\" ? \"modeler.paint.saved\" : \"modeler.face2d.paintSaved\"), session.target.kind === \"texture\" ? \"mo"
   },
@@ -26975,6 +26994,18 @@
       "src/modeler/modeler-ui.mjs:1664"
     ],
     "context": "onPaintTexture ? el('button', {type: 'button', class: 'modeler-button modeler-quiet', title: t(\"modeler.paint.hint\"), onclick: () => paintTexture()}, t(\"modeler"
+  },
+  "modeler.paint.started": {
+    "locations": [
+      "src/model-workspace.mjs:201"
+    ],
+    "context": "target: {kind: \"texture\", id: texture.id}, started: \"modeler.paint.started\"};"
+  },
+  "modeler.paint.textureLayer": {
+    "locations": [
+      "src/model-workspace.mjs:200"
+    ],
+    "context": "layers: [{key: \"src\", name: interfaceText(\"modeler.paint.textureLayer\"), src: texture.src}], above: guide ? {name: interfaceText(\"modeler.paint.guideLayer\"), sr"
   },
   "modeler.paint.unwrapFirst": {
     "locations": [

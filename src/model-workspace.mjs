@@ -9,6 +9,28 @@ import {encodeDrawingPNG} from './drawing-png.mjs';
 /** `app`: the editor and state, the project tabs, the live builder mode and drawing controller (getters), and the
  * app's own actions (status, notify, toast, fail, pause, finishCurrentEdit, syncShell, requestRender, queueUI,
  * scheduleRecovery, saveNative, bandSession, selection, isLocked, invalidateHandles). */
+/** A picture's straight RGBA pixels at `width` × `height`: a PNG exactly as stored, anything else drawn through a canvas. */
+async function picturePixels(src, width, height) {
+  const {dataUrlBytes} = await import("./modeler/uv.mjs");
+  const {decodeDrawingPNGBytes} = await import("./drawing-png.mjs");
+  const data = dataUrlBytes(src);
+  if (data?.mime === "image/png") {
+    try { const png = await decodeDrawingPNGBytes(data.bytes); if (png.width === width && png.height === height) return png.pixels; } catch { /* drawn below */ }
+  }
+  const bitmap = await createImageBitmap(await (await fetch(src)).blob());
+  const canvas = new OffscreenCanvas(width, height), g = canvas.getContext("2d");
+  g.drawImage(bitmap, 0, 0, width, height); bitmap.close?.();
+  return g.getImageData(0, 0, width, height).data;
+}
+
+/** The active drawing layer's first cel, made at the canvas's top left and given `pixels`, as one engine commit. */
+async function paintCel(editor, pixels, width, height) {
+  const {pictureTiles} = await import("./drawing-tiles.mjs"), tiles = pictureTiles(pixels, width, height);
+  if (!tiles.length) return;
+  const target = editor.prepareDrawingCel({pixelsPerUnit: 1, world: {x: 0, y: 0}});
+  editor.commitDrawingPixels(target, tiles, "Place texture");
+}
+
 export function createModelWorkspace(app) {
   const {toast, notify, status, fail, pause, finishCurrentEdit, syncShell, requestRender, queueUI, scheduleRecovery, saveNative,
     bandSession, selection, isLocked, invalidateHandles} = app;
@@ -169,14 +191,55 @@ export function createModelWorkspace(app) {
     facePanel.editor = app.editor; facePanel.show(uid, at);
   }
   let paintRequest = null, paintSession = null;
-  /** Paint texture (`onPaintTexture`): the texture or 2D face drawing opens as a project of its own, as drawing cels
-   * in the Draw tab. StykNowdz placed those cels through StykAnimate's JavaScript drawing sheets, which the engine
-   * replaced, so on this engine it says so and goes back to 3D Nowdz. It returns with Rust port milestone 9
-   * (docs/RUST-PORT.md; the full version is startTexturePainting in src/app.mjs on main). */
-  async function startTexturePainting({draftKey, editing, typeId}) {
-    const origin = app.projects.tabs.activeId;
-    status({messageKey: "app.notOnEngineYet", messageParams: {}});
-    await reopenModel({draftKey, editing, typeId, origin});
+  /** What a paint request opens: the layers to paint (bottom first), a locked picture under and over them, and where
+   * Done writes the result. A texture paints over its UV layout; a 2D face drawing paints over the face around it. */
+  function paintJob(request) {
+    if (request.texture) {
+      const {texture, guide} = request;
+      return {name: interfaceText("modeler.paint.projectName", {name: texture.name}), width: texture.width, height: texture.height,
+        layers: [{key: "src", name: interfaceText("modeler.paint.textureLayer"), src: texture.src}], above: guide ? {name: interfaceText("modeler.paint.guideLayer"), src: guide} : null,
+        target: {kind: "texture", id: texture.id}, started: "modeler.paint.started"};
+    }
+    const {paint, target} = request;
+    return {name: interfaceText("modeler.paint.projectName", {name: paint.name}), width: paint.width, height: paint.height, layers: paint.layers,
+      below: paint.reference ? {name: interfaceText("modeler.face2d.aroundLayer"), src: paint.reference} : null, target, started: "modeler.face2d.paintStarted"};
+  }
+  /** Paint texture (`onPaintTexture`): the texture or 2D face drawing opens as a project of its own, the size of the
+   * picture, each picture a drawing layer in the Draw tab whose pixel (0, 0) is the canvas's top left. The pixels go
+   * into the engine's drawing cels as tiles (`paintCel`). Done or Cancel goes back to 3D Nowdz. */
+  async function startTexturePainting({draftKey, editing, typeId, ...request}) {
+    const origin = app.projects.tabs.activeId, job = paintJob(request);
+    // The model as 3D Nowdz kept it, for the Model preview (taken now, while its project is the open one).
+    const previewModel = job.target.kind === "texture" && draftKey !== undefined ? modelDraftOf(draftKey)?.model : null;
+    pause();
+    const {createBlankDocument} = await import("./startup-document.mjs");
+    try {
+      const {name, width, height} = job, editor = app.editor;
+      if (!await app.openProject((session) => editor.load(createBlankDocument({canvas: {width, height}}), name, session))) { await reopenModel({draftKey, editing, typeId, origin}); return; }
+      const blankLayers = [...(editor.report._styk.layers?.order ?? [])], made = new Set();
+      const layer = async (picture) => {
+        const created = editor.createDrawingLayer(picture.name); made.add(created.id);
+        editor.setActiveLayer(created.id);
+        if (picture.src) await paintCel(editor, await picturePixels(picture.src, width, height), width, height);
+        return created.id;
+      };
+      if (job.below) editor.setLayerLocked(await layer(job.below), true);
+      const layers = [];
+      for (const entry of job.layers) layers.push({key: entry.key, id: await layer(entry)});
+      if (job.above) editor.setLayerLocked(await layer(job.above), true);
+      // The empty layer every new project starts with has no place here.
+      for (const id of blankLayers) if (!made.has(id)) try { editor.deleteLayer(id); } catch { /* keep it */ }
+      editor.setActiveLayer(layers.at(-1).id);
+      paintSession = {tab: app.projects.tabs.activeId, origin, name, layers, target: job.target, width, height, draftKey, editing, typeId};
+      if (previewModel) startPaintPreview(paintSession, structuredClone(previewModel));
+      editor.markSaved();
+      app.fit();
+      // A texture's symmetry line starts on the model's middle as its UVs place it.
+      if (Number.isFinite(request.texture?.middle)) app.drawingController?.setMirrorAxis({x: request.texture.middle * width});
+      document.querySelector('.workspace-switch [data-workspace-mode="draw"]')?.click();
+      notify(interfaceText(job.started), job.started, {});
+    } catch (error) { fail(error); }
+    syncShell(); queueUI();
   }
   /** Paint texture's Model preview (src/modeler/model-preview.mjs): the model wearing the texture as painted so far,
    * shown while the paint session's tab is open in the Draw tab. Every quarter second it looks at the texture
