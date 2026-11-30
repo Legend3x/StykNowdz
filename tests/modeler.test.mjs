@@ -7,7 +7,6 @@ import {emptyModel, addPart, evaluatePart, readModel, catmullClark} from '../src
 import {baseCharacterSkeleton, humanoidSkeleton, fitHumanoid, autoWeights, symmetrizeBones, deleteBones, addBone} from '../src/modeler/armature.mjs';
 import {exportObj, importObj} from '../src/modeler/obj-format.mjs';
 import {modelToFigure, modelDocument} from '../src/modeler/export-figure.mjs';
-import {emptyDocument} from '../src/demo.mjs';
 import {ownedEditorFor} from './support/owned-editor.mjs';
 
 const volume = m => { let v = 0; for (const f of m.faces) { const p0 = m.verts[f.v[0]]; for (let i = 1; i + 1 < f.v.length; i++) v += M.dot(p0, M.cross(m.verts[f.v[i]], m.verts[f.v[i + 1]])); } return v / 6; };
@@ -97,7 +96,7 @@ test('skeleton tools: humanoid fit, mirroring and deleting keep a valid hierarch
 
 function characterModel() { const model = emptyModel(); model.name = 'Hero'; for (const p of baseCharacter()) addPart(model, p); baseCharacterSkeleton(model); return model; }
 function importModel(model) {
-  const e = ownedEditorFor({demo: false}, {...emptyDocument()});
+  const e = ownedEditorFor({demo: false, layerTimeline: true, propertyChannels: true});
   e.importFigure(modelDocument(model).document, {position: {x: 400, y: 400}});
   return e;
 }
