@@ -14,6 +14,8 @@
 
 mod audio;
 mod face;
+mod make_3d;
+mod make_3d_group;
 mod rebuild_check;
 mod authored;
 mod builder;
@@ -931,6 +933,9 @@ impl Editor {
             return result;
         }
         if let Some(result) = self.rig_call(method, args) {
+            return result;
+        }
+        if let Some(result) = self.make_3d_call(method, args) {
             return result;
         }
         if let Some(result) = self.topology_call(method, args) {

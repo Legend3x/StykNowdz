@@ -169,7 +169,7 @@ pub(crate) fn frame_mut<'a>(report: &'a mut Value, place: &Place) -> Option<&'a 
 }
 
 /// The objects of a frame at `place`, to change.
-fn objects_mut<'a>(report: &'a mut Value, place: &Place) -> Option<&'a mut Vec<Value>> {
+pub(crate) fn objects_mut<'a>(report: &'a mut Value, place: &Place) -> Option<&'a mut Vec<Value>> {
     frame_mut(report, place)?.get_mut("objects")?.make_arr()
 }
 

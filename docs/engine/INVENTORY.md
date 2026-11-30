@@ -13,13 +13,13 @@ the old module is deleted; **stays** not engine logic. Shares are of the engine 
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `styk-doc` | 2 | 20 KiB | 1 | 1 | 0 | 0 | 0 | 0 % | 14 % | 0 % |
 | `styk-drawing` | 36 | 168 KiB | 9 | 7 | 8 | 0 | 12 | 27 % | 23 % | 4 % |
-| `styk-edit` | 93 | 602 KiB | 22 | 11 | 1 | 4 | 55 | 67 % | 9 % | 63 % |
+| `styk-edit` | 95 | 608 KiB | 22 | 13 | 1 | 4 | 55 | 67 % | 10 % | 62 % |
 | `styk-engine` | 24 | 31 KiB | 6 | 0 | 0 | 0 | 18 | 56 % | 0 % | 56 % |
-| `styk-eval` | 83 | 343 KiB | 13 | 32 | 2 | 2 | 34 | 30 % | 53 % | 16 % |
+| `styk-eval` | 83 | 346 KiB | 13 | 32 | 2 | 2 | 34 | 30 % | 53 % | 16 % |
 | `styk-export` | 16 | 80 KiB | 10 | 2 | 0 | 0 | 4 | 0 % | 6 % | 0 % |
-| `styk-formats` | 56 | 725 KiB | 21 | 7 | 1 | 22 | 5 | 66 % | 8 % | 7 % |
+| `styk-formats` | 56 | 726 KiB | 21 | 7 | 1 | 22 | 5 | 66 % | 8 % | 7 % |
 | `styk-render` | 52 | 78 KiB | 5 | 1 | 0 | 0 | 46 | 33 % | 28 % | 33 % |
-| **Total** | 362 | 2047 KiB | 87 | 61 | 12 | 28 | 174 | 53 % | 18 % | 26 % |
+| **Total** | 364 | 2057 KiB | 87 | 63 | 12 | 28 | 174 | 52 % | 18 % | 26 % |
 
 ## Engine modules
 
@@ -94,6 +94,7 @@ Engine logic: ported to Rust.
 | `src/editor-drawing.mjs` | `styk-edit` | verified | The structure of a drawing layer and the pixel commits are the session's (styk-edit/src/drawing_structure.rs, drawing_pixels.rs; the pixels stay in the drawing store); the module keeps the cel a stroke lands on (drawingTarget, prepareDrawingCel) |
 | `src/editor-draws.mjs` | `styk-edit` | partial | Rust: Editor::set_draws, draw_uuid, draw_seed and draw_random take what the editor drew for a call (D18); drawing the values stays in JavaScript until the engine owns the document |
 | `src/editor-duplicate-drag.mjs` | `styk-edit` | removed | deleted: the duplicate drag is a session command (styk-edit/src/duplicate_drag.rs) |
+| `src/editor-face.mjs` | `styk-edit` | partial | Rust: setFaceValues, blinkFace and resetFace (styk-edit/src/face.rs), and the face's tween (styk-eval/src/face.rs); the editor keeps the reads face and faceValues |
 | `src/editor-figure-transform.mjs` | `styk-edit` | removed | deleted: the figure handle transform is a session command (styk-edit/src/figure_transform.rs) |
 | `src/editor-frame-clipboard.mjs` | `styk-edit` | removed | deleted: nothing in the interface copied or pasted keyframes on a native timeline; the clipboards are the session's (styk-edit/src/clipboards.rs, src/engine/engine-clipboards.mjs) (18950 bytes) |
 | `src/editor-frame-draft.mjs` | `styk-edit` | js | the check of the working frame a saved document records, and the frame-draft revision the interface keys caches on; the working frame itself is the engine session's |
@@ -109,6 +110,7 @@ Engine logic: ported to Rust.
 | `src/editor-layer-sheet.mjs` | `styk-edit` | partial | Rust: every sheet edit (styk-edit sheet.rs, layer_planning.rs); the editor keeps initializeLayerSheet (a new document's layer sheet), sheetSpan, sheetEditTimes, layerFrameKeys and the sheet selection |
 | `src/editor-layers.mjs` | `styk-edit` | js | the layer list and the layer index the engine owner keeps current, the active layer, getLayerFolders and the awaitable layer commands; every layer edit is a command of the engine session |
 | `src/editor-load.mjs` | `styk-edit` | removed | Deleted: every document is opened and normalized by styk_edit::load (src/engine/engine-open.mjs) |
+| `src/editor-make-3d.mjs` | `styk-edit` | partial | Rust: makeFigure3D, makeFree3DJoint and makeGroup3D (styk-edit/src/make_3d.rs, make_3d_group.rs); the editor keeps the reads that say when each is offered |
 | `src/editor-motion-path.mjs` | `styk-edit` | removed | deleted: motion-path edits are the engine session's (styk-edit motion_path.rs); motionPathFalloff and motionPathReport moved to src/editor-animation.mjs (54095 bytes) |
 | `src/editor-movieclips.mjs` | `styk-edit` | verified | The movieclip commands are the session's (styk-edit/src/movieclips.rs); the module keeps entering and leaving a clip (a document of its own with a session of its own) and the project report with the clips folded in |
 | `src/editor-origin-mutations.mjs` | `styk-edit` | removed | Deleted with the editor command bodies: the session synchronizes the animation origins (styk-edit origin.rs) |
@@ -562,6 +564,7 @@ Interface: stays in JS.
 | `src/localization-bindings.mjs` |  | stays |  |
 | `src/localization.mjs` |  | stays |  |
 | `src/localized-error.mjs` |  | stays |  |
+| `src/make-3d-ui.mjs` |  | stays | StykNowdz: the figure menu's Make 3D, Make free 3D joint and Make whole group 3D |
 | `src/message-error-core.mjs` |  | stays |  |
 | `src/model-workspace.mjs` |  | stays | StykNowdz: the Model tab (3D Nowdz, Paint texture, the face panel) wired into the app |
 | `src/modeler/armature.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |

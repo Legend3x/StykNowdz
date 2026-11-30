@@ -260,8 +260,7 @@ export function createModelWorkspace(app) {
     await openBlenderLite(editing && app.editor.figure?.figure_type_id === typeId, {quiet: true});
   }
 
-  /** The figure menu's 3D items: Edit model for a figure made in 3D Nowdz. (Make 3D, Make free 3D joint and Make whole
-   * group 3D return with their Rust port, docs/RUST-PORT.md.) */
+  /** The figure menu's Edit model, for a figure made in 3D Nowdz (Make 3D's items are src/make-3d-ui.mjs). */
   function canvasDepthItems() {
     return selection().size === 1 && modelSourceOf(app.editor.figure)
       ? [messageTuple(["model-edit", "depth", interfaceText("modeler.editModel"), "", !canEditModel()], {2: {key: "modeler.editModel", params: {}}})] : [];

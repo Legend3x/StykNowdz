@@ -36,9 +36,35 @@ pub(crate) struct Bone<'a> {
 
 pub(crate) fn bone(figure: &Figure, index: usize) -> Option<Bone<'_>> {
     match figure.segments.get(index)?.rig.as_ref()?.spatial.as_ref()? {
-        Spatial::Bone { parent, turn, pitch, origin, tip, motion } => Some(Bone { parent: *parent, turn: *turn, pitch: *pitch, origin: *origin, tip: *tip, motion: motion.as_ref() }),
+        Spatial::Bone { parent, turn, pitch, origin, tip, motion, .. } => Some(Bone { parent: *parent, turn: *turn, pitch: *pitch, origin: *origin, tip: *tip, motion: motion.as_ref() }),
         Spatial::Skin { .. } => None,
     }
+}
+
+/// Make 3D (StykNowdz, `keepsSharedControls`): a bone sharing its turn / tilt controls with another bone only bends
+/// in its own plane, because turning it would turn the others.
+pub(crate) fn keeps_shared_controls(figure: &Figure, index: usize) -> bool {
+    let bones = || figure.segments.iter().filter_map(|s| match s.rig.as_ref().and_then(|r| r.spatial.as_ref()) {
+        Some(Spatial::Bone { parent, turn, pitch, motion: None, .. }) => Some((*parent, *turn, *pitch)),
+        _ => None,
+    });
+    let mut uses: HashMap<u32, usize> = HashMap::new();
+    for (_, turn, pitch) in bones() {
+        *uses.entry(turn).or_default() += 1;
+        *uses.entry(pitch).or_default() += 1;
+    }
+    match figure.segments.get(index).and_then(|s| s.rig.as_ref()).and_then(|r| r.spatial.as_ref()) {
+        Some(Spatial::Bone { parent, turn, pitch, motion: None, .. }) => *parent != 0 && (uses.get(turn) > Some(&1) || uses.get(pitch) > Some(&1)),
+        _ => false,
+    }
+}
+
+/// `figureRotation3D(figure)`: segment 0 is the hidden Figure rotation bone Make 3D and 3D Nowdz put first, whose roll
+/// is the figure's own rotation.
+pub(crate) fn figure_rotation(figure: &Figure) -> bool {
+    let Some(first) = figure.segments.first() else { return false };
+    let found = |id: &u32| figure.plan.index_of.contains_key(id);
+    matches!(first.rig.as_ref().and_then(|r| r.spatial.as_ref()), Some(Spatial::Bone { parent: 0, turn, pitch, .. }) if found(turn) && found(pitch)) && first.length.abs() <= 1e-9
 }
 
 /// What the selected figure's 3D bones are read from: its record, its definition, the
@@ -94,6 +120,8 @@ pub(crate) struct BoneGesture {
     pointer: Option<[f64; 2]>,
     /// A twist of a planted 3D limb: the swivel it started from.
     swivel: Option<f64>,
+    /// A plain drag in the view plane (`kind === 'flat'`).
+    flat: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -303,7 +331,8 @@ impl Editor {
         let sign = if context.mirror { -1.0 } else { 1.0 };
         let angle = |i: usize| context.angles.get(i).copied().unwrap_or(f64::NAN);
         let parent_angle = find(bone.parent).map_or(0.0, |p| (angle(p) - delta) * sign - figure.segments[p].angle);
-        let bend = (angle(index) - delta) * sign - figure.segments[index].angle - parent_angle;
+        // The Figure rotation bone's roll is the figure's own rotation (`roll_spatial_bone`).
+        let bend = if index == 0 && figure_rotation(figure) { delta * sign } else { (angle(index) - delta) * sign - figure.segments[index].angle - parent_angle };
         if let Some(motion) = bone.motion {
             return Some(Euler { bend: if motion.hinge { atan2(sin(bend), cos(bend)) } else { 0.0 }, turn: 0.0, pitch: 0.0 });
         }
@@ -369,6 +398,10 @@ impl Editor {
         if entries.iter().all(|(k, v)| (v - previous(k)).abs() < 1e-12) {
             return Ok(false);
         }
+        // Make 3D: a joint sharing its turn / tilt controls only bends in its own plane.
+        if keeps_shared_controls(&context.figure, index) && ["turn", "pitch"].iter().any(|k| get(k).is_some_and(|v| (v - previous(k)).abs() > 1e-12)) {
+            return Err(EditError::Invalid("errors.spatialConvert.makeThisAFree3DJointFirst".into()));
+        }
         let bone = bone(&context.figure, index).unwrap();
         let Some(frame) = context.frames.get(index).copied().flatten() else {
             return Err(EditError::Unported("turning a 3D bone geometry did not frame".into()));
@@ -399,7 +432,7 @@ impl Editor {
             crate::ik::release_spatial_chain(editor.frame_object_mut(slot).unwrap(), &figure, index);
             let sign = if editor.frame_objects()[slot].get("image_text_flags").is_some_and(Value::truthy) { -1.0 } else { 1.0 };
             if let Some(bend) = get("bend") {
-                editor.rotate_joint_by(slot, index, (bend - before.bend) * sign, true, false)?;
+                editor.roll_spatial_bone(slot, index, &figure, (bend - before.bend) * sign)?;
             }
             let record = editor.frame_object_mut(slot).unwrap();
             for (key, at) in channels {
@@ -407,6 +440,11 @@ impl Editor {
                     crate::pose::add_angle_at(record, at, (value - previous(key)) * sign);
                 }
             }
+            // Make 3D groups: pieces joined below turn with the whole figure.
+            if whole {
+                editor.turn_joined_pieces(slot, get("turn").map_or(0.0, |t| t - before.turn), get("pitch").map_or(0.0, |p| p - before.pitch))?;
+            }
+            let record = editor.frame_object_mut(slot).unwrap();
             plant_spatial_follower(record, handle, world);
             if let Some(table) = &controllers {
                 record.set("_stykIK", table.clone());
@@ -627,6 +665,50 @@ impl Context {
 }
 
 impl Editor {
+    /// `_rollSpatialBone(target, delta)`: a bend (screen-plane roll) of a 3D bone. Rolling the Figure rotation bone turns
+    /// every channel together, as Rotate figure does, so the turn / tilt controls (stored as screen angles) keep their
+    /// meaning; rolling only segment 0 would twist them.
+    fn roll_spatial_bone(&mut self, slot: usize, index: usize, figure: &Figure, delta: f64) -> Result<(), EditError> {
+        if !(index == 0 && figure_rotation(figure)) {
+            return self.rotate_joint_by(slot, index, delta, true, false);
+        }
+        if delta == 0.0 {
+            return Ok(());
+        }
+        let definition = self.figure_value(&self.frame_objects()[slot]);
+        let Some(record) = self.frame_object_mut(slot) else { return Ok(()) };
+        let count = record.get("angles").and_then(Value::array_len).unwrap_or(0);
+        crate::pose::add_angles(record, &(0..count).collect::<Vec<_>>(), delta);
+        record.remove("runtime_segments");
+        crate::origin::rotate_support(&definition, record, delta);
+        Ok(())
+    }
+
+    /// `turnJoinedPieces3D`: a whole-figure turn / tilt of the figure at `owner` applied to every Make 3D piece the
+    /// gesture moves with it, so a group made 3D turns as one. The turn is the same in every piece; the tilt follows
+    /// each piece's reflection.
+    fn turn_joined_pieces(&mut self, owner: usize, turn: f64, tilt: f64) -> Result<(), EditError> {
+        if turn == 0.0 && tilt == 0.0 {
+            return Ok(());
+        }
+        let Some(before) = self.drag.as_ref().map(|drag| drag.before.clone()) else { return Ok(()) };
+        let objects = self.frame_objects();
+        let mirrored = |o: &Value| o.get("image_text_flags").is_some_and(Value::truthy);
+        let own = if objects.get(owner).is_some_and(mirrored) { -1.0 } else { 1.0 };
+        let owner_uid = objects.get(owner).and_then(uid);
+        for id in before.iter().filter_map(uid).filter(|u| Some(*u) != owner_uid) {
+            let Some(slot) = objects.iter().position(|o| uid(o) == Some(id)) else { continue };
+            let definition = self.figure_value(&objects[slot]);
+            let Some((turn_at, tilt_at)) = crate::make_3d::figure_rotation(&definition) else { continue };
+            let sign = if mirrored(&objects[slot]) { -1.0 } else { 1.0 };
+            let Some(record) = self.frame_object_mut(slot) else { continue };
+            crate::pose::add_angle_at(record, turn_at, turn * sign);
+            crate::pose::add_angle_at(record, tilt_at, tilt * own);
+            record.remove("runtime_segments");
+        }
+        Ok(())
+    }
+
     /// The definition the figure in `object` is drawn from, as the document stores it.
     pub(crate) fn figure_value(&self, object: &Value) -> Value {
         let figures = self.report.get("figure_types").and_then(Value::elements);
@@ -725,6 +807,7 @@ impl Editor {
             native_length: None,
             pointer: None,
             swivel: None,
+            flat: kind == "flat",
         };
         self.keep_gesture(key, Gesture::Bone(gesture.clone()));
         Ok(gesture)
@@ -741,7 +824,15 @@ impl Editor {
     fn set_spatial_world_orientation(&mut self, context: &Context, index: usize, world: [f64; 4], gesture: &BoneGesture, label: &str, length: Option<f64>) -> Result<bool, EditError> {
         let before = Self::spatial_pose(context, index).ok_or_else(|| EditError::Unported("posing a 3D bone without a pose".into()))?;
         let bone = bone(&context.figure, index).unwrap();
-        let pose = quaternion_pose(quat_multiply(inverse_quaternion(gesture.parent), spatial_world_quaternion(world, context.figure_angle, context.mirror, true)), before);
+        let mut pose = quaternion_pose(quat_multiply(inverse_quaternion(gesture.parent), spatial_world_quaternion(world, context.figure_angle, context.mirror, true)), before);
+        if keeps_shared_controls(&context.figure, index) {
+            // Plain drags bend the part in its own plane, like a flat figure; depth swings and twists need its own controls.
+            if !gesture.flat {
+                return Err(EditError::Invalid("errors.spatialConvert.makeThisAFree3DJointFirst".into()));
+            }
+            pose.turn = before.turn;
+            pose.pitch = before.pitch;
+        }
         let index_of = |id: u32| context.figure.plan.index_of.get(&id).map(|&i| i as usize);
         let channels = [(index_of(bone.turn), pose.turn - before.turn), (index_of(bone.pitch), pose.pitch - before.pitch)];
         let handle = context.figure.segments[index].id;
@@ -751,7 +842,7 @@ impl Editor {
         self.object_edit_with(label, true, |editor| {
             crate::ik::release_spatial_chain(editor.frame_object_mut(slot).unwrap(), &figure, index);
             let sign = if editor.frame_objects()[slot].get("image_text_flags").is_some_and(Value::truthy) { -1.0 } else { 1.0 };
-            editor.rotate_joint_by(slot, index, (pose.bend - before.bend) * sign, true, false)?;
+            editor.roll_spatial_bone(slot, index, &figure, (pose.bend - before.bend) * sign)?;
             let record = editor.frame_object_mut(slot).unwrap();
             for (at, change) in channels {
                 if let Some(at) = at {

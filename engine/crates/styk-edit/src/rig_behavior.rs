@@ -143,7 +143,9 @@ impl Checker<'_> {
                 return Err(invalid("errors.rigSpatial.skinWeightsMustAddUpToOne"));
             }
         } else {
-            if !keys_within(s, &["parent", "turn", "pitch", "origin", "tip", "motion"]) || !vector(s.get("origin")) || !vector(s.get("tip")) {
+            // `curve` (Make 3D, StykNowdz) is `true` on a bone that is not a mechanism.
+            let curve_bad = s.get("curve").is_some_and(|c| *c != Value::Bool(true) || s.get("motion").is_some());
+            if !keys_within(s, &["parent", "turn", "pitch", "origin", "tip", "motion", "curve"]) || !vector(s.get("origin")) || !vector(s.get("tip")) || curve_bad {
                 return Err(invalid("errors.rigSpatial.anArticulatedJointNeedsARestOriginAnd"));
             }
             if let Some(m) = s.get("motion") {

@@ -117,7 +117,8 @@ pub struct Motion {
 
 #[derive(Clone, Debug)]
 pub enum Spatial {
-    Bone { parent: u32, turn: u32, pitch: u32, origin: [f64; 3], tip: [f64; 3], motion: Option<Motion> },
+    /// `curve` (Make 3D): the bone aims along the chord of its native arc and draws the arc (StykNowdz).
+    Bone { parent: u32, turn: u32, pitch: u32, origin: [f64; 3], tip: [f64; 3], motion: Option<Motion>, curve: bool },
     Skin { point: [f64; 3], bindings: Vec<(u32, f64)>, view_points: Option<Vec<[f64; 3]>> },
 }
 
@@ -258,6 +259,7 @@ pub fn parse(v: &Value) -> Option<Rig> {
                     axis: vec3(m.get("axis")),
                     driver: m.get("driver").filter(|d| d.is_object()).and_then(|d| Some((id(d, "joint")?, f(d, "multiplier")?))),
                 }),
+                curve: s.get("curve") == Some(&Value::Bool(true)),
             })
         };
     }
@@ -482,6 +484,11 @@ pub struct Input {
     pub angle: f64,
     pub length: f64,
     pub bend: f64,
+}
+
+/// `chordScale(b)`: a native arc of bend `b` spans sinc(b/2) of its length.
+pub fn chord_scale(b: f64) -> f64 {
+    if b.abs() < 1e-7 { 1.0 } else { sin(b / 2.0) / (b / 2.0) }
 }
 
 pub fn quat_multiply(a: [f64; 4], b: [f64; 4]) -> [f64; 4] {
@@ -995,7 +1002,18 @@ fn evaluate_spatial(ctx: &Context, states: &[Option<State>], sp: &Spatial, seg: 
     let mut spatial = None;
     let point = match sp {
         Spatial::Skin { point, bindings, view_points } => skin_point(*point, bindings, view_points.as_ref(), &get).unwrap_or(*point),
-        Spatial::Bone { parent, turn, pitch, origin, tip, motion } => {
+        Spatial::Bone { parent, turn, pitch, origin, tip, motion, curve } => {
+            // A curved bone (Make 3D) aims along the chord of its native arc: a bend of b turns the chord b/2
+            // from the segment's angle and shortens it by sinc(b/2). The rest tip already holds the definition's
+            // half bend in figure space, which a reflection reverses.
+            let chord;
+            let input = if *curve {
+                let (b, rb) = (input.bend, seg.bend);
+                chord = Input { start: input.start, angle: input.angle + b / 2.0 - sign * rb / 2.0, length: input.length * chord_scale(b), bend: input.bend };
+                &chord
+            } else {
+                input
+            };
             let parent_frame = if *parent != 0 { get(*parent) } else { None };
             let parent_bend = parent_frame.map(|p| p.native_bend).unwrap_or(0.0);
             let parent_authored = parent_frame.map(|p| p.authored_bend).unwrap_or(parent_bend);

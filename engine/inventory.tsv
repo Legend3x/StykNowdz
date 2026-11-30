@@ -268,6 +268,7 @@ src/editor-layer-migration.mjs	engine	styk-edit	removed	deleted: layer membershi
 src/editor-layer-sheet.mjs	engine	styk-edit	partial	Rust: every sheet edit (styk-edit sheet.rs, layer_planning.rs); the editor keeps initializeLayerSheet (a new document's layer sheet), sheetSpan, sheetEditTimes, layerFrameKeys and the sheet selection
 src/editor-layers.mjs	engine	styk-edit	js	the layer list and the layer index the engine owner keeps current, the active layer, getLayerFolders and the awaitable layer commands; every layer edit is a command of the engine session
 src/editor-load.mjs	engine	styk-edit	removed	Deleted: every document is opened and normalized by styk_edit::load (src/engine/engine-open.mjs)
+src/editor-make-3d.mjs	engine	styk-edit	partial	Rust: makeFigure3D, makeFree3DJoint and makeGroup3D (styk-edit/src/make_3d.rs, make_3d_group.rs); the editor keeps the reads that say when each is offered
 src/editor-motion-path.mjs	engine	styk-edit	removed	deleted: motion-path edits are the engine session's (styk-edit motion_path.rs); motionPathFalloff and motionPathReport moved to src/editor-animation.mjs (54095 bytes)
 src/editor-movieclips.mjs	engine	styk-edit	verified	The movieclip commands are the session's (styk-edit/src/movieclips.rs); the module keeps entering and leaving a clip (a document of its own with a session of its own) and the project report with the clips folded in
 src/editor-origin-mutations.mjs	engine	styk-edit	removed	Deleted with the editor command bodies: the session synchronizes the animation origins (styk-edit origin.rs)
@@ -373,6 +374,7 @@ src/library-preview-worker.mjs	engine	styk-engine::thumbnails	removed	removed; t
 src/localization-bindings.mjs	ui	-	stays	
 src/localization.mjs	ui	-	stays	
 src/localized-error.mjs	ui	-	stays	
+src/make-3d-ui.mjs	ui	-	stays	StykNowdz: the figure menu's Make 3D, Make free 3D joint and Make whole group 3D
 src/media-authoring.mjs	engine	styk-edit	js	
 src/media-image-worker.mjs	engine	styk-edit	js	
 src/message-error-core.mjs	ui	-	stays	

@@ -824,6 +824,10 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
         let mut length = ik.and_then(|s| s.lengths.as_ref()).map(|l| l[i]).unwrap_or(posed_length) * scale;
         let mut width = 1.0;
         let mut rig_handle: Option<([f64; 2], bool)> = None;
+        // A curved 3D bone (Make 3D) keeps its native arc between its projected ends.
+        let native_bend = bend;
+        let curved = matches!(seg.rig.as_ref().and_then(|r| r.spatial.as_ref()), Some(crate::rig::Spatial::Bone { curve: true, .. }));
+        let (mut item_angle, mut item_length) = (f64::NAN, f64::NAN);
         if let Some(rp) = &rig_plan {
             let ctx = crate::rig::Context {
                 segments: &fig.segments,
@@ -864,6 +868,16 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
         let end;
         if let Some((h, true)) = rig_handle {
             end = [fround(h[0]), fround(h[1])];
+            let chord = styk_math::hypot(end[0] - start[0], end[1] - start[1]);
+            if curved && native_bend.abs() > 1e-7 && chord > 1e-9 {
+                bend = native_bend;
+                item_angle = styk_math::atan2(end[1] - start[1], end[0] - start[0]) - bend / 2.0;
+                item_length = chord / crate::rig::chord_scale(bend);
+                arc_points(start, item_angle, item_length, bend, &mut points);
+                if let Some(l) = points.last_mut() {
+                    *l = end;
+                }
+            }
         } else if bend.abs() < 1e-7 && start[0].is_finite() && start[1].is_finite() && angle.is_finite() && length.is_finite() {
             end = [fround(start[0] + length * angle.cos()), fround(start[1] + length * angle.sin())];
         } else {
@@ -911,9 +925,9 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
             figure: figure_slot,
             start,
             end,
-            angle,
+            angle: if item_angle.is_nan() { angle } else { item_angle },
             bend,
-            length,
+            length: if item_length.is_nan() { length } else { item_length },
             thickness: seg.thickness * scale.abs() * width,
             rgb,
             alpha: seg.alpha,

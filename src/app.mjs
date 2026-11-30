@@ -98,6 +98,7 @@ import { createWheelZoom, smoothWheelZoom } from "./canvas-wheel-zoom.mjs";
 import { createPoseInputQueue } from './canvas-pose-input.mjs';
 import { createCanvasHandles } from './canvas-handles.mjs';
 import { createModelWorkspace } from './model-workspace.mjs';
+import { createMake3D } from './make-3d-ui.mjs';
 import { SHAPE_FIELDS, shapeFieldValue } from './sticknodes/geometry.mjs';
 import { installTouchMode } from "./touch/touch-mode.mjs";
 import { installTouchShell } from "./touch/touch-shell.mjs";
@@ -4101,7 +4102,7 @@ overlay.addEventListener(
     const items = canvasMenuItems({ hit: Boolean(hit), join: hit && joinMenuItem(), joint, canDisconnect: joint && canDisconnectSegment(),
       title: selection().size > 1 ? interfaceText('counts.figures', {count: selection().size}) : editor.figure?.name || interfaceText("app.figure"),
       building: Boolean(builderMode?.active), movieclip: Boolean(editor.figure?._styk?.movieclip), single: selection().size === 1,
-      depth: models.canvasDepthItems() });
+      depth: make3D.menuItems(models.canvasDepthItems()) });
     showCommandMenu(items, { left: e.clientX, bottom: e.clientY });
   }),
 );
@@ -4164,6 +4165,8 @@ function disconnectSegment() {
 const models = createModelWorkspace({editor, state, projects, get builderMode() { return builderMode; }, get drawingController() { return drawingController; },
   toast, notify, status, fail, pause, finishCurrentEdit, syncShell, requestRender, queueUI, scheduleRecovery, saveNative,
   bandSession, selection, isLocked, invalidateHandles: () => canvasHandleView.invalidate()});
+const make3D = createMake3D({get editor() { return editor; }, get builderMode() { return builderMode; }, selection, isHidden, isLocked,
+  prompt: (options) => promptText({...options, overlays, t: kitT}), status, fail, pause, finishCurrentEdit});
 function toggleFigureJoin() {
   if (state.figureJoin) {setTool('select'); return;}
   pause(); finishCurrentEdit();
@@ -4184,6 +4187,7 @@ function toggleFigureJoin() {
   viewport.focus({preventScroll: true});
 }
 const actions = {
+  ...make3D.actions,
   'join-figure': toggleFigureJoin,
   /** A follow clip for the selected figures from the playhead, opened in Camera → Motion. */
   'camera-follow': () => {

@@ -85,12 +85,12 @@ fn remap_rig(rig: &Rig, remap: &HashMap<u32, u32>) -> Rig {
         Spatial::Skin { point, bindings, view_points } => {
             Spatial::Skin { point: *point, bindings: bindings.iter().map(|&(joint, weight)| (map(joint), weight)).collect(), view_points: view_points.clone() }
         }
-        Spatial::Bone { parent, turn, pitch, origin, tip, motion } => {
+        Spatial::Bone { parent, turn, pitch, origin, tip, motion, curve } => {
             let mut motion = motion.clone();
             if let Some(driver) = motion.as_mut().and_then(|m| m.driver.as_mut()) {
                 driver.0 = map(driver.0);
             }
-            Spatial::Bone { parent: map(*parent), turn: map(*turn), pitch: map(*pitch), origin: *origin, tip: *tip, motion }
+            Spatial::Bone { parent: map(*parent), turn: map(*turn), pitch: map(*pitch), origin: *origin, tip: *tip, motion, curve: *curve }
         }
     });
     out.weighted = rig.weighted.as_ref().map(|w| weighted(w, &map));

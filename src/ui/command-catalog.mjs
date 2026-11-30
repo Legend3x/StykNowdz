@@ -217,7 +217,9 @@ group('figure', [
   ['detach-figure', english["commands.detachFigure"], 'detach', {labelKey: "commands.detachFigure", aliasOf: 'join-figure', palette: false}],
   ['combine-figures', english["commands.combineFigures"], 'combine', {labelKey: "commands.combineFigures", requires: ['figure'], keywords: ['merge']}],
   ['disconnect-segment', english["commands.disconnectSegment"], 'cut', {labelKey: "commands.disconnectSegment", modes: ['animate'], requires: ['joint'], keywords: ['split', 'separate', 'detach', 'break', 'new figure', 'branch']}],
-  // Make 3D, Make whole group 3D and Make free 3D joint return with Rust port milestone 7 (docs/RUST-PORT.md).
+  ['make-3d', english["commands.make3D"], 'depth', {labelKey: "commands.make3D", modes: ['animate'], requires: ['figure'], keywords: ['3d', 'depth', 'turn', 'rotate', 'spatial', 'pseudo 3d', 'fake 3d']}],
+  ['make-group-3d', english["commands.makeGroup3D"], 'depth', {labelKey: "commands.makeGroup3D", modes: ['animate'], requires: ['figure'], keywords: ['3d', 'depth', 'joined', 'group', 'turnaround', 'side view', 'assembly', 'pivot']}],
+  ['make-free-3d-joint', english["commands.makeFree3DJoint"], 'depth', {labelKey: "commands.makeFree3DJoint", modes: ['animate'], requires: ['joint'], keywords: ['3d', 'depth', 'turn', 'tilt', 'spatial', 'free joint']}],
   ['model-new', english["modeler.newModel"], 'depth', {labelKey: "modeler.newModel", modes: ['animate'], keywords: ['blender', 'blender lite', '3d nowdz', 'nowdz', '3d', 'model', 'modeling', 'mesh', 'sculpt', 'character', 'obj']}],
   ['model-edit', english["modeler.editModel"], 'depth', {labelKey: "modeler.editModel", modes: ['animate'], requires: ['figure'], keywords: ['blender', 'blender lite', '3d nowdz', 'nowdz', '3d', 'model', 'mesh', 'edit model']}],
   ['add-to-library', english["commands.addToLibrary"], 'layers', {labelKey: "commands.addToLibrary", requires: ['figure'], keywords: ['save', 'asset']}],
