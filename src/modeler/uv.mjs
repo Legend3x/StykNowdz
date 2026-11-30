@@ -228,6 +228,16 @@ export function textureFromBytes(bytes, name = 'Texture') {
   if (!info || !(info.width >= 1 && info.height >= 1 && info.width <= TEXTURE_MAX_SIDE && info.height <= TEXTURE_MAX_SIDE)) return null;
   return {name, src: bytesToDataUrl(bytes, info.mime), width: info.width, height: info.height};
 }
+/** Where the model's middle (the mirror plane, world X = 0) lies across texture `id`: the median u of the corners
+ * whose point is on the middle, among `parts` ([{mesh, points}], points in world space), or null when none is.
+ * Paint texture puts its symmetry line there, so painting one eye paints the other where the UVs put it. */
+export function textureMiddle(parts, id, tolerance = 1e-4) {
+  const us = [];
+  for (const {mesh, points} of parts) for (const f of mesh.faces) if (f.t === id && f.uv) f.v.forEach((v, k) => { if (Math.abs(points[v]?.[0] ?? Infinity) <= tolerance) us.push(f.uv[k][0]); });
+  if (!us.length) return null;
+  us.sort((a, b) => a - b);
+  return us.length % 2 ? us[us.length >> 1] : (us[us.length / 2 - 1] + us[us.length / 2]) / 2;
+}
 /** Add imported textures ({key, ...entry}) to the model, returning key → texture
  * id; those past the model's limit are left out (their faces show colours). */
 export function adoptTextures(model, list) {

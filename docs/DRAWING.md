@@ -61,8 +61,13 @@ Drawing cels never become Build figures.
   the colour pair, the palette's colours, brush presets and size and opacity sliders.
   Choosing a preset or colour, clicking elsewhere or Escape closes it; a
   closed palette holds no controls, so there is one live copy of each.
-- **Assist:** mirror painting across the stage's vertical and/or horizontal
-  centre (Shift+M toggles horizontal). Shift-click draws a straight line from
+- **Assist:** mirror painting across a vertical and/or horizontal line, through
+  the stage's centre until its round handle (where the line meets the top or
+  left of the view) drags it elsewhere; it snaps back to the centre within a few
+  pixels (Shift: no snap), Escape puts a dragged line back, and each open
+  project keeps its own place for the lines, which isn't saved or undone
+  (`mirrorAxis`, `setMirrorAxis` in drawing-controller.mjs). Shift+M toggles
+  horizontal. Shift-click draws a straight line from
   the previous stroke's end; Alt-click (Brush, Fill) picks the visible colour;
   Ctrl-drag resizes the brush. **M** flips the view horizontally to check
   proportions; like view rotation it is temporary and never changes pixels.

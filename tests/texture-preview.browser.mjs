@@ -39,6 +39,11 @@ try {
       const head = m.model.parts.find(p => p.name === 'Head');
       m.setMode('object'); m.state.parts = new Set([head.id]); m.state.active = head.id; m.refresh(); await wait(50);
       m.unwrap('unwrap'); await wait(100);
+      // Its face a little left of the texture's centre, so the symmetry line has a place of its own to start at.
+      for (const f of head.mesh.faces) if (f.uv) f.uv = f.uv.map(([u, v]) => [u - .03, v]);
+      const [{textureMiddle}, M, X] = await Promise.all([import('/src/modeler/uv.mjs'), import('/src/modeler/mesh.mjs'), import('/src/modeler/matrix.mjs')]);
+      const tex = m.model.textures.find(t => t.id === head.mesh.faces[0].t), matrix = M.objectMatrix(head);
+      window.expectedMiddle = textureMiddle([{mesh: head.mesh, points: head.mesh.verts.map(v => X.transformPoint(matrix, v))}], tex.id) * tex.width;
       m.paintTexture();
     });
     await page.waitForFunction(() => document.querySelector('.model-preview:not([hidden])') && !document.querySelector('.modeler'), null, {timeout: 30000});
@@ -47,6 +52,9 @@ try {
     await page.waitForFunction(() => { const c = document.querySelector('.model-preview-canvas'); if (!c?.width) return false; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let i = 3; i < d.length; i += 4) if (d[i]) return true; return false; });
     const first = await picture();
     assert.ok(first.ink > first.size * .1, `the model fills a good part of the window (${first.ink} of ${first.size} pixels)`);
+     const axis = await page.evaluate(() => ({x: window.styk.drawing.mirrorAxis().x, expected: window.expectedMiddle, centre: window.styk.editor.report.canvas_width / 2}));
+    assert.ok(Number.isFinite(axis.expected) && Math.abs(axis.expected - axis.centre) > 5, `the face is off the centre (${axis.expected})`);
+    assert.ok(Math.abs(axis.x - axis.expected) < 1e-6, `the symmetry line starts on the model's middle (${axis.x}, expected ${axis.expected})`);
   });
 
   await step('A brush stroke on the texture shows on the model in the preview', async () => {

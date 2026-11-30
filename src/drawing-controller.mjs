@@ -352,7 +352,7 @@ export class DrawingController {
   get pixelClipboard(){return this.editor._drawingPixelClipboard;}
   get exposureMessage(){try{const t=this.editor.drawingTarget();return {key: 'drawingController.exposure', params: {kind: {messageKey: t.figure ? 'drawingController.drawing' : 'drawingController.blank'}, start: t.key.tick+1, end: t.end, hold: this.editor.tick!==t.key.tick ? {messageKey: 'drawingController.editingHold'} : ''}};}catch{return {key: 'drawingController.noExposure', params: {}};}}
   get exposureLabel(){const {key,params}=this.exposureMessage;return interfaceText(key,params);}
-  sync(){if(!this.active)return;try{const t=this.editor.drawingTarget();this.exposure={layerId:t.id,start:t.key.tick,end:t.end};this.lastLayer=t.id;}catch{this.exposure=null;}localizedAttribute(this.viewport, 'aria-label', 'drawingController.drawingCanvasBBrushEEraserGFillU', {});this.overlay.style.cursor=this.tool==='pan'?'grab':this.tool==='transform'?'move':'crosshair';}
+  sync(){if(!this.active)return;try{const t=this.editor.drawingTarget();this.exposure={layerId:t.id,start:t.key.tick,end:t.end};this.lastLayer=t.id;}catch{this.exposure=null;}localizedAttribute(this.viewport, 'aria-label', 'drawingController.drawingCanvasBBrushEEraserGFillU', {});this.toolCursor=null;this.overlay.style.cursor=this.tool==='pan'?'grab':this.tool==='transform'?'move':'crosshair';}
   propertyValue(key){key=key.slice(5);if(key==='viewAngle')return (this.state.view.rotation??0)*180/Math.PI;if(key==='selectionScale')return (this.selection?.scale??1)*100;if(key==='selectionAngle')return this.selection?.angle??0;return this.settings[key]*(PERCENT_SETTINGS.includes(key)?100:1);}
   propertySet(key,value){key=key.slice(5);if(key==='viewAngle')this.state.view.rotation=value*Math.PI/180;else if(key==='selectionScale'||key==='selectionAngle'){if(this.selection){this.selection[key==='selectionScale'?'scale':'angle']=key==='selectionScale'?value/100:value;this.previewSelection();}}else{this.settings[key]=value/(PERCENT_SETTINGS.includes(key)?100:1);if(['size','opacity','flow','hardness','roundness','angle','scatter','spacingRatio','texture'].includes(key))this.settings.preset=null;}this.onRender();this.paintPreview(this.panel);}
   async prepareVisible(){const owner=this.owner;if(!owner||!this.active||this.gesture)return;let target;try{target=this.editor.drawingTarget();}catch{return;}if(!target.figure)return;const revision=this.editor.revision;try{await owner.surface(target.figure);if(owner===this.owner&&revision===this.editor.revision){this.onRender();}}catch(error){if(error.name!=='AbortError')this.onError(error);}}
@@ -384,6 +384,35 @@ export class DrawingController {
   geometryItem(target){let item;if(target.created||target.migratedFrom)item=buildGeometry({...this.editor.report,figure_types:[...this.editor.report.figure_types,target.figure]},createFrame([target.object])).drawables[0];else item=this.editor.geometry.drawables.find(i=>i.obj.unique_id===target.object.unique_id&&i.type==='image');if(!item)throw messageError(new Error(''), "errors.drawingController.theDrawingPoseIsUnavailable", {});return item;}
   pixelMatrix(target){return this.gesture?.session?.target===target?(this.gesture.session.matrix??this.gesture.session.pixelMatrix??drawingPixelMatrix(this.geometryItem(target))):drawingPixelMatrix(this.geometryItem(target));}
   pixel(event,target){return inversePoint(this.pixelMatrix(target),this.point(event));}
+  /** Where the symmetry lines cross, in stage units: the stage centre until a handle drags them, kept per open document. */
+  mirrorAxis(){const r=this.editor.report,a=(this.mirrorAxes??=new WeakMap()).get(this.editor._documentToken??r);return {x:a?.x??r.canvas_width/2,y:a?.y??r.canvas_height/2};}
+  /** Move the symmetry lines: `x` places the vertical line, `y` the horizontal one (Paint texture lines the vertical one up
+   * with the model's middle). A coordinate left out stays; both stay on the stage. */
+  setMirrorAxis({x,y}={}){const r=this.editor.report,a=this.mirrorAxis();if(Number.isFinite(x))a.x=Math.max(0,Math.min(r.canvas_width,x));if(Number.isFinite(y))a.y=Math.max(0,Math.min(r.canvas_height,y));this.mirrorAxes.set(this.editor._documentToken??r,a);this.onOverlayRender();}
+  /** The drag handles of the symmetry lines that are on, in overlay pixels: where each line meets the top (vertical line)
+   * or left (horizontal line) of the view, or none when the line is off screen. */
+  mirrorHandles(){
+    const rect=this.viewRect(),w=rect.clientWidth,h=rect.clientHeight,a=this.mirrorAxis(),inset=18,out=[];
+    const view={report:this.editor.report,frame:this.editor.evaluatedFrame,view:this.state.view,cameraEnabled:false};
+    const place=(axis,p0,p1)=>{
+      const p=worldToScreen(p0,view),q=worldToScreen(p1,view),dx=q.x-p.x,dy=q.y-p.y,along=Math.abs(dy)>=Math.abs(dx)?(inset-p.y)/dy:(inset-p.x)/dx,x=p.x+dx*along,y=p.y+dy*along;
+      if(Number.isFinite(x)&&Number.isFinite(y)&&x>=inset-1&&x<=w-inset+1&&y>=inset-1&&y<=h-inset+1)out.push({axis,x,y});
+    };
+    if(this.settings.mirrorX)place('x',{x:a.x,y:-1e5},{x:a.x,y:1e5});
+    if(this.settings.mirrorY)place('y',{x:-1e5,y:a.y},{x:1e5,y:a.y});
+    return out;
+  }
+  /** The symmetry handle under the pointer, if any. */
+  mirrorHandleAt(event){if(!this.settings?.mirrorX&&!this.settings?.mirrorY)return null;const rect=this.viewRect(),x=(event.clientX-rect.left)*rect.clientWidth/rect.width,y=(event.clientY-rect.top)*rect.clientHeight/rect.height;return this.mirrorHandles().find(h=>Math.hypot(h.x-x,h.y-y)<=11)??null;}
+  /** Dragging a symmetry handle: the line follows the pointer, in half stage units, and snaps to the stage centre
+   * within a few screen pixels (Shift: no snap). */
+  dragMirrorAxis(g,event){
+    const p=this.point(event),r=this.editor.report,view={report:r,frame:this.editor.evaluatedFrame,view:this.state.view,cameraEnabled:false};
+    const o=worldToScreen({x:0,y:0},view),u=worldToScreen({x:1,y:0},view),unit=Math.hypot(u.x-o.x,u.y-o.y)||1;
+    const centre=g.axis==='x'?r.canvas_width/2:r.canvas_height/2;let value=Math.round((g.axis==='x'?p.x:p.y)*2)/2;
+    if(!event.shiftKey&&Math.abs(value-centre)*unit<6)value=centre;
+    this.setMirrorAxis({[g.axis]:value});
+  }
   /** Whether a finger draws now: the setting, and in Automatic until a pen has drawn in this session. */
   fingerDraws(){const mode=this.fingerDrawing?.()??'never';return mode==='always'||(mode==='auto'&&!this.penSeen);}
   async down(event){
@@ -394,6 +423,8 @@ export class DrawingController {
       return;
     }
     if(this.loading)return;
+    const handle=this.mirrorHandleAt(event);
+    if(handle){this.overlay.setPointerCapture(event.pointerId);this.gesture={id:event.pointerId,kind:'mirror-axis',axis:handle.axis,before:this.mirrorAxis()};this.onOverlayRender();return;}
     if(event.pointerType==='touch'){
       if(this.penPointerId!=null||performance.now()-(this.lastPen??-Infinity)<700)return;
       if(!this.fingerDraws()){this.overlay.setPointerCapture(event.pointerId);this.gesture={id:event.pointerId,kind:'pan',touch:true,start:pointerSample(event),view:{...this.state.view}};return;}
@@ -471,7 +502,7 @@ export class DrawingController {
       // Symmetry mirrors each input sample into its own path so mirrored
       // strokes keep even spacing; all dabs share one stroke and undo step.
       s.brush=normalizeBrush(settings);s.matrix=this.pixelMatrix(target);s.settings=settings;
-      const report=this.editor.report,axisX=report.canvas_width/2,axisY=report.canvas_height/2,mirrors=s.mirrors=[p=>p];
+      const {x:axisX,y:axisY}=this.mirrorAxis(),mirrors=s.mirrors=[p=>p];
       if(b.mirrorX)mirrors.push(p=>({x:2*axisX-p.x,y:p.y}));if(b.mirrorY)mirrors.push(p=>({x:p.x,y:2*axisY-p.y}));if(b.mirrorX&&b.mirrorY)mirrors.push(p=>({x:2*axisX-p.x,y:2*axisY-p.y}));
       // The GPU brush paints in the frame that receives input. The stroke
       // worker remains the Canvas 2D path and the GPU failure fallback.
@@ -756,13 +787,14 @@ export class DrawingController {
       else this.restoreStroke(s);
     }finally{prepared?.release();finish();}
   }
-  move(event){this.cursor=pointerSample(event);if(this.loading?.id===event.pointerId){if(this.loading.samples.length>=65536)throw messageError(new Error(''), "errors.drawingController.drawingInputExceededTheQueueLimit", {});this.loading.samples.push(pointerSample(event));return;}const g=this.gesture;if(!g||g.id!==event.pointerId){this.onOverlayRender();return;}
+  move(event){this.cursor=pointerSample(event);if(this.loading?.id===event.pointerId){if(this.loading.samples.length>=65536)throw messageError(new Error(''), "errors.drawingController.drawingInputExceededTheQueueLimit", {});this.loading.samples.push(pointerSample(event));return;}const g=this.gesture;if(!g||g.id!==event.pointerId){this.hoverMirrorHandle(event);this.onOverlayRender();return;}
     if(g.kind==='pan'){const rect=this.viewRect();this.state.view.x=g.view.x+(event.clientX-g.start.clientX)*rect.clientWidth/rect.width;this.state.view.y=g.view.y+(event.clientY-g.start.clientY)*rect.clientHeight/rect.height;g.last=pointerSample(event);this.onView();}
     else if(g.kind==='stroke'){if(!g.session.ended)this.strokeSamples(event);}
     else if(g.kind==='pose'){const p=this.point(event);this.editor.moveSelection(p.x-g.start.x,p.y-g.start.y,{fromStart:true});}
     else if(g.kind==='lasso'){const p=this.pixel(event,g.target);if(g.shape==='rect')g.points=rectPoints(g.start,p);else if(g.shape==='ellipse')g.points=ellipsePoints(g.start,p);else if(g.points.length<8192&&Math.hypot(p.x-g.points.at(-1).x,p.y-g.points.at(-1).y)>1)g.points.push(p);}
     else if(g.kind==='resize'){this.setSetting('size',Math.max(.5,Math.min(2048,Math.round(g.size*2**((event.clientX-g.start.clientX)/120)*10)/10)));this.cursor=g.start;}
     else if(g.kind==='pick')this.pickColor(event);
+    else if(g.kind==='mirror-axis')this.dragMirrorAxis(g,event);
     else if(g.kind==='shape'){g.end=this.point(event);g.constrain=event.shiftKey;}
     else if(g.kind==='selection-scale'||g.kind==='selection-rotate'){
       const p=this.pixel(event,g.target),s=this.selection,c=g.center;
@@ -773,6 +805,12 @@ export class DrawingController {
     }
     else if(g.kind==='selection-move'){const p=this.pixel(event,g.target);this.selection.dx=g.dx+p.x-g.start.x;this.selection.dy=g.dy+p.y-g.start.y;this.previewSelection();}
     this.onRender();
+  }
+  /** Over a symmetry handle the pointer shows it can be dragged; elsewhere the tool's own cursor comes back. */
+  hoverMirrorHandle(event){
+    const handle=this.mirrorHandleAt(event),style=this.overlay.style;
+    if(handle){this.toolCursor??=style.cursor;style.cursor=handle.axis==='x'?'ew-resize':'ns-resize';}
+    else if(this.toolCursor!=null){style.cursor=this.toolCursor;this.toolCursor=null;}
   }
   /** Stroke samples from a pointer event, including coalesced ones. Raw and
    * regular move events report the same samples; timestamps drop repeats. */
@@ -796,7 +834,7 @@ export class DrawingController {
     if(g?.kind==='stroke'&&g.session.ended)return; // the done reply completes the commit
     if(this.loading)this.cancel();if(!g)return;
     if(g.kind==='shape'){this.gesture=null;if(this.overlay.hasPointerCapture(g.id))this.overlay.releasePointerCapture(g.id);this.run(()=>this.commitShape(g));this.onRender();return;}
-    if(['pan','pick','resize'].includes(g.kind)){this.gesture=null;if(this.overlay.hasPointerCapture(g.id))this.overlay.releasePointerCapture(g.id);if(g.kind!=='pan')this.onUI();else this.onRender();return;}
+    if(['pan','pick','resize','mirror-axis'].includes(g.kind)){this.gesture=null;if(this.overlay.hasPointerCapture(g.id))this.overlay.releasePointerCapture(g.id);if(g.kind==='pick'||g.kind==='resize')this.onUI();else this.onRender();return;}
     if(g.kind==='stroke'){
       const s=g.session;s.ended=true;cancelAnimationFrame(s.raf);s.raf=null;
       if(s.lastWorld)this.lastStroke={layerId:s.target.id,celId:drawingMetadata(s.target.figure).celId,world:s.lastWorld};
@@ -809,7 +847,7 @@ export class DrawingController {
     if(g.kind==='pose')this.editor.commitDrag();
     else if(g.kind==='lasso')return this.run(()=>this.selectShape(g));
   }finally{g.surface.pinned=g.kind==='lasso'&&Boolean(this.operation)||Boolean(this.selection?.surface===g.surface);if(this.selection?.surface===g.surface)this.previewSelection();else{this.owner.present(g.surface);this.owner.discard(g.target.figure);}if(this.overlay.hasPointerCapture(g.id))this.overlay.releasePointerCapture(g.id);this.sync();this.onUI();this.onRender();}}
-  cancel({navigation=true}={}){if(navigation)this.touchNavigation?.cancel();this.operation?.abort.abort();this.previewQueued=false;this.sequence++;const pending=this.loading;this.loading=null;if(pending&&this.overlay.hasPointerCapture(pending.id))this.overlay.releasePointerCapture(pending.id);const g=this.gesture;if(!g){this.fillAbort?.abort();this.onRender();return;}this.gesture=null;if(g.kind==='pan'){Object.assign(this.state.view,g.view);if(this.overlay.hasPointerCapture(g.id))this.overlay.releasePointerCapture(g.id);this.onView();this.onRender();return;}if(g.kind==='pick'){this.pickAbort?.abort();if(this.overlay.hasPointerCapture(g.id))this.overlay.releasePointerCapture(g.id);return;}if(g.kind==='shape'){g.surface.pinned=false;if(this.overlay.hasPointerCapture(g.id))this.overlay.releasePointerCapture(g.id);this.onRender();return;}if(g.kind==='resize'){this.settings.size=g.size;if(this.overlay.hasPointerCapture(g.id))this.overlay.releasePointerCapture(g.id);this.onUI();this.onRender();return;}if(g.kind==='stroke'){const s=g.session;s.cancelled=true;if(this.wetSession===s){this.wetSession=null;this.wet?.clear();}cancelAnimationFrame(s.raf);s.raf=null;this.sessions.delete(s.id);s.resolveDone?.();s.owner.hold?.(s,0);s.owner.busy=false;if(s.gpu){s.gpu.fail(messageError(new DOMException('', 'AbortError'), "errors.drawingController.strokeCancelled", {}));s.gpu.release();s.surface.stamp++;}else this.owner.strokeWorker.post({kind:'cancel',stroke:s.id});this.restoreStroke(s);}if(g.kind==='pose')this.editor.cancelDrag();if(g.kind==='selection-move')this.cancelSelection();if(g.kind==='selection-scale'||g.kind==='selection-rotate'){const s=this.selection;if(s){s.scale=g.scale;s.angle=g.angle;this.previewSelection();}}g.surface.pinned=false;this.owner.present(g.surface);this.owner.discard(g.target.figure);this.prepareVisible();if(this.overlay.hasPointerCapture(g.id))this.overlay.releasePointerCapture(g.id);this.onRender();}
+  cancel({navigation=true}={}){if(navigation)this.touchNavigation?.cancel();this.operation?.abort.abort();this.previewQueued=false;this.sequence++;const pending=this.loading;this.loading=null;if(pending&&this.overlay.hasPointerCapture(pending.id))this.overlay.releasePointerCapture(pending.id);const g=this.gesture;if(!g){this.fillAbort?.abort();this.onRender();return;}this.gesture=null;if(g.kind==='mirror-axis'){this.setMirrorAxis(g.before);if(this.overlay.hasPointerCapture(g.id))this.overlay.releasePointerCapture(g.id);this.onRender();return;}if(g.kind==='pan'){Object.assign(this.state.view,g.view);if(this.overlay.hasPointerCapture(g.id))this.overlay.releasePointerCapture(g.id);this.onView();this.onRender();return;}if(g.kind==='pick'){this.pickAbort?.abort();if(this.overlay.hasPointerCapture(g.id))this.overlay.releasePointerCapture(g.id);return;}if(g.kind==='shape'){g.surface.pinned=false;if(this.overlay.hasPointerCapture(g.id))this.overlay.releasePointerCapture(g.id);this.onRender();return;}if(g.kind==='resize'){this.settings.size=g.size;if(this.overlay.hasPointerCapture(g.id))this.overlay.releasePointerCapture(g.id);this.onUI();this.onRender();return;}if(g.kind==='stroke'){const s=g.session;s.cancelled=true;if(this.wetSession===s){this.wetSession=null;this.wet?.clear();}cancelAnimationFrame(s.raf);s.raf=null;this.sessions.delete(s.id);s.resolveDone?.();s.owner.hold?.(s,0);s.owner.busy=false;if(s.gpu){s.gpu.fail(messageError(new DOMException('', 'AbortError'), "errors.drawingController.strokeCancelled", {}));s.gpu.release();s.surface.stamp++;}else this.owner.strokeWorker.post({kind:'cancel',stroke:s.id});this.restoreStroke(s);}if(g.kind==='pose')this.editor.cancelDrag();if(g.kind==='selection-move')this.cancelSelection();if(g.kind==='selection-scale'||g.kind==='selection-rotate'){const s=this.selection;if(s){s.scale=g.scale;s.angle=g.angle;this.previewSelection();}}g.surface.pinned=false;this.owner.present(g.surface);this.owner.discard(g.target.figure);this.prepareVisible();if(this.overlay.hasPointerCapture(g.id))this.overlay.releasePointerCapture(g.id);this.onRender();}
   async barrier(options){await this.settle({selection:true});if(this.loading)throw messageError(new Error(''), "errors.drawingController.waitForTheDrawingToFinishLoading", {});await drawingBarrier(this.editor.report,options);}
   /** Fill bounds follow the document, independent of display zoom. */
   fillBounds(target,store){
@@ -1077,12 +1115,14 @@ export class DrawingController {
     if(!this.active)return;let target;try{target=this.gesture?.target??this.editor.drawingTarget();}catch{target=null;}
     const view={report:this.editor.report,frame:this.editor.evaluatedFrame,view:this.state.view,cameraEnabled:false};
     ctx.save();
-    // Symmetry axes through the stage centre.
+    // Symmetry axes: through the stage centre until their handles drag them elsewhere.
     if(this.settings.mirrorX||this.settings.mirrorY){
-      const r=this.editor.report,line=(a,b)=>{const p=worldToScreen(a,view),q=worldToScreen(b,view);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke();};
+      const a=this.mirrorAxis(),line=(p0,p1)=>{const p=worldToScreen(p0,view),q=worldToScreen(p1,view);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(q.x,q.y);ctx.stroke();};
       ctx.setLineDash([6,6]);ctx.lineWidth=1;ctx.strokeStyle='rgba(232,64,160,.85)';
-      if(this.settings.mirrorX)line({x:r.canvas_width/2,y:-1e5},{x:r.canvas_width/2,y:1e5});
-      if(this.settings.mirrorY)line({x:-1e5,y:r.canvas_height/2},{x:1e5,y:r.canvas_height/2});
+      if(this.settings.mirrorX)line({x:a.x,y:-1e5},{x:a.x,y:1e5});
+      if(this.settings.mirrorY)line({x:-1e5,y:a.y},{x:1e5,y:a.y});
+      ctx.setLineDash([]);
+      for(const h of this.mirrorHandles()){const on=this.gesture?.kind==='mirror-axis'&&this.gesture.axis===h.axis;ctx.beginPath();ctx.arc(h.x,h.y,on?8:7,0,Math.PI*2);ctx.fillStyle=on?'rgba(232,64,160,1)':'rgba(255,255,255,.95)';ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='rgba(232,64,160,1)';ctx.stroke();}
     }
     const item=target?.figure?(this.renderPreview?.geometry.drawables.find(i=>i.obj.unique_id===target.object.unique_id)??this.editor.geometry.drawables.find(i=>i.obj.unique_id===target.object.unique_id&&i.type==='image')):null;
     const outline=this.marquee&&(this.marqueeOn(target)?this.marquee:null);

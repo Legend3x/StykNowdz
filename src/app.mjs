@@ -4816,6 +4816,8 @@ async function startTexturePainting({draftKey, editing, typeId, ...request}) {
     if (previewModel) startPaintPreview(paintSession, structuredClone(previewModel));
     editor.markSaved();
     fit();
+    // A texture's symmetry line starts on the model's middle as its UVs place it.
+    if (Number.isFinite(request.texture?.middle)) drawingController?.setMirrorAxis({x: request.texture.middle * width});
     document.querySelector('.workspace-switch [data-workspace-mode="draw"]')?.click();
     notify(interfaceText(job.started), job.started, {});
   } catch (error) { fail(error); }

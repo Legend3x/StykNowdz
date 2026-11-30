@@ -4,7 +4,7 @@
  * on a plain model document (model.mjs); `onDone(model)` hands it back. */
 import {skeletonFile, readSkeletonFile, applySkeleton} from './skeleton-file.mjs';
 import {t} from '../localization.mjs';
-import {faceCopy, reversedFace, adoptTextures, remapFaceTextures, addTexture, textureFromBytes, TEXTURE_LIMIT} from './uv.mjs';
+import {faceCopy, reversedFace, adoptTextures, remapFaceTextures, addTexture, textureFromBytes, TEXTURE_LIMIT, textureMiddle} from './uv.mjs';
 import {unwrapParts} from './unwrap.mjs';
 import {createUVEditor} from './uv-editor.mjs';
 import * as M from './mesh.mjs';
@@ -1793,7 +1793,9 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     if (!tex) { toast(t("modeler.paint.unwrapFirst")); return; }
     if (S.modal) cancelModal();
     S.keepDraft = true;
-    onPaintTexture({texture: {id: tex.id, name: tex.name, src: tex.src, width: tex.width, height: tex.height}, guide: uvGuide(tex)});
+    // The model's middle across the texture, for the symmetry line (the parts shown, as the guide draws them).
+    const middle = textureMiddle(model.parts.filter(q => q.visible !== false).map(q => { const m = M.objectMatrix(q); return {mesh: q.mesh, points: q.mesh.verts.map(v => X.transformPoint(m, v))}; }), tex.id);
+    onPaintTexture({texture: {id: tex.id, name: tex.name, src: tex.src, width: tex.width, height: tex.height, middle}, guide: uvGuide(tex)});
   }
 
   // ---------- 2D face (docs/FACE-RIG.md) ----------

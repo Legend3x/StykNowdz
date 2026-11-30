@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as M from '../src/modeler/mesh.mjs';
 import {cube} from '../src/modeler/primitives.mjs';
 import {readModel, emptyModel, addPart, evaluatePart, catmullClark, solidify} from '../src/modeler/model.mjs';
-import {textured, keepUVs, addTexture, TEXTURE_LIMIT, flipFace} from '../src/modeler/uv.mjs';
+import {textured, keepUVs, addTexture, TEXTURE_LIMIT, flipFace, textureMiddle} from '../src/modeler/uv.mjs';
 import {validateMesh} from '../src/modeler/topology.mjs';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=';
@@ -28,6 +28,19 @@ test('copies, clones and reversals keep each corner’s UV with its corner', () 
   assert.deepEqual(copy.faces, mesh.faces); assert.notEqual(copy.faces[0].uv, mesh.faces[0].uv);
   const f = {v: [0, 1, 2], uv: [[0, 0], [1, 0], [1, 1]], c: 0, t: 1}; flipFace(f);
   assert.deepEqual(f, {v: [2, 1, 0], uv: [[1, 1], [1, 0], [0, 0]], c: 0, t: 1});
+});
+
+test('Paint texture finds the model\'s middle across a texture: where the points on X = 0 lie in it', () => {
+  // A face strip whose middle points sit a little left of the texture's centre, and a second part on another texture.
+  const face = {verts: [[-1, 0, 0], [0, 0, 0], [1, 0, 0], [-1, 1, 0], [0, 1, 0], [1, 1, 0]],
+    faces: [{v: [0, 1, 4, 3], t: 5, uv: [[.1, 0], [.49, 0], [.49, 1], [.1, 1]]}, {v: [1, 2, 5, 4], t: 5, uv: [[.49, 0], [.9, 0], [.9, 1], [.48, 1]]}]};
+  const other = {verts: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], faces: [{v: [0, 1, 2], t: 6, uv: [[.8, 0], [1, 0], [.8, 1]]}]};
+  const parts = [{mesh: face, points: face.verts}, {mesh: other, points: other.verts}];
+  assert.equal(textureMiddle(parts, 5), .49, 'the median of the middle corners\' u');
+  assert.equal(textureMiddle(parts, 6), .8);
+  assert.equal(textureMiddle(parts, 7), null, 'a texture no face uses has no middle');
+  // A part placed off the middle has no points on it.
+  assert.equal(textureMiddle([{mesh: other, points: other.verts.map(([x, y, z]) => [x + 2, y, z])}], 6), null);
 });
 
 test('splitting and rebuilding faces in place keeps the texture exactly where it was', () => {
