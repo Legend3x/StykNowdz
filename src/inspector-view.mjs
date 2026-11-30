@@ -499,10 +499,8 @@ function jointDescriptor(editor, figure, segment, number, {range, scope, drawing
     number(interfaceText("inspectorView.curve"), 'shape_curve', curved?.sagitta ?? 0, 'px', {labelKey: "inspectorView.curve", labelParams: {}}),
     flag('shape-circular', 'inspectorView.circularArc', curved?.curve_circulization),
   ] : [];
-  // The shape's own options need the editor's shape commands (StykNowdz; back with their Rust port, docs/RUST-PORT.md).
-  const shapeEditing = typeof editor.setShapeOptions === 'function';
-  const optionRows = shapeEditing ? [...roundRows, ...kindRows, ...curveRows] : [];
-  const thicknessRows = trapezoid && shapeEditing ? [
+  const optionRows = [...roundRows, ...kindRows, ...curveRows];
+  const thicknessRows = trapezoid ? [
     number(interfaceText("inspectorView.startThickness"), 'trapezoid_start', ends.start, 'px', {min: 0, labelKey: "inspectorView.startThickness", labelParams: {}}),
     number(interfaceText("inspectorView.endThickness"), 'trapezoid_end', ends.end, 'px', {min: 0, labelKey: "inspectorView.endThickness", labelParams: {}}),
   ] : [width];

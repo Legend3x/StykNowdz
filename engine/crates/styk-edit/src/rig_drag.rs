@@ -131,7 +131,7 @@ impl Editor {
                     Some(code) => code.as_f64().unwrap_or(f64::NAN),
                     None => ((num(s, "flags").unwrap_or(0.0) as i64) & 255) as f64,
                 };
-                !rig_has(s, "spatial") && (code == 0.0 || code == 6.0)
+                !rig_has(s, "spatial") && crate::builder::shapes::bendable(s, code)
             });
             if !ok {
                 return Ok(false);

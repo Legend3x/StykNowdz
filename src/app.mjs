@@ -98,6 +98,7 @@ import { createWheelZoom, smoothWheelZoom } from "./canvas-wheel-zoom.mjs";
 import { createPoseInputQueue } from './canvas-pose-input.mjs';
 import { createCanvasHandles } from './canvas-handles.mjs';
 import { createModelWorkspace } from './model-workspace.mjs';
+import { SHAPE_FIELDS, shapeFieldValue } from './sticknodes/geometry.mjs';
 import { installTouchMode } from "./touch/touch-mode.mjs";
 import { installTouchShell } from "./touch/touch-shell.mjs";
 import { installLongPress } from "./touch/long-press.mjs";
@@ -5993,12 +5994,15 @@ async function init() {
   installShellCommands(actions, { shell, keyboard: shellKeyboard, layout: layoutPopover });
   timelineHost.attach(shell);
   cameraMotionControls = new CameraMotionControls($('inspector'),editor,{onError:fail,onRender:()=>{queueUI();requestRender();},beforeEdit:()=>{pause();interruptRecovery();propertyControls?.commit();},onPreview:clip=>{pause();editor.seek(clip.start);state.motionPreviewRange={start:clip.start,end:Math.min(editor.totalTicks,clip.start+clip.duration)};play();},posePicture:(pose,options)=>posePictures.picture(pose,options)});
+  /** A Stick Nodes shape field's value for the selected part (src/sticknodes/geometry.mjs), or undefined. */
+  const shapeField = (key) => SHAPE_FIELDS[key] ? shapeFieldValue(editor.figure?.segments[editor.selectedJoint], key) : undefined;
   propertyControls = new PropertyControls($("inspector"), {
     canHandle: (key, input) =>
-      (drawingController?.active&&key.startsWith('draw:')) || cameraMotionControls.handlesProperty(input) || Boolean(propertyChannel(key)) || canEditNativeProperty(editor, key),
+      (drawingController?.active&&key.startsWith('draw:')) || cameraMotionControls.handlesProperty(input) || Boolean(propertyChannel(key)) || canEditNativeProperty(editor, key) || shapeField(key) !== undefined,
     getValue: (key, input) => {
       if(key.startsWith('draw:'))return drawingController.propertyValue(key);
       if (cameraMotionControls.handlesProperty(input)) return cameraMotionControls.propertyValue(input);
+      if (shapeField(key) !== undefined) return shapeField(key);
       const value = propertyState(key).value;
       return (
         value ??
@@ -6010,6 +6014,8 @@ async function init() {
       pause();
       interruptRecovery();
       if (cameraMotionControls.handlesProperty(element)) return { cameraMotion: cameraMotionControls.beginProperty(element) };
+      // A Stick Nodes shape field (sides, curve, trapezoid widths) is set once, when the drag ends.
+      if (shapeField(key) !== undefined) return { shapeField: key };
       const branch = usesBuilderBranch() || editor.selectedSegmentIds.size > 1;
       const binding =
         branch && ["thickness", "segment_opacity", "segment_gradient_opacity"].includes(key)
@@ -6035,6 +6041,7 @@ async function init() {
     preview: ({ value, token }) => {
       if(token.drawing)return drawingController.propertySet(token.drawing,value);
       if (token.cameraMotion) return cameraMotionControls.previewProperty(token.cameraMotion, value);
+      if (token.shapeField) return;
       if (token.binding)
         editor.previewAnimationEdit(token.binding.fromUI(value));
       else previewNativePropertyEdit(token.native, value);
@@ -6043,6 +6050,7 @@ async function init() {
     commit: ({ token, value }) => {
       if(token.drawing){drawingController.propertySet(token.drawing,value);queueUI();return;}
       if (token.cameraMotion) return cameraMotionControls.commitProperty(token.cameraMotion, value);
+      if (token.shapeField) { editor.setShapeOptions({ [SHAPE_FIELDS[token.shapeField]]: value }); queueUI(); return; }
       if(token.binding&&token.ticks){editor.cancelAnimationEdit();editor.addAnimationKeys(token.ticks.map(tick=>({target:token.binding.target,property:token.binding.property,tick,value:token.binding.fromUI(value),...token.binding.options})));
       } else if (token.binding && token.indices?.length > 1) {
         editor.cancelAnimationEdit();editor.addAnimationKeys(token.indices.map(index=>({target:token.binding.target,property:token.binding.property,
@@ -6054,6 +6062,7 @@ async function init() {
     cancel: ({ token }) => {
       if(token?.drawing){drawingController.propertySet(token.drawing,token.initial);queueUI();return;}
       if (token?.cameraMotion) cameraMotionControls.cancelProperty(token.cameraMotion);
+      else if (token?.shapeField) { /* nothing was applied */ }
       else if (token?.binding) editor.cancelAnimationEdit();
       else if (token?.native) cancelNativePropertyEdit(token.native);
       queueUI();

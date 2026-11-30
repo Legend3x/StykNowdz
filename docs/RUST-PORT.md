@@ -15,7 +15,7 @@ StykAnimate 1.3 moved the document, editing, drawing and exports from JavaScript
 
 | Feature | Where it is on `main` | Milestone |
 | --- | --- | --- |
-| Stick Nodes shapes (triangle, trapezoid, rounded ends, ellipse, polygon, curve) and the filled-circle fix | `src/editor-rig.mjs`, `src/editor-builder-branch.mjs`, `src/native-property-edit.mjs` | 2 |
+| Stick Nodes shapes (triangle, trapezoid, rounded ends, ellipse, polygon, curve) and the filled-circle fix | Done: `styk-edit/src/builder/shapes.rs`, `styk-eval/src/sticknodes.rs` (docs/sticknodes-import.md) | 2 |
 | Textured 3D models, per-point line weight, custom normals; the extra mesh fields (`toon`, `normals`, `textures`, `uvs`, `textureIndex`, `face`, `skinning`) | `src/spatial-mesh.mjs`, `src/renderer.mjs`, `src/renderer-mesh-raster.mjs`, `src/image-resources.mjs`, `src/preview-images.mjs`, `src/pivot/geometry.mjs` | 3 |
 | Swap sets (a model's swappable parts become stage choices), 3D Nowdz layers and loose bones | `src/editor.mjs`, `src/editor-tweener.mjs`, `src/pivot/geometry.mjs` | 3 |
 | Skinning: dual quaternions, Preserve Volume, stretching bones | `src/rig-spatial.mjs`, `src/spatial-mesh.mjs`, `src/skinning.mjs` | 4 |
@@ -36,7 +36,6 @@ These tests check what StykNowdz drew or edited on the stage through the JavaScr
 
 | Milestone | Tests on `main` |
 | --- | --- |
-| 2 | `tests/authored-shapes.test.mjs` |
 | 3 | `tests/modeler.test.mjs`: "a model becomes a valid, posable 3D figure that faces the camera", "a toon-shaded, outlined model survives saving and reopening the project, and re-editing". `tests/modeler-layers.test.mjs`: "moving the origin keeps a placed, turned figure where it was on the stage", "between two keys a swap changes at the next key, never growing or shrinking", "on the stage a swap set is a choice…", "updating a placed figure keeps each frame's choice and hides choices it didn't have", "a project with face sets saves and opens again with each frame's choices". `tests/modeler-uv.test.mjs`: "on the stage, every drawn corner of a textured face keeps the UV at its place…", "a saved animation keeps the model's textures and UVs…", "added to an animation, a textured model keeps its images and UVs in the figure". `tests/modeler-toon-art.test.mjs`: "custom normals shade the stage…" |
 | 4 | `tests/spatial-mesh-skinning.test.mjs`. `tests/skinning.test.mjs`: "the Pose preview bends … exactly as the stage does", "the two methods really differ on the stage at a bent joint", "a stage mesh may say linear, and nothing else". The weight-painting golden results' `.stage` entries (`tests/fixtures/weight-golden.json`), kept recorded: the engine must match them. |
 | 5 | `tests/modeler.test.mjs`: "toon look: ink outlines are inverted hulls on the part skin, and shadows follow a light fixed to the viewer" |
@@ -48,7 +47,7 @@ These tests check what StykNowdz drew or edited on the stage through the JavaScr
 ## Milestones
 
 1. **Bring it in.** The merge, the app starting, the checks and tests passing, the engine building in CI.
-2. **Stick Nodes shapes** drawn and edited by the engine.
+2. **Stick Nodes shapes** drawn and edited by the engine. Done.
 3. **3D Nowdz models on the stage:** textures, line weight, normals, swap sets. Until this milestone, a project with a textured 3D Nowdz figure does not open on this branch (the engine refuses the extra mesh fields).
 4. **Skinning:** the stage matches 3D Nowdz's preview.
 5. **Toon look** on the stage.

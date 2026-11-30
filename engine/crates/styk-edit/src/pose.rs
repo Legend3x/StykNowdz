@@ -518,7 +518,7 @@ impl Editor {
         let primitive = segment.get("primitive_code").and_then(Value::as_f64).unwrap_or_else(|| ((segment.get("flags").and_then(Value::as_f64).unwrap_or(0.0) as i64) & 255) as f64);
         // A rig bend gesture (`_drag.rig.bend`) bends static joints too and turns its branch itself.
         let rig_bend = self.rig_drag().filter(|r| r.bend).map(|r| r.branch.clone());
-        if (is_static(segment) && rig_bend.is_none()) || !(primitive == 0.0 || primitive == 6.0) {
+        if (is_static(segment) && rig_bend.is_none()) || !crate::builder::shapes::bendable(segment, primitive) {
             return Ok(false);
         }
         let Some(shape) = self.shape(&object, joint)? else { return Ok(false) };

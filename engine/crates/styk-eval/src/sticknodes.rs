@@ -38,6 +38,9 @@ pub enum Kind {
     Ellipse,
     Triangle,
     Polygon,
+    /// Stick Nodes' legacy filled circle (type 4): a solid disc as wide as a plain circle.
+    /// Old files store no side count, so it is never a polygon (StykNowdz).
+    FilledCircle,
 }
 
 #[derive(Clone, Debug)]
@@ -72,6 +75,7 @@ pub fn parse(v: &Value) -> Option<Arc<Shape>> {
         "circle" => Kind::Circle,
         "ellipse" => Kind::Ellipse,
         "triangle" => Kind::Triangle,
+        "filled-circle" => Kind::FilledCircle,
         _ => Kind::Polygon,
     };
     let f = |k: &str| v.get(k).and_then(Value::as_f64);
@@ -256,26 +260,33 @@ pub fn expand(it: &Item, shape: &Shape, item_points: &[[f64; 2]], points: &mut V
                 }
             }
             let m = pts.len();
-            let mut a = Vec::with_capacity(m * 2);
-            let mut b = Vec::with_capacity(m);
-            for i in 0..m {
-                let prev = pts[i.saturating_sub(1)];
-                let next = pts[(i + 1).min(m - 1)];
-                let d = (next[0] - prev[0]).hypot(next[1] - prev[1]);
-                let d = if d == 0.0 { 1.0 } else { d };
-                let r = (ws + (we - ws) * i as f64 / (m - 1).max(1) as f64) / 2.0;
-                let (dx, dy) = (-(next[1] - prev[1]) / d * r, (next[0] - prev[0]) / d * r);
-                a.push([pts[i][0] + dx, pts[i][1] + dy]);
-                b.push([pts[i][0] - dx, pts[i][1] - dy]);
+            // A straight trapezoid with a round end runs its sides tangent to the cap (StykNowdz).
+            let smooth = if n.kind == Kind::Trapezoid && m == 2 { rounded_trapezoid(pts[0], pts[1], ws / 2.0, we / 2.0, n.rounded_start, n.rounded_end) } else { None };
+            if let Some(corners) = smooth {
+                poly(points, out, &corners);
+            } else {
+                let mut a = Vec::with_capacity(m * 2);
+                let mut b = Vec::with_capacity(m);
+                for i in 0..m {
+                    let prev = pts[i.saturating_sub(1)];
+                    let next = pts[(i + 1).min(m - 1)];
+                    let d = (next[0] - prev[0]).hypot(next[1] - prev[1]);
+                    let d = if d == 0.0 { 1.0 } else { d };
+                    let r = (ws + (we - ws) * i as f64 / (m - 1).max(1) as f64) / 2.0;
+                    let (dx, dy) = (-(next[1] - prev[1]) / d * r, (next[0] - prev[0]) / d * r);
+                    a.push([pts[i][0] + dx, pts[i][1] + dy]);
+                    b.push([pts[i][0] - dx, pts[i][1] - dy]);
+                }
+                b.reverse();
+                a.extend(b);
+                poly(points, out, &a);
             }
-            b.reverse();
-            a.extend(b);
-            poly(points, out, &a);
+            // The caps sit on the ends of the body as drawn, curved or bent (StykNowdz).
             if n.rounded_start {
-                circle(out, start, ws / 2.0, None, 0.0);
+                circle(out, pts[0], ws / 2.0, None, 0.0);
             }
             if n.rounded_end {
-                circle(out, end, we / 2.0, None, 0.0);
+                circle(out, pts[m - 1], we / 2.0, None, 0.0);
             }
         }
         Kind::Circle => {
@@ -307,6 +318,7 @@ pub fn expand(it: &Item, shape: &Shape, item_points: &[[f64; 2]], points: &mut V
                 .collect();
             poly(points, out, &list);
         }
+        Kind::FilledCircle => circle(out, point(l / 2.0, 0.0), (l + t) / 2.0, None, 0.0),
         Kind::Polygon => {
             let count = (n.vertices as i64).clamp(3, 256) as usize;
             let r = (l + t) / 2.0;
@@ -318,5 +330,124 @@ pub fn expand(it: &Item, shape: &Shape, item_points: &[[f64; 2]], points: &mut V
                 .collect();
             poly(points, out, &list);
         }
+    }
+}
+
+/// `roundedTrapezoid` (src/sticknodes/geometry.mjs): the four corners of a straight trapezoid from `a` to `b`, half-widths
+/// `r0` and `r1`, whose sides run tangent to its round caps, so a cap blends into the body instead of leaving a notch. A
+/// flat end keeps its square corners. `None` when neither end is round or a cap swallows the other end.
+fn rounded_trapezoid(a: [f64; 2], b: [f64; 2], r0: f64, r1: f64, round_start: bool, round_end: bool) -> Option<[[f64; 2]; 4]> {
+    let l = (b[0] - a[0]).hypot(b[1] - a[1]);
+    if !(round_start || round_end) || !(l > 1e-9) {
+        return None;
+    }
+    let (ua, ub) = if round_start && round_end {
+        let s = (r1 - r0) / l;
+        if !(s.abs() < 1.0) {
+            return None;
+        }
+        let c = (1.0 - s * s).sqrt();
+        ([-r0 * s, r0 * c], [l - r1 * s, r1 * c])
+    } else if round_start {
+        let d = l.hypot(r1);
+        if !(d > r0) {
+            return None;
+        }
+        let t = r1.atan2(l) + (r0 / d).acos();
+        ([r0 * t.cos(), r0 * t.sin()], [l, r1])
+    } else {
+        let d = l.hypot(r0);
+        if !(d > r1) {
+            return None;
+        }
+        let t = r0.atan2(-l) - (r1 / d).acos();
+        ([0.0, r0], [l + r1 * t.cos(), r1 * t.sin()])
+    };
+    let (ux, uy) = ((b[0] - a[0]) / l, (b[1] - a[1]) / l);
+    let at = |[x, y]: [f64; 2]| [a[0] + ux * x - uy * y, a[1] + uy * x + ux * y];
+    Some([at(ua), at(ub), at([ub[0], -ub[1]]), at([ua[0], -ua[1]])])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::geometry::{NO_CHAIN, NO_MESH, NO_TRANSITION};
+
+    /// A horizontal segment from (100, 50), `length` long and `thickness` wide, unscaled.
+    fn item(length: f64, thickness: f64) -> Item {
+        Item {
+            slot: 0, kind: ItemKind::CircleFill, index: 0, figure: 0, start: [100.0, 50.0], end: [100.0 + length, 50.0], angle: 0.0, bend: 0.0,
+            length, thickness, rgb: [0, 0, 0], alpha: 1.0, opacity: 1.0, export_vfx: false, z: 0.0, points: (0, 0), color: 0,
+            transition: NO_TRANSITION, scale: 1.0, image_text_flags: false, chain: NO_CHAIN, flags: 0, mesh: NO_MESH, faces: (0, 0), depth: (0, 0),
+        }
+    }
+    fn shape(json: &str) -> Arc<Shape> {
+        parse(&styk_doc::json::parse(json.as_bytes()).unwrap()).unwrap()
+    }
+    fn draw(it: &Item, shape: &Shape) -> (Vec<Item>, Vec<[f64; 2]>) {
+        let (mut points, mut out) = (Vec::new(), Vec::new());
+        expand(it, shape, &[it.start, it.end], &mut points, &mut out);
+        (out, points)
+    }
+    fn near(a: f64, b: f64) -> bool {
+        (a - b).abs() < 1e-9
+    }
+
+    #[test]
+    fn a_legacy_filled_circle_is_a_solid_disc_as_wide_as_a_circle_not_a_pentagon() {
+        let (out, _) = draw(&item(40.0, 10.0), &shape(r#"{"kind":"filled-circle"}"#));
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].kind, ItemKind::CircleFill);
+        // A circle primitive spans its diameter from start to end, centred halfway along the segment.
+        assert!(near(out[0].length, 50.0), "diameter {}", out[0].length);
+        assert!(near((out[0].start[0] + out[0].end[0]) / 2.0, 120.0) && near(out[0].start[1], 50.0));
+    }
+
+    #[test]
+    fn a_rounded_trapezoid_runs_its_sides_tangent_to_each_round_cap() {
+        let it = item(60.0, 20.0);
+        for (start, end, ws, we) in [(true, true, 20.0, 8.0), (true, false, 20.0, 8.0), (false, true, 6.0, 24.0), (true, true, 8.0, 24.0)] {
+            let json = format!(r#"{{"kind":"trapezoid","trapezoid_top_thickness_ratio":-1,"trapezoid_thickness_start":{ws},"trapezoid_thickness_end":{we},"trapezoid_is_rounded_start":{start},"trapezoid_is_rounded_end":{end}}}"#);
+            let (out, points) = draw(&it, &shape(&json));
+            let body = out.iter().find(|i| i.kind == ItemKind::Poly).expect("a body");
+            let corners = &points[body.points.0 as usize..body.points.1 as usize];
+            assert_eq!(corners.len(), 4);
+            let caps: Vec<_> = out.iter().filter(|i| i.kind == ItemKind::CircleFill).collect();
+            assert_eq!(caps.len(), start as usize + end as usize);
+            // Each upper side from corner 0 to corner 1 touches each round cap: its distance from the cap's centre is the cap's radius.
+            let side = |p: [f64; 2], q: [f64; 2], c: [f64; 2]| ((q[0] - p[0]) * (p[1] - c[1]) - (p[0] - c[0]) * (q[1] - p[1])).abs() / (q[0] - p[0]).hypot(q[1] - p[1]);
+            for cap in caps {
+                let centre = [(cap.start[0] + cap.end[0]) / 2.0, (cap.start[1] + cap.end[1]) / 2.0];
+                let r = cap.length / 2.0;
+                assert!(near(side(corners[0], corners[1], centre), r), "{json}: upper side {} from a cap of {r}", side(corners[0], corners[1], centre));
+                assert!(near(side(corners[3], corners[2], centre), r), "{json}: lower side");
+            }
+            // A flat end keeps its square corners, as wide as that end.
+            if !end {
+                assert!(near(corners[1][0], 160.0) && near(corners[1][1] - corners[2][1], we), "{json}: square end {:?}", (corners[1], corners[2]));
+            }
+        }
+    }
+
+    #[test]
+    fn a_trapezoid_without_round_ends_keeps_its_square_corners() {
+        let (out, points) = draw(&item(60.0, 20.0), &shape(r#"{"kind":"trapezoid","trapezoid_top_thickness_ratio":-1,"trapezoid_thickness_start":20,"trapezoid_thickness_end":8}"#));
+        assert_eq!(out.len(), 1);
+        let c = &points[out[0].points.0 as usize..out[0].points.1 as usize];
+        assert_eq!(c, &[[100.0, 60.0], [160.0, 54.0], [160.0, 46.0], [100.0, 40.0]]);
+    }
+
+    #[test]
+    fn a_curved_rounded_trapezoid_keeps_its_caps_on_the_ends_of_its_curve() {
+        let it = item(60.0, 20.0);
+        let s = shape(r#"{"kind":"trapezoid","sagitta":15,"trapezoid_top_thickness_ratio":-1,"trapezoid_thickness_start":20,"trapezoid_thickness_end":8,"trapezoid_is_rounded_start":true,"trapezoid_is_rounded_end":true}"#);
+        let (out, _) = draw(&it, &s);
+        let mut line = Vec::new();
+        curve(&s, false, it.start, it.angle, it.length, 1.0, &mut line);
+        let caps: Vec<_> = out.iter().filter(|i| i.kind == ItemKind::CircleFill).map(|c| [(c.start[0] + c.end[0]) / 2.0, (c.start[1] + c.end[1]) / 2.0]).collect();
+        let (first, last) = (line[0], line[line.len() - 1]);
+        assert_eq!(caps.len(), 2);
+        assert!(near(caps[0][0], first[0]) && near(caps[0][1], first[1]), "start cap {:?} on {first:?}", caps[0]);
+        assert!(near(caps[1][0], last[0]) && near(caps[1][1], last[1]), "end cap {:?} on {last:?}", caps[1]);
     }
 }

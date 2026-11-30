@@ -11,6 +11,7 @@ use crate::history::{Command, CommandKind, Direction};
 use crate::record::num;
 use crate::{EditError, Editor};
 pub(crate) mod native;
+pub(crate) mod shapes;
 
 /// `kinds`: a segment's `segment_kind` by its primitive code.
 pub(crate) const KINDS: [&str; 7] = ["line", "circle", "image", "circleFill", "circleClear", "text", "squareLine"];
@@ -521,6 +522,9 @@ fn shape_patch(figure: &Value, indices: &[usize], target: i32) -> Vec<Entry> {
         entries.push(field(segment_path(index, "segment_type"), Value::str(if is_circle(target as f64) { "circle" } else { "line" })));
         entries.push(field(segment_path(index, "flags"), Value::Num(flags as f64)));
         entries.push(field(segment_path(index, "visible"), Value::Bool(thick || target > 0)));
+        if let Some(entry) = shapes::curve_entry(segment, index, target) {
+            entries.push(entry);
+        }
         if segment.get("flag_bits").is_some_and(Value::truthy) {
             let mut bits = segment.get("flag_bits").and_then(Value::as_obj).cloned().unwrap_or_default();
             if bits.contains("raw") {
@@ -641,6 +645,8 @@ impl Editor {
                 }
                 self.update_builder_segment_style(Some(&Value::object(patch)), None)
             }
+            "setShapeOptions" => self.set_shape_options(given(0)),
+            "setTrapezoidRounding" => self.set_trapezoid_rounding(given(0)),
             "setBranchCaps" => self.set_branch_caps(given(0)).map(Value::Bool),
             "setBranchFill" => self.set_branch_fill(given(0)).map(Value::Bool),
             "changeBranchThickness" => self.change_branch_thickness(given(0)),
@@ -761,7 +767,10 @@ impl Editor {
             if current == 2.0 || current == 5.0 {
                 return Err(invalid("errors.editorBuilderBranch.imageAndTextSegmentsRetainTheirMediaType"));
             }
+            // Triangle, Trapezoid, Ellipse and Polygon are a circle fill with a Stick Nodes shape (StykNowdz).
+            let authored = shape.as_str().and_then(|k| shapes::AUTHORED.iter().copied().find(|a| *a == k));
             let target = match shape {
+                _ if authored.is_some() => 3.0,
                 Value::Num(n) => *n,
                 other => other.as_str().and_then(|k| KINDS.iter().position(|known| *known == k)).map_or(-1.0, |i| i as f64),
             };
@@ -786,7 +795,8 @@ impl Editor {
             let mut list = vec![Value::Null; selected.joint + 1];
             list[selected.joint] = preview;
             holder.set("segments", Value::Arr(std::sync::Arc::new(list)));
-            for entry in shape_patch(&Value::object(holder), &[selected.joint], target as i32) {
+            let authored_entry = shapes::authored_entry(&segments[selected.joint], selected.joint, authored);
+            for entry in shape_patch(&Value::object(holder), &[selected.joint], target as i32).into_iter().chain(authored_entry) {
                 match entries.iter_mut().find(|e| e.path == entry.path) {
                     Some(existing) => *existing = entry,
                     None => entries.push(entry),

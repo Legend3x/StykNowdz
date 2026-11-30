@@ -26,8 +26,7 @@ import {installInspectorChrome} from './inspector-header.mjs';
 import {changeSurfaceSide} from './builder-surface-ui.mjs';
 import {layerIdForUid} from './layers.mjs';
 import {shortest} from './pivot/read-view.mjs';
-import {authoredShapeOf} from './sticknodes/geometry.mjs';
-import {beginNativePropertyEdit, previewNativePropertyEdit, commitNativePropertyEdit} from './native-property-edit.mjs';
+import {AUTHORED_SHAPES, SHAPE_FIELDS, authoredShapeOf} from './sticknodes/geometry.mjs';
 
 /** The handlers in the order they are tried. Each is [selector, (target, event) => false | anything]. */
 export function inspectorBindings(ctx) {
@@ -85,8 +84,7 @@ export function inspectorBindings(ctx) {
     ['#segment-gradient-color', (target, event) => { ctx.updateBuilderStyle({ gradient: { color: target.value } }, event); }],
     ['#segment-shape', (target, event) => {
       // Triangle and Trapezoid are authored per part; leaving one must also drop its shape, which a branch fill would keep.
-      const authored = ["triangle", "trapezoid", "ellipse", "polygon"];
-      if (authored.includes(target.value) || authored.includes(authoredShapeOf(editor.figure?.segments[editor.selectedJoint])))
+      if (AUTHORED_SHAPES.includes(target.value) || authoredShapeOf(editor.figure?.segments[editor.selectedJoint]))
         editor.convertSegment(target.value);
       else if (ctx.usesBuilderBranch(event) && ["line", "squareLine"].includes(target.value))
         editor.setBranchCaps(target.value === "squareLine");
@@ -179,11 +177,7 @@ function fieldChange(ctx, key, target, event) {
     else editor.updateObject({ [key]: value });
   } else if (key === "thickness")
     ctx.updateBuilderStyle({ thickness: value }, event);
-  else if (["trapezoid_start", "trapezoid_end", "polygon_sides", "shape_curve"].includes(key)) {
-    const token = beginNativePropertyEdit(editor, key);
-    previewNativePropertyEdit(token, value);
-    commitNativePropertyEdit(token);
-  }
+  else if (SHAPE_FIELDS[key]) editor.setShapeOptions({[SHAPE_FIELDS[key]]: value});
   else if (key === "joint_angle") {
     const angle = (value * Math.PI) / 180,
       obj = editor.object,

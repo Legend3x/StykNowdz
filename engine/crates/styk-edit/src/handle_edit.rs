@@ -153,7 +153,8 @@ pub(crate) fn drawn_segments(prepared: &styk_eval::eval::Prepared, frame: &styk_
             start: geometry.and_then(|g| g.starts.get(i).copied()).unwrap_or([f64::NAN; 2]),
             end: geometry.and_then(|g| g.ends.get(i).copied()).unwrap_or([f64::NAN; 2]),
             definition_length: num(&record, "length").unwrap_or(f64::NAN),
-            line: code == 0.0 || code == 6.0,
+            // Round and square lines, and Stick Nodes trapezoids (StykNowdz), bend.
+            line: crate::builder::shapes::bendable(&record, code),
         });
     }
     Ok(shapes)

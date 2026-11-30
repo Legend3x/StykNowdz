@@ -148,6 +148,14 @@ A shape that varies between poses in an imported project is stored per object an
 takes priority over the definition, so editing the definition does not change those
 poses. PIV/STK export still rejects these shapes.
 
+The engine owns these rules. `convertSegment`, `setShapeOptions` and
+`setTrapezoidRounding` are commands of `styk-edit` (`src/builder/shapes.rs`); each
+change is one undo step. The drawing, filled circles and flush round ends included,
+is `styk-eval`'s (`src/sticknodes.rs`). `src/sticknodes/geometry.mjs` keeps the
+interface's reading of a shape: which options a part has and the values its fields
+show. Sides, Curve and the trapezoid widths apply when you finish typing or let go of
+a drag, as one step (they belong to the definition, which has no live preview).
+
 ## Integration and resource behavior
 
 `src/import-worker.mjs` routes the four extensions into
