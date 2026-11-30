@@ -656,6 +656,41 @@ try {
     const origin = await page.evaluate(async () => { await wait(100); const o = m.model.origin; press('z', {ctrlKey: true}); await wait(100); return {moved: o?.[1] > .1, undone: !m.model.origin}; });
     assert.deepEqual(origin, {moved: true, undone: true});
   });
+
+  await step('E grows a bone from the clicked joint: from a bone\'s end as its child, from its start where it hangs', async () => {
+    // A joint on screen (Front view) that only one bone has: its start (head) or its end (tail).
+    const joint = end => page.evaluate(async end => {
+      if (m.state.posing) button('Stop posing')?.click();
+      m.setMode('bones'); m.setView('front'); m.state.bones = new Set(); m.refresh(); await wait(100);
+      const key = p => p.map(v => v.toFixed(4)).join(), count = new Map();
+      for (const b of m.model.bones) for (const q of [b.head, b.tail]) count.set(key(q), (count.get(key(q)) ?? 0) + 1);
+      const bone = m.model.bones.find(b => count.get(key(b[end])) === 1 && b.parent);
+      const box = document.querySelector('.modeler canvas').getBoundingClientRect(), {cameraFrame} = await import('/src/modeler/viewport.mjs');
+      const q = cameraFrame(m.state.camera, box.width, box.height).project(bone[end]);
+      return {id: bone.id, at: [box.left + q.x, box.top + q.y]};
+    }, end);
+    const grow = ({id}) => page.evaluate(async id => {
+      const picked = {bone: [...m.state.bones].join(), end: m.state.boneEnd}, count = m.model.bones.length, steps = m.state.undo.length;
+      press('e'); await wait(50); press('Enter'); await wait(100);
+      const from = m.model.bones.find(b => b.id === id), made = m.model.bones.at(-1), along = [0, 1, 2].reduce((s, i) => s + (made.tail[i] - made.head[i]) * (from.tail[i] - from.head[i]), 0);
+      const result = {picked, added: m.model.bones.length - count, steps: m.state.undo.length - steps, head: made.head, parent: made.parent, along: Math.sign(along), from: {head: from.head, tail: from.tail, id: from.id, parent: from.parent}};
+      press('z', {ctrlKey: true}); await wait(100);
+      return {...result, undone: m.model.bones.length === count};
+    }, id);
+    const start = await joint('head');
+    await page.mouse.click(...start.at);
+    const fromStart = await grow(start);
+    assert.deepEqual(fromStart.picked, {bone: String(start.id), end: 'head'}, 'clicking the start joint picks it');
+    assert.deepEqual({added: fromStart.added, steps: fromStart.steps, undone: fromStart.undone}, {added: 1, steps: 1, undone: true});
+    assert.deepEqual(fromStart.head, fromStart.from.head, 'the new bone starts at the clicked joint');
+    assert.equal(fromStart.parent, fromStart.from.parent, 'and hangs where the bone does');
+    assert.equal(fromStart.along, -1, 'pointing away from the bone');
+    const end = await joint('tail');
+    await page.mouse.click(...end.at);
+    const fromEnd = await grow(end);
+    assert.deepEqual(fromEnd.picked, {bone: String(end.id), end: 'tail'});
+    assert.deepEqual({head: fromEnd.head, parent: fromEnd.parent, along: fromEnd.along}, {head: fromEnd.from.tail, parent: fromEnd.from.id, along: 1}, 'from the end it continues the bone');
+  });
   await step('Face sets: Juniper\'s swap sets in Layers, Look at the face, Starter face, then picked from the face badge on the stage', async () => {
     const result = await page.evaluate(async () => {
       if (m.state.posing) button('Stop posing')?.click();

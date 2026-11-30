@@ -3084,12 +3084,16 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     commit(() => { const at = spawnPoint(), b = newBones(() => addBone(model, {name: 'Bone', head: at, tail: M.add(at, [0, .3, 0])})); S.bones = new Set([b.id]); S.boneEnd = null; S.cache.clear(); });
     noteLoose();
   }
+  /** E: a new bone from the selected joint, then grabbed. From a bone's end (or a whole bone) it continues the bone as its
+   * child; from a bone's start (its head joint clicked) it points the other way and hangs where that bone does, as in
+   * Blender. */
   function extrudeBone() {
     const from = model.bones.find(b => S.bones.has(b.id));
     if (!from) { toast(t("modeler.selectABoneFirst")); return; }
-    const before = snapshot();
-    const dir = M.normalize(M.sub(from.tail, from.head)), len = M.length(M.sub(from.tail, from.head)) * .8;
-    const b = newBones(() => addBone(model, {name: sideOf(from.name) ? `Bone.${sideOf(from.name)}` : 'Bone', head: from.tail, tail: M.add(from.tail, M.scale(dir, len)), parent: from.id}));
+    const before = snapshot(), fromHead = S.bones.size === 1 && S.boneEnd === 'head';
+    const start = fromHead ? from.head : from.tail, away = fromHead ? M.sub(from.head, from.tail) : M.sub(from.tail, from.head);
+    const dir = M.normalize(away), len = M.length(away) * .8;
+    const b = newBones(() => addBone(model, {name: sideOf(from.name) ? `Bone.${sideOf(from.name)}` : 'Bone', head: start, tail: M.add(start, M.scale(dir, len)), parent: fromHead ? from.parent : from.id}));
     S.bones = new Set([b.id]); S.boneEnd = 'tail'; S.cache.clear();
     startTransform('grab'); if (S.modal) S.modal.before = before;
   }
