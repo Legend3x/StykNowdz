@@ -41,11 +41,22 @@ export function stageFrames({model, figure, origin}, pose, turn = 0) {
   });
 }
 
+/** Where the mesh's reference joints stand on the stage (figure space): the root at 0, and the flat Surface X and
+ * Surface Y joints 3D Nowdz hangs off it, which don't turn with the pose. */
+export function referenceJoints({figure, mesh}) {
+  const out = {0: [0, 0]};
+  for (const id of mesh.basis) {
+    const s = figure.segments.find(s => s.segment_id === id);
+    if (s && s.parent_id === 0) out[id] = [s.length * Math.cos(s.angle_rad), s.length * Math.sin(s.angle_rad)];
+  }
+  return JSON.stringify(out);
+}
+
 /** The stage's posed mesh: [x, y] per vertex in figure space, as the engine skins it. */
 export async function evaluateOnStage(stage, pose) {
   const {verify_skinned_mesh} = await (await import('./engine-node.mjs')).engineBindings();
   const ids = Float64Array.from(stage.figure.segments.map(s => s.segment_id));
-  return {positions: verify_skinned_mesh(JSON.stringify(stage.mesh), ids, JSON.stringify(stageFrames(stage, pose)))};
+  return {positions: verify_skinned_mesh(JSON.stringify(stage.mesh), ids, JSON.stringify(stageFrames(stage, pose)), referenceJoints(stage))};
 }
 
 /** The faces the stage draws for a pose (`turn`: the whole figure turned about its vertical axis): `{materials, colors,
@@ -53,7 +64,7 @@ export async function evaluateOnStage(stage, pose) {
 export async function facesOnStage(stage, pose = new Map(), {turn = 0} = {}) {
   const {verify_mesh_faces} = await (await import('./engine-node.mjs')).engineBindings();
   const ids = Float64Array.from(stage.figure.segments.map(s => s.segment_id));
-  return JSON.parse(verify_mesh_faces(JSON.stringify(stage.mesh), ids, JSON.stringify(stageFrames(stage, pose, turn))));
+  return JSON.parse(verify_mesh_faces(JSON.stringify(stage.mesh), ids, JSON.stringify(stageFrames(stage, pose, turn)), referenceJoints(stage)));
 }
 
 /** Each stage vertex back in model space with its weights (bone ids), for the preview to move. */
