@@ -16455,7 +16455,7 @@
     "locations": [
       "src/rig-spatial.mjs:28"
     ],
-    "context": "if(Object.keys(s).some(k=>!['parent','turn','pitch','origin','tip','motion'].includes(k))||!vector(s.origin)||!vector(s.tip))throw messageError(new Error(''), \""
+    "context": "if(Object.keys(s).some(k=>!['parent','turn','pitch','origin','tip','motion','curve'].includes(k))||!vector(s.origin)||!vector(s.tip)||s.curve!==undefined&&(s.cu"
   },
   "errors.rigSpatial.aSkinPointNeedsAPositionAnd1": {
     "locations": [
