@@ -38,7 +38,8 @@ docs/SPATIAL-MESHES.md and docs/RIG-CONSTRAINTS.md).
   Knife, Dissolve, Merge options, Grid fill, Rip). Points behind the model can't be picked unless
   X-ray is on, as in Blender.
 - **Bones**: Humanoid skeleton (fitted to the model's hands, crotch, ankles and toes; see Automatic weights), Add bone, Extrude
-  bone (E), Delete, Mirror .L to .R; click a bone to select it and drag its
+  bone (E: from the clicked joint; from a bone's end it continues the bone as its child, from its start it points
+  the other way and hangs where that bone does, as in Blender), Delete, Mirror .L to .R; click a bone to select it and drag its
   joints (see Dragging). With one bone selected the model shows what it moves,
   dark blue (nothing) through cyan, green and yellow to red (fully), blended
   smoothly from point to point (see Weight colours). Bones mode sets the skeleton's rest shape: the
