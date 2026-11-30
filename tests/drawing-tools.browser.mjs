@@ -148,7 +148,25 @@ try{
   const axis=await page.evaluate(async()=>{const {worldToScreen}=await import('/src/renderer-geometry.mjs'),r=styk.editor.report,rect=styk.drawing.viewRect(),p=worldToScreen({x:r.canvas_width/2,y:r.canvas_height/2},{report:r,frame:styk.editor.evaluatedFrame,view:styk.state.view,cameraEnabled:false});return {x:rect.left+p.x*rect.width/rect.clientWidth,y:rect.top+p.y*rect.height/rect.clientHeight};});
   await stroke(line(axis.x-200,axis.y+150,axis.x-120,axis.y+190,6));
   check('mirror painting draws the reflected stroke',await page.evaluate(({x,y})=>alphaAt(x-160,y+170)===255&&alphaAt(x+160,y+170)===255,axis));
-  await page.evaluate(()=>{styk.drawing.settings.mirrorX=false;});
+  // The symmetry line's handle drags it (to line it up with a face's middle, say); strokes then mirror around it.
+  await page.evaluate(()=>styk.drawing.onOverlayRender());
+  const handle=async()=>page.evaluate(()=>{const d=styk.drawing,rect=d.viewRect(),h=d.mirrorHandles().find(h=>h.axis==='x');return h?{x:rect.left+h.x*rect.width/rect.clientWidth,y:rect.top+h.y*rect.height/rect.clientHeight}:null;});
+  const grip=await handle();
+  check('a symmetry line has a handle where it meets the top of the view',Boolean(grip)&&Math.abs(grip.x-axis.x)<1);
+  const centre=await page.evaluate(()=>styk.drawing.mirrorAxis().x);
+  await page.mouse.move(grip.x,grip.y);await page.mouse.down();await page.mouse.move(grip.x+3,grip.y,{steps:2});
+  check('the line snaps to the stage centre near it',await page.evaluate(c=>styk.drawing.mirrorAxis().x===c,centre));
+  await page.mouse.move(grip.x+60,grip.y,{steps:4});await page.mouse.up();
+  const moved=await page.evaluate(()=>styk.drawing.mirrorAxis().x);
+  check('dragging the handle moves the line, without drawing or an undo step',moved>centre+1&&await page.evaluate(()=>styk.editor.undoLabel)!=='Move symmetry'&&await page.evaluate(({x,y})=>alphaAt(x+30,y+20)===0,grip));
+  const shifted={x:grip.x+60,y:axis.y};
+  await stroke(line(shifted.x-200,shifted.y+230,shifted.x-120,shifted.y+260,6));
+  check('strokes mirror around the moved line',await page.evaluate(({x,y})=>alphaAt(x-160,y+245)===255&&alphaAt(x+160,y+245)===255&&alphaAt(x+160-60,y+245)===0,shifted));
+  // Escape during a drag puts the line back.
+  const again=await handle();await page.mouse.move(again.x,again.y);await page.mouse.down();await page.mouse.move(again.x-80,again.y,{steps:3});
+  await page.keyboard.press('Escape');await page.mouse.up();
+  check('Escape puts a dragged line back',await page.evaluate(m=>styk.drawing.mirrorAxis().x===m,moved));
+  await page.evaluate(c=>{styk.drawing.setMirrorAxis({x:c});styk.drawing.settings.mirrorX=false;},centre);
 
   // Shift-click continues with a straight line from the last stroke's end.
   await stroke(line(cx-300,cy+250,cx-280,cy+250,2));

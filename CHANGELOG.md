@@ -8,6 +8,7 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 ### Added
 
+- Drag the mirror line's round handle in the Draw tab to move it. Paint texture starts it on the middle of your model's face.
 - Weight painting in 3D Nowdz gains Blender's quick tools: a Gradient brush, Ctrl+X to fill a whole piece, Shift+X to sample a weight, and F or Shift+F to resize the brush.
 - Pick points on the model to paint only those, then set their weight with Ctrl+X.
 - Weight painting has its own toolbar, like Photoshop: tools down the left of the view and their options along the top.

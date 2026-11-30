@@ -727,7 +727,10 @@ them back. Figures made by older versions keep theirs in `modelSource`.
   its own: a one-frame canvas the size of the image (`createBlankDocument`) with a
   drawing layer "Texture" holding the image (a v1 cel at pixel (0, 0), so the Draw
   tab's own migration and tools apply) under a locked drawing layer "UV layout"
-  with every face using that texture drawn as lines. Draw opens on it.
+  with every face using that texture drawn as lines. Draw opens on it, its
+  vertical symmetry line on the model's middle as the texture lays it out (the
+  median u of the corners on world X = 0, `textureMiddle` in uv.mjs), so
+  mirror painting copies one eye onto the other where the UVs put it.
 - The band shows Cancel and Done for it (the `paint` band session). Done reads
   the Texture layer's pixels over the image's rectangle, writes them as PNG into
   the draft's texture, closes the paint project without asking and goes back to
