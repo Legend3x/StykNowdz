@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {filterEffects,applyStickNodesFilters,upgradeStickNodesFilters,FILTERS_VERSION} from '../src/sticknodes/filters.mjs';
 import {validateVfxStack} from '../src/vfx.mjs';
+import {emptyDocument,createObject,createFrame} from '../src/demo.mjs';
+import {ownedEditorFor} from './support/owned-editor.mjs';
 import {importWarningMessage} from '../src/import-notes-localization.mjs';
 
 const color=(r,g,b,a=255)=>({r,g,b,a});
@@ -32,7 +34,8 @@ test('each Stick Nodes filter becomes the matching effect with valid settings',(
  applyStickNodesFilters(keyframes);
  const stack=keyframes[0].objects[0]._stykVfx.figure;
  assert.deepEqual(stack.map(e=>e.type),['grade','tint','pixelate','blur','outline','glow','shadow']);
- assert.doesNotThrow(()=>validateVfxStack(stack),'a setting the effect lacks (Hue or Invert, before the engine has them) is left out');
+ assert.doesNotThrow(()=>validateVfxStack(stack));
+ assert.equal(stack.find(e=>e.type==='grade').params.invert,1,'Invert comes through');
 });
 
 test('filters tween between poses: poses without one fade it with the nearest colour',()=>{
@@ -42,7 +45,13 @@ test('filters tween between poses: poses without one fade it with the nearest co
  assert.deepEqual(tints.map(t=>t.params.mix),[0,1,.5,0]);
  assert.deepEqual(tints.map(t=>t.params.color),[0x3e543a,0x3e543a,0,0],'a fade keeps the colour of the pose it fades from or to');
  assert.equal(new Set(tints.map(t=>t.id)).size,1,'one id across poses so the effect tweens');
- // How the tint plays between poses is the engine's: checked again with Rust port milestone 8 (docs/RUST-PORT.md).
+ // Between poses the engine tweens the tint: halfway from none to full.
+ const document=emptyDocument(),figure=document.figure_types[0],uid=7;
+ document.keyframes=[0,1].map(k=>{const o=createObject(figure,uid,200,200);o._stykVfx=structuredClone(keyframes[k].objects[0]._stykVfx);return createFrame([o],10);});
+ const e=ownedEditorFor({demo:false,layerTimeline:true},document);
+ e.select(uid);e.sheetSetEasing([e.layerForUid(uid)],0,20,{interpolation:'linear'});
+ e.seek(5);const half=e.evaluatedFrame.objects.find(o=>o.unique_id===uid)._stykVfx.figure.find(x=>x.type==='tint');
+ assert.ok(Math.abs(half.params.mix-.5)<1e-9,`halfway (${half.params.mix})`);
 });
 
 test('an instance’s own effects stay, and converting again replaces rather than duplicates',()=>{
@@ -88,7 +97,13 @@ test('camera wobble becomes one Handheld move per run of frames with the same wo
  const clips=wobbleClips([kf(20,scale),kf(20,scale),kf(10,{}),kf(8,{...scale,wobbleXY:true}),kf(4,scale)]);
  assert.deepEqual(clips.map(c=>[c.type,c.start,c.duration]),[['handheld',0,40],['handheld',50,8],['handheld',58,4]]);
  const state={version:1,clips};assert.doesNotThrow(()=>validateCameraMotion(state));
- // How the camera sways is the engine's: checked again with Rust port milestone 8 (docs/RUST-PORT.md).
+ // On the engine the wobbling frames sway and the others stay still.
+ const document=emptyDocument(),figure=document.figure_types[0];
+ document.keyframes=[20,20,10,8,4].map(n=>createFrame([createObject(figure,1,200,200)],n));
+ document._styk={...document._styk,cameraMotion:state};
+ const e=ownedEditorFor({demo:false},document),zoom=t=>{e.seek(t);const c=e._shown.shot()??e.evaluatedFrame.camera;return c?.scale??1;};
+ const still=zoom(45);
+ assert.ok([5,12,20,30].some(t=>Math.abs(zoom(t)-still)>.005),'the wobbling frames sway');
 });
 test('opening a saved import adds its camera wobble once and keeps the user’s camera moves',()=>{
  const scale={wobbleScale:true,wobbleXYIntensity:8,wobbleSpeed:3};

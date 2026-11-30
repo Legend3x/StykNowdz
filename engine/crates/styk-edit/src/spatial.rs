@@ -659,8 +659,13 @@ impl Context {
     }
 
     fn unproject(&self, p: [f64; 2], depth: f64) -> [f64; 2] {
-        match &self.camera {
+        let p = match &self.camera {
             Some(camera) => camera.unproject(p, depth),
+            None => p,
+        };
+        // Squash and stretch (StykNowdz) is undone too, so a drag lands under the pointer.
+        match &self.squash {
+            Some(squash) => squash.invert(p),
             None => p,
         }
     }
@@ -729,15 +734,6 @@ impl Editor {
         if !x.is_finite() || !y.is_finite() {
             return Ok(false);
         }
-        // A squashed figure (StykNowdz) poses as the pose has it: without perspective its joints' raw points are
-        // unsquashed, so the pointer is taken back the same way.
-        let (x, y) = match context.squash.filter(|_| context.camera.is_none()) {
-            Some(squash) => {
-                let [x, y] = squash.invert([x, y]);
-                (x, y)
-            }
-            None => (x, y),
-        };
         let flag = |key: &str| options.get(key).is_some_and(Value::truthy);
         let mut anchor = options.get("anchor").filter(|a| a.truthy()).map(|a| [a.get("x").and_then(Value::as_f64).unwrap_or(f64::NAN), a.get("y").and_then(Value::as_f64).unwrap_or(f64::NAN)]);
         if bone.motion.is_some() {

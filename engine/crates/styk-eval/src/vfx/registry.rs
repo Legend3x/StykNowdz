@@ -411,6 +411,7 @@ effects! {
         highlights: f64 = ("highlights", 0, -1, 1),
         gamma: f64 = ("gamma", 1, 0.1, 4),
         hue: f64 = ("hue", 0, -180, 180),
+        invert: f64 = ("invert", 0, 0, 1),
     }
     Pixelate = "pixelate", "Pixelate", "Texture", generator: false, scene_only: false {
         size: f64 = ("size", 8, 1, 128),
@@ -663,6 +664,8 @@ pub const ADDED: &[(&str, &str)] = &[
     ("glow", "source"),
     ("outline", "softness"),
     ("grade", "hue"),
+    // StykNowdz: Color grading's Invert (2026-11).
+    ("grade", "invert"),
     ("noise", "speed"),
     ("dissolve", "directional"),
     ("dissolve", "angle"),
@@ -784,7 +787,7 @@ impl Params {
             Params::Blur(p) => p.radius == 0.0,
             Params::Shadow(p) => p.opacity == 0.0,
             Params::Grade(p) => {
-                p.exposure == 0.0 && p.contrast == 1.0 && p.saturation == 1.0 && p.temperature == 0.0 && p.tint == 0.0 && p.shadows == 0.0 && p.highlights == 0.0 && p.gamma == 1.0 && p.hue == 0.0
+                p.exposure == 0.0 && p.contrast == 1.0 && p.saturation == 1.0 && p.temperature == 0.0 && p.tint == 0.0 && p.shadows == 0.0 && p.highlights == 0.0 && p.gamma == 1.0 && p.hue == 0.0 && p.invert == 0.0
             }
             Params::Pixelate(p) => p.size <= 1.0 && (p.linked || p.size_y <= 1.0),
             Params::Noise(p) => p.amount == 0.0,

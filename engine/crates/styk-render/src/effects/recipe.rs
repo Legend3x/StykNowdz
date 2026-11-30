@@ -652,7 +652,7 @@ impl Recorder<'_> {
             }
             P::Grade(p) => {
                 let hue = radians(p.hue);
-                self.simple(op::GRADE, base, strength, Numbers { p: [p.exposure, p.contrast, p.saturation, p.temperature], q: [p.tint, p.shadows, p.highlights, p.gamma], r: [hue.cos(), hue.sin(), 0.0, 0.0], ..Default::default() })
+                self.simple(op::GRADE, base, strength, Numbers { p: [p.exposure, p.contrast, p.saturation, p.temperature], q: [p.tint, p.shadows, p.highlights, p.gamma], r: [hue.cos(), hue.sin(), p.invert, 0.0], ..Default::default() })
             }
             P::Blur(p) => {
                 let radius = p.radius * scale;

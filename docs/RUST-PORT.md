@@ -9,7 +9,6 @@ StykAnimate 1.3 moved the document, editing, drawing and exports from JavaScript
 - **Statistics are off.** StykAnimate 1.3 sends anonymous statistics to its own site. `desktop/service-config.json` has `"stats": false`, which `desktop/main.cjs` turns into `STYK_NO_STATS=1`.
 - **Features without an engine command yet explain themselves.** Paint texture shows "This StykNowdz feature isn't on the new engine yet" (`app.notOnEngineYet`) until milestone 9 (`src/model-workspace.mjs`).
 - **The Model tab loads when first used,** as one piece (`src/modeler/workspace-parts.mjs`). The modules it shares with the page make one more small file at launch, so `tests/app-bundle.test.mjs` allows 16 rather than StykAnimate's 15.
-- **Stick Nodes import keeps only the settings an effect has.** StykAnimate's Color grading has no Hue or Invert, so those filters are left out until milestone 8 (`src/sticknodes/filters.mjs`).
 
 ## Where each set-aside change lives
 
@@ -23,9 +22,9 @@ StykAnimate 1.3 moved the document, editing, drawing and exports from JavaScript
 | Face rigs: the badge, 2D face drawings, expression swaps | Done: `styk-edit/src/face.rs` (commands), `styk-eval/src/face.rs` (tween, decals), `drawlist/mod.rs`, `prim.wgsl`, `styk-raster/src/frame.rs`; reads in `src/editor-face.mjs` (docs/FACE-RIG.md) | 6 |
 | Make 3D, Make free 3D joint, Make whole group 3D | Done: `styk-edit/src/make_3d.rs`, `styk-edit/src/make_3d_group.rs`, curved bones in `styk-eval/src/rig.rs` and `geometry.rs`, the shared-control and Figure rotation rules in `styk-edit/src/spatial.rs`; the menu is `src/make-3d-ui.mjs`, the reads `src/editor-make-3d.mjs` | 7 |
 | Squash and stretch | Done: `styk-eval/src/squash.rs` (drawn on screen before perspective), `styk-edit/src/squash.rs` (`setSquash`, `resetSquash`, `setPartSquash`); reads in `src/editor-squash.mjs` | 7 |
-| IK, Builder branches, the tweener | `src/editor-ik.mjs`, `src/rig-constraints.mjs`, `src/spatial-projection.mjs` | 7 |
-| Movieclip join repair when opening a file | `src/movieclip-join-repair.mjs`, `src/editor-load.mjs`, `src/editor-movieclips.mjs` | 7 |
-| Hue and Invert in Color grading, camera wobble, Stick Nodes filters | `src/vfx*.mjs`, `src/editor-load.mjs`, `src/sticknodes/filters.mjs` | 8 |
+| IK, Builder branches, the tweener | Done: StykNowdz's only changes there were squash and stretch's (a pointer on a squashed figure is taken back before IK and posing, `styk-edit/src/spatial.rs` `Context::unproject`), the Stick Nodes shapes (milestone 2) and swap sets (milestone 3) | 7 |
+| Movieclip join repair when opening a file | Done by StykAnimate 1.3.1 itself: its capture keeps joins and opening mends joins that loop (`styk-edit/src/load/joins.rs`); `tests/movieclip-join-repair.test.mjs` checks both | 7 |
+| Hue and Invert in Color grading, camera wobble, Stick Nodes filters | Done: StykAnimate 1.3.1 has Hue; Invert is `styk-eval/src/vfx/registry.rs`, `styk-render/src/effects/shaders/color.wgsl`, `styk-raster/src/effects.rs` and `src/vfx-registry.mjs`. Filters and wobble come in when a `.nodes` file is imported (`src/sticknodes/filters.mjs`); a StykNowdz project imported before filters became effects does not gain them when it opens here, so import the `.nodes` file again | 8 |
 | Paint texture and its Model preview | `src/app.mjs` on `main` (Paint texture), `src/modeler/model-preview.mjs` | 9 |
 | Exports, the Blender link, the Windows app, a full check | `.github/workflows/build-windows.yml` | 10 |
 

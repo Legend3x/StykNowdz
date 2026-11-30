@@ -2,7 +2,7 @@
 //   TINT (70): towards the brush by p.x, blended by p.y (0 normal, 1 multiply, 2 screen, 3 overlay, 4 colour: the brush's hue
 //     and saturation with the artwork's light and dark, 5 add).
 //   GRADE (71): exposure, contrast, saturation, temperature (p); tint, shadows, highlights, gamma (q); hue turned by the angle
-//     whose cosine and sine are r.xy.
+//     whose cosine and sine are r.xy, then inverted by r.z (StykNowdz).
 //   VIGNETTE (72): amount, softness, radius (p.xyz); centre, aspect, roundness (q).
 //   SWEEP (73): position, angle (radians), width, softness (p); intensity (q.x).
 
@@ -58,7 +58,9 @@ fn fragment(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     rgb += vec3f(p.w * .12, q.x * .12, -p.w * .12);
     rgb += vec3f(q.y * pow(1. - clamp(l, 0., 1.), 2.) * .4 + q.z * pow(clamp(l, 0., 1.), 2.) * .4);
     rgb = pow(max(rgb, vec3f(0.)), vec3f(1. / q.w));
-    out = vec4f(clamp(rgb, vec3f(0.), vec3f(1.)) * w, c.a);
+    // Invert (StykNowdz), last, in straight colour.
+    let graded = clamp(rgb, vec3f(0.), vec3f(1.));
+    out = vec4f(mix(graded, vec3f(1.) - graded, params.r.z) * w, c.a);
   } else if (OP == 72) {
     var xy = (globalAt(at) / params.outputSize - q.xy) * 2.;
     xy.x /= q.z;

@@ -258,6 +258,9 @@ export const effectMessages = Object.freeze({
       },
       "hue": {
         "labelKey": "vfxCatalog.parameter.grade.hue.label"
+      },
+      "invert": {
+        "labelKey": "vfxCatalog.parameter.grade.invert.label"
       }
     }
   },

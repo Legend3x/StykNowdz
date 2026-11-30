@@ -814,7 +814,13 @@ fn colour_op(u: &Uniform, c: C, at: [f32; 2], brush: &impl Fn([f32; 2]) -> C, gr
             // The gamma's power; a grade usually keeps 1.
             let gamma = grading.gamma;
             rgb = rgb.map(|x| if gamma == 1.0 { (x + lift).max(0.0) } else { (x + lift).max(0.0).powf(gamma) });
-            [rgb[0].clamp(0.0, 1.0) * w, rgb[1].clamp(0.0, 1.0) * w, rgb[2].clamp(0.0, 1.0) * w, c[3]]
+            // Invert (StykNowdz), last, in straight colour.
+            let invert = u.r[2];
+            rgb = rgb.map(|x| {
+                let graded = x.clamp(0.0, 1.0);
+                graded + (1.0 - graded - graded) * invert
+            });
+            [rgb[0] * w, rgb[1] * w, rgb[2] * w, c[3]]
         }
         op::VIGNETTE => {
             let mut xy = [(g[0] / u.output_size[0] - q[0]) * 2.0, (g[1] / u.output_size[1] - q[1]) * 2.0];
