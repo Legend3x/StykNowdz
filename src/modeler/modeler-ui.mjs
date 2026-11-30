@@ -3001,7 +3001,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   function addHumanoid() {
     const meshes = evaluateModel(model, {smooth: false}).map(x => x.mesh);
     const run = () => { commit(() => { newBones(() => humanoidSkeleton(model, meshes)); S.bones = new Set(); S.cache.clear(); }); if (S.mode !== 'bones') setMode('bones'); noteLoose(); };
-    if (model.bones.length) { askConfirm(t("modeler.replaceSkeleton"), run); return; }
+    if (model.bones.length) { askConfirm(t("modeler.replaceWithHumanoid"), run); return; }
     run();
   }
   /** Face bones on the head (replacing any already there). */
@@ -3691,6 +3691,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     else if (key === 'u' && !ctrl && (S.mode === 'edit' || S.mode === 'object') && !S.modal) { const r = canvas.getBoundingClientRect(); unwrapMenu(S.pointer ? pointAnchor({clientX: r.left + S.pointer.x, clientY: r.top + S.pointer.y}) : root); }
     else if (ctrl && key === 'l') { if (S.mode === 'edit' && activePart()) { S.verts = M.linkedVerts(activePart().mesh, S.verts); refresh(); } }
     else if (ctrl && (key === '+' || key === '=')) { if (S.mode === 'edit' && activePart()) { S.verts = M.growSelection(activePart().mesh, S.verts); refresh(); } }
+    else if (ctrl && key === 'x' && S.mode === 'edit') dissolve();
     else if (ctrl) handled = false;
     else if (key === 'Tab') setMode(S.mode === 'edit' ? 'object' : 'edit');
     else if (key === 'g') startTransform('grab');
@@ -3702,7 +3703,6 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     else if ((key === 'o' || e.code === 'KeyO') && e.altKey && S.mode === 'edit') { S.soft = true; S.softConnected = !S.softConnected; toast(t(S.softConnected ? "modeler.softConnectedOn" : "modeler.softConnectedOff")); renderProps(); }
     else if (key === 'o' && S.mode === 'edit') { S.soft = !S.soft; toast(t(S.soft ? "modeler.softOn" : "modeler.softOff")); renderProps(); }
     else if (key === 'm' && S.mode === 'edit') merge();
-    else if (ctrl && key === 'x' && S.mode === 'edit') dissolve();
     else if (key === 'f' && S.mode === 'edit') fill();
     else if (key === 'p' && S.mode === 'edit') separate();
     else if (key === 'v' && !ctrl && S.mode === 'edit') ripSelected();
@@ -3721,7 +3721,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     else if (e.code === 'Numpad7') setView(ctrl ? 'bottom' : 'top');
     else if (e.code === 'Numpad5') { S.camera.ortho = !S.camera.ortho; refresh(); }
     else if (e.code === 'NumpadDecimal' || key === '.') frameSelected();
-    else if (key === '?') showShortcuts(header.lastChild);
+    else if (key === '?') showControls();
     else if (key === 'Escape') { if (pop) closePopover(); else if (S.mode !== 'object') setMode('object'); }
     else handled = false;
     // While the modeler is open the app underneath gets no shortcuts.

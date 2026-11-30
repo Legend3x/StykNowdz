@@ -56,6 +56,25 @@ try {
     assert.deepEqual(result, {juniper: ['Juniper', true, true, true, true], asked: true, kettle: ['Kettle', true, true, true], undone: 'Juniper'});
   });
 
+  await step('shortcuts: Ctrl+X dissolves in Edit, ? opens the controls, Humanoid skeleton asks its own question', async () => {
+    const result = await page.evaluate(async () => {
+      // Ctrl+X with nothing picked: Dissolve runs and says what to pick (before, any other Ctrl key swallowed it).
+      m.setMode('object'); m.state.parts = new Set([m.model.parts[0].id]); m.setMode('edit'); m.state.verts = new Set(); m.refresh(); await wait(50);
+      press('x', {ctrlKey: true}); await wait(50);
+      const dissolve = document.querySelector('.modeler-status').textContent;
+      m.setMode('object'); await wait(50);
+      press('?'); await wait(100);
+      const controls = Boolean(document.querySelector('.modeler-controls-card:not(.modeler-confirm)'));
+      button('Got it')?.click(); await wait(50);
+      document.querySelector('.modeler-layers-head button').click(); await wait(50);
+      [...document.querySelectorAll('.modeler button, .modeler [role="menuitem"], body > * button')].find(x => x.textContent.trim() === 'Humanoid skeleton')?.click(); await wait(100);
+      const asked = document.querySelector('.modeler-confirm')?.textContent ?? '';
+      button('Keep')?.click(); await wait(50);
+      return {dissolve: /dissolve/i.test(dissolve), controls, humanoid: /new humanoid skeleton/.test(asked), notFile: !/file/i.test(asked)};
+    });
+    assert.deepEqual(result, {dissolve: true, controls: true, humanoid: true, notFile: true});
+  });
+
   await step('typed values: G Z 0.5, G X 1 then minus, R Z 90, S 2 Backspace 3', async () => {
     const result = await page.evaluate(async () => {
       m.setMode('object'); m.addPrimitive('cube'); await wait(50);
