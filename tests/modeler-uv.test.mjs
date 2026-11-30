@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as M from '../src/modeler/mesh.mjs';
 import {cube} from '../src/modeler/primitives.mjs';
 import {readModel, emptyModel, addPart, evaluatePart, catmullClark, solidify} from '../src/modeler/model.mjs';
-import {textured, keepUVs, addTexture, TEXTURE_LIMIT, flipFace, dataUrlBytes} from '../src/modeler/uv.mjs';
+import {textured, keepUVs, addTexture, TEXTURE_LIMIT, flipFace, dataUrlBytes, withStageTextures} from '../src/modeler/uv.mjs';
 import {validateMesh} from '../src/modeler/topology.mjs';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=';
@@ -202,6 +202,28 @@ import {ownedEditorFor} from './support/owned-editor.mjs';
 import {modelDocument, modelToFigure} from '../src/modeler/export-figure.mjs';
 import {validateSpatialMesh} from '../src/spatial-mesh.mjs';
 /** A textured cube model added to an animation the engine holds. */
+/** The header of a lossless WebP picture w×h (enough for its size to be read). */
+function webpHeader(w, h) {
+  const b = new Uint8Array(30), view = new DataView(b.buffer);
+  b.set([...'RIFF'].map(c => c.charCodeAt(0)), 0); b.set([...'WEBPVP8L'].map(c => c.charCodeAt(0)), 8);
+  view.setUint32(21, (w - 1) | (h - 1) << 14, true);
+  return b;
+}
+
+test('WebP textures go to the stage as PNG, and one that can\'t be converted stays as it was', async () => {
+  const model = emptyModel(), plain = addTexture(model, {name: 'Skin', src: bytesToDataUrl(png(4, 4), 'image/png'), width: 4, height: 4});
+  addTexture(model, {name: 'Eyes', src: bytesToDataUrl(webpHeader(4, 2), 'image/webp'), width: 4, height: 2});
+  assert.equal(await withStageTextures(emptyModel()).then(m => m.textures), undefined, 'a model without textures is untouched');
+  const converted = await withStageTextures(model, bytes => { assert.equal(bytes[8], 'W'.charCodeAt(0), 'it gets the WebP bytes'); return png(4, 2); });
+  assert.equal(converted.textures[0], plain, 'a PNG stays as it is');
+  assert.ok(converted.textures[1].src.startsWith('data:image/png;base64,')); assert.deepEqual(dataUrlBytes(converted.textures[1].src).bytes, png(4, 2));
+  assert.ok(model.textures[1].src.startsWith('data:image/webp;'), 'the model in 3D Nowdz keeps its own picture');
+  for (const convert of [() => null, () => { throw new Error('no decoder'); }, () => png(3, 3)]) {
+    const kept = await withStageTextures(model, convert);
+    assert.equal(kept.textures[1].src, model.textures[1].src, 'a failed or wrong-sized conversion keeps the WebP');
+  }
+});
+
 function placedCube() {
   const model = emptyModel(), tex = addTexture(model, textureFromBytes(png(4, 4), 'Skin'));
   const mesh = texturedCube();

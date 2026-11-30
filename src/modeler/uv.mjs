@@ -228,6 +228,29 @@ export function textureFromBytes(bytes, name = 'Texture') {
   if (!info || !(info.width >= 1 && info.height >= 1 && info.width <= TEXTURE_MAX_SIDE && info.height <= TEXTURE_MAX_SIDE)) return null;
   return {name, src: bytesToDataUrl(bytes, info.mime), width: info.width, height: info.height};
 }
+/** A WebP picture as PNG bytes, through the browser's own decoder (null where it can't). */
+async function webpToPng(bytes) {
+  if (typeof createImageBitmap !== 'function') return null;
+  const bitmap = await createImageBitmap(new Blob([bytes], {type: 'image/webp'}));
+  try {
+    const canvas = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(bitmap.width, bitmap.height) : Object.assign(document.createElement('canvas'), {width: bitmap.width, height: bitmap.height});
+    canvas.getContext('2d').drawImage(bitmap, 0, 0);
+    const blob = canvas.convertToBlob ? await canvas.convertToBlob({type: 'image/png'}) : await new Promise(done => canvas.toBlob(done, 'image/png'));
+    return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+  } finally { bitmap.close?.(); }
+}
+/** The model with its WebP textures as PNG, for the stage, which shows PNG and JPEG pictures. A texture that can't be
+ * converted stays as it is (its faces show their colours there). `convert(bytes)` gives PNG bytes or null. */
+export async function withStageTextures(model, convert = webpToPng) {
+  if (!model.textures?.some(t => t.src?.startsWith('data:image/webp;'))) return model;
+  const textures = await Promise.all(model.textures.map(async texture => {
+    if (!texture.src?.startsWith('data:image/webp;')) return texture;
+    const png = await Promise.resolve().then(() => convert(dataUrlBytes(texture.src).bytes)).catch(() => null);
+    const info = png && imageInfo(png);
+    return info?.mime === 'image/png' && info.width === texture.width && info.height === texture.height ? {...texture, src: bytesToDataUrl(png, 'image/png')} : texture;
+  }));
+  return {...model, textures};
+}
 /** Add imported textures ({key, ...entry}) to the model, returning key → texture
  * id; those past the model's limit are left out (their faces show colours). */
 export function adoptTextures(model, list) {

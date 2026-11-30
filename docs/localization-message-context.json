@@ -24001,7 +24001,7 @@
   },
   "modeler.addAPartFirst": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3766"
+      "src/modeler/modeler-ui.mjs:3768"
     ],
     "context": "if (!model.parts.some(p => p.visible !== false && p.mesh.faces.length)) { toast(t(\"modeler.addAPartFirst\")); return; }"
   },
@@ -24605,7 +24605,7 @@
   },
   "modeler.couldNotAdd": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3768"
+      "src/modeler/modeler-ui.mjs:3773"
     ],
     "context": "catch (error) { toast(error.modelerMessage ? error.message : (error.message || t(\"modeler.couldNotAdd\"))); }"
   },
@@ -26980,7 +26980,7 @@
   "modeler.partsRepaired": {
     "locations": [
       "src/modeler/modeler-ui.mjs:3178",
-      "src/modeler/modeler-ui.mjs:3796"
+      "src/modeler/modeler-ui.mjs:3802"
     ],
     "context": "refresh(); frameSelected(); toast(repaired.length ? t(\"modeler.partsRepaired\", {parts: repaired.join(', ')}) : t(\"modeler.modelFileOpened\", {name}));"
   },
