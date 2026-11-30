@@ -6,7 +6,11 @@ import {messageError} from './localized-error.mjs';
 import {spatialBone} from './rig-spatial.mjs';
 
 export const MESH_LIMITS=Object.freeze({vertices:200000,triangles:400000,colors:1024,groups:1024});
-const KEYS=new Set(['positions','bones','weights','indices','colors','materials','basis','z','views','viewVertices','viewPoints','groups']);
+// The last seven are StykNowdz's (3D Nowdz models): shading, textures, a 2D face and the skinning method.
+const KEYS=new Set(['positions','bones','weights','indices','colors','materials','basis','z','views','viewVertices','viewPoints','groups',
+  'toon','normals','textures','uvs','textureIndex','face','skinning']);
+export const MESH_TEXTURES=16,MESH_TEXTURE_SIDE=4096;
+const TEXTURE_URL=/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 const spatialMeshOf=figure=>figure?._styk?.spatialMesh;
 
 export function validateSpatialMesh(figure){
@@ -68,4 +72,35 @@ export function validateSpatialMesh(figure){
       end=g.start+g.count;
     }
   }
+  validateNowdzMesh(m,count,triangles,fail);
+}
+
+/** The fields 3D Nowdz adds to a mesh (StykNowdz), checked as the engine checks them (styk-edit load/figure.rs). */
+function validateNowdzMesh(m,count,triangles,fail){
+  // Dual-quaternion skinning unless the mesh says 'linear'.
+  if(m.skinning!==undefined&&m.skinning!=='linear')fail("errors.spatialMesh.invalid3dMesh", {});
+  // Custom shading normals: xyz per vertex in figure space, all zero for vertices that use the smooth normal of their faces.
+  if(m.normals!==undefined&&(!Array.isArray(m.normals)||m.normals.length!==count*3||m.normals.some(v=>typeof v!=='number'||!Number.isFinite(v)||Math.abs(v)>1.01)))
+    fail("errors.spatialMesh.invalid3dMeshNormals", {});
+  // Toon (cel) shading: a view-space light, the lit/shadow cut-off, the shadow strength, and parts drawn without shadows.
+  if(m.toon!==undefined){
+    const t=m.toon,ok=t&&typeof t==='object'&&!Array.isArray(t)&&Object.keys(t).every(k=>['light','threshold','strength','flat'].includes(k))&&
+      Array.isArray(t.light)&&t.light.length===3&&t.light.every(v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=1e3)&&Math.hypot(...t.light)>1e-9&&
+      typeof t.threshold==='number'&&Number.isFinite(t.threshold)&&Math.abs(t.threshold)<=1.5&&typeof t.strength==='number'&&t.strength>=0&&t.strength<=1&&
+      (t.flat===undefined||(Array.isArray(t.flat)&&t.flat.length<=MESH_LIMITS.groups&&t.flat.every(i=>Number.isInteger(i)&&i>=0&&i<(m.groups?.length??0))));
+    if(!ok)fail("errors.spatialMesh.invalid3dMeshToon", {});
+  }
+  // Textures: images, each triangle corner's UV (v up) and each triangle's image (-1 keeps its colour). All three or none.
+  if(m.textures!==undefined||m.uvs!==undefined||m.textureIndex!==undefined){
+    const {textures,uvs,textureIndex}=m;
+    const ok=Array.isArray(textures)&&textures.length>=1&&textures.length<=MESH_TEXTURES&&
+      textures.every(t=>t&&typeof t==='object'&&!Array.isArray(t)&&Object.keys(t).every(k=>['src','width','height'].includes(k))&&typeof t.src==='string'&&TEXTURE_URL.test(t.src)&&
+        Number.isInteger(t.width)&&Number.isInteger(t.height)&&t.width>=1&&t.height>=1&&t.width<=MESH_TEXTURE_SIDE&&t.height<=MESH_TEXTURE_SIDE)&&
+      Array.isArray(uvs)&&uvs.length===triangles*6&&uvs.every(v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=1e4)&&
+      Array.isArray(textureIndex)&&textureIndex.length===triangles&&textureIndex.every(i=>Number.isInteger(i)&&i>=-1&&i<textures.length);
+    if(!ok)fail("errors.spatialMesh.invalid3dMeshTextures", {});
+  }
+  // A 2D face (docs/FACE-RIG.md) draws on one of the textures; the rest of it is read by the face rig.
+  if(m.face!==undefined&&!(m.face&&typeof m.face==='object'&&!Array.isArray(m.face)&&Number.isInteger(m.face.texture)&&m.face.texture>=0&&m.face.texture<(m.textures?.length??0)))
+    fail("errors.spatialMesh.invalid3dMeshTextures", {});
 }

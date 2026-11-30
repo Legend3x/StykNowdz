@@ -753,6 +753,7 @@ impl Loader {
             name: s.get("name").and_then(Value::as_str).map(str::to_string),
             rig: s.get("_stykRig").and_then(crate::rig::parse).map(Arc::new),
             choice_scale: s.get("_stykPoseChoice").and_then(|choice| num(choice, "hidden")) == Some(0.0),
+            pose_choice: s.get("_stykPoseChoice").is_some_and(Value::truthy),
         }
     }
 

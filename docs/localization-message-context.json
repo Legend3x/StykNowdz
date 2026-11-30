@@ -784,8 +784,8 @@
   },
   "app.notOnEngineYet": {
     "locations": [
-      "src/model-workspace.mjs:174",
-      "src/model-workspace.mjs:185"
+      "src/model-workspace.mjs:169",
+      "src/model-workspace.mjs:180"
     ],
     "context": "if (typeof app.editor.faceValues !== \"function\") { status({messageKey: \"app.notOnEngineYet\", messageParams: {}}); return; }"
   },
@@ -16569,145 +16569,165 @@
   },
   "errors.spatialMesh.a3dMeshCanHaveUpToTriangles": {
     "locations": [
-      "src/spatial-mesh.mjs:38"
+      "src/spatial-mesh.mjs:42"
     ],
     "context": "if(triangles>MESH_LIMITS.triangles)fail(\"errors.spatialMesh.a3dMeshCanHaveUpToTriangles\", {triangles: MESH_LIMITS.triangles});"
   },
   "errors.spatialMesh.a3dMeshCanHaveUpToVertices": {
     "locations": [
-      "src/spatial-mesh.mjs:19"
+      "src/spatial-mesh.mjs:23"
     ],
     "context": "if(count>MESH_LIMITS.vertices)fail(\"errors.spatialMesh.a3dMeshCanHaveUpToVertices\", {vertices: MESH_LIMITS.vertices});"
   },
   "errors.spatialMesh.a3dMeshNeeds1RgbColours": {
     "locations": [
-      "src/spatial-mesh.mjs:45"
+      "src/spatial-mesh.mjs:49"
     ],
     "context": "fail(\"errors.spatialMesh.a3dMeshNeeds1RgbColours\", {colors: MESH_LIMITS.colors});"
   },
   "errors.spatialMesh.a3dMeshNeedsItsOriginXAnd": {
     "locations": [
-      "src/spatial-mesh.mjs:48"
+      "src/spatial-mesh.mjs:52"
     ],
     "context": "fail(\"errors.spatialMesh.a3dMeshNeedsItsOriginXAnd\", {});"
   },
   "errors.spatialMesh.a3dMeshNeedsTriangleIndices": {
     "locations": [
-      "src/spatial-mesh.mjs:36"
+      "src/spatial-mesh.mjs:40"
     ],
     "context": "if(!Array.isArray(indices)||!indices.length||indices.length%3)fail(\"errors.spatialMesh.a3dMeshNeedsTriangleIndices\", {});"
   },
   "errors.spatialMesh.a3dMeshNeedsXyzPositionsForAt": {
     "locations": [
-      "src/spatial-mesh.mjs:17"
+      "src/spatial-mesh.mjs:21"
     ],
     "context": "if(!Array.isArray(positions)||positions.length<9||positions.length%3)fail(\"errors.spatialMesh.a3dMeshNeedsXyzPositionsForAt\", {});"
   },
   "errors.spatialMesh.a3dMeshVertexCannotBindOneBone": {
     "locations": [
-      "src/spatial-mesh.mjs:30"
+      "src/spatial-mesh.mjs:34"
     ],
     "context": "for(let j=0;j<k;j++)if(bones[v*4+j]===bone)fail(\"errors.spatialMesh.a3dMeshVertexCannotBindOneBone\", {});"
   },
   "errors.spatialMesh.bindEvery3dMeshVertexToAtLeast": {
     "locations": [
-      "src/spatial-mesh.mjs:28"
+      "src/spatial-mesh.mjs:32"
     ],
     "context": "if((bone===0)!==(weight===0)||(k===0&&bone===0))fail(\"errors.spatialMesh.bindEvery3dMeshVertexToAtLeast\", {});"
   },
   "errors.spatialMesh.each3dMeshTriangleNeedsAColour": {
     "locations": [
-      "src/spatial-mesh.mjs:46"
+      "src/spatial-mesh.mjs:50"
     ],
     "context": "if(!Array.isArray(materials)||materials.length!==triangles||materials.some(i=>!Number.isInteger(i)||i<0||i>=colors.length))fail(\"errors.spatialMesh.each3dMeshTr"
   },
   "errors.spatialMesh.each3dMeshVertexNeedsFourBoneAnd": {
     "locations": [
-      "src/spatial-mesh.mjs:21"
+      "src/spatial-mesh.mjs:25"
     ],
     "context": "if(!Array.isArray(bones)||bones.length!==count*4||!Array.isArray(weights)||weights.length!==count*4)fail(\"errors.spatialMesh.each3dMeshVertexNeedsFourBoneAnd\", "
   },
   "errors.spatialMesh.failure3dMeshBindingsNeedBoneIdsAndWeights": {
     "locations": [
-      "src/spatial-mesh.mjs:27"
+      "src/spatial-mesh.mjs:31"
     ],
     "context": "if(!Number.isInteger(bone)||bone<0||bone>65535||typeof weight!=='number'||!Number.isFinite(weight)||weight<0||weight>1)fail(\"errors.spatialMesh.failure3dMeshBin"
   },
   "errors.spatialMesh.failure3dMeshDepthOrderMustBeFinite": {
     "locations": [
-      "src/spatial-mesh.mjs:49"
+      "src/spatial-mesh.mjs:53"
     ],
     "context": "if(m.z!==undefined&&(typeof m.z!=='number'||!Number.isFinite(m.z)||Math.abs(m.z)>1e6))fail(\"errors.spatialMesh.failure3dMeshDepthOrderMustBeFinite\", {});"
   },
   "errors.spatialMesh.failure3dMeshPartsNeedNamesAndOrderedTriangle": {
     "locations": [
-      "src/spatial-mesh.mjs:67"
+      "src/spatial-mesh.mjs:71"
     ],
     "context": "!Number.isInteger(g.start)||!Number.isInteger(g.count)||g.count<1||g.start<end||g.start+g.count>triangles)fail(\"errors.spatialMesh.failure3dMeshPartsNeedNamesAn"
   },
   "errors.spatialMesh.failure3dMeshPositionsMustBeFinite": {
     "locations": [
-      "src/spatial-mesh.mjs:20"
+      "src/spatial-mesh.mjs:24"
     ],
     "context": "for(const v of positions)if(typeof v!=='number'||!Number.isFinite(v)||Math.abs(v)>1e6)fail(\"errors.spatialMesh.failure3dMeshPositionsMustBeFinite\", {});"
   },
   "errors.spatialMesh.failure3dMeshTrianglesMustReferenceExistingVertices": {
     "locations": [
-      "src/spatial-mesh.mjs:41"
+      "src/spatial-mesh.mjs:45"
     ],
     "context": "for(const n of [a,b,c])if(!Number.isInteger(n)||n<0||n>=count)fail(\"errors.spatialMesh.failure3dMeshTrianglesMustReferenceExistingVertices\", {});"
   },
   "errors.spatialMesh.failure3dMeshTrianglesNeedThreeDifferentVertices": {
     "locations": [
-      "src/spatial-mesh.mjs:42"
+      "src/spatial-mesh.mjs:46"
     ],
     "context": "if(a===b||b===c||a===c)fail(\"errors.spatialMesh.failure3dMeshTrianglesNeedThreeDifferentVertices\", {});"
   },
   "errors.spatialMesh.failure3dMeshVertexWeightsMustAddUpTo": {
     "locations": [
-      "src/spatial-mesh.mjs:34"
+      "src/spatial-mesh.mjs:38"
     ],
     "context": "if(Math.abs(sum-1)>1e-6)fail(\"errors.spatialMesh.failure3dMeshVertexWeightsMustAddUpTo\", {});"
   },
   "errors.spatialMesh.failure3dMeshVerticesMustBindArticulatedSpatialJoints": {
     "locations": [
-      "src/spatial-mesh.mjs:31"
+      "src/spatial-mesh.mjs:35"
     ],
     "context": "if(!checked.has(bone)){if(!spatialBone(figure.segments[ids.get(bone)]))fail(\"errors.spatialMesh.failure3dMeshVerticesMustBindArticulatedSpatialJoints\", {});chec"
   },
   "errors.spatialMesh.failure3dMeshViewPositionsMustBeFinite": {
     "locations": [
-      "src/spatial-mesh.mjs:60"
+      "src/spatial-mesh.mjs:64"
     ],
     "context": "for(const n of viewPoints)if(typeof n!=='number'||!Number.isFinite(n)||Math.abs(n)>1e6)fail(\"errors.spatialMesh.failure3dMeshViewPositionsMustBeFinite\", {});"
   },
   "errors.spatialMesh.invalid3dMesh": {
     "locations": [
-      "src/spatial-mesh.mjs:15"
+      "src/spatial-mesh.mjs:19",
+      "src/spatial-mesh.mjs:81"
     ],
     "context": "if(!m||typeof m!=='object'||Array.isArray(m)||Object.keys(m).some(k=>!KEYS.has(k)))fail(\"errors.spatialMesh.invalid3dMesh\", {});"
   },
+  "errors.spatialMesh.invalid3dMeshNormals": {
+    "locations": [
+      "src/spatial-mesh.mjs:84"
+    ],
+    "context": "fail(\"errors.spatialMesh.invalid3dMeshNormals\", {});"
+  },
   "errors.spatialMesh.invalid3dMeshParts": {
     "locations": [
-      "src/spatial-mesh.mjs:63"
+      "src/spatial-mesh.mjs:67"
     ],
     "context": "if(!Array.isArray(m.groups)||m.groups.length>MESH_LIMITS.groups)fail(\"errors.spatialMesh.invalid3dMeshParts\", {});"
   },
+  "errors.spatialMesh.invalid3dMeshTextures": {
+    "locations": [
+      "src/spatial-mesh.mjs:101",
+      "src/spatial-mesh.mjs:105"
+    ],
+    "context": "if(!ok)fail(\"errors.spatialMesh.invalid3dMeshTextures\", {});"
+  },
+  "errors.spatialMesh.invalid3dMeshToon": {
+    "locations": [
+      "src/spatial-mesh.mjs:91"
+    ],
+    "context": "if(!ok)fail(\"errors.spatialMesh.invalid3dMeshToon\", {});"
+  },
   "errors.spatialMesh.viewCorrectedMeshVerticesMustFollowOneBone": {
     "locations": [
-      "src/spatial-mesh.mjs:57"
+      "src/spatial-mesh.mjs:61"
     ],
     "context": "if(weights[v*4]!==1)fail(\"errors.spatialMesh.viewCorrectedMeshVerticesMustFollowOneBone\", {});"
   },
   "errors.spatialMesh.viewCorrectedMeshVerticesNeedFourOrEight": {
     "locations": [
-      "src/spatial-mesh.mjs:53"
+      "src/spatial-mesh.mjs:57"
     ],
     "context": "fail(\"errors.spatialMesh.viewCorrectedMeshVerticesNeedFourOrEight\", {});"
   },
   "errors.spatialMesh.viewCorrectedVerticesMustBeListedOnceIn": {
     "locations": [
-      "src/spatial-mesh.mjs:56"
+      "src/spatial-mesh.mjs:60"
     ],
     "context": "if(!Number.isInteger(v)||v<=previous||v>=count)fail(\"errors.spatialMesh.viewCorrectedVerticesMustBeListedOnceIn\", {});"
   },
@@ -24703,19 +24723,19 @@
   },
   "modeler.draftCouldNotOpen": {
     "locations": [
-      "src/model-workspace.mjs:156"
+      "src/model-workspace.mjs:151"
     ],
     "context": "notify(interfaceText(\"modeler.draftCouldNotOpen\"), \"modeler.draftCouldNotOpen\", {});"
   },
   "modeler.draftKept": {
     "locations": [
-      "src/model-workspace.mjs:105"
+      "src/model-workspace.mjs:109"
     ],
     "context": "else if (unfinished) notify(interfaceText(\"modeler.draftKept\"), \"modeler.draftKept\", {});"
   },
   "modeler.draftResumed": {
     "locations": [
-      "src/model-workspace.mjs:161"
+      "src/model-workspace.mjs:156"
     ],
     "context": "if (draft && !quiet) notify(interfaceText(\"modeler.draftResumed\"), \"modeler.draftResumed\", {});"
   },
@@ -24795,7 +24815,7 @@
   "modeler.editModel": {
     "locations": [
       "src/application-menu.mjs:31",
-      "src/model-workspace.mjs:274",
+      "src/model-workspace.mjs:269",
       "src/ui/command-catalog.mjs:222"
     ],
     "context": "messageTuple(['model-edit', 'depth', interfaceText(\"modeler.editModel\"), '', !editor.figure?._styk?.modelSource], {2: {key: \"modeler.editModel\", params: {}}}),"
@@ -25117,7 +25137,7 @@
   },
   "modeler.face2d.paintSaved": {
     "locations": [
-      "src/model-workspace.mjs:255"
+      "src/model-workspace.mjs:250"
     ],
     "context": "if (keep) notify(interfaceText(session.target.kind === \"texture\" ? \"modeler.paint.saved\" : \"modeler.face2d.paintSaved\"), session.target.kind === \"texture\" ? \"mo"
   },
@@ -25369,8 +25389,8 @@
   },
   "modeler.finishBuildFirst": {
     "locations": [
-      "src/model-workspace.mjs:23",
-      "src/model-workspace.mjs:69"
+      "src/model-workspace.mjs:21",
+      "src/model-workspace.mjs:73"
     ],
     "context": "if (app.builderMode?.active) { toast(interfaceText(\"modeler.finishBuildFirst\"), \"modeler.finishBuildFirst\", {}); return; }"
   },
@@ -26308,7 +26328,7 @@
   },
   "modeler.modelAdded": {
     "locations": [
-      "src/model-workspace.mjs:146"
+      "src/model-workspace.mjs:141"
     ],
     "context": "notify(interfaceText(\"modeler.modelAdded\", params), \"modeler.modelAdded\", params);"
   },
@@ -26332,7 +26352,7 @@
   },
   "modeler.modelUpdated": {
     "locations": [
-      "src/model-workspace.mjs:138"
+      "src/model-workspace.mjs:136"
     ],
     "context": "notify(interfaceText(\"modeler.modelUpdated\", {name: figure.name}), \"modeler.modelUpdated\", {name: figure.name});"
   },
@@ -26539,7 +26559,7 @@
   },
   "modeler.notAModel": {
     "locations": [
-      "src/model-workspace.mjs:82"
+      "src/model-workspace.mjs:86"
     ],
     "context": "if (editing && !canEditModel()) { toast(interfaceText(\"modeler.notAModel\"), \"modeler.notAModel\", {}); return; }"
   },
@@ -26757,8 +26777,8 @@
   },
   "modeler.paint.finishFirst": {
     "locations": [
-      "src/model-workspace.mjs:24",
-      "src/model-workspace.mjs:70"
+      "src/model-workspace.mjs:22",
+      "src/model-workspace.mjs:74"
     ],
     "context": "if (bandSession() === \"paint\") { toast(interfaceText(\"modeler.paint.finishFirst\"), \"modeler.paint.finishFirst\", {}); return; }"
   },
@@ -26797,7 +26817,7 @@
   },
   "modeler.paint.saved": {
     "locations": [
-      "src/model-workspace.mjs:255"
+      "src/model-workspace.mjs:250"
     ],
     "context": "if (keep) notify(interfaceText(session.target.kind === \"texture\" ? \"modeler.paint.saved\" : \"modeler.face2d.paintSaved\"), session.target.kind === \"texture\" ? \"mo"
   },

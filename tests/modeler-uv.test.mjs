@@ -195,3 +195,41 @@ test('a texture painted in Blender comes back; so do UVs moved there and a new i
   applyBlenderLink(model, bad, third.session); assert.equal(model.parts[0].mesh.faces[4].t, undefined);
 });
 
+
+// ---------- A textured model in an animation ----------
+import {engineBuilt} from './support/engine-node.mjs';
+import {ownedEditorFor} from './support/owned-editor.mjs';
+import {modelDocument, modelToFigure} from '../src/modeler/export-figure.mjs';
+import {validateSpatialMesh} from '../src/spatial-mesh.mjs';
+/** A textured cube model added to an animation the engine holds. */
+function placedCube() {
+  const model = emptyModel(), tex = addTexture(model, textureFromBytes(png(4, 4), 'Skin'));
+  const mesh = texturedCube();
+  for (const f of mesh.faces) f.t = tex.id;
+  addPart(model, {name: 'Box', mesh});
+  const e = ownedEditorFor({demo: false, layerTimeline: true, propertyChannels: true});
+  e.importFigure(modelDocument(model).document, {position: {x: 400, y: 400}});
+  return {model, e};
+}
+
+test('added to an animation, a textured model keeps its images and UVs in the figure', {skip: !engineBuilt}, () => {
+  const {e, model} = placedCube(), figure = e.figure, sm = figure._styk.spatialMesh;
+  assert.doesNotThrow(() => validateSpatialMesh(figure));
+  assert.deepEqual(sm.textures, [{src: model.textures[0].src, width: 4, height: 4}]);
+  assert.equal(sm.uvs.length, sm.indices.length * 2); assert.ok(sm.textureIndex.every(i => i === 0));
+  const broken = structuredClone(figure); broken._styk.spatialMesh.textureIndex[0] = 3;
+  assert.throws(() => validateSpatialMesh(broken), error => error.messageKey === 'errors.spatialMesh.invalid3dMeshTextures');
+  assert.throws(() => e.importFigure({...modelDocument(model).document, figure_types: [broken]}), error => error.messageKey === 'errors.spatialMesh.invalid3dMeshTextures', 'the engine refuses it too');
+  const bare = emptyModel(); addPart(bare, {name: 'Plain', mesh: M.cloneMesh(cube(1))}); assert.equal(modelToFigure(bare).figure._styk.spatialMesh.textures, undefined);
+});
+
+test('a saved animation keeps the model\'s textures and UVs, and opens again', {skip: !engineBuilt}, async () => {
+  const {buildContainerV2, decodeDocument} = await import('./support/native-files.mjs');
+  const {e} = placedCube(), before = e.figure._styk.spatialMesh;
+  const back = (await decodeDocument(await buildContainerV2(e.serialize(), 'styk'), 'styk')).document;
+  const figure = back.figure_types.find(f => f.figure_type_id === e.figure.figure_type_id), sm = figure._styk.spatialMesh;
+  assert.equal(sm.textures[0].src, before.textures[0].src); assert.deepEqual(sm.uvs, before.uvs); assert.deepEqual(sm.textureIndex, before.textureIndex);
+  assert.equal(figure._styk.modelSource.textures[0].src, before.textures[0].src);
+  const again = ownedEditorFor({demo: false, layerTimeline: true, propertyChannels: true}, back);
+  assert.ok(again.report.figure_types.some(f => f._styk?.spatialMesh?.textures?.length), 'the engine opens it');
+});

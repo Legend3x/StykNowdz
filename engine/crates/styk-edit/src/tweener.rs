@@ -464,7 +464,8 @@ fn push(object: &mut Obj, start: &Value, value: &Value, definitions: &[Value]) -
                 let default = segment.get(base).and_then(Value::as_f64).unwrap_or(0.0);
                 let a = if from { start_values.get(i).copied().unwrap_or(f64::NAN) } else { default };
                 let b = if to { value_values.get(i).copied().unwrap_or(f64::NAN) } else { default };
-                2.0 * a - b
+                // A swap choice (StykNowdz) is shown or hidden, never part-way: it keeps the length it began with.
+                if field == "lengths" && segment.get("_stykPoseChoice").is_some_and(Value::truthy) { a } else { 2.0 * a - b }
             }).collect();
             object.set(field, Value::nums(&out));
         }

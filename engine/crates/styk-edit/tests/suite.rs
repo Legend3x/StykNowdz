@@ -3,6 +3,7 @@
 //! allocator, a measurement) stays a binary of its own in Cargo.toml.
 mod damage;
 mod authored_shapes;
+mod nowdz_models;
 mod branch_thickness;
 mod camera_bake_order;
 mod camera_follow;

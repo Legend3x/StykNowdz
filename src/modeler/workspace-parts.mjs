@@ -2,6 +2,6 @@
  * panel and Paint texture's Model preview. One lazy piece rather than four, so the app's bundle shares one set of its
  * modules with them instead of a different set with each. */
 export {openModeler} from './modeler-ui.mjs';
-export {modelToFigure, modelDocument, originShift} from './export-figure.mjs';
+export {modelToFigure, modelDocument, toFigure} from './export-figure.mjs';
 export {FacePanel} from '../face-panel.mjs';
 export {ModelPreview} from './model-preview.mjs';

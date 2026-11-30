@@ -232,7 +232,11 @@ fn at(elements: Elements, index: usize) -> Option<Value> {
 
 /// `validateSpatialMesh(figure)` (src/spatial-mesh.mjs).
 pub(super) fn spatial_mesh(figure: &Value) -> Result<(), EditError> {
-    const KEYS: [&str; 12] = ["positions", "bones", "weights", "indices", "colors", "materials", "basis", "z", "views", "viewVertices", "viewPoints", "groups"];
+    // The last seven are StykNowdz's (3D Nowdz models): shading, textures, a 2D face and the skinning method.
+    const KEYS: [&str; 19] = [
+        "positions", "bones", "weights", "indices", "colors", "materials", "basis", "z", "views", "viewVertices", "viewPoints", "groups",
+        "toon", "normals", "textures", "uvs", "textureIndex", "face", "skinning",
+    ];
     let mesh = path(Some(figure), &["_styk", "spatialMesh"]);
     if missing(mesh) {
         return Ok(());
@@ -382,7 +386,80 @@ pub(super) fn spatial_mesh(figure: &Value) -> Result<(), EditError> {
             end = start.unwrap() + span.unwrap();
         }
     }
+    nowdz_mesh(mesh, count, triangles)
+}
+
+/// The fields 3D Nowdz adds to a mesh (StykNowdz, src/spatial-mesh.mjs): what each must hold to open.
+fn nowdz_mesh(mesh: V, count: usize, triangles: usize) -> Result<(), EditError> {
+    // Dual-quaternion skinning unless the mesh says "linear".
+    let skinning = get(mesh, "skinning");
+    if !missing(skinning) && text(skinning) != Some("linear") {
+        return fail("errors.spatialMesh.invalid3dMesh");
+    }
+    // Custom shading normals: xyz per vertex in figure space, all zero where a vertex keeps its faces' smooth normal.
+    let normals = get(mesh, "normals");
+    if !missing(normals) && !(is_array(normals) && len(normals) == count * 3 && items(normals).iter().all(|v| finite_in(Some(v), -1.01, 1.01))) {
+        return fail("errors.spatialMesh.invalid3dMeshNormals");
+    }
+    // Toon shading: a view-space light, the lit/shadow cut-off, the shadow strength and the parts drawn without shadows.
+    let toon = get(mesh, "toon");
+    if !missing(toon) {
+        let light = get(toon, "light");
+        let lights: Vec<f64> = items(light).iter().filter_map(Value::as_f64).collect();
+        let parts = len(get(mesh, "groups")) as f64;
+        let flat = get(toon, "flat");
+        let ok = is_record(toon)
+            && entries(toon).iter().all(|(key, _)| ["light", "threshold", "strength", "flat"].contains(&&**key))
+            && is_array(light)
+            && len(light) == 3
+            && lights.len() == 3
+            && lights.iter().all(|v| v.is_finite() && v.abs() <= 1e3)
+            && lights[0].hypot(lights[1]).hypot(lights[2]) > 1e-9
+            && finite_in(get(toon, "threshold"), -1.5, 1.5)
+            && finite_in(get(toon, "strength"), 0.0, 1.0)
+            && (missing(flat) || (is_array(flat) && len(flat) <= 1024 && items(flat).iter().all(|i| integer_in(Some(i), 0.0, parts - 1.0))));
+        if !ok {
+            return fail("errors.spatialMesh.invalid3dMeshToon");
+        }
+    }
+    // Textures: up to 16 PNG, JPEG or WebP images, each triangle corner's UV and each triangle's image (-1 keeps its
+    // colour). All three or none.
+    let (textures, uvs, texture_index) = (get(mesh, "textures"), get(mesh, "uvs"), get(mesh, "textureIndex"));
+    if !missing(textures) || !missing(uvs) || !missing(texture_index) {
+        let image = |t: &Value| {
+            let t = Some(t);
+            is_record(t)
+                && entries(t).iter().all(|(key, _)| ["src", "width", "height"].contains(&&**key))
+                && text(get(t, "src")).is_some_and(texture_url)
+                && integer_in(get(t, "width"), 1.0, 4096.0)
+                && integer_in(get(t, "height"), 1.0, 4096.0)
+        };
+        let ok = is_array(textures)
+            && (1..=16).contains(&len(textures))
+            && items(textures).iter().all(image)
+            && is_array(uvs)
+            && len(uvs) == triangles * 6
+            && items(uvs).iter().all(|v| finite_in(Some(v), -1e4, 1e4))
+            && is_array(texture_index)
+            && len(texture_index) == triangles
+            && items(texture_index).iter().all(|i| integer_in(Some(i), -1.0, len(textures) as f64 - 1.0));
+        if !ok {
+            return fail("errors.spatialMesh.invalid3dMeshTextures");
+        }
+    }
+    // A 2D face (docs/FACE-RIG.md) draws on one of the textures; the rest of it is read by the face rig.
+    let face = get(mesh, "face");
+    if !missing(face) && !(is_record(face) && integer_in(get(face, "texture"), 0.0, len(textures) as f64 - 1.0)) {
+        return fail("errors.spatialMesh.invalid3dMeshTextures");
+    }
     Ok(())
+}
+
+/// `TEXTURE_URL`: a base64 PNG, JPEG or WebP data URL.
+fn texture_url(src: &str) -> bool {
+    ["data:image/png;base64,", "data:image/jpeg;base64,", "data:image/webp;base64,"].iter().any(|prefix| {
+        src.strip_prefix(prefix).is_some_and(|data| !data.is_empty() && data.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=')))
+    })
 }
 
 /// What the object checks need of a validated animation origin (`validateOriginSupportSteps`' metadata).

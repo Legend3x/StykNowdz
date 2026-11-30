@@ -4,8 +4,6 @@
  * docs/BLENDER-LITE.md, docs/FACE-RIG.md; what of it still waits for the Rust engine: docs/RUST-PORT.md. */
 import {t as interfaceText} from './localization.mjs';
 import {messageTuple} from './localization-bindings.mjs';
-import {spatialQuaternion, quatRotate} from './rig-spatial.mjs';
-import {animationRotation} from './animation-origin.mjs';
 import {encodeDrawingPNG} from './drawing-png.mjs';
 
 /** `app`: the editor and state, the project tabs, the live builder mode and drawing controller (getters), and the
@@ -25,9 +23,11 @@ export function createModelWorkspace(app) {
     await openBlenderLite(false, {openFile: {data, name: file.name}});
   }
   function modelSourceOf(figure) { return figure?._styk?.modelSource ?? null; }
-  /** A placed model as 3D Nowdz opens it: with the reference images the project kept for it (older figures carry their own). */
-  function withKeptReferences(source, typeId) {
-    const kept = app.editor.report?._styk?.modelReferences?.[String(typeId)];
+  /** A placed model as 3D Nowdz opens it, with its reference images: kept in its figure (`_styk.modelReferences`), or
+   * by projects saved before that beside the model (the project's `_styk.modelReferences`, by figure type). */
+  function withKeptReferences(source, typeId, figure = app.editor.figure) {
+    const own = figure?._styk?.modelReferences;
+    const kept = Array.isArray(own) ? own : app.editor.report?._styk?.modelReferences?.[String(typeId)];
     return source && kept?.length && !source.references?.length ? {...source, references: kept} : source;
   }
   function canEditModel() { return !app.builderMode?.active && Boolean(modelSourceOf(app.editor.figure)) && !isLocked(app.editor.selectedUid); }
@@ -46,24 +46,28 @@ export function createModelWorkspace(app) {
     if (key !== "new") return null;
     try { const saved = JSON.parse(localStorage.getItem(MODEL_DRAFT_KEY) || "null"); return saved?.model ? saved : null; } catch { return null; }
   }
+  /** Keeps (or with no draft, drops) the model in progress under `key` in its project, through the engine
+   * (`keepModelDraft`): no undo step, but the project is changed. A project that is not the open one takes it when it
+   * is open again (`sync`). Its 3D Nowdz undo history is kept beside it for this session only. */
+  const waitingDrafts = new WeakMap();
   function keepModelDraft(key, draft, {doc = app.editor.report, owner = app.editor} = {}) {
     if (!doc) return;
-    const styk = doc._styk ??= {}, histories = modelHistories.get(doc) ?? new Map(), had = Boolean(styk.modelDrafts?.[key]);
+    const histories = modelHistories.get(doc) ?? new Map();
     modelHistories.set(doc, histories);
-    if (draft) {
-      styk.modelDrafts = {...styk.modelDrafts, [key]: {model: draft.model, camera: draft.camera, where: draft.where}};
-      if (draft.history) histories.set(key, draft.history);
-    } else {
-      histories.delete(key);
-      if (styk.modelDrafts) { delete styk.modelDrafts[key]; if (!Object.keys(styk.modelDrafts).length) delete styk.modelDrafts; }
-    }
-    // Drafts for models no longer in the project go with them.
-    for (const id of Object.keys(styk.modelDrafts ?? {})) if (id !== "new" && !doc.figure_types?.some((f) => String(f.figure_type_id) === id)) delete styk.modelDrafts[id];
-    if (draft || had) owner.dirty = true;
+    if (draft?.history) histories.set(key, draft.history); else if (!draft) histories.delete(key);
+    const kept = draft ? {model: draft.model, camera: draft.camera ?? null, where: draft.where ?? null} : null;
+    if (owner.report === doc) owner.keepModelDraft(key, kept);
+    else { const waiting = waitingDrafts.get(doc) ?? new Map(); waiting.set(key, kept); waitingDrafts.set(doc, waiting); }
     // A new model kept by an older version (outside any project) now belongs to this one.
     if (key === "new") try { localStorage.removeItem(MODEL_DRAFT_KEY); } catch { /* storage unavailable */ }
   }
-  /** The Model tab: 3D Nowdz on the selected 3D model, or a new model. Pressing it again keeps it open. */
+  /** Drafts kept while their project was not the open one go into it now that it is. */
+  function keepWaitingDrafts() {
+    const doc = app.editor.report, waiting = doc && waitingDrafts.get(doc);
+    if (!waiting) return;
+    waitingDrafts.delete(doc);
+    for (const [key, kept] of waiting) app.editor.keepModelDraft(key, kept);
+  }
   function openModelWorkspace() {
     if (modelerOpen) return;
     if (app.builderMode?.active) { toast(interfaceText("modeler.finishBuildFirst"), "modeler.finishBuildFirst", {}); return; }
@@ -85,7 +89,7 @@ export function createModelWorkspace(app) {
     let modules;
     try { modules = await import("./modeler/workspace-parts.mjs"); }
     catch (error) { modelerOpen = false; fail(error); return; }
-    const {openModeler, modelToFigure, modelDocument, originShift} = modules;
+    const {openModeler, modelToFigure, modelDocument, toFigure} = modules;
     const typeId = editing ? app.editor.figure.figure_type_id : null, draftKey = editing ? String(typeId) : "new", draft = skipDraft ? null : modelDraftOf(draftKey);
     const owner = app.editor, ownerDoc = app.editor.report;
     app.state.modeling = true; document.body.dataset.modeling = "";
@@ -116,32 +120,23 @@ export function createModelWorkspace(app) {
       // Paint texture: 3D Nowdz closes keeping its model, and the texture opens in the Draw tab.
       onPaintTexture: (request) => { paintRequest = request; modelerApi?.requestClose(); },
       onDone: (finished) => {
-        // Reference images are background for modeling: they never go into the scene. The
-        // project keeps them beside the model (`_styk.modelReferences`) for editing it again.
+        // Reference images are background for modeling: they never go into the scene. The figure keeps them
+        // (`_styk.modelReferences`, empty for none) for editing the model again.
         const references = finished.references ?? [], model = {...finished, references: []};
-        const keepReferences = (id) => {
-          const styk = app.editor.report._styk ??= {}, kept = {...styk.modelReferences};
-          if (references.length) kept[id] = references; else delete kept[id];
-          for (const key of Object.keys(kept)) if (!app.editor.report.figure_types.some((f) => String(f.figure_type_id) === key)) delete kept[key];
-          if (Object.keys(kept).length) styk.modelReferences = kept; else delete styk.modelReferences;
-          app.editor.dirty = true;
-        };
+        const withReferences = (figure) => ({...figure, _styk: {...figure._styk, modelReferences: references}});
         if (editing) {
           const previous = app.editor.report.figure_types.find((f) => f.figure_type_id === typeId);
           const {figure, hiddenChoices} = modelToFigure(model, {figureTypeId: typeId, previous});
-          // A moved origin moves the root handle, never the model: each placed figure is shifted back.
+          // A moved origin moves the root handle, never the model: the engine shifts each placed figure back by as much
+          // (in figure space; it turns and sizes it as each pose is).
           const from = previous?._styk?.modelSource?.origin ?? [0, 0, 0], to = model.origin ?? [0, 0, 0];
-          const moveRoot = from.some((v, i) => Math.abs(v - to[i]) > 1e-9) ? (obj, oldFigure) => originShift(oldFigure, obj, from, to, {spatialQuaternion, quatRotate, animationRotation}) : null;
+          const moveOrigin = from.some((v, i) => Math.abs(v - to[i]) > 1e-9) ? toFigure([to[0] - from[0], to[1] - from[1], to[2] - from[2]]) : null;
           // Swap choices new to a placed figure start hidden, as in a newly added one.
-          app.editor.replaceFigureDefinition(typeId, figure, {label: "Edit 3D model", moveRoot, newLengths: new Map([...hiddenChoices].map(id => [id, 0]))});
-          keepReferences(String(typeId));
+          app.editor.replaceFigureDefinition(typeId, withReferences(figure), {label: "Edit 3D model", moveOrigin, newLengths: [...hiddenChoices].map(id => [id, 0])});
           notify(interfaceText("modeler.modelUpdated", {name: figure.name}), "modeler.modelUpdated", {name: figure.name});
         } else {
           const {document: incoming, stats} = modelDocument(model);
-          const before = new Set(app.editor.report.figure_types.map((f) => f.figure_type_id));
-          app.editor.importFigure(incoming);
-          const added = app.editor.report.figure_types.find((f) => !before.has(f.figure_type_id));
-          if (added) keepReferences(String(added.figure_type_id));
+          app.editor.importFigure({...incoming, figure_types: incoming.figure_types.map(withReferences)});
           const params = {name: incoming.figure_types[0].name, bones: stats.bones, triangles: stats.triangles};
           notify(interfaceText("modeler.modelAdded", params), "modeler.modelAdded", params);
         }
@@ -279,7 +274,7 @@ export function createModelWorkspace(app) {
     return paintSession && app.projects.tabs.activeId === paintSession.tab ? paintSession : null;
   }
   /** The face panel follows the editor's document. */
-  function syncFacePanel() { if (facePanel) { facePanel.editor = app.editor; facePanel.sync(); } }
+  function syncFacePanel() { if (facePanel) { facePanel.editor = app.editor; facePanel.sync(); } keepWaitingDrafts(); }
 
   return {openModelFileInModeler, openModelWorkspace, openBlenderLite, modelSourceOf, showFacePanel, syncFacePanel,
     finishTexturePainting, activePaintSession, canvasDepthItems};

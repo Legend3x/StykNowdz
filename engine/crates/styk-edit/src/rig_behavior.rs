@@ -948,7 +948,7 @@ fn is_static(segment: &Value) -> bool {
 }
 
 /// `animationRotation(figure, object)` of a figure without an animation origin.
-fn animation_rotation(figure: &Value, object: &Value) -> Result<f64, EditError> {
+pub(crate) fn animation_rotation(figure: &Value, object: &Value) -> Result<f64, EditError> {
     if figure.path(&["_styk", "animationOrigin"]).is_some_and(Value::truthy) {
         return Err(EditError::Unported("an angle lock on a figure with an animation origin".into()));
     }

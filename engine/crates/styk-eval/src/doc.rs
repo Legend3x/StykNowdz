@@ -108,6 +108,9 @@ pub struct Segment {
     /// `_stykPoseChoice.hidden === 0`: a hidden expression of a spatial bone
     /// scales uniformly about its origin instead of stretching along its axis.
     pub choice_scale: bool,
+    /// `_stykPoseChoice`: one choice of a swap set (StykNowdz). Its length is shown or hidden, never part-way: between
+    /// keys it holds the earlier key's.
+    pub pose_choice: bool,
 }
 
 #[derive(Clone, Debug)]

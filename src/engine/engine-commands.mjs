@@ -34,7 +34,7 @@ export const SESSION_COMMANDS = Object.freeze([
   'duplicateFiguresInFrames', 'duplicateInFrames', 'duplicateSegment', 'duplicateSegmentBranch', 'duplicateSelection', 'duplicateVfx',
   'duplicateVfxClip', 'editFigureColors', 'editFrameDraftTimeline', 'editHandlePosition', 'editRigJoint', 'editStoredFrames', 'enableFrameDrafts',
   'enableSmartStretch', 'endFrameDraftPreview', 'extendDrawing', 'finishDuplicateDrag', 'importAudio', 'importFigure', 'importSceneBackground',
-  'joinFigure', 'joinFiguresInFrames', 'joinTo', 'locateCamera', 'locateEditedHandle', 'locateHandle', 'makeMovieclipUnique', 'mirrorFigure',
+  'joinFigure', 'joinFiguresInFrames', 'joinTo', 'keepModelDraft', 'locateCamera', 'locateEditedHandle', 'locateHandle', 'makeMovieclipUnique', 'mirrorFigure',
   'mirrorFiguresInFrames', 'mirrorSegment', 'mirrorSegmentBranch', 'mirrorSelection', 'moveBuilderOrder', 'moveBuilderSegment', 'moveLayerTo',
   'moveLayersToFolder', 'movePaletteColor', 'moveSelection', 'moveSelectionInFrames', 'moveSelectionLayer', 'moveVfx', 'moveVfxClipKey',
   'moveVfxClipKeys', 'moveVfxClipOrder', 'nextDrawing', 'nudgeHandle', 'orderFiguresInFrames', 'orderSelection', 'pasteAudioClip', 'pasteCamera',

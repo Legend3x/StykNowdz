@@ -660,7 +660,9 @@ fn tween_object(s: &Sampler, fig: &Figure, o: &Object, next: &Object, recs: &[Op
         let lengths: Arc<[f64]> = (0..n)
             .map(|i| {
                 let base = fig.segments[i].length;
-                s.value(used.map(|r| r.map(|x| x.lengths.as_ref().map_or(base, |l| l.get(i).copied().unwrap_or(f64::NAN)))), false)
+                let at = |r: Option<&Object>| r.map(|x| x.lengths.as_ref().map_or(base, |l| l.get(i).copied().unwrap_or(f64::NAN)));
+                // A swap choice changes at the next key instead of growing or shrinking between them (StykNowdz).
+                if fig.segments[i].pose_choice { at(Some(o)).unwrap_or(base) } else { s.value(used.map(at), false) }
             })
             .collect();
         out.lengths = Some(lengths);

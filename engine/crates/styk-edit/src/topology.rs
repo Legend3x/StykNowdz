@@ -2252,9 +2252,13 @@ impl Editor {
         Ok(Value::object(result))
     }
 
-    /// `replaceFigureDefinition(figureTypeId, definition, {label})`: a definition replaced, every
-    /// pose keeping its handles' offsets from the old definition, figures joined to a handle
-    /// that is gone staying where they were drawn. Returns the definition stored.
+    /// `replaceFigureDefinition(figureTypeId, definition, {label, newLengths, moveOrigin})`: a definition replaced,
+    /// every pose keeping its handles' offsets from the old definition, figures joined to a handle that is gone
+    /// staying where they were drawn. Returns the definition stored. StykNowdz (3D Nowdz models): `newLengths`
+    /// (`[[handle, length], …]`) gives joints new to a placed figure their length in every pose (a model's added
+    /// swap choices start hidden, at 0), and `moveOrigin` (`[x, y, z]`, figure space) is how far the model's origin
+    /// moved, so each placed figure that is not joined moves its root by as much as it is turned and sized, and the
+    /// model stays where it is on the stage.
     fn replace_figure_definition(&mut self, type_id: Option<&Value>, definition: Option<&Value>, options: Option<&Value>) -> Result<Value, EditError> {
         let type_id = type_id.cloned().unwrap_or(Value::Null);
         let figures = items(self.report.get("figure_types"));
@@ -2270,6 +2274,22 @@ impl Editor {
             None => "Edit figure definition".to_string(),
             Some(Value::Str(text)) => text.to_string(),
             Some(_) => return Err(EditError::Unported("a definition label that is not text".into())),
+        };
+        let mut new_lengths = HashMap::new();
+        for pair in items(options.and_then(|o| o.get("newLengths"))) {
+            match (pair.item(0).and_then(|v| v.as_f64()), pair.item(1).and_then(|v| v.as_f64())) {
+                (Some(id), Some(length)) if id.is_finite() && length.is_finite() => {
+                    new_lengths.insert(key_of(id), length);
+                }
+                _ => return Err(EditError::Unported("newLengths that are not [handle, length] pairs".into())),
+            }
+        }
+        let move_origin = match options.and_then(|o| o.get("moveOrigin")) {
+            None | Some(Value::Null) => None,
+            Some(offset) => match numbers(Some(offset)).as_slice() {
+                &[x, y, z] if x.is_finite() && y.is_finite() && z.is_finite() => Some([x, y, z]),
+                _ => return Err(EditError::Unported("a moveOrigin that is not [x, y, z]".into())),
+            },
         };
         let mut replacement = definition.as_obj().cloned().ok_or_else(|| EditError::Unported("a definition that is not an object".into()))?;
         replacement.set("figure_type_id", type_id.clone());
@@ -2306,8 +2326,16 @@ impl Editor {
                     if !object.get("figure_type_id").is_some_and(|id| crate::history::js_strict_eq(id, &type_id)) {
                         continue;
                     }
-                    let pose = Pose::of(object);
+                    // The root moves as the model's origin did, turned and sized as this pose is.
+                    let shift = move_origin.filter(|_| !object.get("join").is_some_and(Value::truthy)).and_then(|offset| origin_shift(&old, object, offset));
+                    let mut pose = Pose::of(object);
                     let at_old = |s: &Value| old_index(handle(s.get("segment_id")));
+                    let length_of_new = |s: &Value| handle(s.get("segment_id")).and_then(|h| new_lengths.get(&key_of(h)).copied());
+                    // A joint new to the figure with a length of its own needs the pose's lengths, from the old definition's.
+                    let lengthened = pose.lengths.is_none() && new_segments.iter().any(|s| at_old(s).is_none() && length_of_new(s).is_some());
+                    if lengthened {
+                        pose.lengths = Some(old_segments.iter().map(|s| given(s, "length").unwrap_or(f64::NAN)).collect());
+                    }
                     let angles = new_segments
                         .iter()
                         .map(|s| {
@@ -2324,7 +2352,7 @@ impl Editor {
                             .map(|s| {
                                 let length = given(s, "length").unwrap_or(f64::NAN);
                                 match at_old(s) {
-                                    None => length,
+                                    None => length_of_new(s).unwrap_or(length),
                                     Some(i) => {
                                         let base = given(&old_segments[i], "length").unwrap_or(f64::NAN);
                                         let own = lengths.get(i).copied().unwrap_or(f64::NAN);
@@ -2347,6 +2375,15 @@ impl Editor {
                             .collect()
                     });
                     Pose { angles, lengths, bends }.write(object);
+                    if lengthened {
+                        set(object, "len_flag", Value::Num(1.0));
+                    }
+                    if let Some([x, y]) = shift {
+                        let at = |key: &str| object.get(key).and_then(Value::as_f64).unwrap_or(0.0);
+                        let (root_x, root_y) = (at("root_x") + x, at("root_y") + y);
+                        set(object, "root_x", Value::Num(root_x));
+                        set(object, "root_y", Value::Num(root_y));
+                    }
                 }
             }
             if let Some(slot) = editor.report.make_obj().and_then(|r| r.get_mut("figure_types")).and_then(Value::make_arr).and_then(|f| f.get_mut(at)) {
@@ -2637,3 +2674,29 @@ impl Editor {
 
 #[cfg(test)]
 mod tests;
+
+/// `originShift(figure, object, from, to)` (src/modeler/export-figure.mjs): how far a placed 3D Nowdz figure's root
+/// moves on the stage when its model's origin moves by `offset` (figure space), so the model stays where it is: the
+/// offset turned by the figure's Figure rotation joint (its turn and tilt) and rotation, sized and mirrored as the
+/// figure is in that pose. The depth part has no place on the stage. `None` for a figure without that joint.
+fn origin_shift(figure: &Value, object: &Value, offset: [f64; 3]) -> Option<[f64; 2]> {
+    use styk_math::{cos, hypot, sin};
+    if hypot(hypot(offset[0], offset[1]), offset[2]) < 1e-9 {
+        return None;
+    }
+    let segments = items(figure.get("segments"));
+    let spatial_of = |s: &Value| s.path(&["_stykRig", "spatial"]).filter(|v| v.truthy()).cloned();
+    let index = segments.iter().position(|s| s.get("name").and_then(Value::as_str) == Some("Figure rotation") && spatial_of(s).is_some())?;
+    let spatial = spatial_of(&segments[index])?;
+    let at = |id: Option<f64>| id.and_then(|id| segments.iter().position(|s| num(s, "segment_id") == Some(id)));
+    let sign = if object.get("image_text_flags").is_some_and(Value::truthy) { -1.0 } else { 1.0 };
+    let figure_angle = crate::rig_behavior::animation_rotation(figure, object).ok()?;
+    let rest_of = |i: usize| segments.get(i).and_then(|s| given(s, "angle_rad")).unwrap_or(0.0);
+    let angle_of = |i: usize| object.get("angles").and_then(|a| a.item(i)).and_then(|v| v.as_f64()).unwrap_or_else(|| rest_of(i));
+    let channel = |id: Option<f64>| at(id).map_or(0.0, |i| (angle_of(i) - figure_angle) * sign - rest_of(i));
+    let q = styk_eval::rig::spatial_quaternion((angle_of(index) - figure_angle) * sign - rest_of(index), channel(num(&spatial, "turn")), channel(num(&spatial, "pitch")));
+    let r = styk_eval::rig::quat_rotate(q, offset);
+    let scale = object.get("scale").and_then(Value::as_f64).unwrap_or(1.0);
+    let (cs, sn) = (cos(figure_angle), sin(figure_angle));
+    Some([(r[0] * cs - r[1] * sign * sn) * scale, (r[0] * sn + r[1] * sign * cs) * scale])
+}

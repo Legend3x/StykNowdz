@@ -4658,6 +4658,8 @@ const messages = {
   "errors.spatialMesh.invalid3dMeshToon": "Invalid 3D mesh toon shading settings.",
   "errors.spatialMesh.invalid3dMeshTextures": "Invalid 3D mesh textures.",
   "errors.spatialMesh.invalid3dMeshNormals": "Invalid 3D mesh shading normals.",
+  "errors.modeler.draftNeedsAKey": "A 3D Nowdz model in progress needs the model it belongs to.",
+  "errors.modeler.draftNeedsAModel": "A 3D Nowdz model in progress could not be kept: it has no model.",
   "errors.spatialMesh.failure3dMeshPartsNeedNamesAndOrderedTriangle": "3D mesh parts need names and ordered triangle ranges.",
   "errors.sharedClipboard.pastePixelsInDraw": "Paste the copied pixels in Draw.",
   "errors.sharedClipboard.pasteFramesInTimeline": "Paste the copied frames in the timeline.",

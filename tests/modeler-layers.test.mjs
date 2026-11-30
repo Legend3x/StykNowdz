@@ -268,3 +268,83 @@ test('shapes are added with Blender\'s settings: vertices, sizes and cap fill, a
   // Out-of-range settings come back inside their limits.
   assert.deepEqual(primitiveSettings('cylinder', {vertices: 1.6, radius: -2, fill: 'odd'}), {vertices: 3, radius: .001, depth: 1, fill: 'ngon'});
 });
+
+// ---------- A placed 3D Nowdz model on the engine's stage ----------
+import {engineBuilt} from './support/engine-node.mjs';
+import {toFigure} from '../src/modeler/export-figure.mjs';
+const LAYERED = {demo: false, layerTimeline: true, propertyChannels: true};
+/** A placed figure's drawn joint ends (stage x, y) of its articulated 3D bones, by name. */
+function boneEnds(e, uid) {
+  const shown = [...e.geometry.objects.values()].find(o => o.obj?.unique_id === uid);
+  return Object.fromEntries(shown.segments.filter(s => s.seg?._stykRig?.spatial?.origin && s.seg.name).map(s => [s.seg.name, [s.end.x, s.end.y]]));
+}
+
+test('moving the origin keeps a placed, turned figure where it was on the stage, in one undo step', {skip: !engineBuilt}, () => {
+  const model = characterModel(), e = ownedEditorFor(LAYERED);
+  e.importFigure(modelDocument(model).document, {position: {x: 400, y: 400}});
+  const uid = e.selectedUid, typeId = e.figure.figure_type_id;
+  // Turn the whole figure in 3D, so the shift has to follow the turn.
+  e.select(uid, e.figure.segments.findIndex(s => s.name === 'Figure rotation'));
+  const pose = e.getSpatialPose(); e.setSpatialPose({bend: pose.bend + .4, turn: pose.turn + .7, pitch: pose.pitch + .3});
+  const before = boneEnds(e, uid), root = [e.object.root_x, e.object.root_y];
+  assert.ok(Object.keys(before).length > 10, 'the bones are drawn');
+  const moved = structuredClone(model); setOrigin(moved, [.15, .9, .05]);
+  const previous = e.report.figure_types.find(f => f.figure_type_id === typeId), {figure} = modelToFigure(moved, {figureTypeId: typeId, previous});
+  e.replaceFigureDefinition(typeId, figure, {label: 'Edit 3D model', moveOrigin: toFigure([.15, .9, .05])});
+  const after = boneEnds(e, uid);
+  const worst = Math.max(...Object.keys(before).map(name => Math.hypot(after[name][0] - before[name][0], after[name][1] - before[name][1])));
+  assert.ok(worst < .05, `the model stays put (moved ${worst.toFixed(3)} px)`);
+  assert.ok(Math.hypot(e.object.root_x - root[0], e.object.root_y - root[1]) > 1, 'its root handle moved to the new origin');
+  e.undo();
+  assert.deepEqual([e.object.root_x, e.object.root_y], root, 'one undo step');
+});
+
+test('updating a placed figure keeps each frame\'s choice and starts the choices it didn\'t have hidden', {skip: !engineBuilt}, () => {
+  const {model, set} = mouthModel(), e = ownedEditorFor(LAYERED);
+  e.importFigure(modelDocument(model).document, {position: {x: 400, y: 400}});
+  const typeId = e.figure.figure_type_id, g = poseChoiceGroups(e.figure, e.object).find(x => x.name === 'Mouth');
+  e.setPoseChoice('Mouth', g.choices.find(c => c.label === 'O').id);
+  const head = model.bones.find(b => b.name === 'Head');
+  const smile = addPart(model, {name: 'Smile', mesh: uvSphere(.06, 8, 4, 5), position: head.tail.map((v, k) => k === 2 ? v + .2 : v)}); smile.folder = set.id;
+  const previous = e.report.figure_types.find(f => f.figure_type_id === typeId), {figure, hiddenChoices} = modelToFigure(model, {figureTypeId: typeId, previous});
+  e.replaceFigureDefinition(typeId, figure, {newLengths: [...hiddenChoices].map(id => [id, 0])});
+  const after = poseChoiceGroups(e.figure, e.object).find(x => x.name === 'Mouth');
+  assert.deepEqual(after.choices.map(c => c.label), ['Closed', 'Open', 'O', 'Smile']);
+  assert.equal(after.choices.find(c => c.id === after.value)?.label, 'O', 'the frame keeps its O; Smile starts hidden');
+});
+
+/** A model's project with two keys 12 ticks apart: the first shows the Closed mouth, the second the Open one. */
+function twoMouths() {
+  const {model} = mouthModel(), document = structuredClone(modelDocument(model).document), figure = document.figure_types[0];
+  const at = label => figure.segments.findIndex(s => s._stykPoseChoice?.label === label), open = at('Open'), closed = at('Closed');
+  const first = document.keyframes[0], object = first.objects[0], rest = figure.segments[open].length || figure.segments[closed].length;
+  first.duration_raw = 12;
+  const second = structuredClone(first), shown = second.objects[0];
+  shown.len_flag = 1; shown.lengths = (object.len_flag ? object.lengths : figure.segments.map(s => s.length)).slice();
+  shown.lengths[closed] = 0; shown.lengths[open] = rest;
+  document.keyframes = [first, second];
+  return {document, uid: object.unique_id, open, rest};
+}
+
+test('between two keys a swap changes at the next key, never growing or shrinking', {skip: !engineBuilt}, () => {
+  const {document, uid, open, rest} = twoMouths();
+  // Keys hold by default; with the key eased (linear or auto) everything else blends, the swap doesn't.
+  for (const interpolation of ['hold', 'linear', 'auto']) {
+    document.keyframes[0]._styk = {...document.keyframes[0]._styk, easing: {interpolation}};
+    const e = ownedEditorFor({demo: false}, structuredClone(document)), span = e.timeline[1].start;
+    for (const t of [.1, .5, .9]) {
+      e.seek(Math.round(span * t));
+      assert.equal(e.evaluatedFrame.objects.find(o => o.unique_id === uid).lengths[open], 0, `still hidden at ${t} (${interpolation})`);
+    }
+    e.seek(span);
+    assert.equal(e.evaluatedFrame.objects.find(o => o.unique_id === uid).lengths[open], rest, 'shown at the next key');
+  }
+});
+
+test('a project with face sets saves and opens again with each frame\'s choices', {skip: !engineBuilt}, async () => {
+  const {buildContainerV2, decodeDocument} = await import('./support/native-files.mjs');
+  const {document, uid} = twoMouths(), e = ownedEditorFor({demo: false}, document);
+  const saved = (await decodeDocument(await buildContainerV2(e.serialize(), 'styk'), 'styk')).document, again = ownedEditorFor({demo: false}, saved);
+  const label = index => { again.selectFrame(index); again.select(uid, -1); const x = poseChoiceGroups(again.figure, again.object).find(y => y.name === 'Mouth'); return x.choices.find(c => c.id === x.value)?.label; };
+  assert.equal(label(0), 'Closed'); assert.equal(label(1), 'Open');
+});

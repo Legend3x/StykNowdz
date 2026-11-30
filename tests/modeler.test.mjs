@@ -8,6 +8,7 @@ import {baseCharacterSkeleton, humanoidSkeleton, fitHumanoid, autoWeights, symme
 import {exportObj, importObj} from '../src/modeler/obj-format.mjs';
 import {modelToFigure, modelDocument} from '../src/modeler/export-figure.mjs';
 import {ownedEditorFor} from './support/owned-editor.mjs';
+import {engineBuilt} from './support/engine-node.mjs';
 
 const volume = m => { let v = 0; for (const f of m.faces) { const p0 = m.verts[f.v[0]]; for (let i = 1; i + 1 < f.v.length; i++) v += M.dot(p0, M.cross(m.verts[f.v[i]], m.verts[f.v[i + 1]])); } return v / 6; };
 const closed = m => [...M.edgeFaces(m).values()].every(f => f.length === 2);
@@ -363,4 +364,25 @@ test('bone strength and reach limit what a bone pulls in automatic weights', asy
   const reopened = readModel(JSON.parse(JSON.stringify(model)));
   assert.deepEqual(pullOf(reopened.bones.find(b => b.name === 'Shoulder.L')), {strength: .5, range: .2});
   setPull(shoulder, {strength: 1, range: 0}); assert.ok(!('strength' in shoulder) && !('range' in shoulder));
+});
+
+test('a toon-shaded, outlined model survives saving and reopening the project, and re-editing', {skip: !engineBuilt}, async () => {
+  const {buildContainerV2, decodeDocument} = await import('./support/native-files.mjs');
+  const model = emptyModel(); for (const p of baseCharacter()) addPart(model, p); baseCharacterSkeleton(model);
+  for (const p of model.parts) p.outline = {on: true, thickness: .015, color: 9};
+  model.parts.find(p => p.name === 'Head').shadows = false;
+  model.toon = {shadows: true, turn: -60, height: 30, size: .5, strength: .4};
+  const e = importModel(model), saved = e.figure._styk.spatialMesh;
+  assert.ok(saved.toon, 'the engine opens a toon mesh');
+  const {document} = await decodeDocument(await buildContainerV2(e.serialize(), 'styk'), 'styk');
+  const figure = document.figure_types.find(f => f.figure_type_id === e.figure.figure_type_id), opened = figure._styk.spatialMesh;
+  assert.deepEqual(opened.toon, saved.toon);
+  assert.deepEqual(opened.groups, saved.groups);
+  const again = ownedEditorFor({demo: false, layerTimeline: true, propertyChannels: true}, document);
+  assert.deepEqual(again.report.figure_types.find(f => f.figure_type_id === figure.figure_type_id)._styk.spatialMesh.toon, saved.toon, 'and opens it again');
+  // Re-editing keeps the toon settings on the model source.
+  const source = readModel(figure._styk.modelSource);
+  assert.deepEqual(source.toon, model.toon);
+  assert.equal(source.parts.filter(p => p.outline?.on).length, model.parts.length);
+  assert.equal(source.parts.find(p => p.name === 'Head').shadows, false);
 });

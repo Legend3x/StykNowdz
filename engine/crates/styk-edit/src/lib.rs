@@ -32,6 +32,7 @@ mod figure_discard;
 mod figure_transform;
 pub mod export;
 mod args;
+mod model_drafts;
 mod owner;
 mod preview;
 mod figures;
@@ -1169,6 +1170,7 @@ impl Editor {
             "setFPS" => self.set_fps(&arg(0), &arg(1)).map(Value::Bool),
             "setCanvasSize" => self.set_canvas_size(&arg(0), &arg(1)).map(Value::Bool),
             "updateProject" => self.update_project(&arg(0), &arg(1)).map(Value::Bool),
+            "keepModelDraft" => self.keep_model_draft(Some(&arg(0)), Some(&arg(1))),
             "copySelection" => {
                 let flag = |name: &str| args.first().and_then(|o| o.get(name)).is_some_and(Value::truthy);
                 self.copy_selection_of(flag("wholeFigures"), flag("inPlace"))

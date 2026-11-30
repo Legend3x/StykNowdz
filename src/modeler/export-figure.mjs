@@ -188,24 +188,8 @@ export function modelDocument(model) {
   return {document: {figure_types: [figure], keyframes: [createFrame([object])]}, stats};
 }
 
-/** How far a placed figure's root must move on the stage so the model stays
- * where it is when its origin moves from `from` to `to` (model space): the
- * difference turned and scaled as the figure is in that frame (its Figure
- * rotation joint's turn and tilt, its rotation and size, mirrored or not).
- * The depth part has no place on the stage and is left out. */
-export function originShift(figure, object, from, to, {spatialQuaternion, quatRotate, animationRotation}) {
-  const d = toFigure([to[0] - from[0], to[1] - from[1], to[2] - from[2]]);
-  if (Math.hypot(...d) < 1e-9) return null;
-  const index = figure.segments.findIndex(s => s.name === 'Figure rotation' && s._stykRig?.spatial);
-  if (index < 0) return null;
-  const spatial = figure.segments[index]._stykRig.spatial, at = id => figure.segments.findIndex(s => s.segment_id === id);
-  const sign = object.image_text_flags ? -1 : 1, figureAngle = animationRotation(figure, object);
-  const angleOf = i => Number(object.angles?.[i] ?? figure.segments[i]?.angle_rad ?? 0), restOf = i => Number(figure.segments[i]?.angle_rad ?? 0);
-  const channel = id => { const i = at(id); return i < 0 ? 0 : (angleOf(i) - figureAngle) * sign - restOf(i); };
-  const q = spatialQuaternion((angleOf(index) - figureAngle) * sign - restOf(index), channel(spatial.turn), channel(spatial.pitch));
-  const r = quatRotate(q, d), scale = Number(object.scale ?? 1), cs = Math.cos(figureAngle), sn = Math.sin(figureAngle);
-  return {x: (r[0] * cs - r[1] * sign * sn) * scale, y: (r[0] * sn + r[1] * sign * cs) * scale};
-}
+/* How far a placed figure's root moves when its model's origin moves is the engine's (`replaceFigureDefinition`'s
+ * `moveOrigin`, styk-edit topology.rs `origin_shift`): 3D Nowdz gives it the move in figure space (`toFigure`). */
 
 /** The model's 2D face for the stage mesh: drawing on its texture's slot (only when that texture is shown). */
 function faceOf(model, slots, textures) {
