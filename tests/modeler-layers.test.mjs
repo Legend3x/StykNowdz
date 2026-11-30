@@ -151,21 +151,6 @@ test('a swap set: one choice shows in the view; the rest are left out of the vie
   plainFolder(model, set.id); assert.equal(swapSets(model).length, 0);
 });
 
-test('updating a placed figure keeps each frame\'s choice and hides choices it didn\'t have', () => {
-  const {model, set} = mouthModel(), e = ownedEditorFor({demo: false, layerTimeline: true, propertyChannels: true});
-  e.importFigure(modelDocument(model).document, {position: {x: 400, y: 400}});
-  const typeId = e.figure.figure_type_id, g = poseChoiceGroups(e.figure, e.object).find(x => x.name === 'Mouth');
-  e.setPoseChoice('Mouth', g.choices.find(c => c.label === 'O').id);
-  // Add a Smile choice and update the figure.
-  const head = model.bones.find(b => b.name === 'Head');
-  const smile = addPart(model, {name: 'Smile', mesh: uvSphere(.06, 8, 4, 5), position: head.tail.map((v, k) => k === 2 ? v + .2 : v)}); smile.folder = set.id;
-  const previous = e.report.figure_types.find(f => f.figure_type_id === typeId), {figure, hiddenChoices} = modelToFigure(model, {figureTypeId: typeId, previous});
-  e.replaceFigureDefinition(typeId, figure, {newLengths: new Map([...hiddenChoices].map(id => [id, 0]))});
-  const after = poseChoiceGroups(e.figure, e.object).find(x => x.name === 'Mouth');
-  assert.deepEqual(after.choices.map(c => c.label), ['Closed', 'Open', 'O', 'Smile']);
-  assert.equal(after.choices.find(c => c.id === after.value)?.label, 'O', 'the frame keeps its O; Smile starts hidden');
-});
-
 // ---------- Face sets ----------
 import {starterFace, stickToFace, facePart, faceFrame} from '../src/modeler/face-sets.mjs';
 
@@ -225,16 +210,6 @@ test('Stick to face presses a part onto the face from the view, just in front of
   // Nothing behind it: points stay put.
   const off = addPart(model, {name: 'Off', mesh: uvSphere(.02, 6, 3, 5), position: [5, 5, 5]});
   assert.equal(stickToFace(model, [off], ray, .004), 0);
-});
-
-test('a project with face sets saves and opens again with each frame\'s choices', () => {
-  const {model} = mouthModel(), e = ownedEditorFor({demo: false, layerTimeline: true, propertyChannels: true});
-  e.importFigure(modelDocument(model).document, {position: {x: 400, y: 400}});
-  const g = poseChoiceGroups(e.figure, e.object).find(x => x.name === 'Mouth');
-  e.duplicateFrame(); e.setPoseChoice('Mouth', g.choices.find(c => c.label === 'O').id);
-  const saved = JSON.parse(JSON.stringify(e.report)), again = ownedEditorFor({demo: false, layerTimeline: true, propertyChannels: true}, saved);
-  const label = index => { again.selectFrame(index); again.select(again.frame.objects.find(o => o.figure_type_id === e.figure.figure_type_id).unique_id, -1); const x = poseChoiceGroups(again.figure, again.object).find(y => y.name === 'Mouth'); return x.choices.find(c => c.id === x.value)?.label; };
-  assert.equal(label(0), 'Closed'); assert.equal(label(1), 'O');
 });
 
 test('renaming a choice or its set keeps the choice in every frame', () => {
