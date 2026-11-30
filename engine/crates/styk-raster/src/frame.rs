@@ -467,10 +467,30 @@ impl<'a> Frame<'a> {
             let area = t.area as f64;
             let solid = (face.paint == NO_PAINT).then(|| premul(unpack(face.color)));
             let samples = t.samples(positions);
+            // A textured face (styk-draw `F_TEXTURE`): its corners' texture coordinates and divisors in the triangle's order,
+            // and its picture, as prim.wgsl's `shade_texture` reads them.
+            let texture = self.face_texture(face).map(|(uv, w, rect, picture)| (t.order.map(|k| uv[k]), t.order.map(|k| w[k]), rect, picture));
+            // The pixel centre's offset from its corner in edge values: the mean of the samples' offsets.
+            let centre: [f64; 3] = std::array::from_fn(|e| (0..n).map(|k| samples.offsets[e][k] as f64).sum::<f64>() / n as f64);
             // A sample's depth is linear in its edge values: the pixel corner's, plus each sample's offset.
             let dz: [f64; 4] = std::array::from_fn(|k| if k < n { (0..3).map(|e| samples.offsets[e][k] as f64 * z[e]).sum::<f64>() / area } else { 0.0 });
             t.scan(bounds, &samples, |x, y, cover, v| {
                 let at = ((y - y0) as usize * bw + (x - x0) as usize) * n;
+                // A textured face's colour here; a cut-out texel leaves the pixel and its depth as they were.
+                let mut textured = None;
+                if let Some((uv, w, rect, picture)) = &texture {
+                    // Perspective-correct: the barycentric weights over each corner's divisor.
+                    let b: [f64; 3] = std::array::from_fn(|e| (v[e] as f64 + centre[e]) / area / w[e].max(1e-6) as f64);
+                    let sum = b[0] + b[1] + b[2];
+                    if sum.abs() > 1e-12 {
+                        let at_uv = |c: usize| ((b[0] * uv[0][c] as f64 + b[1] * uv[1][c] as f64 + b[2] * uv[2][c] as f64) / sum) as f32;
+                        match picture.as_ref().map(|picture| texture_texel(picture, *rect, [at_uv(0), at_uv(1)])) {
+                            Some(texel) if texel[3] < 0.5 => return,
+                            Some(texel) => textured = Some([texel[0] / texel[3], texel[1] / texel[3], texel[2] / texel[3]].map(|c| c.clamp(0.0, 1.0))),
+                            None => {}
+                        }
+                    }
+                }
                 let corner = (v[0] as f64 * z[0] + v[1] as f64 * z[1] + v[2] as f64 * z[2]) / area;
                 let mut mask = 0u8;
                 for k in 0..n {
@@ -484,7 +504,7 @@ impl<'a> Frame<'a> {
                     }
                 }
                 if mask != 0 {
-                    let src = solid.unwrap_or_else(|| {
+                    let src = textured.map(|c| [c[0], c[1], c[2], 1.0]).or(solid).unwrap_or_else(|| {
                         let (cx, cy) = (x as f64 + 0.5, y as f64 + 0.5);
                         premul(self.base(face, [(inv[0] * cx + inv[2] * cy + inv[4]) as f32, (inv[1] * cx + inv[3] * cy + inv[5]) as f32]))
                     });
@@ -492,6 +512,17 @@ impl<'a> Frame<'a> {
                 }
             });
         }
+    }
+
+    /// A textured depth face's corner texture coordinates and divisors, its picture's atlas rectangle, and the picture when this
+    /// frame holds it (styk-draw `F_TEXTURE`; one not in yet draws the face's colour).
+    fn face_texture(&self, face: &Prim) -> Option<([[f32; 2]; 3], [f32; 3], [f32; 4], Option<crate::shade::Texture<'_>>)> {
+        let row = texture_row(face)?;
+        let rows = self.list.paints.get(row..row + 4)?;
+        let uv = [[rows[0][0], rows[0][1]], [rows[0][2], rows[0][3]], [rows[1][0], rows[1][1]]];
+        let w = [rows[1][2], rows[1][3], rows[2][0]];
+        let rect = rows[3];
+        Some((uv, w, rect, self.images.sprite(crate::atlas_key(rows[2][1], rect))))
     }
 
     /// A sprite or a drawing cel tile over its world quad.
@@ -827,4 +858,17 @@ fn quad_inverse(c: &[[f32; 2]; 4]) -> Option<Affine> {
         return None;
     }
     Some(invert([u[0], u[1], v[0], v[1], o[0], o[1]]))
+}
+
+/// The texel of a textured face's picture at texture coordinates `uv`, as prim.wgsl's `shade_texture` finds it: the picture
+/// repeats and v points up. Nearest, as StykNowdz's software path draws (the GPU filters linearly). Premultiplied.
+fn texture_texel(picture: &crate::shade::Texture<'_>, rect: [f32; 4], uv: [f32; 2]) -> [f32; 4] {
+    let page = PAGE as f32;
+    let fract = |v: f32| v - v.floor();
+    let raw = [rect[0] + fract(uv[0]) * (rect[2] - rect[0]), rect[1] + (1.0 - fract(uv[1])) * (rect[3] - rect[1])];
+    let half = 0.5 / page;
+    let q = [raw[0].clamp(rect[0] + half, rect[2] - half), raw[1].clamp(rect[1] + half, rect[3] - half)];
+    // The sprite's texels sit after its one-texel gutter.
+    let origin = [(rect[0] * page).round() - 1.0, (rect[1] * page).round() - 1.0];
+    picture.nearest([q[0] * page - origin[0], q[1] * page - origin[1]])
 }

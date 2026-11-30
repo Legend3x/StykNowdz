@@ -219,7 +219,9 @@ test('added to an animation, a textured model keeps its images and UVs in the fi
   assert.equal(sm.uvs.length, sm.indices.length * 2); assert.ok(sm.textureIndex.every(i => i === 0));
   const broken = structuredClone(figure); broken._styk.spatialMesh.textureIndex[0] = 3;
   assert.throws(() => validateSpatialMesh(broken), error => error.messageKey === 'errors.spatialMesh.invalid3dMeshTextures');
-  assert.throws(() => e.importFigure({...modelDocument(model).document, figure_types: [broken]}), error => error.messageKey === 'errors.spatialMesh.invalid3dMeshTextures', 'the engine refuses it too');
+  const fresh = modelDocument(model).document, wrong = structuredClone(fresh.figure_types[0]); wrong._styk.spatialMesh.textureIndex[0] = 3;
+  const other = ownedEditorFor({demo: false, layerTimeline: true, propertyChannels: true});
+  assert.throws(() => other.importFigure({...fresh, figure_types: [wrong]}), error => error.messageKey === 'errors.spatialMesh.invalid3dMeshTextures', 'the engine refuses it too');
   const bare = emptyModel(); addPart(bare, {name: 'Plain', mesh: M.cloneMesh(cube(1))}); assert.equal(modelToFigure(bare).figure._styk.spatialMesh.textures, undefined);
 });
 

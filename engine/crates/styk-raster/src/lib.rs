@@ -228,7 +228,14 @@ impl Images {
                 K_BG_IMAGE => {
                     places.insert(Place(false, atlas_key(p.a[2], p.c)));
                 }
-                _ => {}
+                // A textured mesh face's picture (StykNowdz), placed in its paint rows.
+                _ => {
+                    if let Some(row) = styk_draw::texture_row(p)
+                        && let (Some(third), Some(rect)) = (list.paints.get(row + 2), list.paints.get(row + 3))
+                    {
+                        places.insert(Place(false, atlas_key(third[1], *rect)));
+                    }
+                }
             }
         }
         places

@@ -176,6 +176,8 @@ const MATERIAL_MAX_LOD: f32 = 3.0;
 const TAU: f32 = 6.28318530718;
 const F_CLOSED: u32 = 1024u;
 const F_DEPTH: u32 = 8192u;
+// A depth face showing a picture (StykNowdz textured meshes, styk-draw `F_TEXTURE`): `c.w` names its four paint rows.
+const F_TEXTURE: u32 = 16384u;
 const DEPTH_FAR: f32 = 0.9999;
 const F_SMOOTH: u32 = 256u;
 const F_RING_FILL: u32 = 512u;
@@ -982,6 +984,19 @@ fn vs_main(in: VsIn) -> VsOut {
             out.world = world;
             out.pos = clip_pos(to_target(world, g, gr));
             out.pos.z = 0.9995 - 0.999 * (d - p.c.y) / p.c.z;
+            if ((p.kind & F_TEXTURE) != 0u) {
+                // The corner's texture coordinates, interpolated with perspective: the position is scaled by the corner's
+                // divisor, which leaves where it lands unchanged and makes the interpolation divide by it.
+                let row = bitcast<u32>(p.c.w);
+                let r0 = paint_row(row);
+                let r1 = paint_row(row + 1u);
+                let r2 = paint_row(row + 2u);
+                var uv = r1.xy;
+                var q = r2.x;
+                if (vi == 0u) { uv = r0.xy; q = r1.z; } else if (vi == 1u) { uv = r0.zw; q = r1.w; }
+                out.uv = uv;
+                out.pos = out.pos * max(q, 1e-6);
+            }
             return out;
         }
     } else if (kind == K_DEPTH_RESET) {
@@ -1280,6 +1295,9 @@ fn shade_primitive(in: VsOut) -> vec4<f32> {
     let w = in.world;
     let aa = in.aa;
     var base = unpack(p.color);
+    if (kind == K_TRI && (p.kind & F_TEXTURE) != 0u) {
+        return shade_texture(in, p, base);
+    }
     // A drawing tile's `paint` names its parent tile, not a paint (styk-draw F_DRAWING).
     if (p.paint != NO_PAINT && (p.kind & F_DRAWING) == 0u) {
         base = paint_at(p.paint, w);
@@ -1458,6 +1476,32 @@ fn shade_image(in: VsOut, p: Prim, base: vec4<f32>) -> vec4<f32> {
         return vec4<f32>(base.rgb * tex.a, tex.a) * base.a;
     }
     return tex * base.a;
+}
+
+// A textured mesh face (styk-draw `F_TEXTURE`), as StykNowdz draws it: the picture repeats, v points up, a texel under half
+// opacity is cut out, and the rest is opaque, its colour scaled by the row's shade. A picture not in yet shows the face's colour.
+fn shade_texture(in: VsOut, p: Prim, base: vec4<f32>) -> vec4<f32> {
+    let row = bitcast<u32>(p.c.w);
+    let page = paint_row(row + 2u);
+    let rect = paint_row(row + 3u);
+    let size = vec2<f32>(textureDimensions(sprites).xy);
+    let texel = 1.0 / size;
+    let raw = rect.xy + vec2<f32>(fract(in.uv.x), 1.0 - fract(in.uv.y)) * (rect.zw - rect.xy);
+    let layer = picture_layer(page.y, rect.xy);
+    var tex: vec4<f32>;
+    if (layer < 0) {
+        tex = soft_sample(page.y, rect, raw);
+        if (tex.a <= 0.0) {
+            return vec4<f32>(base.rgb, 1.0);
+        }
+    } else {
+        let q = clamp(raw, rect.xy + texel * 0.5, rect.zw - texel * 0.5);
+        tex = textureSampleLevel(sprites, linear_sampler, q, layer, 0.0);
+    }
+    if (tex.a < 0.5) {
+        discard;
+    }
+    return vec4<f32>(clamp(tex.rgb / tex.a * page.z, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }
 
 // An isolated group's layer composited into its parent (K_COMPOSITE), in `base`'s opacity.

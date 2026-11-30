@@ -600,6 +600,10 @@ impl Loader {
         for (i, s) in segs.iter().enumerate() {
             segments.push(self.segment(s, i));
         }
+        // Only a 3D Nowdz model's swap sets (StykNowdz, `_styk.modelSource`) change at keys; other pose choices tween.
+        if !crate::spatial::swaps_snap(&styk) {
+            segments.iter_mut().for_each(|segment| segment.pose_choice = false);
+        }
         let mut polyfills = Vec::new();
         for p in f.get("polyfills").and_then(Value::as_arr).into_iter().flatten() {
             let joints = p
@@ -662,13 +666,21 @@ impl Loader {
         });
         // A mesh is compiled against the figure's joints once (`spatialMeshPlan`). The
         // editor rejects a file whose mesh is invalid; here it is left out and noted.
-        let mesh = styk.get("spatialMesh").and_then(|mesh| match crate::spatial::MeshPlan::compile(mesh, &|id| plan.index_of.get(&id).copied()) {
-            Ok(mesh) => Some(Arc::new(mesh)),
-            Err(reason) => {
+        let mesh = match styk.get("spatialMesh").map(|mesh| (mesh, crate::spatial::MeshPlan::compile(mesh, &|id| plan.index_of.get(&id).copied()))) {
+            Some((source, Ok(mut mesh))) => {
+                // A textured mesh's pictures (StykNowdz) are images of the document, decoded and placed like the others.
+                if !mesh.texture_slots.is_empty() {
+                    let textures: Vec<Value> = source.get("textures").and_then(Value::elements).map(|t| t.into_iter().collect()).unwrap_or_default();
+                    mesh.texture_images = textures.iter().map(|texture| self.image(texture, &["src"]).unwrap_or(crate::spatial::NO_IMAGE)).collect();
+                }
+                Some(Arc::new(mesh))
+            }
+            Some((_, Err(reason))) => {
                 self.notes.push(format!("figure {id}: {reason}"));
                 None
             }
-        });
+            None => None,
+        };
         let mesh_colors: Arc<[[u8; 3]]> = mesh.as_ref().map(|mesh| mesh.palette.as_slice().into()).unwrap_or_else(|| Arc::from(Vec::new()));
         Ok(Figure {
             id,

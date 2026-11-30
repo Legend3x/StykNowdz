@@ -454,6 +454,7 @@ fn push(object: &mut Obj, start: &Value, value: &Value, definitions: &[Value]) -
     object.set("angles", Value::nums(&angles.iter().enumerate().map(|(i, angle)| angle - shortest(moved.get(i).copied().unwrap_or(f64::NAN) - angle)).collect::<Vec<_>>()));
     let figure = definitions.iter().find(|figure| figure.get("figure_type_id") == object.get("figure_type_id"));
     let segments = items(figure.and_then(|figure| figure.get("segments")));
+    let swaps_snap = figure.and_then(|figure| figure.get("_styk")).is_some_and(styk_eval::spatial::swaps_snap);
     for (flag, field, base) in [("len_flag", "lengths", "length"), ("bend_flag", "bends", "bend_rad")] {
         let (from, to) = (start.get(flag).is_some_and(Value::truthy), value.get(flag).is_some_and(Value::truthy));
         if from || to {
@@ -464,8 +465,8 @@ fn push(object: &mut Obj, start: &Value, value: &Value, definitions: &[Value]) -
                 let default = segment.get(base).and_then(Value::as_f64).unwrap_or(0.0);
                 let a = if from { start_values.get(i).copied().unwrap_or(f64::NAN) } else { default };
                 let b = if to { value_values.get(i).copied().unwrap_or(f64::NAN) } else { default };
-                // A swap choice (StykNowdz) is shown or hidden, never part-way: it keeps the length it began with.
-                if field == "lengths" && segment.get("_stykPoseChoice").is_some_and(Value::truthy) { a } else { 2.0 * a - b }
+                // A 3D Nowdz swap choice (StykNowdz) is shown or hidden, never part-way: it keeps the length it began with.
+                if swaps_snap && field == "lengths" && segment.get("_stykPoseChoice").is_some_and(Value::truthy) { a } else { 2.0 * a - b }
             }).collect();
             object.set(field, Value::nums(&out));
         }

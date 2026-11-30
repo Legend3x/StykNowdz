@@ -67,6 +67,26 @@ pub const K_DEPTH_RESET: u32 = 12;
 /// keeps the later face). The GPU computes that mapping in its vertex shader, as the editor's
 /// mesh raster does, so faces that nearly share a plane resolve as they do in the editor.
 pub const F_DEPTH: u32 = 1 << 13;
+/// A textured face of a depth run (StykNowdz, 3D Nowdz textures; docs/SPATIAL-MESHES.md): a [`K_TRI`] | [`F_DEPTH`]
+/// whose `c.w` holds the bits of the first of its four rows in [`DrawList::paints`]: `[u0, v0, u1, v1]` and `[u2, v2, w0, w1]`
+/// (each corner's texture coordinates, v up and repeating outside 0..1, and its perspective divisor), `[w2, atlas layer,
+/// shade, 0]`, and the picture's atlas uv rectangle. A pixel takes the picture's texel there, with perspective; texels
+/// under half coverage are cut out, the rest draw opaque, multiplied by `shade` (1: unshaded). Its `color` is its plain
+/// colour, drawn while the picture is not in (and by renderers that draw no pictures). Its `paint` is [`NO_PAINT`].
+pub const F_TEXTURE: u32 = 1 << 14;
+
+/// The first of the four paint rows of an [`F_TEXTURE`] face.
+pub fn texture_row(p: &Prim) -> Option<usize> {
+    (p.kind & 255 == K_TRI && p.kind & F_TEXTURE != 0).then(|| p.c[3].to_bits() as usize)
+}
+
+/// The atlas place of an [`F_TEXTURE`] face's picture: its page (atlas layer) and the corner of its uv rectangle, as
+/// [`K_IMAGE`] records name theirs (`b.z`, `c.xy`).
+pub fn texture_place(paints: &[[f32; 4]], p: &Prim) -> Option<(f32, f32, f32)> {
+    let row = texture_row(p)?;
+    let (third, rect) = (paints.get(row + 2)?, paints.get(row + 3)?);
+    Some((third[1], rect[0], rect[1]))
+}
 /// Window depth of the far plane a [`K_DEPTH_RESET`] writes: beyond every face of a run,
 /// whose depths lie in [0.0005, 0.9995].
 pub const DEPTH_FAR: f32 = 0.9999;

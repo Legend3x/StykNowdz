@@ -47,7 +47,11 @@ pub fn pictures_of(list: &DrawList, index: &PlaceIndex) -> Vec<u32> {
         let (layer, u, v) = match prim.kind & 255 {
             K_IMAGE if prim.kind & F_DRAWING == 0 => (prim.b[2], prim.c[0], prim.c[1]),
             K_BG_IMAGE => (prim.a[2], prim.c[0], prim.c[1]),
-            _ => continue,
+            // A textured mesh face's picture (StykNowdz), placed in its paint rows.
+            _ => match styk_draw::texture_place(&list.paints, prim) {
+                Some(place) => place,
+                None => continue,
+            },
         };
         let Some(&picture) = index.pictures.get(&super::record_place(layer, u, v)) else { continue };
         // Records of one picture follow each other: most repeat the one before them.

@@ -276,7 +276,16 @@ pub struct MeshGeometry {
     pub bounds: Option<[f32; 4]>,
     pub z_min: f32,
     pub z_max: f32,
+    /// A textured mesh's (StykNowdz): each visible face's corner texture coordinates (six numbers, v up), the picture it
+    /// shows (an index into the document's images, or [`NO_IMAGE`] for its colour), and each vertex's perspective divisor
+    /// (1 without a camera). Empty for a mesh without textures.
+    pub uvs: Vec<f32>,
+    pub images: Vec<u32>,
+    pub w: Vec<f32>,
 }
+
+/// [`MeshGeometry::images`] of a face drawn in its colour.
+pub const NO_IMAGE: u32 = u32::MAX;
 
 /// One painter-order drawable of a mesh (`spatialMeshDrawables`): faces
 /// `faces.0..faces.1` of [`MeshGeometry::triangles`], drawn at `z`.
@@ -321,16 +330,26 @@ impl MeshGeometry {
         let mut triangles = vec![0u32; count * 3];
         let mut materials = vec![0u16; count];
         let mut z = vec![0f32; count];
+        let textured = !self.images.is_empty();
+        let (mut uvs, mut images) = if textured { (vec![0f32; count * 6], vec![NO_IMAGE; count]) } else { (Vec::new(), Vec::new()) };
         for t in 0..count {
             let at = next[bucket[t] as usize] as usize;
             next[bucket[t] as usize] += 1;
             triangles[at * 3..at * 3 + 3].copy_from_slice(&self.triangles[t * 3..t * 3 + 3]);
             materials[at] = self.materials[t];
             z[at] = self.z[t];
+            if textured {
+                uvs[at * 6..at * 6 + 6].copy_from_slice(&self.uvs[t * 6..t * 6 + 6]);
+                images[at] = self.images[t];
+            }
         }
         self.triangles = triangles;
         self.materials = materials;
         self.z = z;
+        if textured {
+            self.uvs = uvs;
+            self.images = images;
+        }
         (0..=levels.len())
             .filter(|&k| sizes[k] > 0)
             .map(|k| MeshDrawable { index: k as u32, faces: (starts[k], starts[k + 1]), z: if k < levels.len() { levels[k] } else { self.z_max as f64 } })
@@ -347,6 +366,9 @@ struct Faces {
     z: Vec<f32>,
     bounds: [f32; 4],
     range: [f32; 2],
+    /// A textured mesh's per-face texture coordinates and pictures, and per-vertex perspective divisors
+    /// ([`MeshGeometry::uvs`]); `None` without textures.
+    texture: Option<(Vec<f32>, Vec<u32>, Vec<f32>)>,
 }
 
 impl Faces {
@@ -359,6 +381,21 @@ impl Faces {
             z: Vec::with_capacity(triangles),
             bounds: [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY],
             range: [f32::INFINITY, f32::NEG_INFINITY],
+            texture: None,
+        }
+    }
+
+    /// Faces of a textured mesh, its vertices' perspective divisors `w`.
+    fn textured(mut self, w: Vec<f32>, triangles: usize) -> Faces {
+        self.texture = Some((Vec::with_capacity(triangles * 6), Vec::with_capacity(triangles), w));
+        self
+    }
+
+    /// The texture coordinates and picture of the face just pushed (ignored without textures).
+    fn texture(&mut self, uv: [f32; 6], image: u32) {
+        if let Some((uvs, images, _)) = self.texture.as_mut() {
+            uvs.extend_from_slice(&uv);
+            images.push(image);
         }
     }
 
@@ -390,11 +427,14 @@ impl Faces {
         self.z.push(z as f32);
     }
 
-    /// Adds a projected vertex a near clip produced.
-    fn vertex(&mut self, x: f64, y: f64, d: f64) -> u32 {
+    /// Adds a projected vertex a near clip produced, its perspective divisor `w`.
+    fn vertex(&mut self, x: f64, y: f64, d: f64, w: f64) -> u32 {
         self.positions.push(x as f32);
         self.positions.push(y as f32);
         self.depth.push(d as f32);
+        if let Some((_, _, divisors)) = self.texture.as_mut() {
+            divisors.push(w as f32);
+        }
         let at = self.depth.len() - 1;
         self.include(at);
         at as u32
@@ -402,7 +442,11 @@ impl Faces {
 
     fn finish(self, colors: Vec<[u8; 3]>) -> MeshGeometry {
         let visible = !self.materials.is_empty() && self.bounds[0] <= self.bounds[2];
+        let (uvs, images, w) = self.texture.unwrap_or_default();
         MeshGeometry {
+            uvs,
+            images,
+            w,
             positions: self.positions,
             depth: self.depth,
             triangles: self.triangles,
@@ -434,7 +478,33 @@ fn clip_near(raw: &[f64], [a, b, c]: [usize; 3], near: f64) -> Vec<[f64; 3]> {
     clipped
 }
 
+/// [`clip_near`] with each corner's texture coordinates `uv` (corners a, b, c): those of the clipped polygon's corners,
+/// blended along the edges a cut lies on.
+fn clip_near_uv(raw: &[f64], [a, b, c]: [usize; 3], uv: [[f64; 2]; 3], near: f64) -> Vec<[f64; 2]> {
+    let mut clipped = Vec::with_capacity(4);
+    let corner = |v: usize| if v == a { uv[0] } else if v == b { uv[1] } else { uv[2] };
+    for (p, q) in [(a, b), (b, c), (c, a)] {
+        let (pz, qz) = (raw[p * 3 + 2], raw[q * 3 + 2]);
+        let (inside, next) = (pz <= near, qz <= near);
+        if inside {
+            clipped.push(corner(p));
+        }
+        if inside != next {
+            let s = (near - pz) / (qz - pz);
+            let (from, to) = (corner(p), corner(q));
+            clipped.push([from[0] + (to[0] - from[0]) * s, from[1] + (to[1] - from[1]) * s]);
+        }
+    }
+    clipped
+}
+
 // ------------------------------------------------------------ figure meshes
+
+/// Whether a figure's swap sets change at keys instead of tweening (StykNowdz): those of a model 3D Nowdz made, which keeps
+/// its source in `_styk.modelSource`. Other pose choices (expressions drawn as segments) grow and shrink between keys.
+pub fn swaps_snap(styk: &Value) -> bool {
+    styk.get("modelSource").is_some_and(|source| !matches!(source, Value::Null))
+}
 
 /// A figure's mesh (`_styk.spatialMesh`) compiled against its joints
 /// (`spatialMeshPlan`): vertex slots hold bone ordinals, `bones[ordinal]` is
@@ -464,6 +534,13 @@ pub struct MeshPlan {
     /// Per vertex: its row in `view_points`, or `u32::MAX`.
     pub view_slot: Vec<u32>,
     pub view_points: Vec<f64>,
+    /// A textured mesh's (StykNowdz, `textures`, `uvs`, `textureIndex`): each triangle corner's texture coordinates (six
+    /// numbers, v up) and each triangle's texture slot (-1 for its colour). Empty for a mesh without a textured triangle.
+    pub uvs: Vec<f32>,
+    pub texture_slots: Vec<i16>,
+    /// The document image each texture slot shows ([`NO_IMAGE`] for one that is no picture), set where the document is
+    /// loaded ([`crate::load`]).
+    pub texture_images: Vec<u32>,
 }
 
 impl MeshPlan {
@@ -530,7 +607,19 @@ impl MeshPlan {
                 *view_slot.get_mut(v as usize).ok_or("view-corrected vertices must exist")? = i as u32;
             }
         }
+        // Textures (StykNowdz): kept only when a triangle shows one; the validator has checked their sizes.
+        let texture_index = mesh.get("textureIndex").and_then(Value::numbers).unwrap_or_default();
+        let uvs = mesh.get("uvs").and_then(Value::numbers).unwrap_or_default();
+        let textured = texture_index.len() == triangles && uvs.len() == triangles * 6 && texture_index.iter().any(|&i| i >= 0.0);
+        let (uvs, texture_slots) = if textured {
+            (uvs.into_iter().map(|v| v as f32).collect(), texture_index.into_iter().map(|i| if i >= 0.0 && i < 16.0 { i as i16 } else { -1 }).collect())
+        } else {
+            (Vec::new(), Vec::new())
+        };
         Ok(MeshPlan {
+            uvs,
+            texture_slots,
+            texture_images: Vec::new(),
             vertices,
             triangles,
             positions,
@@ -709,6 +798,9 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
     let mut positions = vec![0f32; n * 2];
     let mut depth = vec![0f32; n];
     let mut raw = if camera.is_some() { vec![0f64; n * 3] } else { Vec::new() };
+    // A textured mesh keeps each vertex's perspective divisor, so its pictures are sampled with perspective.
+    let textured = !plan.texture_slots.is_empty();
+    let mut divisors = if textured { vec![1f32; n] } else { Vec::new() };
     let (dx, dy) = match (bx, o) {
         (Some(bx), Some(o)) => (bx[0] - o[0], bx[1] - o[1]),
         _ => (0.0, 0.0),
@@ -740,6 +832,9 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
             Some(camera) => {
                 let rz = point[2] * scale;
                 let q = camera.divisor(rz);
+                if textured {
+                    divisors[v] = q as f32;
+                }
                 sx = camera.root[0] + (x - camera.root[0]) / q;
                 sy = camera.root[1] + (y - camera.root[1]) / q;
                 d = base + rz / q / camera.scale;
@@ -765,6 +860,15 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
         _ => 0.0,
     };
     let mut faces = Faces::new(positions, depth, plan.triangles);
+    if textured {
+        faces = faces.textured(divisors, plan.triangles);
+    }
+    // Triangle `t`'s corner texture coordinates and the picture it shows.
+    let corner_uvs = |t: usize| -> [f32; 6] { if textured { plan.uvs[t * 6..t * 6 + 6].try_into().unwrap() } else { [0.0; 6] } };
+    let image_of = |t: usize| -> u32 {
+        let slot = if textured { plan.texture_slots[t] } else { -1 };
+        if slot < 0 { NO_IMAGE } else { plan.texture_images.get(slot as usize).copied().unwrap_or(NO_IMAGE) }
+    };
     let mut used = vec![false; n];
     // A parity of zero (a flattened reference) or NaN hides every face.
     if parity == 1.0 || parity == -1.0 {
@@ -780,6 +884,7 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
                 }
                 let z = (faces.depth[a] as f64 + faces.depth[b] as f64 + faces.depth[c] as f64) / 3.0;
                 faces.push(a as u32, b as u32, c as u32, plan.materials[t], z);
+                faces.texture(corner_uvs(t), image_of(t));
                 used[a] = true;
                 used[b] = true;
                 used[c] = true;
@@ -809,10 +914,22 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
             if area * parity <= extent * 2e-7 {
                 continue;
             }
-            let ids: Vec<u32> = projected.iter().map(|&[x, y, d]| faces.vertex(x, y, d)).collect();
+            let ids: Vec<u32> = projected.iter().zip(&clipped).map(|(&[x, y, d], corner)| faces.vertex(x, y, d, camera.divisor(corner[2]))).collect();
             let value = projected.iter().fold(0.0, |s, p| s + p[2]) / projected.len() as f64;
+            // The clipped corners' texture coordinates, blended along the edges the near plane cuts.
+            let uv = if textured {
+                let own = corner_uvs(t);
+                clip_near_uv(&raw, [a, b, c], [[own[0] as f64, own[1] as f64], [own[2] as f64, own[3] as f64], [own[4] as f64, own[5] as f64]], near)
+            } else {
+                Vec::new()
+            };
             for i in 1..ids.len() - 1 {
                 faces.push(ids[0], ids[i], ids[i + 1], plan.materials[t], value);
+                if textured {
+                    let at = |k: usize| uv[k].map(|v| v as f32);
+                    let (p, q, r) = (at(0), at(i), at(i + 1));
+                    faces.texture([p[0], p[1], q[0], q[1], r[0], r[1]], image_of(t));
+                }
             }
         }
     }
@@ -1046,7 +1163,7 @@ pub(crate) fn evaluate_clip_mesh_cancellable(mesh: &ClipMesh, pose: ClipPose<'_>
         if ((p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0])) * mirror <= 1e-10 {
             continue;
         }
-        let ids: Vec<u32> = projected.iter().map(|&[x, y, d]| faces.vertex(x, y, d)).collect();
+        let ids: Vec<u32> = projected.iter().map(|&[x, y, d]| faces.vertex(x, y, d, 1.0)).collect();
         let value = projected.iter().fold(0.0, |s, p| s + p[2]) / projected.len() as f64;
         for i in 1..ids.len() - 1 {
             faces.push(ids[0], ids[i], ids[i + 1], mesh.materials[t], value);
@@ -1081,6 +1198,27 @@ mod tests {
             z_max: z.iter().copied().fold(f32::NEG_INFINITY, f32::max),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn splitting_a_textured_mesh_keeps_each_faces_texture_with_it() {
+        let mut m = mesh(&[3.0, 1.0, 2.0]);
+        m.uvs = (0..18).map(|v| v as f32).collect();
+        m.images = vec![7, NO_IMAGE, 9];
+        assert_eq!(m.split(&[1.5, 2.5]).len(), 3);
+        // Lowest level first: the face at 1, then 2, then 3.
+        assert_eq!(m.images, vec![NO_IMAGE, 9, 7]);
+        assert_eq!(&m.uvs[0..6], &[6.0, 7.0, 8.0, 9.0, 10.0, 11.0]);
+        assert_eq!(&m.uvs[12..18], &[0.0, 1.0, 2.0, 3.0, 4.0, 5.0]);
+    }
+
+    #[test]
+    fn a_near_cut_blends_texture_coordinates_along_the_edges_it_cuts() {
+        // Corner a is in front of the near plane (z 0), b and c beyond it (z 2): the cuts lie halfway along ab and ca.
+        let raw = [0.0, 0.0, 0.0, 10.0, 0.0, 2.0, 0.0, 10.0, 2.0];
+        let uv = clip_near_uv(&raw, [0, 1, 2], [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]], 1.0);
+        assert_eq!(uv, vec![[0.0, 0.0], [0.5, 0.0], [0.0, 0.5]]);
+        assert_eq!(uv.len(), clip_near(&raw, [0, 1, 2], 1.0).len(), "one per clipped corner");
     }
 
     #[test]

@@ -278,7 +278,8 @@ impl Uploaded {
         list.prims.iter().any(|p| match p.kind & 255 {
             K_IMAGE => !self.places.contains(&record_place(p.b[2], p.c[0], p.c[1])),
             K_BG_IMAGE => !self.places.contains(&record_place(p.a[2], p.c[0], p.c[1])),
-            _ => false,
+            // A textured mesh face's picture (StykNowdz), placed in its paint rows.
+            _ => styk_draw::texture_place(&list.paints, p).is_some_and(|(layer, u, v)| !self.places.contains(&record_place(layer, u, v))),
         })
     }
 }

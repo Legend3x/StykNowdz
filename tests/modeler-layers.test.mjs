@@ -272,11 +272,13 @@ test('shapes are added with Blender\'s settings: vertices, sizes and cap fill, a
 // ---------- A placed 3D Nowdz model on the engine's stage ----------
 import {engineBuilt} from './support/engine-node.mjs';
 import {toFigure} from '../src/modeler/export-figure.mjs';
+import {emptyDocument} from '../src/demo.mjs';
 const LAYERED = {demo: false, layerTimeline: true, propertyChannels: true};
-/** A placed figure's drawn joint ends (stage x, y) of its articulated 3D bones, by name. */
+/** A placed figure's drawn joint ends (stage x, y) of its model's bones, by name. The Figure rotation joint is left out:
+ * it has no length and sits on the root handle, which moves with the origin. */
 function boneEnds(e, uid) {
   const shown = [...e.geometry.objects.values()].find(o => o.obj?.unique_id === uid);
-  return Object.fromEntries(shown.segments.filter(s => s.seg?._stykRig?.spatial?.origin && s.seg.name).map(s => [s.seg.name, [s.end.x, s.end.y]]));
+  return Object.fromEntries(shown.segments.filter(s => s.seg?._stykRig?.spatial?.origin && s.seg.name && s.seg.name !== 'Figure rotation').map(s => [s.seg.name, [s.end.x, s.end.y]]));
 }
 
 test('moving the origin keeps a placed, turned figure where it was on the stage, in one undo step', {skip: !engineBuilt}, () => {
@@ -315,7 +317,8 @@ test('updating a placed figure keeps each frame\'s choice and starts the choices
 
 /** A model's project with two keys 12 ticks apart: the first shows the Closed mouth, the second the Open one. */
 function twoMouths() {
-  const {model} = mouthModel(), document = structuredClone(modelDocument(model).document), figure = document.figure_types[0];
+  // The model's figure and frame in a whole (empty) project, as a saved file holds them.
+  const {model} = mouthModel(), document = {...emptyDocument(), ...structuredClone(modelDocument(model).document)}, figure = document.figure_types[0];
   const at = label => figure.segments.findIndex(s => s._stykPoseChoice?.label === label), open = at('Open'), closed = at('Closed');
   const first = document.keyframes[0], object = first.objects[0], rest = figure.segments[open].length || figure.segments[closed].length;
   first.duration_raw = 12;

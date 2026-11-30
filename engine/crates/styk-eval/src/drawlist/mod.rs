@@ -30,7 +30,7 @@ use crate::vfx::{Effect, FrameVfx, ObjectVfx};
 
 pub use styk_draw::{
     argb8, CameraPose, EffectLayer, Effects, GlyphInstance, GlyphMask, LayerKind, F_GLYPH_VECTOR, K_GLYPH, NO_LAYER, rgba8, sample_paint, window_depth, DrawList, Group, Pass, Prim, SharedDrawList, F_CLOSED, F_DEPTH, F_DRAWING, F_RING_FILL, F_SMOOTH, F_TINT, K_ARC, K_BG_IMAGE, K_BOX, K_CAPSULE,
-    K_COMPOSITE, K_DEPTH_RESET, K_DISC, K_FILL_VIEW, K_IMAGE, K_POLYLINE, K_RING, K_TRI, NO_PAINT, P_ANGULAR, P_DIAMOND, P_LINEAR, P_RADIAL, P_RADIAL_RING, K_PARTICLE, K_BEAM,
+    K_COMPOSITE, K_DEPTH_RESET, F_TEXTURE, K_DISC, K_FILL_VIEW, K_IMAGE, K_POLYLINE, K_RING, K_TRI, NO_PAINT, P_ANGULAR, P_DIAMOND, P_LINEAR, P_RADIAL, P_RADIAL_RING, K_PARTICLE, K_BEAM,
 };
 
 /// The quads a live drawing cel's block holds for `quads` of its own ([`Out::reserve_live_room`]): at least 64, doubling.
@@ -638,17 +638,29 @@ impl Ctx<'_> {
         }
         let (z_min, range) = (z0 as f32, (z1 - z0).max(1e-8) as f32);
         out.push(prim(K_DEPTH_RESET, 0, NO_PAINT, [x0, y0, x1, y1], [0.0; 4], [0.0; 4]), [x0, y0, x1, y1]);
-        let face = |out: &mut Out, color: [u8; 3], p: [[f32; 2]; 3], d: [f32; 3]| {
+        // `texture`: a textured face's corner texture coordinates and perspective divisors, and its picture's atlas place
+        // (StykNowdz, styk-draw `F_TEXTURE`). An onion skin's tint draws faces in their colour.
+        let face = |out: &mut Out, color: [u8; 3], p: [[f32; 2]; 3], d: [f32; 3], texture: Option<([f32; 6], [f32; 3], &crate::assets::AtlasEntry)>| {
             let bounds = [p[0][0].min(p[1][0]).min(p[2][0]) as f64, p[0][1].min(p[1][1]).min(p[2][1]) as f64, p[0][0].max(p[1][0]).max(p[2][0]) as f64, p[0][1].max(p[1][1]).max(p[2][1]) as f64];
             out.grow(bounds[0], bounds[1], bounds[2], bounds[3]);
+            let (mut kind, mut rows) = (K_TRI | F_DEPTH, 0.0f32);
+            if let Some((uv, w, entry)) = texture.filter(|_| self.tint.is_none()) {
+                let row = out.paints.len() as u32;
+                out.paints.push([uv[0], uv[1], uv[2], uv[3]]);
+                out.paints.push([uv[4], uv[5], w[0], w[1]]);
+                out.paints.push([w[2], entry.layer as f32, 1.0, 0.0]);
+                out.paints.push(entry.uv());
+                kind |= F_TEXTURE;
+                rows = f32::from_bits(row);
+            }
             out.prims.push(Prim {
-                kind: K_TRI | F_DEPTH,
+                kind,
                 group: 0,
                 color: rgba8(self.tint.unwrap_or(color), 1.0),
                 paint: NO_PAINT,
                 a: [p[0][0], p[0][1], p[1][0], p[1][1]],
                 b: [p[2][0], p[2][1], d[0], d[1]],
-                c: [d[2], z_min, range, 0.0],
+                c: [d[2], z_min, range, rows],
             });
         };
         for it in items {
@@ -657,7 +669,13 @@ impl Ctx<'_> {
                 for t in it.faces.0 as usize..it.faces.1 as usize {
                     let v = [mesh.triangles[t * 3] as usize, mesh.triangles[t * 3 + 1] as usize, mesh.triangles[t * 3 + 2] as usize];
                     let color = mesh.colors.get(mesh.materials[t] as usize).copied().unwrap_or([0, 0, 0]);
-                    face(out, color, v.map(|v| [mesh.positions[v * 2], mesh.positions[v * 2 + 1]]), v.map(|v| mesh.depth[v]));
+                    let texture = mesh
+                        .images
+                        .get(t)
+                        .filter(|&&image| image != crate::spatial::NO_IMAGE)
+                        .and_then(|&image| self.assets.image(image).filter(|entry| entry.valid))
+                        .map(|entry| (<[f32; 6]>::try_from(&mesh.uvs[t * 6..t * 6 + 6]).unwrap(), v.map(|v| mesh.w.get(v).copied().unwrap_or(1.0)), entry));
+                    face(out, color, v.map(|v| [mesh.positions[v * 2], mesh.positions[v * 2 + 1]]), v.map(|v| mesh.depth[v]), texture);
                 }
                 continue;
             }
@@ -665,7 +683,7 @@ impl Ctx<'_> {
             let (points, depths) = (self.scene.points_of(it), self.scene.depths_of(it));
             for k in 1..points.len() - 1 {
                 let v = [0, k, k + 1];
-                face(out, it.rgb, v.map(|v| [points[v][0] as f32, points[v][1] as f32]), v.map(|v| depths[v] as f32));
+                face(out, it.rgb, v.map(|v| [points[v][0] as f32, points[v][1] as f32]), v.map(|v| depths[v] as f32), None);
             }
         }
     }
@@ -2081,6 +2099,9 @@ fn placed(p: &Prim, (paint_base, point_base, glyph_base): (u32, u32, u32)) -> Pr
     }
     if p.kind & 255 == K_POLYLINE {
         p.b[1] = f32::from_bits(p.b[1].to_bits() + point_base);
+    }
+    if styk_draw::texture_row(&p).is_some() {
+        p.c[3] = f32::from_bits(p.c[3].to_bits() + paint_base);
     }
     if p.kind & 255 == K_GLYPH {
         p.b[0] = f32::from_bits(p.b[0].to_bits() + glyph_base);
