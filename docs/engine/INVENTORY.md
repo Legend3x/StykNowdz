@@ -13,13 +13,13 @@ the old module is deleted; **stays** not engine logic. Shares are of the engine 
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `styk-doc` | 2 | 20 KiB | 1 | 1 | 0 | 0 | 0 | 0 % | 14 % | 0 % |
 | `styk-drawing` | 36 | 168 KiB | 9 | 7 | 8 | 0 | 12 | 27 % | 23 % | 4 % |
-| `styk-edit` | 95 | 608 KiB | 22 | 13 | 1 | 4 | 55 | 67 % | 10 % | 62 % |
+| `styk-edit` | 96 | 610 KiB | 22 | 14 | 1 | 4 | 55 | 66 % | 10 % | 62 % |
 | `styk-engine` | 24 | 31 KiB | 6 | 0 | 0 | 0 | 18 | 56 % | 0 % | 56 % |
 | `styk-eval` | 83 | 346 KiB | 13 | 32 | 2 | 2 | 34 | 30 % | 53 % | 16 % |
 | `styk-export` | 16 | 80 KiB | 10 | 2 | 0 | 0 | 4 | 0 % | 6 % | 0 % |
 | `styk-formats` | 56 | 726 KiB | 21 | 7 | 1 | 22 | 5 | 66 % | 8 % | 7 % |
 | `styk-render` | 52 | 78 KiB | 5 | 1 | 0 | 0 | 46 | 33 % | 28 % | 33 % |
-| **Total** | 364 | 2057 KiB | 87 | 63 | 12 | 28 | 174 | 52 % | 18 % | 26 % |
+| **Total** | 365 | 2059 KiB | 87 | 64 | 12 | 28 | 174 | 52 % | 18 % | 26 % |
 
 ## Engine modules
 
@@ -125,6 +125,7 @@ Engine logic: ported to Rust.
 | `src/editor-spatial-shape.mjs` | `styk-edit` | removed | deleted: setSpatialCamera and setSpatialProportions are session commands (styk-edit/src/spatial_shape.rs); the two reads moved to editor-spatial.mjs |
 | `src/editor-spatial.mjs` | `styk-edit` | partial | Rust: every spatial command (styk-edit/src/spatial.rs, spatial_ik.rs, spatial_shape.rs, pose_choice.rs) and the reads getSpatialPose and getSpatialMotion. Left in JavaScript: the stored-data reads getSpatialCamera and getSpatialProportions, and the posing helpers poseJoint, bendJoint and rotateJoint of editor.mjs still call (poseSpatialJoint, twistSpatialJoint, poseSpatialIKDepth, setSpatialPose and what they use) |
 | `src/editor-sprite-segment.mjs` | `styk-edit` | removed | deleted: addSpriteSegment is a session command (styk-edit/src/topology/sprite.rs) |
+| `src/editor-squash.mjs` | `styk-edit` | partial | Rust: setSquash, resetSquash and setPartSquash (styk-edit/src/squash.rs), the squash drawn by styk-eval/src/squash.rs; the editor keeps the reads getSquash and getPartSquash |
 | `src/editor-style-topology.mjs` | `styk-edit` | removed | Deleted with the editor command bodies: the session repairs styles as it edits topology (styk-edit/src/topology.rs) |
 | `src/editor-tweener.mjs` | `styk-edit` | removed | deleted: beginTween and updateTween are the engine session's (styk-edit tweener.rs) (10194 bytes) |
 | `src/editor-vfx-clips.mjs` | `styk-edit` | removed | Deleted with the editor command bodies: the reads moved to src/editor-vfx.mjs, the commands are the session's (styk-edit/src/vfx_clips.rs) |

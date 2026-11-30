@@ -3,6 +3,7 @@ import {messageError} from './localized-error.mjs';
 import {editorSpatialMethods} from './editor-spatial.mjs';
 import {editorFaceMethods} from './editor-face.mjs';
 import {editorMake3DMethods} from './editor-make-3d.mjs';
+import {editorSquashMethods} from './editor-squash.mjs';
 import {validateScene, syncDerived} from './pivot/model.mjs';
 import {resolveJoinSelection} from './pivot/structure.mjs';
 import {createDemo, emptyDocument, defaultFigure} from './demo.mjs';
@@ -276,6 +277,7 @@ Object.defineProperties(Editor.prototype, Object.getOwnPropertyDescriptors(edito
 Object.defineProperties(Editor.prototype, Object.getOwnPropertyDescriptors(editorAnimationMethods));
 Object.defineProperties(Editor.prototype, Object.getOwnPropertyDescriptors(editorFaceMethods));
 Object.defineProperties(Editor.prototype, Object.getOwnPropertyDescriptors(editorMake3DMethods));
+Object.defineProperties(Editor.prototype, Object.getOwnPropertyDescriptors(editorSquashMethods));
 Object.assign(Editor.prototype, editorFrameMethods);
 Object.assign(Editor.prototype, editorMovieclipMethods);
 Object.assign(Editor.prototype, editorLayerSheetMethods);

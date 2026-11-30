@@ -974,6 +974,7 @@ impl Loader {
             sticknodes_sprite,
             origin: o.get("_stykAnimationOrigin").and_then(crate::origin::parse_pose).map(Arc::new),
             face: crate::face::parse_values(o.get("_stykFace")),
+            squash: crate::squash::read(o.get("_stykSquash")),
             color_transition: o.get("color_transition").filter(|c| c.is_object()).map(|c| {
                 Arc::new(ColorTransition { from: js_uint32(num(c, "from")), to: js_uint32(num(c, "to")), t: num(c, "t").unwrap_or(f64::NAN) })
             }),

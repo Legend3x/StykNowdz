@@ -634,6 +634,10 @@ fn tween_object(s: &Sampler, fig: &Figure, o: &Object, next: &Object, recs: &[Op
     if o.face.is_some() || next.face.is_some() {
         out.face = crate::face::interpolate(o.face.as_deref(), next.face.as_deref(), t).map(Arc::new);
     }
+    // Squash and stretch (StykNowdz): the amount and direction tween (`interpolateSquash`).
+    if o.squash.is_some() || next.squash.is_some() {
+        out.squash = crate::squash::interpolate(o.squash.as_ref(), next.squash.as_ref(), t);
+    }
     // 3D: perspective and part proportions tween linearly within their limits (`interpolateSpatialPose`).
     if o.spatial.is_some() || next.spatial.is_some() {
         out.spatial = Some(Arc::new(crate::spatial::interpolate_pose(o, next, t)));

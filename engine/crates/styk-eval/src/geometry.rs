@@ -808,6 +808,7 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
     let has_spatial = rig_plan.is_some() && plan.spatial;
     let camera = if has_spatial { crate::spatial::Camera::of(obj, root) } else { None };
     let shape = obj.spatial.as_ref().and_then(|s| s.shape.as_ref());
+    let squash = obj.squash.filter(|_| has_spatial).map(|q| crate::squash::SquashMap::new(&q, root, crate::squash::figure_box(fig), figure_angle, scale, obj.image_text_flags));
     let mut frames: Vec<Option<crate::rig::SpatialFrame>> = if has_spatial { vec![None; n] } else { Vec::new() };
     let mut depths: Vec<crate::spatial::JointDepth> = if has_spatial { vec![Default::default(); n] } else { Vec::new() };
     let mut authored: Vec<f64> = if has_spatial { vec![f64::NAN; n] } else { Vec::new() };
@@ -841,6 +842,7 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
                 lengths: obj.lengths.as_deref(),
                 camera,
                 shape,
+                squash,
             };
             let joint = |id: u32| -> Option<[f64; 2]> {
                 if id == 0 {
@@ -1161,6 +1163,7 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
             joint: &joint,
             colors: fig.mesh_colors.iter().map(|&c| object_rgb(c, obj.color, obj.color_transition.as_deref())).collect(),
             face: obj.face.as_deref(),
+            squash,
         };
         if let Some(mut mesh) = crate::spatial::evaluate_mesh(mesh_plan, &|i| frames.get(i).copied().flatten(), context) {
             let mut levels: Vec<f64> = items.iter().map(|it| it.z).collect();

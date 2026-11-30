@@ -893,6 +893,8 @@ pub struct MeshContext<'a> {
     pub colors: Vec<[u8; 3]>,
     /// The pose's 2D face values (StykNowdz `_stykFace`), for a mesh with a face.
     pub face: Option<&'a crate::face::FaceValues>,
+    /// The whole figure's squash and stretch on screen (StykNowdz `_stykSquash`), before perspective.
+    pub squash: Option<crate::squash::SquashMap>,
 }
 
 /// `evaluateSpatialMeshSteps(plan, frames, context)`: skins and projects the
@@ -900,7 +902,7 @@ pub struct MeshContext<'a> {
 /// near plane. `frame(i)` is the spatial frame of segment `i`. `None` when a
 /// bone was not evaluated.
 pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, context: MeshContext<'_>) -> Option<MeshGeometry> {
-    let MeshContext { root, scale, figure_angle, mirror, camera, joint, colors, face } = context;
+    let MeshContext { root, scale, figure_angle, mirror, camera, joint, colors, face, squash } = context;
     let bones: Vec<Bone> = plan.bones.iter().map(|&i| frame(i as usize).map(|f| Bone::of(&f, plan.views))).collect::<Option<_>>()?;
     let (o, bx, by) = (joint(plan.basis[0]), joint(plan.basis[1]), joint(plan.basis[2]));
     let n = plan.vertices;
@@ -957,8 +959,10 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
             custom_view[v * 3 + 1] = nx * sn + ny * sign * cs;
             custom_view[v * 3 + 2] = nz;
         }
-        let x = root[0] + (point[0] * cs - point[1] * sign * sn) * scale;
-        let y = root[1] + (point[0] * sn + point[1] * sign * cs) * scale;
+        let [x, y] = {
+            let flat = [root[0] + (point[0] * cs - point[1] * sign * sn) * scale, root[1] + (point[0] * sn + point[1] * sign * cs) * scale];
+            squash.map_or(flat, |q| q.map(flat))
+        };
         let (sx, sy, d);
         match &camera {
             Some(camera) => {
@@ -1505,7 +1509,7 @@ mod tests {
         };
         let identity = frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0);
         let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
-        evaluate_mesh(&plan, &|_| Some(identity), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None }).unwrap()
+        evaluate_mesh(&plan, &|_| Some(identity), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None }).unwrap()
     }
 
     #[test]

@@ -22,7 +22,8 @@ StykAnimate 1.3 moved the document, editing, drawing and exports from JavaScript
 | Toon outlines and shadows on the stage, per-point line weight (tapered outlines), custom normals | Done: `styk-eval/src/spatial.rs` (`ToonPlan`, shadow cut), `styk-eval/src/drawlist/mod.rs`, `styk-render/src/prim.wgsl`, `styk-raster/src/frame.rs` (textured faces in shadow); outlines and line weight are 3D Nowdz's export, already here | 5 |
 | Face rigs: the badge, 2D face drawings, expression swaps | Done: `styk-edit/src/face.rs` (commands), `styk-eval/src/face.rs` (tween, decals), `drawlist/mod.rs`, `prim.wgsl`, `styk-raster/src/frame.rs`; reads in `src/editor-face.mjs` (docs/FACE-RIG.md) | 6 |
 | Make 3D, Make free 3D joint, Make whole group 3D | Done: `styk-edit/src/make_3d.rs`, `styk-edit/src/make_3d_group.rs`, curved bones in `styk-eval/src/rig.rs` and `geometry.rs`, the shared-control and Figure rotation rules in `styk-edit/src/spatial.rs`; the menu is `src/make-3d-ui.mjs`, the reads `src/editor-make-3d.mjs` | 7 |
-| Squash and stretch, IK, Builder branches, the tweener | `src/editor-squash.mjs`, `src/squash.mjs`, `src/editor-ik.mjs`, `src/rig-constraints.mjs`, `src/spatial-projection.mjs` | 7 |
+| Squash and stretch | Done: `styk-eval/src/squash.rs` (drawn on screen before perspective), `styk-edit/src/squash.rs` (`setSquash`, `resetSquash`, `setPartSquash`); reads in `src/editor-squash.mjs` | 7 |
+| IK, Builder branches, the tweener | `src/editor-ik.mjs`, `src/rig-constraints.mjs`, `src/spatial-projection.mjs` | 7 |
 | Movieclip join repair when opening a file | `src/movieclip-join-repair.mjs`, `src/editor-load.mjs`, `src/editor-movieclips.mjs` | 7 |
 | Hue and Invert in Color grading, camera wobble, Stick Nodes filters | `src/vfx*.mjs`, `src/editor-load.mjs`, `src/sticknodes/filters.mjs` | 8 |
 | Paint texture and its Model preview | `src/app.mjs` on `main` (Paint texture), `src/modeler/model-preview.mjs` | 9 |

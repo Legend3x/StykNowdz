@@ -406,6 +406,8 @@ pub struct Object {
     pub origin: Option<Arc<crate::origin::PoseOrigin>>,
     /// `_stykFace` (StykNowdz): the 2D face's values on this pose ([`crate::face`]).
     pub face: Option<Arc<crate::face::FaceValues>>,
+    /// `_stykSquash` (StykNowdz): the whole figure's squash and stretch on screen ([`crate::squash`]).
+    pub squash: Option<crate::squash::Squash>,
 }
 
 /// `color_transition` of a pose (`objectColor` of the recorded editor): each colour is

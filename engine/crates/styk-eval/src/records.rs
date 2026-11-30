@@ -1235,6 +1235,15 @@ fn tween_record(o: &Value, next: &Value, source: &crate::doc::Object, out: &crat
             }
         }
     }
+    // `interpolateSquash` (StykNowdz): written whenever either key has one; rest leaves it out.
+    if o.get("_stykSquash").is_some_and(Value::truthy) || next.get("_stykSquash").is_some_and(Value::truthy) {
+        match &out.squash {
+            Some(squash) => record.set("_stykSquash", crate::squash::record(squash)),
+            None => {
+                record.remove("_stykSquash");
+            }
+        }
+    }
     if let Some(stacks) = o.get("_stykVfx").filter(|v| v.truthy()) {
         record.set("_stykVfx", vfx_record(stacks, next.get("_stykVfx"), source.vfx.as_deref(), out.vfx.as_deref()));
     }

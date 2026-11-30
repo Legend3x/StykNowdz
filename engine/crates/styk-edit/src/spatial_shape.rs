@@ -53,7 +53,7 @@ fn spatial_camera(object: &Value) -> Obj {
 }
 
 /// `spatialShape(object, id)`: `{width: 1, taper: 0, ...shape[id]}`.
-fn spatial_shape(object: &Value, id: u32) -> Obj {
+pub(crate) fn spatial_shape(object: &Value, id: u32) -> Obj {
     let mut shape = Obj::new();
     shape.set("width", Value::Num(1.0));
     shape.set("taper", Value::Num(0.0));

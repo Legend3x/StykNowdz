@@ -711,6 +711,8 @@ pub struct Context<'a> {
     pub camera: Option<crate::spatial::Camera>,
     /// The pose's part proportions by bone handle (`_stykSpatial.shape`).
     pub shape: Option<&'a std::collections::BTreeMap<u32, crate::doc::SpatialShape>>,
+    /// The whole figure's squash and stretch on screen (StykNowdz); inverse kinematics evaluates without it.
+    pub squash: Option<crate::squash::SquashMap>,
 }
 
 /// `createRigEvaluation(...).evaluate(i, input, joints)`.
@@ -988,7 +990,19 @@ fn evaluate_spatial(ctx: &Context, states: &[Option<State>], sp: &Spatial, seg: 
     // The figure's rotation, scale and reflection, then the pose's perspective. The
     // second value is the point before perspective (`rawPoint`).
     let project = |p: [f64; 3]| -> ([f64; 2], Option<[f64; 3]>) {
-        let flat = [root[0] + (p[0] * cs - p[1] * sign * sn) * scale, root[1] + (p[0] * sn + p[1] * sign * cs) * scale];
+        let unsquashed = [root[0] + (p[0] * cs - p[1] * sign * sn) * scale, root[1] + (p[0] * sn + p[1] * sign * cs) * scale];
+        // Squash and stretch shapes the figure on screen, before perspective. Without perspective the joint keeps its
+        // unsquashed place as its raw point, so editing works on the pose itself.
+        let flat = match &ctx.squash {
+            Some(squash) => {
+                let flat = squash.map(unsquashed);
+                if ctx.camera.is_none() {
+                    return (flat, Some([unsquashed[0], unsquashed[1], p[2] * scale]));
+                }
+                flat
+            }
+            None => unsquashed,
+        };
         match &ctx.camera {
             Some(camera) => {
                 let raw = [flat[0], flat[1], p[2] * scale];

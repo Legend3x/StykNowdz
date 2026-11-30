@@ -212,7 +212,7 @@ impl Editor {
             Some(id) => assembly_slots(&objects, id)?,
             None => Vec::new(),
         };
-        let styk = |key: &str| self.report.path(&["_styk", key]).filter(Value::truthy);
+        let styk = |key: &str| self.report.path(&["_styk", key]).filter(|v| v.truthy());
         let sources = styk("frameSources").is_some_and(|s| s.as_obj().is_some_and(|o| o.iter().next().is_some()));
         if styk("movieclipSource").is_some() || styk("layerSheet").is_some() || sources {
             return Ok((slots, Some("errors.spatialConvert.groupMake3DNeedsAPlainKeyframeAnimation")));

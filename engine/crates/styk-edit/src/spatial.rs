@@ -90,6 +90,8 @@ pub(crate) struct Context {
     pub raws: Vec<Option<[f64; 3]>>,
     /// The pose's part proportions.
     pub shape: Option<std::collections::BTreeMap<u32, styk_eval::doc::SpatialShape>>,
+    /// The whole figure's squash and stretch on screen (StykNowdz `_stykSquash`).
+    pub squash: Option<styk_eval::squash::SquashMap>,
 }
 
 /// A 3D bone drag from its fixed start (`_spatialGesture(kind)`), or a mechanism's track.
@@ -290,6 +292,9 @@ impl Editor {
         let ends = geometry.map(|g| g.ends.clone()).unwrap_or_default();
         let raws = (0..figure.segments.len()).map(|i| geometry.and_then(|g| g.spatial.as_ref()).and_then(|s| s.depths.get(i)).and_then(|d| d.raw)).collect();
         let shape = evaluated.spatial.as_ref().and_then(|s| s.shape.clone());
+        let mirror = object.get("image_text_flags").is_some_and(Value::truthy);
+        let figure_angle = styk_eval::ik::figure_angle(&figure, evaluated);
+        let squash = evaluated.squash.map(|q| styk_eval::squash::SquashMap::new(&q, root, styk_eval::squash::figure_box(&figure), figure_angle, scale, mirror));
         let angles = match solved {
             Some(solved) => solved.get(&id).map(|s| s.solution.angles.clone()),
             None => {
@@ -306,8 +311,9 @@ impl Editor {
         let angles = angles.unwrap_or_else(|| (0..figure.segments.len().max(object.get("angles").and_then(Value::array_len).unwrap_or(0))).map(|i| number_at(&object, "angles", i)).collect());
         Some(Context {
             slot,
-            figure_angle: styk_eval::ik::figure_angle(&figure, evaluated),
-            mirror: object.get("image_text_flags").is_some_and(Value::truthy),
+            figure_angle,
+            mirror,
+            squash,
             object,
             figure,
             frames,
@@ -723,6 +729,15 @@ impl Editor {
         if !x.is_finite() || !y.is_finite() {
             return Ok(false);
         }
+        // A squashed figure (StykNowdz) poses as the pose has it: without perspective its joints' raw points are
+        // unsquashed, so the pointer is taken back the same way.
+        let (x, y) = match context.squash.filter(|_| context.camera.is_none()) {
+            Some(squash) => {
+                let [x, y] = squash.invert([x, y]);
+                (x, y)
+            }
+            None => (x, y),
+        };
         let flag = |key: &str| options.get(key).is_some_and(Value::truthy);
         let mut anchor = options.get("anchor").filter(|a| a.truthy()).map(|a| [a.get("x").and_then(Value::as_f64).unwrap_or(f64::NAN), a.get("y").and_then(Value::as_f64).unwrap_or(f64::NAN)]);
         if bone.motion.is_some() {

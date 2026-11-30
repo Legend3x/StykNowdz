@@ -147,6 +147,7 @@ impl<'a> RigContext<'a> {
                         // Inverse kinematics solves before perspective (`project: false`).
                         camera: None,
                         shape: group.object.spatial.as_ref().and_then(|s| s.shape.as_ref()),
+                        squash: None,
                     };
                     let joint = |id: u32| points.get(skeleton, if id != 0 { *group.ids.get(&id)? } else { group.root_id });
                     let p = crate::rig::evaluate(&context, &mut scratch.states, index as usize, input, &joint);
@@ -166,6 +167,7 @@ impl<'a> RigContext<'a> {
                         lengths: pose.lengths,
                         camera: None,
                         shape: pose.shape,
+                        squash: None,
                     };
                     let joint = |id: u32| points.get(skeleton, id);
                     crate::rig::evaluate(&context, states, i, input, &joint)

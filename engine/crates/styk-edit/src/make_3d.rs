@@ -352,7 +352,9 @@ pub(crate) fn make_pose(object: &mut Value, source_first_angle: f64, made: &Made
 
 /// `sharedControlBones(figure)`: bones whose turn / tilt controls another bone also uses.
 pub(crate) fn shared_control_bones(segments: &[Value]) -> HashSet<i64> {
-    let bone = |s: &Value| s.path(&["_stykRig", "spatial"]).filter(|r| r.get("origin").is_some_and(Value::truthy) && !r.get("motion").is_some_and(Value::truthy));
+    fn bone(s: &Value) -> Option<&Value> {
+        s.path(&["_stykRig", "spatial"]).filter(|r| r.get("origin").is_some_and(Value::truthy) && !r.get("motion").is_some_and(Value::truthy))
+    }
     let mut uses: HashMap<i64, usize> = HashMap::new();
     for s in segments {
         if let Some(r) = bone(s) {
@@ -431,7 +433,7 @@ fn free_joint_definition(figure: &Value, index: usize) -> Result<(Value, Vec<Val
 }
 
 impl Editor {
-    fn selected_definition(&self) -> Result<Option<(usize, Value, Value)>, EditError> {
+    fn make_3d_definition(&self) -> Result<Option<(usize, Value, Value)>, EditError> {
         let Some((_, object)) = self.object()? else { return Ok(None) };
         let Some((index, figure)) = self.topology_figure()? else { return Ok(None) };
         Ok(Some((index, figure, object)))
@@ -439,7 +441,7 @@ impl Editor {
 
     /// `make3DRefusal()`: why the selected figure can't be made 3D, or `null`.
     pub(crate) fn make_3d_refusal(&self) -> Result<Option<&'static str>, EditError> {
-        let Some((_, figure, object)) = self.selected_definition()? else { return Ok(Some("errors.spatialConvert.selectAFigureToMake3D")) };
+        let Some((_, figure, object)) = self.make_3d_definition()? else { return Ok(Some("errors.spatialConvert.selectAFigureToMake3D")) };
         if self.report.path(&["_styk", "movieclipSource"]).is_some_and(Value::truthy) {
             return Ok(Some("errors.spatialConvert.movieclipsAndDrawingsCannotBeMade3D"));
         }
@@ -467,7 +469,7 @@ impl Editor {
             Some(v) => v.as_f64().unwrap_or(f64::NAN),
         };
         let free: Option<HashSet<i64>> = options.and_then(|o| o.get("freeJoints")).and_then(Value::numbers).map(|ids| ids.into_iter().map(|id| id as i64).collect());
-        let (_, source, _) = self.selected_definition()?.ok_or_else(|| invalid("errors.spatialConvert.selectAFigureToMake3D"))?;
+        let (_, source, _) = self.make_3d_definition()?.ok_or_else(|| invalid("errors.spatialConvert.selectAFigureToMake3D"))?;
         let type_id = source.get("figure_type_id").cloned().unwrap_or(Value::Null);
         let joint = self.selection.joint;
         let selected = (joint >= 0).then(|| segments_of(&source).get(joint as usize).map(id_of)).flatten();
@@ -508,7 +510,7 @@ impl Editor {
 
     /// `canMakeFree3DJoint()`: the selected 3D joint shares its turn / tilt controls.
     pub(crate) fn can_make_free_3d_joint(&self) -> Result<bool, EditError> {
-        let Some((_, figure, object)) = self.selected_definition()? else { return Ok(false) };
+        let Some((_, figure, object)) = self.make_3d_definition()? else { return Ok(false) };
         if uid(&object).is_some_and(|u| self.layer_locked(u)) || self.selection.joint < 0 {
             return Ok(false);
         }
@@ -525,7 +527,7 @@ impl Editor {
         if !self.can_make_free_3d_joint()? {
             return Err(invalid("errors.spatialConvert.thisJointAlreadyTurnsFreelyIn3D"));
         }
-        let (_, figure, _) = self.selected_definition()?.unwrap();
+        let (_, figure, _) = self.make_3d_definition()?.unwrap();
         let type_id = figure.get("figure_type_id").cloned().unwrap_or(Value::Null);
         let index = self.selection.joint as usize;
         let (bone, added, rest_turn, rest_tilt) = free_joint_definition(&figure, index)?;
