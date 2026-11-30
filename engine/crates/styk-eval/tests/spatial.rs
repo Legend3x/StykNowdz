@@ -46,6 +46,42 @@ fn describe(report: &Report) -> String {
     report.bad_frames.iter().map(|frame| format!("tick {}:\n  {}", frame.tick, frame.problems.join("\n  "))).collect::<Vec<_>>().join("\n")
 }
 
+/// Fixtures recorded before a deliberate change in what the editor draws, with the reason. Each must still differ only
+/// in the way the change explains, and must still differ (or the change is gone).
+const CHANGED_ON_PURPOSE: &[(&str, &str)] = &[(
+    "mesh-proportions",
+    "StykNowdz skins points shared by several bones with dual quaternions even while a bone stretches (stretch blended \
+     in bind space, docs/engine/spatial.md); the recording used the old linear blend there",
+)];
+
+/// The mesh points bound to more than one bone, in any figure of a fixture.
+fn shared_points(name: &str) -> std::collections::HashSet<usize> {
+    let document = json(&folder().join(format!("{name}.json")));
+    let mut shared = std::collections::HashSet::new();
+    for figure in document.get("figure_types").and_then(Value::as_arr).into_iter().flatten() {
+        let Some(weights) = figure.get("_styk").and_then(|s| s.get("spatialMesh")).and_then(|m| m.get("weights")).and_then(Value::numbers) else { continue };
+        shared.extend((0..weights.len() / 4).filter(|&v| weights[v * 4 + 1] > 0.0));
+    }
+    shared
+}
+
+/// A fixture changed on purpose: its joints match, and every difference is a mesh point (or its depth) shared by
+/// several bones, and there is one.
+fn differs_only_at_shared_points(name: &str, report: &Report) {
+    assert_eq!(report.mismatched_joints, 0, "{name}: joints differ\n{}", describe(report));
+    let shared = shared_points(name);
+    let mut seen = 0;
+    for problem in report.bad_frames.iter().flat_map(|frame| &frame.problems) {
+        let detail = problem.split_once(": ").map_or(problem.as_str(), |(_, d)| d);
+        for piece in detail.split("; ") {
+            let index = piece.strip_prefix("mesh vertex ").or_else(|| piece.strip_prefix("mesh depth ")).and_then(|rest| rest.split(' ').next()?.parse::<usize>().ok());
+            assert!(index.is_some_and(|v| shared.contains(&v)), "{name}: a difference the change does not explain: {piece}");
+            seen += 1;
+        }
+    }
+    assert!(seen > 0, "{name}: matches its recording again: is the change gone? Then remove it from CHANGED_ON_PURPOSE");
+}
+
 #[test]
 fn every_fixture_evaluates_like_the_editor() {
     let names = fixtures();
@@ -59,15 +95,19 @@ fn every_fixture_evaluates_like_the_editor() {
         let report = parity::compare(&prepared, &reference);
         assert!(report.frames > 0 && report.joints > 0 && report.primitives > 0, "{name}: an empty reference");
         assert!(report.total_ticks.is_none(), "{name}: timeline length {:?}", report.total_ticks);
-        assert!(
-            report.matches(),
-            "{name}: {} of {} primitives and {} of {} joints differ\n{}",
-            report.mismatched_primitives,
-            report.primitives,
-            report.mismatched_joints,
-            report.joints,
-            describe(&report)
-        );
+        if CHANGED_ON_PURPOSE.iter().any(|(changed, _)| changed == name) {
+            differs_only_at_shared_points(name, &report);
+        } else {
+            assert!(
+                report.matches(),
+                "{name}: {} of {} primitives and {} of {} joints differ\n{}",
+                report.mismatched_primitives,
+                report.primitives,
+                report.mismatched_joints,
+                report.joints,
+                describe(&report)
+            );
+        }
         // What the comparison covered: depth-tested faces of meshes and of native surfaces.
         for frame in reference.get("frames").and_then(Value::as_arr).expect("frames") {
             let scene = build(&prepared.doc, &prepared.evaluate(frame.get("tick").and_then(Value::as_f64).expect("tick")));

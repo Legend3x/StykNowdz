@@ -180,6 +180,12 @@ reach the near-plane clip. 120 recorded spatial pose tweens match bit for
 bit. Records: 512 recorded ticks of every editor-built fixture are produced and
 byte-identical, 102 of them spatial (34 with a tweened 3D pose).
 
+One fixture differs on purpose: `mesh-proportions` was recorded with points
+shared by several bones blended linearly while a bone stretched, and StykNowdz
+keeps dual quaternions there (step 4 above). The test lists it in
+`CHANGED_ON_PURPOSE` with that reason and requires its joints to match and every
+difference to be a point shared by several bones.
+
 **Renderers**: a scene with a depth run, a later record and a second run holds the GPU
 and the CPU to the same pixels (`styk-render/tests/depth.rs`, `styk-raster/tests/depth.rs`);
 the GPU test is skipped where no adapter exists. Engine GPU against engine CPU
