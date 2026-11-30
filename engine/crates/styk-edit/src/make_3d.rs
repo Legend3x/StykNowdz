@@ -607,8 +607,8 @@ mod tests {
         let segments = segments_of(&made.figure);
         assert_eq!(segments[0].get("name").and_then(Value::as_str), Some("Figure rotation"));
         assert_eq!(segments.len(), 1 + 4 + made.added);
-        // Siblings (Head, Left, Right share the torso) and named limbs get their own pair: Head, Left, Right.
-        assert_eq!(made.added, 4 + 3 * 2);
+        // Siblings (Head, Left, Right share the torso) and named limbs (Torso, Head) get their own pair.
+        assert_eq!(made.added, 4 + 4 * 2);
         for (i, s) in segments_of(&source).iter().enumerate() {
             let copy = &segments[i + 1];
             assert_eq!(id_of(copy), id_of(s));
@@ -621,7 +621,7 @@ mod tests {
         let tip_z = |i: usize| segments[i].path(&["_stykRig", "spatial", "tip"]).and_then(|t| t.numbers()).unwrap()[2];
         assert!(tip_z(2) > tip_z(4), "the head (z 4) is in front of the left arm (z 1)");
         let shared = shared_control_bones(&segments);
-        assert!(shared.is_empty(), "the torso is a root part, the rest have their own pairs: {shared:?}");
+        assert!(shared.is_empty(), "every part has its own pair: {shared:?}");
         assert!(refusal(&made.figure).is_some(), "already 3D");
         assert!(figure_rotation(&made.figure).is_some());
     }
@@ -640,9 +640,9 @@ mod tests {
         let lengths = object.get("lengths").and_then(Value::numbers).unwrap();
         assert_eq!(lengths[0], 0.0);
         assert!((lengths[1] - 40.0 * made.ratios[0]).abs() < 1e-9);
-        // Every part shares the rest pair; a free joint gets its own.
+        // Every part shares the rest pair (the torso hangs from Figure rotation); a free joint gets its own.
         let segments = segments_of(&made.figure);
-        assert_eq!(shared_control_bones(&segments).len(), 3);
+        assert_eq!(shared_control_bones(&segments).len(), 4);
         let (bone, added, _, _) = free_joint_definition(&made.figure, 2).unwrap();
         assert_eq!(added.len(), 2);
         assert_eq!(number(bone.path(&["_stykRig", "spatial"]).unwrap(), "turn") as i64, id_of(&added[0]));

@@ -67,13 +67,14 @@ pub(super) fn pose_choice(segment: &Value) -> Result<(), EditError> {
     Ok(())
 }
 
-/// `validateControlMetadata(segment)` (src/rig-control-details.mjs).
+/// `validateControlMetadata(segment)` (src/rig-control-details.mjs): a detail control, or a face control (StykNowdz's
+/// face bones, shown from the head's face badge).
 pub(super) fn control_metadata(segment: &Value) -> Result<(), EditError> {
     let control = segment.get("_stykControl");
     if missing(control) {
         return Ok(());
     }
-    if !is_record(control) || entries(control).iter().any(|(key, _)| &**key != "level") || text(get(control, "level")) != Some("detail") {
+    if !is_record(control) || entries(control).iter().any(|(key, _)| &**key != "level") || !matches!(text(get(control, "level")), Some("detail" | "face")) {
         return fail("errors.rigConstraints.invalidRigBehavior");
     }
     Ok(())

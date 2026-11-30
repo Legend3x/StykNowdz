@@ -104,7 +104,7 @@ test('a plain drag on a shared joint bends it in its own plane', () => {
   const g = e.geometry.objects.get(0), s = g.segments[index(e, 4)];
   const a = .4, dx = s.end.x - s.start.x, dy = s.end.y - s.start.y;
   const target = {x: s.start.x + dx * Math.cos(a) - dy * Math.sin(a), y: s.start.y + dx * Math.sin(a) + dy * Math.cos(a)};
-  e.beginDrag('Pose'); e.poseSpatialJoint(target.x, target.y); e.commitDrag();
+  e.beginDrag('Pose'); e.poseJoint(target.x, target.y); e.commitDrag();
   const end = e.geometry.objects.get(0).segments[index(e, 4)].end;
   near(end.x, target.x, .05); near(end.y, target.y, .05);
   assert.equal(sharedControlBones(e.figure).has(4), true, 'still shared, controls untouched');

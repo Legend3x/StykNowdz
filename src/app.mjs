@@ -4187,7 +4187,7 @@ function toggleFigureJoin() {
   viewport.focus({preventScroll: true});
 }
 const actions = {
-  ...make3D.actions,
+  "make-3d": () => make3D.actions["make-3d"](), "make-free-3d-joint": () => make3D.actions["make-free-3d-joint"](), "make-group-3d": () => make3D.actions["make-group-3d"](),
   'join-figure': toggleFigureJoin,
   /** A follow clip for the selected figures from the playhead, opened in Camera → Motion. */
   'camera-follow': () => {

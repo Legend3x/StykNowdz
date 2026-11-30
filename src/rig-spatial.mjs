@@ -25,7 +25,7 @@ export function validateSpatial(s,reference,dependencies,segments,ids){
     for(const b of s.bindings){if(!b||Object.keys(b).some(k=>!['joint','weight'].includes(k))||!Number.isFinite(b.weight)||b.weight<=0||b.weight>1||seen.has(b.joint))throw messageError(new Error(''), "errors.rigSpatial.skinWeightsMustUseDistinctJointsAndPositive", {});ref(b.joint,'Skin binding',true);if(!b.joint)throw messageError(new Error(''), "errors.rigSpatial.bindSkinToAnArticulatedJoint", {});seen.add(b.joint);sum+=b.weight;}
     if(Math.abs(sum-1)>1e-6)throw messageError(new Error(''), "errors.rigSpatial.skinWeightsMustAddUpToOne", {});
   }else{
-    if(Object.keys(s).some(k=>!['parent','turn','pitch','origin','tip','motion'].includes(k))||!vector(s.origin)||!vector(s.tip))throw messageError(new Error(''), "errors.rigSpatial.anArticulatedJointNeedsARestOriginAnd", {});
+    if(Object.keys(s).some(k=>!['parent','turn','pitch','origin','tip','motion','curve'].includes(k))||!vector(s.origin)||!vector(s.tip)||s.curve!==undefined&&(s.curve!==true||s.motion!==undefined))throw messageError(new Error(''), "errors.rigSpatial.anArticulatedJointNeedsARestOriginAnd", {});
     if(s.motion!==undefined){
       const m=s.motion,limit=m?.type==='hinge'?2*Math.PI:1e6;
       if(!m||typeof m!=='object'||Array.isArray(m)||Object.keys(m).some(k=>!['type','min','max','axis','driver'].includes(k))||!['slide','hinge'].includes(m.type)||![m.min,m.max].every(v=>Number.isFinite(v)&&Math.abs(v)<=limit)||m.min>m.max||
