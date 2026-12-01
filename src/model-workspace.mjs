@@ -4,18 +4,22 @@
  * docs/BLENDER-LITE.md, docs/FACE-RIG.md; what of it still waits for the Rust engine: docs/RUST-PORT.md. */
 import {t as interfaceText} from './localization.mjs';
 import {messageTuple} from './localization-bindings.mjs';
-import {encodeDrawingPNG} from './drawing-png.mjs';
+import {encodeDrawingPNG, decodeDrawingPNGBytes} from './drawing-png.mjs';
+import {pictureTiles} from './drawing-tiles.mjs';
+import {createBlankDocument} from './startup-document.mjs';
 
 /** `app`: the editor and state, the project tabs, the live builder mode and drawing controller (getters), and the
  * app's own actions (status, notify, toast, fail, pause, finishCurrentEdit, syncShell, requestRender, queueUI,
  * scheduleRecovery, saveNative, bandSession, selection, isLocked, invalidateHandles). */
-/** A picture's straight RGBA pixels at `width` × `height`: a PNG exactly as stored, anything else drawn through a canvas. */
+/** A picture's straight RGBA pixels at `width` × `height`: a PNG of that size exactly as stored, anything else drawn
+ * through a canvas. */
 async function picturePixels(src, width, height) {
-  const {dataUrlBytes} = await import("./modeler/uv.mjs");
-  const {decodeDrawingPNGBytes} = await import("./drawing-png.mjs");
-  const data = dataUrlBytes(src);
-  if (data?.mime === "image/png") {
-    try { const png = await decodeDrawingPNGBytes(data.bytes); if (png.width === width && png.height === height) return png.pixels; } catch { /* drawn below */ }
+  const png = /^data:image\/png;base64,/i.exec(src);
+  if (png) {
+    try {
+      const decoded = await decodeDrawingPNGBytes(Uint8Array.from(atob(src.slice(png[0].length)), c => c.charCodeAt(0)));
+      if (decoded.width === width && decoded.height === height) return decoded.pixels;
+    } catch { /* drawn below */ }
   }
   const bitmap = await createImageBitmap(await (await fetch(src)).blob());
   const canvas = new OffscreenCanvas(width, height), g = canvas.getContext("2d");
@@ -25,7 +29,7 @@ async function picturePixels(src, width, height) {
 
 /** The active drawing layer's first cel, made at the canvas's top left and given `pixels`, as one engine commit. */
 async function paintCel(editor, pixels, width, height) {
-  const {pictureTiles} = await import("./drawing-tiles.mjs"), tiles = pictureTiles(pixels, width, height);
+  const tiles = pictureTiles(pixels, width, height);
   if (!tiles.length) return;
   const target = editor.prepareDrawingCel({pixelsPerUnit: 1, world: {x: 0, y: 0}});
   editor.commitDrawingPixels(target, tiles, "Place texture");
@@ -212,7 +216,6 @@ export function createModelWorkspace(app) {
     // The model as 3D Nowdz kept it, for the Model preview (taken now, while its project is the open one).
     const previewModel = job.target.kind === "texture" && draftKey !== undefined ? modelDraftOf(draftKey)?.model : null;
     pause();
-    const {createBlankDocument} = await import("./startup-document.mjs");
     try {
       const {name, width, height} = job, editor = app.editor;
       if (!await app.openProject((session) => editor.load(createBlankDocument({canvas: {width, height}}), name, session))) { await reopenModel({draftKey, editing, typeId, origin}); return; }
