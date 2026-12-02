@@ -6,6 +6,10 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 ## [Unreleased]
 
+### Fixed
+
+- A texture painted the same on both sides of a 3D Nowdz model, like a pair of eyes, now shows the same on both sides. Press Update figure to fix a figure already in your animation.
+
 ## [1.7.0]
 
 StykAnimate 1.3, textured 3D models and a deep purple look

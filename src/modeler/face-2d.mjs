@@ -8,6 +8,7 @@
  * the face from those, sized to the head. Drawings come separately (they need a
  * canvas): see face-starter-art.mjs. */
 import {unwrapParts} from './unwrap.mjs';
+import {fanCorners} from './mesh.mjs';
 
 const FRONT = [0, .125, .75, .875], REST = [.77, 0, 1, 1]; // [u0, v0, u1, v1]
 
@@ -47,14 +48,15 @@ export function uvAtFront(target, x, y, textureId) {
   for (const fi of target.faces) {
     const f = target.mesh.faces[fi]; if (!f.uv || (textureId !== undefined && f.t !== textureId)) continue;
     if (facing(target.points, f) <= 0) continue;
-    const P = f.v.map(i => target.points[i]);
+    // The face's triangles as they are drawn (fanCorners), so a feature lands where it shows.
+    const o = fanCorners(target.mesh.verts, f.v), P = o.map(k => target.points[f.v[k]]);
     for (let k = 1; k + 1 < P.length; k++) {
       const a = P[0], b = P[k], c = P[k + 1];
       const d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]); if (Math.abs(d) < 1e-12) continue;
       const l0 = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / d, l1 = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / d, l2 = 1 - l0 - l1;
       if (l0 < -1e-6 || l1 < -1e-6 || l2 < -1e-6) continue;
       const z = l0 * a[2] + l1 * b[2] + l2 * c[2]; if (z <= bestZ) continue;
-      const ua = f.uv[0], ub = f.uv[k], uc = f.uv[k + 1];
+      const ua = f.uv[o[0]], ub = f.uv[o[k]], uc = f.uv[o[k + 1]];
       bestZ = z; best = [l0 * ua[0] + l1 * ub[0] + l2 * uc[0], l0 * ua[1] + l1 * ub[1] + l2 * uc[1]];
     }
   }

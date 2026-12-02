@@ -1076,7 +1076,8 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     const poly = pickPolygon(polys, x, y); if (!poly) return null;
     if (hitPart) hitPart.id = poly.item.partId;
     // Posed, the brush still paints the rest shape: the same spot of the same face (`shown`: the spot as drawn).
-    const mesh = shown ? poly.item.mesh : poly.item.restMesh ?? poly.item.mesh, f = poly.face, pts = poly.pts;
+    // poly.v: the face's points in the order its drawn triangles fan out, matching poly.pts.
+    const mesh = shown ? poly.item.mesh : poly.item.restMesh ?? poly.item.mesh, f = {v: poly.v ?? poly.face.v}, pts = poly.pts;
     // Screen-space barycentric weights on the face's fan, applied to its 3D corners.
     for (let i = 1; i + 1 < f.v.length; i++) {
       const a = pts[0], b = pts[i], c = pts[i + 1], d = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
@@ -2713,8 +2714,10 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   /** The spot on a face under the pointer (the nearest face that shows), for the knife: {face, local}. */
   function faceSpot(c, x, y) {
     let best = null;
-    c.p.mesh.faces.forEach((f, fi) => {
+    c.p.mesh.faces.forEach((face, fi) => {
       if (!c.front[fi] && !S.xray) return;
+      // Corners in the order the drawn triangles fan out, so the cut lands on the surface you see.
+      const f = {v: M.fanCorners(c.p.mesh.verts, face.v).map(k => face.v[k])};
       const pts = f.v.map(v => c.pts[v]); if (pts.some(q => !q.ok)) return;
       for (let i = 1; i + 1 < f.v.length; i++) {
         const a = pts[0], b = pts[i], d3 = pts[i + 1], d = (b.y - d3.y) * (a.x - d3.x) + (d3.x - b.x) * (a.y - d3.y);

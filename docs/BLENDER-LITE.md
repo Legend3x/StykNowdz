@@ -841,7 +841,14 @@ purity, rollback and a run of random edits validated after every step.
   stayed put and the model tore.)
 - The mesh: every visible part evaluated (transform, mirror, smooth),
   triangulated, colors reduced to the palette entries used, one named group per
-  part, skinned with up to four bones per point.
+  part, skinned with up to four bones per point. Faces split where `fanStart`
+  (`src/modeler/mesh.mjs`) says, by their shape and never by which corner is
+  listed first: a quad along its shorter diagonal, a larger face from its widest
+  corner, ties to the same corner of the twin across X. The 3D Nowdz view, the
+  brush, the knife, 2D face placement and glTF export split the same way, so a
+  texture painted symmetrically shows symmetrically. (Before this, every face
+  fanned from its first corner, and mirrored twins could split along opposite
+  diagonals, bending one side of a texture differently.)
 - Without a skeleton, the whole model follows one Body bone.
 - The model rides along as `_styk.modelSource`. **Edit 3D model** reopens it;
   **Update figure** rebuilds the definition reusing each joint's ID by name, so

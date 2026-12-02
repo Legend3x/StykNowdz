@@ -1,7 +1,7 @@
 /** 3D Nowdz viewport: orbit camera, projection and drawing on a 2D
  * canvas. Faces are lit from the camera and painted back to front; overlays
  * (grid, cage, bones, gizmos) draw on top. No app state lives here. */
-import {sub, dot, cross, normalize, add, scale, length, isOpenMesh} from './mesh.mjs';
+import {sub, dot, cross, normalize, add, scale, length, isOpenMesh, fanCorners} from './mesh.mjs';
 import {about, rotationAxis, transformPoint} from './matrix.mjs';
 import {toonLight, toonThreshold, shadowColor, inkColor} from '../toon-shading.mjs';
 import {vertexBatch} from './depth-pass.mjs';
@@ -184,7 +184,9 @@ export function paint(ctx, frame, items, {xray = false, wire = false, references
     mesh.faces.forEach((face, fi) => {
       // Textured faces get their own corner copies carrying the UVs (points are shared between faces).
       const image = textures && face.t !== undefined && face.uv?.length === face.v.length && !item.weights && !item.muted && face.ink === undefined ? textures.get(face.t) : null;
-      const pts = image ? face.v.map((i, k) => ({...projected[i], uv: face.uv[k]})) : face.v.map(i => projected[i]);
+      // Corners in the order the face's triangles fan out (as on the stage), decided on the rest shape so a pose never flips them.
+      const order = fanCorners((item.restMesh ?? mesh).verts, face.v), v = order.map(k => face.v[k]);
+      const pts = image ? order.map(k => ({...projected[face.v[k]], uv: face.uv[k]})) : v.map(i => projected[i]);
       if (pts.some(p => !p.ok)) return;
       const p0 = mesh.verts[face.v[0]];
       let n = [0, 0, 0];
@@ -193,7 +195,7 @@ export function paint(ctx, frame, items, {xray = false, wire = false, references
       const facing = dot(n, frame.toEye(p0));
       if (!xray && facing <= 0 && !twoSided) return;
       const z = pts.reduce((s, p) => s + p.z, 0) / pts.length;
-      polys.push({pts, z, n, facing, face, fi, item, image, side: smooth ? face.v.map(i => dot(smooth[i], toonDir) - cut) : null});
+      polys.push({pts, v, z, n, facing, face, fi, item, image, side: smooth ? v.map(i => dot(smooth[i], toonDir) - cut) : null});
     });
   }
   polys.sort((a, b) => a.z - b.z);
@@ -211,7 +213,7 @@ export function paint(ctx, frame, items, {xray = false, wire = false, references
     if (face.ink !== undefined) rgb = inkColor(rgb, face.ink);
     // Weights: blended from point to point and coloured per pixel (below); a muted part
     // (outside what the weight brush may paint) is one greyed colour, its points' average.
-    const blended = item.weights && !item.muted, corners = item.weights ? face.v.map(i => item.weights[i] ?? 0) : null;
+    const blended = item.weights && !item.muted, corners = item.weights ? poly.v.map(i => item.weights[i] ?? 0) : null;
     if (item.weights) rgb = weightRgb(corners.reduce((s, w) => s + w, 0) / corners.length);
     if (item.muted) rgb = rgb.map(v => v * .35 + 120 * .65);
     const light = .42 + .62 * Math.abs(dot(poly.n, light3));

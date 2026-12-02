@@ -270,10 +270,50 @@ export function vertexFaces(mesh) {
   return map;
 }
 
-/** Fan triangles of every face: [[a, b, c, faceIndex]]. Faces are convex in practice. */
+/** The corner a face's fan of triangles starts from (an index into `v`, the face's points in
+ * `verts`). It depends on the face's shape alone, never on which corner happens to be listed
+ * first, so a mirrored face splits as the mirror image of its twin and a texture painted
+ * symmetrically shows symmetrically: a quad splits along its shorter diagonal (as Blender's
+ * Beauty does), a larger face fans from its widest corner (a dent's corner, when it has one). */
+export function fanStart(verts, v) {
+  const n = v.length;
+  if (n < 4) return 0;
+  const P = i => verts[v[i % n]];
+  // A tie (a rectangle's equal diagonals, equal corners) goes to the highest corner, then the
+  // frontmost, then the one farthest from the middle: the same corner of the twin across X.
+  const key = i => { const p = P(i); return [p[1], p[2], Math.abs(p[0])]; };
+  const above = (i, j) => { const a = key(i), b = key(j); for (let k = 0; k < 3; k++) if (Math.abs(a[k] - b[k]) > 1e-9) return a[k] > b[k]; return false; };
+  if (n === 4) {
+    const d02 = length(sub(P(0), P(2))), d13 = length(sub(P(1), P(3)));
+    if (Math.abs(d02 - d13) > 1e-9 * Math.max(d02, d13)) return d13 < d02 ? 1 : 0;
+    let top = 0;
+    for (let i = 1; i < 4; i++) if (above(i, top)) top = i;
+    return top % 2;
+  }
+  const normal = [0, 0, 0];
+  for (let i = 0; i < n; i++) { const a = P(i), b = P(i + 1); normal[0] += (a[1] - b[1]) * (a[2] + b[2]); normal[1] += (a[2] - b[2]) * (a[0] + b[0]); normal[2] += (a[0] - b[0]) * (a[1] + b[1]); }
+  let best = 0, widest = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const toNext = sub(P(i + 1), P(i)), toPrev = sub(P(i + n - 1), P(i));
+    let angle = Math.atan2(dot(normal, cross(toNext, toPrev)) / (length(normal) || 1), dot(toNext, toPrev));
+    if (angle < 0) angle += 2 * Math.PI;
+    if (angle > widest + 1e-9) { widest = angle; best = i; } else if (angle > widest - 1e-9 && above(i, best)) best = i;
+  }
+  return best;
+}
+/** A face's corners (indices into `v`) in the order its fan of triangles uses: [k, k+1, …]. */
+export function fanCorners(verts, v) {
+  const k = fanStart(verts, v);
+  return v.map((_, i) => (i + k) % v.length);
+}
+
+/** Fan triangles of every face: [[a, b, c, faceIndex]], split where fanStart says. Faces are convex in practice. */
 export function triangulate(mesh) {
   const out = [];
-  mesh.faces.forEach((f, fi) => { for (let i = 1; i + 1 < f.v.length; i++) out.push([f.v[0], f.v[i], f.v[i + 1], fi]); });
+  mesh.faces.forEach((f, fi) => {
+    const o = fanCorners(mesh.verts, f.v);
+    for (let i = 1; i + 1 < o.length; i++) out.push([f.v[o[0]], f.v[o[i]], f.v[o[i + 1]], fi]);
+  });
   return out;
 }
 

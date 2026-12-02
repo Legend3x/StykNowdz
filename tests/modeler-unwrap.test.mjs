@@ -151,3 +151,24 @@ test('Unwrap lays a symmetric face out symmetric: pins its mirror image maps ont
     assert.ok(worst < .03, `${name}'s face: the halves differ by ${(worst * 100).toFixed(1)}% of the layout (it was 17.5% on Kettle with two pins on a diagonal)`);
   }
 });
+
+test('A mirrored face splits into triangles as the mirror image of its twin, wherever its corners are listed from', () => {
+  // A pair of eye faces as a model had them: the same quad on each side of X, listed from different corners.
+  // Fanned from the first corner, one split along each diagonal, so a symmetric texture showed differently on each side.
+  const right = [[0, .1979, -.2263], [0, .1746, -.1592], [.0935, .0792, -.1265], [.126, .0899, -.2288]];
+  const mirrored = p => [-p[0], p[1], p[2]];
+  const mesh = {verts: [...right, ...right.map(mirrored)], faces: [{v: [0, 1, 2, 3], c: 0}, {v: [7, 6, 5, 4].map((v, i, a) => a[(i + 2) % 4]), c: 0}]};
+  const twin = v => (v + 4) % 8, key = t => t.slice(0, 3).sort((a, b) => a - b).join();
+  const tris = M.triangulate(mesh), shown = new Set(tris.map(key));
+  for (const t of tris) assert.ok(shown.has(key(t.slice(0, 3).map(twin))), `triangle ${t.slice(0, 3)} has its mirror image`);
+  assert.ok(tris.some(t => t[3] === 0 && t.includes(1) && t.includes(3) && !(t.includes(0) && t.includes(2))), 'the quad splits along its shorter diagonal');
+  // Equal diagonals (a rectangle) still split as mirror images.
+  const rect = {verts: [[.2, 0, 0], [.6, 0, 0], [.6, 1, 0], [.2, 1, 0], [-.2, 0, 0], [-.6, 0, 0], [-.6, 1, 0], [-.2, 1, 0]], faces: [{v: [0, 1, 2, 3]}, {v: [7, 6, 5, 4]}]};
+  const rt = M.triangulate(rect), rs = new Set(rt.map(key));
+  for (const t of rt) assert.ok(rs.has(key(t.slice(0, 3).map(twin))), `rectangle triangle ${t.slice(0, 3)} has its mirror image`);
+  // A larger face with a dent fans from the dent's corner, so no triangle pokes outside it.
+  const dent = {verts: [[0, 0, 0], [2, 0, 0], [2, 2, 0], [1, .6, 0], [0, 2, 0]], faces: [{v: [0, 1, 2, 3, 4]}]};
+  const area = ([a, b, c]) => { const [A, B, C] = [a, b, c].map(i => dent.verts[i]); return (B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1]); };
+  assert.equal(M.fanStart(dent.verts, dent.faces[0].v), 3);
+  for (const t of M.triangulate(dent)) assert.ok(area(t) > 0, `triangle ${t.slice(0, 3)} keeps the face's winding`);
+});
