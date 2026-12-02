@@ -543,6 +543,44 @@ try {
     });
     assert.deepEqual({...result, steps: result.steps - setup.undo}, {swung: true, blocked: true, unchanged: true, steps: 0, back: true});
   });
+  await step('Pose: the weight brush paints the bent model where it is drawn, not where it rests', async () => {
+    const setup = await page.evaluate(async () => {
+      m.setMode('bones'); m.state.parts = new Set(); m.state.camera.target = [0, 1, 0]; m.state.camera.dist = 2.6; m.setView('front'); m.refresh(); await wait(50);
+      const {turnBone, axisAngle, poseFrames, posedBy, posedPoint} = await import('/src/modeler/pose.mjs'), {partWeights} = await import('/src/modeler/armature.mjs');
+      const M = await import('/src/modeler/mesh.mjs'), fore = m.model.bones.find(b => b.name === 'LowerArm.L');
+      button('Pose').click(); await wait(100);
+      // The forearm swung a quarter turn up, so where it is drawn is far from where it rests.
+      m.state.pose = turnBone(m.model, m.state.pose, fore.id, axisAngle([0, 0, 1], Math.PI / 2)); m.state.bones = new Set([fore.id]); m.state.cache.clear(); m.refresh(); await wait(100);
+      button('Paint weights').click(); await wait(50); preset('set'); m.state.brush.value = .5; m.state.brush.strength = 1; window.radiusWas = m.state.brush.radius; m.state.brush.radius = 30;
+      const box = document.querySelector('.modeler canvas').getBoundingClientRect(), {cameraFrame} = await import('/src/modeler/viewport.mjs');
+      const f = cameraFrame(m.state.camera, box.width, box.height), screen = p => { const q = f.project(p); return [box.left + q.x, box.top + q.y]; };
+      // The hand rides on the forearm: it is drawn up where the forearm points now.
+      const hand = m.model.bones.find(b => b.name === 'Hand.L'), frames = poseFrames(m.model, m.state.pose), along = t => hand.head.map((v, k) => v + (hand.tail[k] - v) * t), mid = along(.5);
+      // Every point of every part: where it is drawn now, on screen, and its forearm weight.
+      window.poseWeights = () => m.model.parts.flatMap(p => { const cage = M.transformMesh(p.mesh, M.objectMatrix(p)), skin = partWeights(m.model, cage, p, {cage: true});
+        return cage.verts.map((at, v) => { let w = 0; for (let k = 0; k < 4; k++) if (skin.bones[v * 4 + k] === fore.id) w += skin.weights[v * 4 + k];
+          return {w, drawn: screen(posedPoint(frames, skin, v, at)), rest: screen(at)}; }); });
+      window.poseStart = poseWeights();
+      return {at: screen(posedBy(frames, hand.id, mid)), rest: screen(mid), from: screen(posedBy(frames, hand.id, along(.2))), to: screen(posedBy(frames, hand.id, along(.8))), undo: m.state.undo.length};
+    });
+    assert.ok(Math.hypot(setup.at[0] - setup.rest[0], setup.at[1] - setup.rest[1]) > 60, 'the hand is drawn well away from its rest place');
+    // A stroke along the drawn hand.
+    await page.mouse.move(...setup.from); await page.mouse.down(); await page.mouse.move(...setup.to, {steps: 12}); await page.mouse.up();
+    const result = await page.evaluate(async ({from, to}) => {
+      await wait(100);
+      // (Set to a half: whatever earlier steps left on the forearm, a painted point changes.)
+      const now = poseWeights(), changed = now.filter((p, i) => Math.abs(p.w - poseStart[i].w) > 1e-4);
+      // How far a point is drawn from the stroke's line: within the brush's 30 px, give or take a pixel.
+      const off = ([x, y]) => { const dx = to[0] - from[0], dy = to[1] - from[1], t = Math.max(0, Math.min(1, ((x - from[0]) * dx + (y - from[1]) * dy) / (dx * dx + dy * dy))); return Math.hypot(x - from[0] - dx * t, y - from[1] - dy * t); };
+      const far = changed.filter(p => off(p.drawn) > 32).length;
+      const steps = m.state.undo.length; press('z', {ctrlKey: true}); await wait(100);
+      m.state.brush.radius = radiusWas; button('Stop painting')?.click(); await wait(50); button('Stop posing')?.click(); await wait(100);
+      return {changed: changed.length, far, steps};
+    }, setup);
+    assert.ok(result.changed > 0, `points under the brush were painted (${JSON.stringify(result)})`);
+    assert.equal(result.far, 0, `and only points drawn under it (${JSON.stringify(result)})`);
+    assert.equal(result.steps - setup.undo, 1);
+  });
   await step('Preserve volume: unticking it is one undo step, changes the Pose preview, and reaches the stage mesh', async () => {
     const result = await page.evaluate(async () => {
       m.setMode('bones'); m.refresh(); await wait(50);

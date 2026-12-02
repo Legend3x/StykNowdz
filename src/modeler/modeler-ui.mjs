@@ -26,7 +26,7 @@ import {startStroke, startDab, paintPoint, pointsAround, dabAverage, weightAt, c
 import {remapStoredWeights, normalizeStoredWeights, setStoredWeights, clearStoredWeights, storedWeights} from './weight-manager.mjs';
 import {pointerSample, spacedDabs, facesViewer, smearSource} from './paint-stroke.mjs';
 import {autoNormalizeOn, isGroupLocked, setGroupLock, vertexGroups, groupOf, groupName, addGroup, renameGroup, removeGroup} from './vertex-groups.mjs';
-import {poseFrames, posedBy, posedMesh, turnBone, axisAngle, isPosed} from './pose.mjs';
+import {poseFrames, posedBy, posedMesh, posedPoint, turnBone, axisAngle, isPosed} from './pose.mjs';
 import {defaultCamera, cameraFrame, VIEWS, paint, pickPolygon, insidePolygon, segmentPixelDistance, VIEW_COLORS, openOf, referenceCorners} from './viewport.mjs';
 import {createDepthPass} from './depth-pass.mjs';
 import * as X from './matrix.mjs';
@@ -1072,11 +1072,11 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     || activeGroup() !== null && !isGroupLocked(model, S.group));
   /** The surface point under the pointer (on the shown, smoothed shape), or null; `hitPart`
    * learns which part it is on. */
-  function surfaceAt(x, y, hitPart = null, polys = S.polys) {
+  function surfaceAt(x, y, hitPart = null, polys = S.polys, {shown = false} = {}) {
     const poly = pickPolygon(polys, x, y); if (!poly) return null;
     if (hitPart) hitPart.id = poly.item.partId;
-    // Posed, the brush still paints the rest shape: the same spot of the same face.
-    const mesh = poly.item.restMesh ?? poly.item.mesh, f = poly.face, pts = poly.pts;
+    // Posed, the brush still paints the rest shape: the same spot of the same face (`shown`: the spot as drawn).
+    const mesh = shown ? poly.item.mesh : poly.item.restMesh ?? poly.item.mesh, f = poly.face, pts = poly.pts;
     // Screen-space barycentric weights on the face's fan, applied to its 3D corners.
     for (let i = 1; i + 1 < f.v.length; i++) {
       const a = pts[0], b = pts[i], c = pts[i + 1], d = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
@@ -1121,11 +1121,21 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   }
   /** How much of a dab reaches a point at `t` (0 at the middle, 1 at the edge): Blender's falloffs. */
   const FALLOFF = {smooth: t => (1 - t * t) ** 2, sharp: t => (1 - t) ** 2, constant: () => 1};
-  /** Whether the view shows a point (nothing of the model in front of it), kept for the stroke. */
+  /** Where a part's point is drawn: posed by its weights in Pose mode (as the stroke found them), else `at`, its rest
+   * place. `k` 1 is a Mirror part's other half, moved by the other side's bones. */
+  function shownPoint(stroke, q, v, k, at) {
+    const frames = poseNow(); if (!frames) return at;
+    stroke.restSkin ??= new Map();
+    let skin = stroke.restSkin.get(q.id);
+    if (!skin) { skin = partWeights(model, M.transformMesh(q.mesh, M.objectMatrix(q)), q, {cage: true}); stroke.restSkin.set(q.id, skin); }
+    const bones = skin.bones.slice(v * 4, v * 4 + 4).map(b => b && k === 1 ? mirrorBone(model, b) : b);
+    return posedPoint(frames, {bones, weights: skin.weights.slice(v * 4, v * 4 + 4)}, 0, at, skinningMethod(model));
+  }
+  /** Whether the view shows a point drawn at `at` (nothing of the model in front of it), kept for the stroke. */
   function seenInView(stroke, key, at, part) {
     stroke.seen ??= new Map();
     if (stroke.seen.has(key)) return stroke.seen.get(key);
-    const q = frame.project(at), hit = q.ok ? surfaceAt(q.x, q.y, null, paintablePolys(stroke)) : null;
+    const q = frame.project(at), hit = q.ok ? surfaceAt(q.x, q.y, null, paintablePolys(stroke), {shown: true}) : null;
     let seen = Boolean(q.ok);
     if (hit) {
       // A little slack: a smoothed part's own points lie off its shown surface.
@@ -1159,9 +1169,10 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
           if (only && !only.has(`${q.id}:${v}:${k}`)) continue;
           let t0;
           if (flat) {
-            const s2 = frame.project(at); if (!s2.ok) continue;
+            // The circle on screen takes the points where they are drawn: posed, in Pose mode.
+            const drawn = shownPoint(stroke, q, v, k, at), s2 = frame.project(drawn); if (!s2.ok) continue;
             t0 = Math.hypot(s2.x - at2d.x, s2.y - at2d.y) / radius; if (t0 > 1) continue;
-            if (!seenInView(stroke, `${q.id}:${v}:${k}`, at, q)) continue;
+            if (!seenInView(stroke, `${q.id}:${v}:${k}`, drawn, q)) continue;
           } else { t0 = Math.hypot(at[0] - hit[0], at[1] - hit[1], at[2] - hit[2]) / reach; if (t0 > 1) continue; }
           // Front Faces Only: the point's surface must face the viewer.
           if (B.front && !facesViewer(normalAt(stroke, q, v, k === 1), frame.toEye(at))) continue;
@@ -1344,7 +1355,8 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     const spots = paintSpots(paintBones()), inside = weightScope(spots, a) ?? weightScope(spots, b);
     if (!inside) { toast(t("modeler.weightGradientWhere")); return; }
     // Mirror painting: the mirror image's points follow the mirrored line.
-    const n = setWeights(spots, (sp, now) => inside(sp) ? gradientWeight(now, gradientFactor(type, frame.project(sp[2]), a, b), B.value, {falloff}) : null);
+    // Each point where it is drawn (posed, in Pose mode; Mirror painting's images where the line is mirrored).
+    const shown = {}, n = setWeights(spots, (sp, now) => inside(sp) ? gradientWeight(now, gradientFactor(type, frame.project(sp[4] ? sp[2] : shownPoint(shown, sp[0], sp[1], sp[5] ? 1 : 0, sp[2])), a, b), B.value, {falloff}) : null);
     toast(t("modeler.weightGradientDone", {count: n}));
   }
   /** Fill (Blender's Set Weight, Ctrl+X): Amount on weightScope's points (with This piece only, the piece under
