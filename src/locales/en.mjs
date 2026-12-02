@@ -5647,6 +5647,7 @@ const messages = {
   "rail.more": "More",
   "rendererStatus.deviceDisconnected": "Graphics device disconnected: {detail}. Reinitialize the renderer to continue.",
   "rendererStatus.deviceLost": "Graphics device lost",
+  "rendererStatus.switchedToWebGl2": "Your graphics card kept resetting, so the canvas switched to a steadier way of drawing until StykNowdz restarts.",
   "rigControls.numberOfAnchors": "Number of anchors",
   "rigControls.anchorWeight": "Anchor {value} weight",
   "rigControls.includeSurfaceDepth": "Include surface depth",

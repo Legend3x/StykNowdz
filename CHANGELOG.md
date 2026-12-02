@@ -6,6 +6,10 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 ## [Unreleased]
 
+### Fixed
+
+- When the graphics card keeps resetting, as on some Linux computers, the canvas switches to a steadier way of drawing instead of reconnecting over and over.
+
 ## [1.7.0]
 
 StykAnimate 1.3, textured 3D models and a deep purple look

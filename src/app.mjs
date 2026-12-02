@@ -57,6 +57,7 @@ import {audioState, audioFps, audibleClips} from './audio-model.mjs';
 import {PreviewImages} from './preview-images.mjs';
 import { PlaybackMetrics } from "./playback-metrics.mjs";
 import {previewQualityLevels, previewMsaaLevels, updatePreviewQuality, playbackQualityIndex} from './preview-quality.mjs';
+import {graphicsFallback} from './graphics-fallback.mjs';
 import {createStats} from './stats/collector.mjs';
 import { BrowserRecoverySession, readBrowserRecovery } from './browser-recovery.mjs';
 import {DocumentSave, RecoveryDeadline, documentCheckpoint, matchesDocumentCheckpoint} from './document-save.mjs';
@@ -336,6 +337,7 @@ const state = {
 // retry budget for the next transient loss.
 const GPU_RECOVERY_DELAYS = [1000, 3000, 8000, 15000, 30000], GPU_STABLE_MS = 30000;
 let canvas = $("scene"), rendererRecovery, gpuRecoveryTimer, gpuRecoveryAttempts = 0, gpuStableTimer;
+const gpuFallback = graphicsFallback();
 const viewport = $("viewport"),
   overlay = $("overlay"),
   ctx = overlay.getContext("2d"),
@@ -6241,6 +6243,7 @@ function scheduleGpuRecovery() {
   gpuRecoveryTimer = setTimeout(() => {
     gpuRecoveryTimer = undefined;
     recoverCanvas().catch(error => {
+      gpuFallback.failed();
       localizedText($("renderer-error").querySelector('p'), "app.theCanvasCouldNotReconnectYourAnimationIs", {});
       status(error, true);
       if (gpuRecoveryAttempts < GPU_RECOVERY_DELAYS.length) scheduleGpuRecovery();
@@ -6264,6 +6267,7 @@ function recoverCanvas(refreshGpuBudget) {
     stats.recovered('graphics-lost');
     gpuStableTimer = setTimeout(() => { gpuRecoveryAttempts = 0; }, GPU_STABLE_MS);
     $("renderer-error").hidden = true;
+    if (gpuFallback.takeNotice()) status({messageKey: "rendererStatus.switchedToWebGl2"});
     resize(); requestRender();
   })().finally(() => {rendererRecovery = null;});
   return rendererRecovery;
@@ -6276,12 +6280,13 @@ function rendererOptions() {
     onInvalidate: requestRender, onPicture: (prepared, at, frame) => { if (!prepared) presentedEditing(frame.tick, frame.revision, at); else if (state.playing) playbackMetrics.present(at); },
     onMonitorPicture: requestMonitorRender, onReducedEffects: clipIds => vfxInspector?.setReducedEffects(clipIds),
     // A frame the engine refused: the previous picture stays and the document's next revision is tried again.
-    onError: error => { stats.problem(error); status(error, true); },
+    onError: error => { stats.problem(error); status(error, true); }, webgl2: gpuFallback.webgl2,
     onStatus: (message) => {
       if (message.backend !== "WebGPU device lost") return;
       localizedText($("renderer-label"), "rendererStatus.deviceLost");
       status({messageKey: message.messageKey, messageParams: message.messageParams});
       stats.count('graphicsLost');
+      gpuFallback.lost();
       // The browser's reason (a driver reset, out of memory, the GPU process ended) tells lost devices apart: it is the reported message.
       stats.problem(Object.assign(new Error(`The graphics device was lost: ${message.reason || 'no reason given'}`), {name: 'GPUError'}), {type: 'graphics-lost', recovered: false});
       pause();

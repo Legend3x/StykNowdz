@@ -12,14 +12,14 @@ the old module is deleted; **stays** not engine logic. Shares are of the engine 
 | Rust owner | Modules | Source at start | js | partial | ported | verified | removed | Covered by Rust | Partly covered | Deleted |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `styk-doc` | 2 | 20 KiB | 1 | 1 | 0 | 0 | 0 | 0 % | 14 % | 0 % |
-| `styk-drawing` | 36 | 168 KiB | 9 | 7 | 8 | 0 | 12 | 27 % | 23 % | 4 % |
+| `styk-drawing` | 36 | 169 KiB | 9 | 7 | 8 | 0 | 12 | 27 % | 23 % | 4 % |
 | `styk-edit` | 96 | 610 KiB | 22 | 14 | 1 | 4 | 55 | 66 % | 10 % | 62 % |
 | `styk-engine` | 24 | 31 KiB | 6 | 0 | 0 | 0 | 18 | 56 % | 0 % | 56 % |
 | `styk-eval` | 83 | 346 KiB | 13 | 32 | 2 | 2 | 34 | 30 % | 53 % | 16 % |
 | `styk-export` | 16 | 80 KiB | 10 | 2 | 0 | 0 | 4 | 0 % | 6 % | 0 % |
 | `styk-formats` | 56 | 726 KiB | 21 | 7 | 1 | 22 | 5 | 66 % | 8 % | 7 % |
 | `styk-render` | 52 | 78 KiB | 5 | 1 | 0 | 0 | 46 | 33 % | 28 % | 33 % |
-| **Total** | 365 | 2059 KiB | 87 | 64 | 12 | 28 | 174 | 52 % | 18 % | 26 % |
+| **Total** | 365 | 2060 KiB | 87 | 64 | 12 | 28 | 174 | 52 % | 18 % | 26 % |
 
 ## Engine modules
 
@@ -537,6 +537,7 @@ Interface: stays in JS.
 | `src/face-starter-art.mjs` |  | stays | StykNowdz: starter drawings for a new face |
 | `src/figure-join-action.mjs` |  | stays |  |
 | `src/figure-types.mjs` |  | stays | what the interface asks of a document's figure types, through the read view |
+| `src/graphics-fallback.mjs` |  | stays | StykNowdz: switches the canvas to WebGL2 when the WebGPU device keeps being lost |
 | `src/home/home-model.mjs` |  | stays |  |
 | `src/home/home-view.mjs` |  | stays |  |
 | `src/home/home.mjs` |  | stays |  |

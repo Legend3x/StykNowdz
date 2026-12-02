@@ -14,6 +14,7 @@
  * exposure, whose new cel the session does not hold yet. The onion skins are the session's as well.
  */
 import {loadEngine, expectedAdapterInfo} from './engine.mjs';
+import {withoutWebGpu} from './engine-adapter.mjs';
 import {traceBegin, traceComplete, traceEnd, tracing, tuned} from '../trace.mjs';
 import {holdsRevision} from './engine-open.mjs';
 import {engineTicket} from './engine-playback.mjs';
@@ -200,7 +201,8 @@ export async function createStage(canvas, options = {}, load = loadEngine) {
   try { side = await engineSide(load); }
   catch (error) { throw messageError(error, 'errors.engineStage.theDrawingEngineCouldNotStart', {reason: error?.message ?? error}); }
   let stage;
-  try { stage = await side.engine.createStage(canvas); }
+  // `webgl2`: the page's WebGPU device kept being lost (src/graphics-fallback.mjs), so this stage is not offered it.
+  try { stage = await (options.webgl2 ? withoutWebGpu(() => side.engine.createStage(canvas)) : side.engine.createStage(canvas)); }
   catch (error) { throw messageError(error, 'errors.engineStage.theDrawingEngineCouldNotStart', {reason: error?.message ?? error}); }
   // A start that was given up on (startStage) finishes late: the page has another canvas and stage by now, which stay the engine's.
   if (canvas.isConnected === false) {

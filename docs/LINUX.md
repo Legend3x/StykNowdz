@@ -25,6 +25,11 @@ with `STYK_GPU_UNSAFE=0` to draw with WebGL2.
 - A machine without a working Vulkan driver draws with the engine's WebGL2
   backend (in software on SwiftShader), edits and plays back correctly, only more
   slowly. Virtual displays such as Xvfb have no GPU.
+- A driver that gives a WebGPU device and then keeps losing it (the canvas shows
+  "The graphics device was reset" again and again) switches the canvas to WebGL2
+  for the rest of the session: a second loss within a minute of the one before,
+  or a reconnect that fails, decides it (`src/graphics-fallback.mjs`). The next
+  start tries WebGPU again; `STYK_GPU_UNSAFE=0` makes WebGL2 the choice every time.
 
 Verified on NVIDIA (proprietary driver) under Wayland. Mesa (Intel/AMD) uses the
 same switches but has not been verified here.
