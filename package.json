@@ -1,7 +1,7 @@
 {
   "name": "stykanimate-webapp",
   "productName": "StykAnimate",
-  "version": "1.6.2",
+  "version": "1.7.0",
   "description": "A WebGPU desktop workspace for Pivot animation and stick figures.",
   "license": "GPL-3.0-or-later",
   "homepage": "https://stykanimate.com",
