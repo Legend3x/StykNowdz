@@ -26,6 +26,7 @@ mod movieclip;
 mod object;
 mod scene;
 mod sheet;
+mod sticknodes;
 
 use styk_doc::fanout::{Fanout, Sequential};
 use styk_doc::{Obj, Value};
@@ -215,6 +216,10 @@ fn prepare_editor_load_inner(document: Value, fan: &dyn Fanout, mend: bool) -> R
             return Err(refusal);
         }
         movieclip::graph(&report)?;
+    }
+    // A Stick Nodes import saved before its filters became effects gains them (StykNowdz: src/sticknodes/filters.mjs).
+    if mend {
+        sticknodes::upgrade(&mut report);
     }
     let mut indexes = prepare(&mut report, fan, mend)?;
     indexes.repairs += shallowed;
