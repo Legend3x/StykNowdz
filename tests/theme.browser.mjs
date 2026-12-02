@@ -71,7 +71,7 @@ try {
     await page.locator(`.styk-settings [data-tab=${tab}]`).click();await shot('settings-'+tab+'-dark');
   }
   await closeSettings();await page.mouse.move(1,1);await settle();
-  check('Canvas timeline repaints its cached palette',await page.evaluate(()=>styk.timeline.colors.surface==='#15161c' && styk.timeline.colors['scene-tint']==='#231f3d'));
+  check('Canvas timeline repaints its cached palette',await page.evaluate(()=>styk.timeline.colors.surface==='#171321' && styk.timeline.colors['scene-tint']==='#231f3d'));
   check('Animation data and dirty state are unchanged',await page.evaluate(({model,dirty})=>JSON.stringify(styk.editor.report)===model && styk.editor.dirty===dirty,{model,dirty}));
   check('Rendered artwork is pixel-identical in both themes',lightArtwork.equals(await artwork(stage)));
   // The panels are islands on the window's field: the stage, the inspector and the timeline are

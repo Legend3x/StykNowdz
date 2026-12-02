@@ -24,7 +24,7 @@
       Object.assign(root.dataset, {form, orient, touchLayout: `${form}-${orient}`});
     }
   } catch { /* The module decides once it loads. */ }
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0a0b0f' : '#eceff4');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0a0910' : '#eceff4');
   // Desktop settings live in a native file. Read the native preference now,
   // before the large app module graph loads, rather than relying on origin storage.
   if (window.stykDesktop?.getEditorSettings) {
@@ -34,7 +34,7 @@
       .then(settings => {
         const nativeTheme = resolveTheme(settings?.theme);
         document.documentElement.dataset.theme = nativeTheme;
-        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', nativeTheme === 'dark' ? '#0a0b0f' : '#eceff4');
+        document.querySelector('meta[name="theme-color"]')?.setAttribute('content', nativeTheme === 'dark' ? '#0a0910' : '#eceff4');
         return settings;
       })
       .catch(() => undefined)

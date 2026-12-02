@@ -41,7 +41,7 @@ test('Browser bootstrap restores the saved appearance without waiting for module
   ]) {
     const {dataset,meta}=boot(values);
     assert.equal(dataset.theme,'dark');
-    assert.equal(meta.content,'#0a0b0f');
+    assert.equal(meta.content,'#0a0910');
   }
   for (const values of [{},new Error('Storage denied'),{'stykanimate.editor.settings.v1':'invalid'}])
     assert.equal(boot(values).dataset.theme,'light');
@@ -56,7 +56,7 @@ test('Native preferences win on a new backend origin before revealing the worksp
   const settings=await result.window.stykInitialEditorSettings;
   assert.equal(settings.theme,'dark');
   assert.equal(result.dataset.theme,'dark');
-  assert.equal(result.meta.content,'#0a0b0f');
+  assert.equal(result.meta.content,'#0a0910');
   assert.ok(!('themePending' in result.dataset));
   const light=boot({'stykanimate.theme.v1':'dark'}, () => ({theme:'light'}));
   await light.window.stykInitialEditorSettings;
@@ -92,7 +92,7 @@ const resolve = (theme, name) => {
 test('Colours painted before the stylesheets load match the brand window colour', () => {
   const light = block(':root[data-theme="light"]'), dark = block(':root[data-theme="dark"]');
   const [lightField, darkField] = [resolve(light, '--surface-field'), resolve(dark, '--surface-field')];
-  assert.deepEqual([lightField, darkField], ['#eceff4', '#0a0b0f']);
+  assert.deepEqual([lightField, darkField], ['#eceff4', '#0a0910']);
   assert.equal(resolve(new Map(), '--surface-prepaint'), darkField, 'the desktop editor is hidden on the dark window colour');
   for (const file of ['src/theme-bootstrap.js', 'src/theme.mjs'])
     assert.ok(source(file).includes(`'${darkField}' : '${lightField}'`), `${file} uses the brand theme colours`);
