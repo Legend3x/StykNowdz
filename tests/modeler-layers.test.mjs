@@ -1,14 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Editor} from '../src/editor.mjs';
-import {emptyDocument} from '../src/demo.mjs';
-import {buildGeometry} from '../src/pivot/geometry.mjs';
 import {emptyModel, addPart, readModel, evaluatePart} from '../src/modeler/model.mjs';
 import {baseCharacter} from '../src/modeler/primitives.mjs';
 import {baseCharacterSkeleton, partWeights, boneState, completeSkin} from '../src/modeler/armature.mjs';
-import {modelToFigure, modelDocument, originShift} from '../src/modeler/export-figure.mjs';
-import {spatialQuaternion, quatRotate} from '../src/rig-spatial.mjs';
-import {animationRotation} from '../src/animation-origin.mjs';
+import {modelToFigure, modelDocument} from '../src/modeler/export-figure.mjs';
 import {startStroke, paintPoint} from '../src/modeler/weight-paint.mjs';
 import * as M from '../src/modeler/mesh.mjs';
 import {validateMesh} from '../src/modeler/topology.mjs';
@@ -96,25 +91,6 @@ test('dashed connections join the origin to unattached bones and bones across ga
   setOrigin(model, [0, 0, 0]); assert.equal(model.origin, undefined);
 });
 
-test('moving the origin keeps a placed, turned figure where it was on the stage', () => {
-  const model = characterModel(), e = new Editor({demo: false}); e.load({...emptyDocument()});
-  e.importFigure(modelDocument(model).document, {position: {x: 400, y: 400}});
-  // Turn the whole figure in 3D and on the stage, and size it, so the shift has to follow all three.
-  e.select(e.selectedUid, e.figure.segments.findIndex(s => s.name === 'Figure rotation'));
-  const pose = e.getSpatialPose(); e.setSpatialPose({bend: pose.bend + .4, turn: pose.turn + .7, pitch: pose.pitch + .3});
-  const mesh = () => buildGeometry(e.report, e.frame).objects.get(e.selectedSlot).spatialMesh.positions;
-  const before = Array.from(mesh()), typeId = e.figure.figure_type_id;
-  const moved = structuredClone(model); setOrigin(moved, [.15, .9, .05]);
-  const previous = e.report.figure_types.find(f => f.figure_type_id === typeId), {figure} = modelToFigure(moved, {figureTypeId: typeId, previous});
-  e.replaceFigureDefinition(typeId, figure, {moveRoot: (obj, old) => originShift(old, obj, [0, 0, 0], moved.origin, {spatialQuaternion, quatRotate, animationRotation})});
-  const after = mesh();
-  let worst = 0; for (let i = 0; i < before.length; i++) worst = Math.max(worst, Math.abs(before[i] - after[i]));
-  assert.ok(worst < .05, `the model stays put (moved ${worst.toFixed(3)} px)`);
-  // The root handle (the orange dot) did move: to where the new origin is.
-  e.undo();
-  const restored = mesh(); assert.ok(before.every((v, i) => Math.abs(v - restored[i]) < 1e-6), 'one undo step');
-});
-
 test('traced lines: open with two ends, closed when the ends meet', () => {
   const mesh = {verts: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [5, 5, 5]], faces: [], edges: [[0, 1], [1, 2], [2, 3]], loose: [4]};
   let [line] = tracedLines(mesh);
@@ -146,7 +122,6 @@ test('splitting a traced line opens a ring, or breaks a line in two, and stays v
 // ---------- Swap sets on the stage ----------
 import {makeSwapSet, swapSets, hiddenBySwap, showChoice, swapSetProblem, plainFolder, choiceKey, swapChoiceOf} from '../src/modeler/layers.mjs';
 import {uvSphere} from '../src/modeler/primitives.mjs';
-import {evaluatedNativeFrame} from '../src/pivot/geometry.mjs';
 import {poseChoiceGroups} from '../src/rig-pose-choices.mjs';
 
 /** The Base character with a Mouth swap set: three small discs in front of the face. */
@@ -159,13 +134,6 @@ function mouthModel() {
   }
   assert.ok(makeSwapSet(model, set.id));
   return {model, set};
-}
-const meshOf = (e, uid = e.selectedUid) => { const g = buildGeometry(e.report, e.frame); for (const o of g.objects.values()) if (o.obj.unique_id === uid) return o.spatialMesh; };
-/** How spread out a named group of the stage mesh is on screen (stage positions are x, y per point; 0 when collapsed). */
-function spreadOf(e, figure, name) {
-  const mesh = meshOf(e), group = figure._styk.spatialMesh.groups.find(g => g.name === name), xs = [], ys = [];
-  for (let t = group.start; t < group.start + group.count; t++) for (let k = 0; k < 3; k++) { const v = figure._styk.spatialMesh.indices[t * 3 + k]; xs.push(mesh.positions[v * 2]); ys.push(mesh.positions[v * 2 + 1]); }
-  return Math.max(...xs) - Math.min(...xs) + Math.max(...ys) - Math.min(...ys);
 }
 
 test('a swap set: one choice shows in the view; the rest are left out of the view only', () => {
@@ -181,60 +149,6 @@ test('a swap set: one choice shows in the view; the rest are left out of the vie
   const inner = addFolder(model, {name: 'Inner', parent: set.id}); moveToFolder(model, [open.id], inner.id);
   assert.equal(swapSetProblem(model, inner.id), 'inside');
   plainFolder(model, set.id); assert.equal(swapSets(model).length, 0);
-});
-
-test('on the stage a swap set is a choice: only the shown one is drawn, picking another swaps them in one undo step', () => {
-  const {model} = mouthModel(), e = new Editor({demo: false}); e.load({...emptyDocument()});
-  const {document} = modelDocument(model); e.importFigure(document, {position: {x: 400, y: 400}});
-  const figure = e.figure, groups = poseChoiceGroups(e.figure, e.object).filter(g => g.kind === 'visibility');
-  assert.deepEqual(groups.map(g => [g.name, g.choices.map(c => c.label)]), [['Mouth', ['Closed', 'Open', 'O']]]);
-  const closed = groups[0].choices.find(c => c.label === 'Closed');
-  assert.equal(groups[0].value, closed.id, 'the shown choice is picked at first');
-  assert.ok(spreadOf(e, figure, 'Closed') > 1); assert.ok(spreadOf(e, figure, 'Open') < 1e-6); assert.ok(spreadOf(e, figure, 'O') < 1e-6);
-  // The choice bones have no handles on the stage (the badge picks).
-  const open = groups[0].choices.find(c => c.label === 'Open');
-  assert.ok(e.setPoseChoice('Mouth', open.id));
-  assert.ok(spreadOf(e, figure, 'Open') > 1); assert.ok(spreadOf(e, figure, 'Closed') < 1e-6);
-  e.undo();
-  assert.ok(spreadOf(e, figure, 'Closed') > 1); assert.ok(spreadOf(e, figure, 'Open') < 1e-6);
-  // The mouth turns with the head: tilt the head and the choice moves with it.
-  const before = meshOf(e).positions.slice();
-  e.select(e.selectedUid, e.figure.segments.findIndex(s => s.name === 'Head'));
-  const pose = e.getSpatialPose(); e.setSpatialPose({bend: pose.bend + .6, turn: pose.turn + .5, pitch: pose.pitch});
-  const group = figure._styk.spatialMesh.groups.find(g => g.name === 'Closed'), v = figure._styk.spatialMesh.indices[group.start * 3];
-  assert.ok(Math.hypot(meshOf(e).positions[v * 2] - before[v * 2], meshOf(e).positions[v * 2 + 1] - before[v * 2 + 1]) > 1, 'the mouth follows the head');
-});
-
-test('between two keys a swap changes at the next key, never growing or shrinking', () => {
-  const {model} = mouthModel(), e = new Editor({demo: false}); e.load({...emptyDocument()});
-  e.importFigure(modelDocument(model).document, {position: {x: 400, y: 400}});
-  const g = poseChoiceGroups(e.figure, e.object).find(x => x.name === 'Mouth'), open = g.choices.find(c => c.label === 'Open');
-  e.duplicateFrame(); e.setPoseChoice('Mouth', open.id);
-  const index = e.figure.segments.findIndex(s => s._stykPoseChoice?.label === 'Open'), uid = e.selectedUid, rest = e.figure.segments[index].length;
-  // Keys hold by default; with the key eased (linear or auto) everything else blends, the swap doesn't.
-  for (const interpolation of ['hold', 'linear', 'auto']) {
-    e.report.keyframes[0]._styk = {...e.report.keyframes[0]._styk, easing: {interpolation}};
-    for (const t of [.1, .5, .9]) {
-      const sampled = evaluatedNativeFrame(e.report, 0, t).objects.find(o => o.unique_id === uid);
-      assert.equal(sampled.lengths[index], 0, `still hidden at ${t} (${interpolation})`);
-    }
-  }
-  assert.equal(evaluatedNativeFrame(e.report, 1, 0).objects.find(o => o.unique_id === uid).lengths[index], rest);
-});
-
-test('updating a placed figure keeps each frame\'s choice and hides choices it didn\'t have', () => {
-  const {model, set} = mouthModel(), e = new Editor({demo: false}); e.load({...emptyDocument()});
-  e.importFigure(modelDocument(model).document, {position: {x: 400, y: 400}});
-  const typeId = e.figure.figure_type_id, g = poseChoiceGroups(e.figure, e.object).find(x => x.name === 'Mouth');
-  e.setPoseChoice('Mouth', g.choices.find(c => c.label === 'O').id);
-  // Add a Smile choice and update the figure.
-  const head = model.bones.find(b => b.name === 'Head');
-  const smile = addPart(model, {name: 'Smile', mesh: uvSphere(.06, 8, 4, 5), position: head.tail.map((v, k) => k === 2 ? v + .2 : v)}); smile.folder = set.id;
-  const previous = e.report.figure_types.find(f => f.figure_type_id === typeId), {figure, hiddenChoices} = modelToFigure(model, {figureTypeId: typeId, previous});
-  e.replaceFigureDefinition(typeId, figure, {newLengths: new Map([...hiddenChoices].map(id => [id, 0]))});
-  const after = poseChoiceGroups(e.figure, e.object).find(x => x.name === 'Mouth');
-  assert.deepEqual(after.choices.map(c => c.label), ['Closed', 'Open', 'O', 'Smile']);
-  assert.equal(after.choices.find(c => c.id === after.value)?.label, 'O', 'the frame keeps its O; Smile starts hidden');
 });
 
 // ---------- Face sets ----------
@@ -298,18 +212,8 @@ test('Stick to face presses a part onto the face from the view, just in front of
   assert.equal(stickToFace(model, [off], ray, .004), 0);
 });
 
-test('a project with face sets saves and opens again with each frame\'s choices', () => {
-  const {model} = mouthModel(), e = new Editor({demo: false}); e.load({...emptyDocument()});
-  e.importFigure(modelDocument(model).document, {position: {x: 400, y: 400}});
-  const g = poseChoiceGroups(e.figure, e.object).find(x => x.name === 'Mouth');
-  e.duplicateFrame(); e.setPoseChoice('Mouth', g.choices.find(c => c.label === 'O').id);
-  const saved = JSON.parse(JSON.stringify(e.report)), again = new Editor({demo: false}); again.load(saved);
-  const label = index => { again.selectFrame(index); again.select(again.frame.objects.find(o => o.figure_type_id === e.figure.figure_type_id).unique_id, -1); const x = poseChoiceGroups(again.figure, again.object).find(y => y.name === 'Mouth'); return x.choices.find(c => c.id === x.value)?.label; };
-  assert.equal(label(0), 'Closed'); assert.equal(label(1), 'O');
-});
-
 test('renaming a choice or its set keeps the choice in every frame', () => {
-  const {model, set} = mouthModel(), e = new Editor({demo: false}); e.load({...emptyDocument()});
+  const {model, set} = mouthModel(), e = ownedEditorFor({demo: false, layerTimeline: true, propertyChannels: true});
   e.importFigure(modelDocument(model).document, {position: {x: 400, y: 400}});
   const typeId = e.figure.figure_type_id, g = poseChoiceGroups(e.figure, e.object).find(x => x.name === 'Mouth');
   e.setPoseChoice('Mouth', g.choices.find(c => c.label === 'Open').id);
@@ -340,6 +244,7 @@ test('a folder inside a swap set is one choice (both its parts swap together); a
 
 // ---------- Add Mesh settings ----------
 import {PRIMITIVES, PRIMITIVE_SETTINGS, primitiveSettings, cylinder, circle} from '../src/modeler/primitives.mjs';
+import {ownedEditorFor} from './support/owned-editor.mjs';
 
 test('shapes are added with Blender\'s settings: vertices, sizes and cap fill, always valid', () => {
   for (const kind of Object.keys(PRIMITIVE_SETTINGS)) for (const fill of ['ngon', 'fan', 'none']) for (const n of [3, 7, 64]) {
@@ -363,3 +268,118 @@ test('shapes are added with Blender\'s settings: vertices, sizes and cap fill, a
   // Out-of-range settings come back inside their limits.
   assert.deepEqual(primitiveSettings('cylinder', {vertices: 1.6, radius: -2, fill: 'odd'}), {vertices: 3, radius: .001, depth: 1, fill: 'ngon'});
 });
+
+// ---------- A placed 3D Nowdz model on the engine's stage ----------
+import {engineBuilt} from './support/engine-node.mjs';
+import {toFigure} from '../src/modeler/export-figure.mjs';
+import {emptyDocument} from '../src/demo.mjs';
+const LAYERED = {demo: false, layerTimeline: true, propertyChannels: true};
+/** A placed figure's drawn joint ends (stage x, y) of its model's bones, by name. The Figure rotation joint is left out:
+ * it has no length and sits on the root handle, which moves with the origin. */
+function boneEnds(e, uid) {
+  const shown = [...e.geometry.objects.values()].find(o => o.obj?.unique_id === uid);
+  return Object.fromEntries(shown.segments.filter(s => s.seg?._stykRig?.spatial?.origin && s.seg.name && s.seg.name !== 'Figure rotation').map(s => [s.seg.name, [s.end.x, s.end.y]]));
+}
+
+test('moving the origin keeps a placed, turned figure where it was on the stage, in one undo step', {skip: !engineBuilt}, () => {
+  const model = characterModel(), e = ownedEditorFor(LAYERED);
+  e.importFigure(modelDocument(model).document, {position: {x: 400, y: 400}});
+  const uid = e.selectedUid, typeId = e.figure.figure_type_id;
+  // Turn the whole figure in 3D, so the shift has to follow the turn.
+  e.select(uid, e.figure.segments.findIndex(s => s.name === 'Figure rotation'));
+  const pose = e.getSpatialPose(); e.setSpatialPose({bend: pose.bend + .4, turn: pose.turn + .7, pitch: pose.pitch + .3});
+  const before = boneEnds(e, uid), root = [e.object.root_x, e.object.root_y];
+  assert.ok(Object.keys(before).length > 10, 'the bones are drawn');
+  const moved = structuredClone(model); setOrigin(moved, [.15, .9, .05]);
+  const previous = e.report.figure_types.find(f => f.figure_type_id === typeId), {figure} = modelToFigure(moved, {figureTypeId: typeId, previous});
+  e.replaceFigureDefinition(typeId, figure, {label: 'Edit 3D model', moveOrigin: toFigure([.15, .9, .05])});
+  const after = boneEnds(e, uid);
+  const worst = Math.max(...Object.keys(before).map(name => Math.hypot(after[name][0] - before[name][0], after[name][1] - before[name][1])));
+  assert.ok(worst < .05, `the model stays put (moved ${worst.toFixed(3)} px)`);
+  assert.ok(Math.hypot(e.object.root_x - root[0], e.object.root_y - root[1]) > 1, 'its root handle moved to the new origin');
+  e.undo();
+  assert.deepEqual([e.object.root_x, e.object.root_y], root, 'one undo step');
+});
+
+test('updating a placed figure keeps each frame\'s choice and starts the choices it didn\'t have hidden', {skip: !engineBuilt}, () => {
+  const {model, set} = mouthModel(), e = ownedEditorFor(LAYERED);
+  e.importFigure(modelDocument(model).document, {position: {x: 400, y: 400}});
+  const typeId = e.figure.figure_type_id, g = poseChoiceGroups(e.figure, e.object).find(x => x.name === 'Mouth');
+  e.setPoseChoice('Mouth', g.choices.find(c => c.label === 'O').id);
+  const head = model.bones.find(b => b.name === 'Head');
+  const smile = addPart(model, {name: 'Smile', mesh: uvSphere(.06, 8, 4, 5), position: head.tail.map((v, k) => k === 2 ? v + .2 : v)}); smile.folder = set.id;
+  const previous = e.report.figure_types.find(f => f.figure_type_id === typeId), {figure, hiddenChoices} = modelToFigure(model, {figureTypeId: typeId, previous});
+  e.replaceFigureDefinition(typeId, figure, {newLengths: [...hiddenChoices].map(id => [id, 0])});
+  const after = poseChoiceGroups(e.figure, e.object).find(x => x.name === 'Mouth');
+  assert.deepEqual(after.choices.map(c => c.label), ['Closed', 'Open', 'O', 'Smile']);
+  assert.equal(after.choices.find(c => c.id === after.value)?.label, 'O', 'the frame keeps its O; Smile starts hidden');
+});
+
+/** A model's project with two keys 12 ticks apart: the first shows the Closed mouth, the second the Open one. */
+function twoMouths() {
+  // The model's figure and frame in a whole (empty) project, as a saved file holds them.
+  const {model} = mouthModel(), document = {...emptyDocument(), ...structuredClone(modelDocument(model).document)}, figure = document.figure_types[0];
+  const at = label => figure.segments.findIndex(s => s._stykPoseChoice?.label === label), open = at('Open'), closed = at('Closed');
+  const first = document.keyframes[0], object = first.objects[0], rest = figure.segments[open].length || figure.segments[closed].length;
+  first.duration_raw = 12;
+  const second = structuredClone(first), shown = second.objects[0];
+  shown.len_flag = 1; shown.lengths = (object.len_flag ? object.lengths : figure.segments.map(s => s.length)).slice();
+  shown.lengths[closed] = 0; shown.lengths[open] = rest;
+  document.keyframes = [first, second];
+  return {document, uid: object.unique_id, open, rest};
+}
+
+test('between two keys a swap changes at the next key, never growing or shrinking', {skip: !engineBuilt}, () => {
+  const {document, uid, open, rest} = twoMouths();
+  // Keys hold by default; with the key eased (linear or auto) everything else blends, the swap doesn't.
+  for (const interpolation of ['hold', 'linear', 'auto']) {
+    document.keyframes[0]._styk = {...document.keyframes[0]._styk, easing: {interpolation}};
+    const e = ownedEditorFor({demo: false}, structuredClone(document)), span = e.timeline[1].start;
+    for (const t of [.1, .5, .9]) {
+      e.seek(Math.round(span * t));
+      assert.equal(e.evaluatedFrame.objects.find(o => o.unique_id === uid).lengths[open], 0, `still hidden at ${t} (${interpolation})`);
+    }
+    e.seek(span);
+    assert.equal(e.evaluatedFrame.objects.find(o => o.unique_id === uid).lengths[open], rest, 'shown at the next key');
+  }
+});
+
+test('a project with face sets saves and opens again with each frame\'s choices', {skip: !engineBuilt}, async () => {
+  const {buildContainerV2, decodeDocument} = await import('./support/native-files.mjs');
+  const {document, uid} = twoMouths(), e = ownedEditorFor({demo: false}, document);
+  const saved = (await decodeDocument(await buildContainerV2(e.serialize(), 'styk'), 'styk')).document, again = ownedEditorFor({demo: false}, saved);
+  const label = index => { again.selectFrame(index); again.select(uid, -1); const x = poseChoiceGroups(again.figure, again.object).find(y => y.name === 'Mouth'); return x.choices.find(c => c.id === x.value)?.label; };
+  assert.equal(label(0), 'Closed'); assert.equal(label(1), 'Open');
+});
+
+/** How spread out a named group of the stage mesh is on screen (stage positions are x, y per point; 0 when collapsed). */
+function spreadOf(positions, figure, name) {
+  const group = figure._styk.spatialMesh.groups.find(g => g.name === name), xs = [], ys = [];
+  for (let t = group.start; t < group.start + group.count; t++) for (let k = 0; k < 3; k++) { const v = figure._styk.spatialMesh.indices[t * 3 + k]; xs.push(positions[v * 2]); ys.push(positions[v * 2 + 1]); }
+  return Math.max(...xs) - Math.min(...xs) + Math.max(...ys) - Math.min(...ys);
+}
+
+test('on the stage a swap set is a choice: only the shown one is drawn, picking another swaps them in one undo step', {skip: !engineBuilt}, async () => {
+  const {stageMeshOf} = await import('./support/stage-pose.mjs');
+  const {model} = mouthModel(), e = ownedEditorFor({demo: false, layerTimeline: true, propertyChannels: true});
+  e.importFigure(modelDocument(model).document, {position: {x: 400, y: 400}});
+  const figure = e.figure, groups = poseChoiceGroups(e.figure, e.object).filter(g => g.kind === 'visibility');
+  assert.deepEqual(groups.map(g => [g.name, g.choices.map(c => c.label)]), [['Mouth', ['Closed', 'Open', 'O']]]);
+  const closed = groups[0].choices.find(c => c.label === 'Closed');
+  assert.equal(groups[0].value, closed.id, 'the shown choice is picked at first');
+  const spreads = async () => { const p = await stageMeshOf(e); return Object.fromEntries(['Closed', 'Open', 'O'].map(n => [n, spreadOf(p, figure, n)])); };
+  let s = await spreads();
+  assert.ok(s.Closed > 1 && s.Open < 1e-6 && s.O < 1e-6, JSON.stringify(s));
+  const open = groups[0].choices.find(c => c.label === 'Open');
+  assert.ok(e.setPoseChoice('Mouth', open.id));
+  s = await spreads(); assert.ok(s.Open > 1 && s.Closed < 1e-6, JSON.stringify(s));
+  e.undo();
+  s = await spreads(); assert.ok(s.Closed > 1 && s.Open < 1e-6, JSON.stringify(s));
+  // The mouth turns with the head: tilt the head and the choice moves with it.
+  const before = await stageMeshOf(e);
+  e.select(e.selectedUid, e.figure.segments.findIndex(x => x.name === 'Head'));
+  const pose = e.getSpatialPose(); e.setSpatialPose({bend: pose.bend + .6, turn: pose.turn + .5, pitch: pose.pitch});
+  const after = await stageMeshOf(e), group = figure._styk.spatialMesh.groups.find(g => g.name === 'Closed'), v = figure._styk.spatialMesh.indices[group.start * 3];
+  assert.ok(Math.hypot(after[v * 2] - before[v * 2], after[v * 2 + 1] - before[v * 2 + 1]) > 1, 'the mouth follows the head');
+});
+

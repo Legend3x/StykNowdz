@@ -66,15 +66,14 @@ test('composing: base, then each feature; pupils masked by the white, lids on to
   assert.ok(!draws.some(d => d.endsWith(PNG(8).slice(-6))), 'a hidden blush is not drawn');
 });
 
-import * as Mesh from '../src/modeler/mesh.mjs';
+// On the stage, with the engine (StykNowdz on the Rust engine): the face's values key, tween and save with the pose.
 import {cube} from '../src/modeler/primitives.mjs';
 import {emptyModel, addPart, readModel} from '../src/modeler/model.mjs';
 import {addTexture} from '../src/modeler/uv.mjs';
 import {modelDocument} from '../src/modeler/export-figure.mjs';
-import {Editor} from '../src/editor.mjs';
-import {createBlankDocument} from '../src/startup-document.mjs';
-import {buildGeometry, evaluatedFrame} from '../src/pivot/geometry.mjs';
-import {faceRecipeOf} from '../src/face-compose.mjs';
+import * as Mesh from '../src/modeler/mesh.mjs';
+import {ownedEditorFor} from './support/owned-editor.mjs';
+import {engineBuilt} from './support/engine-node.mjs';
 
 const REAL_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=';
 function facedModel() {
@@ -87,35 +86,34 @@ function facedModel() {
   model.face = f;
   return readModel(JSON.parse(JSON.stringify(model)));
 }
-/** A scene holding the model, placed by the editor as Add to animation does. */
+/** A scene holding the model, placed as Add to animation does, and selected. */
 function sceneWith(model) {
-  const e = new Editor({demo: false, layerTimeline: true}); e.load(createBlankDocument({canvas: {width: 400, height: 400}}), 'Face');
-  e.importFigure(modelDocument(model).document);
+  const e = ownedEditorFor({demo: false, layerTimeline: true, propertyChannels: true});
+  e.importFigure(modelDocument(model).document, {position: {x: 200, y: 200}});
   return e;
 }
 
-test('a model with a face reaches the stage: its picture follows each object’s values', () => {
+test('a model with a face reaches the stage: the engine keeps each object’s values, in one undo step each', {skip: !engineBuilt}, async () => {
   const model = facedModel();
   assert.ok(model.face && model.face.features.length === 5, 'the face survives reading the model');
   const e = sceneWith(model);
   assert.equal(e.face.texture, 0, 'the face draws on texture slot 0');
-  const urlOf = () => { const g = e.geometry, items = [...(g.drawables ?? [])].concat(...[...g.objects.values()].map(o => o.drawables ?? [])); return items.find(d => d.type === 'mesh')?.textureUrls?.[0]; };
-  const rest = urlOf();
-  assert.ok(rest?.startsWith('stykface:'), String(rest));
-  assert.equal(e.setFaceValues({eyeL: {s: 1}}), true); const closed = urlOf();
+  assert.equal(e.faceValues().eyeL.s, 0, 'at rest');
+  assert.equal(e.setFaceValues({eyeL: {s: 1}}), true);
+  assert.equal(e.faceValues().eyeL.s, 1);
   assert.equal(e.setFaceValues({eyeL: {x: 0}}), false, 'rest values change nothing');
-  assert.notEqual(rest, closed);
-  assert.equal(faceRecipeOf(closed).features[0].v.s, 1, 'the loaders can find what to paint');
-  e.undo(); assert.equal(urlOf(), rest, 'one undo step');
+  e.undo(); assert.equal(e.faceValues().eyeL.s, 0, 'one undo step');
   e.setFaceValues({eyeL: {x: .5, s: 1}}, {linked: true});
   assert.deepEqual(e.faceValues().eyeR, e.faceValues().eyeL, 'linked eyes move together'); assert.equal(e.faceValues().eyeR.x, .5);
   assert.equal(e.setFaceValues({ghost: {s: 1}}), false, 'unknown features are ignored');
-  const saved = e.serialize(), again = new Editor({demo: false, layerTimeline: true}); again.load(JSON.parse(JSON.stringify(saved)), 'Again'); again.select(e.selectedUid);
+  const {buildContainerV2, decodeDocument} = await import('./support/native-files.mjs');
+  const saved = (await decodeDocument(await buildContainerV2(e.serialize(), 'styk'), 'styk')).document;
+  const again = ownedEditorFor({demo: false, layerTimeline: true, propertyChannels: true}, saved); again.select(e.selectedUid);
   assert.deepEqual(again.faceValues(), e.faceValues(), 'a saved project keeps the face and its values');
-  e.resetFace(); assert.equal(urlOf(), rest);
+  assert.equal(e.resetFace(), true); assert.equal(e.faceValues().eyeL.s, 0); assert.equal(e.resetFace(), false);
 });
 
-test('between keys the look tweens and states hold', () => {
+test('between keys the look tweens and states hold', {skip: !engineBuilt}, () => {
   const e = sceneWith(facedModel()), uid = e.selectedUid; e.setFrameDuration(20); e.select(uid); e.autoKey = true;
   const key = (tick, values) => { e.seek(tick, {allowBeyondEnd: true}); e.select(uid); e.setFaceValues(values); };
   key(0, {eyeL: {x: -1}, mouth: {s: 0}}); key(10, {eyeL: {x: 1}, mouth: {s: 1}});
@@ -126,7 +124,7 @@ test('between keys the look tweens and states hold', () => {
   assert.ok(Math.abs(mid.eyeL.x) < .5, `look halfway (${mid.eyeL.x})`); assert.equal(mid.mouth.s, 0, 'the mouth holds until the next key');
 });
 
-test('blink: closed at the playhead, back as it was two frames on, the playhead kept', () => {
+test('blink: closed at the playhead, back as it was two frames on, the playhead kept', {skip: !engineBuilt}, () => {
   const e = sceneWith(facedModel()), uid = e.selectedUid; e.setFrameDuration(20); e.select(uid);
   e.seek(6); e.select(uid);
   assert.equal(e.blinkFace([['eyeL', 1]]), true);

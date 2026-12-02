@@ -7,7 +7,7 @@ const out='artifacts/vfx-user-presets';await mkdir(out,{recursive:true});
 const browser=await chromium.launch({channel:'chrome',headless:true}),page=await browser.newPage({viewport:{width:1440,height:900}});
 const errors=[];page.on('pageerror',e=>errors.push(e.stack));
 const check=(name,value)=>{assert.ok(value,name);console.log('PASS',name);};
-const ready=async()=>{await page.waitForFunction(()=>styk.ready);await page.evaluate(async()=>{const {emptyDocument,createObject,createFrame}=await import('/src/demo.mjs'),r=emptyDocument(),f=r.figure_types[0];r.keyframes=[createFrame([createObject(f,1,200,200),createObject(f,2,500,200)],24)];styk.editor.load(r);styk.editor.select(1);});await page.getByRole('tab',{name:'VFX',exact:true}).click();};
+const ready=async()=>{await page.waitForFunction(()=>window.styk?.ready);await page.evaluate(async()=>{const {emptyDocument,createObject,createFrame}=await import('/src/demo.mjs'),r=emptyDocument(),f=r.figure_types[0];r.keyframes=[createFrame([createObject(f,1,200,200),createObject(f,2,500,200)],24)];styk.editor.load(r);styk.editor.select(1);});await page.getByRole('tab',{name:'VFX',exact:true}).click();};
 try{
   await page.goto(process.env.STYK_URL||'http://127.0.0.1:47831');
   await page.evaluate(()=>localStorage.removeItem('stykanimate.vfx-presets.v1'));await page.reload();await ready();
@@ -20,8 +20,9 @@ try{
   check('the name starts as the effect’s name',await dialog.getByLabel('Name').inputValue()==='Glow');
   await page.screenshot({path:`${out}/save-dialog.png`});
   await dialog.getByLabel('Name').fill('Hero glow');await dialog.getByRole('button',{name:'Save',exact:true}).click();
-  await page.locator('.vfx-save-preset[data-saved]').waitFor();
-  check('saving says so in place',(await page.locator('.vfx-save-preset').textContent()).includes('Saved to My presets'));
+  // The foot's Save as preset is an icon button: it says so in its name and tooltip, with a check, for a moment.
+  const saved=page.locator('.vfx-detail [data-clip-action="save-preset"][data-saved]');await saved.waitFor();
+  check('saving says so in place',(await saved.getAttribute('aria-label')).includes('Saved to My presets')&&await saved.locator('svg').count()===1);
   check('the preset is written',await page.evaluate(()=>JSON.parse(localStorage.getItem('stykanimate.vfx-presets.v1')).presets[0].name==='Hero glow'));
   const undo=await page.evaluate(()=>styk.editor._undo.length);
   // Another figure: the preset is one of the suggestions and first in the Presets catalogue.

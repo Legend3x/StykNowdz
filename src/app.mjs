@@ -3,7 +3,7 @@ import {tupleMessages, messageTuple, messageHTML, localizedAttribute, localizedT
 import {messageError} from './localized-error.mjs';
 import {errorText, presentError} from './error-presentation.mjs';
 
-import {t as interfaceText} from './localization.mjs';
+import {t as interfaceText, loadLocale} from './localization.mjs';
 
 import {installSpatialControls,drawSpatialGizmo,spatialGizmoDrag,updateSpatialGizmo,spatialControlMode} from './spatial-controls.mjs';
 import {rigDetailsShown,rigFaceShownUids} from './rig-control-details.mjs';
@@ -16,7 +16,6 @@ import {displayedSegmentPaint,displayedColor} from './figure-colors.mjs';
 import {openSurfaceReference} from './builder-surface-ui.mjs';
 import {openRigTest, openRigExamples} from './rig-test-ui.mjs';
 import {bucketRegion, pickFigureFill, drawFillHighlight} from './builder-fill.mjs';
-import {pickCanvasArtwork} from './canvas-artwork-pick.mjs';
 import {figureJoinAction, joinTargetUids} from './figure-join-action.mjs';
 import {duplicatePreview, drawDuplicatePreview} from './builder-duplicate-preview.mjs';
 import {createConstruction, strokeSegments} from './builder-construction.mjs';
@@ -28,34 +27,37 @@ import {installMovieclipUI} from './movieclip-ui.mjs';
 import {isMovieclip} from './movieclips.mjs';
 import {segmentPaint, parseColor, hexColor, backgroundPaint, paintBackground, paintCSS} from './paint.mjs';
 import {resolveInstanceFigure, polygonIdentity} from './animation-style.mjs';
-import { applicationMenuItems } from "./application-menu.mjs";
+import { applicationMenuItems, markMenuItems } from "./application-menu.mjs";
+import { canvasMenuItems, selectionMoreItems } from "./canvas-context-menu.mjs";
 import { Editor } from "./editor.mjs";
-import { createRenderer,worldToScreen,screenToWorld } from "./renderer.mjs";
+import { worldToScreen, screenToWorld, objectBounds } from "./renderer-geometry.mjs";
+import { createStage, startStage } from "./engine/engine-stage.mjs";
+import { createStagePlayback } from "./engine/engine-playback.mjs";
+import { createScrubPreview, createSeekCosts, FIRST_STEP_MS } from "./engine/engine-scrub.mjs";
+import { installEngineOwner } from "./engine/engine-owner.mjs";
+import { loadEngine } from "./engine/engine.mjs";
+import { useEngine, prepareOpen } from "./engine/engine-open.mjs";
+import { engineDocument } from "./engine/engine-document.mjs";
+import { engineComposite } from "./engine/engine-composite.mjs";
+import { markAppBounds } from "./engine/engine-edit-bounds.mjs";
 import {DrawingController} from './drawing-controller.mjs';
 import { ROW as TIMELINE_ROW, HEADER as TIMELINE_RULER } from "./layer-timeline.mjs";
 import { createTimelineHost } from "./timeline-host.mjs";
-import { OnionSkinCache } from "./onion-skin.mjs";
 import {hasPinnedIK} from './ik.mjs';
 import { OnionControls } from "./onion-controls.mjs";
 import { OnionController } from "./onion-controller.mjs";
-import { ThumbnailRenderer } from "./thumbnail-renderer.mjs";
+import { createThumbnailRenderer } from "./engine/engine-thumbnails.mjs";
+import { EnginePoses } from "./engine/engine-pictures.mjs";
 import { BackgroundDialog } from "./background-dialog.mjs";
 import { ImportClient } from "./import-client.mjs";
-import { codecMode } from "./codec-job.mjs";
-import { browserCodecHost } from "./codec-web-host.mjs";
-import { PlaybackCache } from "./playback.mjs";
+import { browserCodecHost, codecProfile } from "./codec-web-host.mjs";
 import {playbackWindow,playbackLookaheadSize,playbackStartupWindow,normalizePlaybackRange} from './playback-window.mjs';
-import {PlaybackUploadWarmup,PlaybackUploadAhead} from './playback-upload.mjs';
 import {AudioEngine} from './audio-engine.mjs';
 import {audioState, audioFps, audibleClips} from './audio-model.mjs';
 import {PreviewImages} from './preview-images.mjs';
-import {backgroundImageAssets,frameImageDrawables,frameMeshTextureDrawables} from './scene-preparation.mjs';
 import { PlaybackMetrics } from "./playback-metrics.mjs";
-import {PlaybackCadence} from './playback-cadence.mjs';
 import {previewQualityLevels, previewMsaaLevels, updatePreviewQuality, playbackQualityIndex} from './preview-quality.mjs';
-import { DesktopTelemetryClient } from './telemetry-core.mjs';
-import { workload, documentComplexity } from './telemetry-workload.mjs';
-import { sizeBucket,complexityBucket,fpsBucket } from './telemetry-schema.mjs';
+import {createStats} from './stats/collector.mjs';
 import { BrowserRecoverySession, readBrowserRecovery } from './browser-recovery.mjs';
 import {DocumentSave, RecoveryDeadline, documentCheckpoint, matchesDocumentCheckpoint} from './document-save.mjs';
 import {createProjectTabsHost} from './project-tabs-host.mjs';
@@ -63,12 +65,12 @@ import {createHome} from './home/home.mjs';
 import {createTutorials} from './tutorials/tutorials.mjs';
 import {installProjectTabs} from './shell/project-tabs-view.mjs';
 import {createProjectSwitcher} from './shell/project-switcher.mjs';
-import {sessionProject} from './editor-sessions.mjs';
-import { PrivacyUI } from './privacy-ui.mjs';
+import {movieclipScopes, sessionProjectName} from './editor-sessions.mjs';
+import {openPrivacy, createPrivacy} from './privacy-settings.mjs';
+import {COMMAND_BY_ID} from './ui/command-catalog.mjs';
 import { FeedbackUI } from './feedback-ui.mjs';
 import { UpdateUI } from './update-ui.mjs';
 import { ReleaseSplash } from './support-ui.mjs';
-import { EditableScenePreparation } from './editable-scene-preparation.mjs';
 import { TextDialog } from "./text-dialog.mjs";
 import { SegmentValuesDialog } from "./segment-values-dialog.mjs";
 import { SpritePlacementDialog } from "./sprite-placement-dialog.mjs";
@@ -80,8 +82,6 @@ import {
   builderShowsStaticHandles,
   drawBuilderHighlight,
 } from "./builder-aids.mjs";
-import { installNativeFrameClipboard } from "./frame-clipboard-storage.mjs";
-import { ClipboardWorkerClient } from "./clipboard-worker-client.mjs";
 import { installShell } from "./shell/dock-host.mjs";
 import { createDockKeyboard } from "./shell/dock-keyboard.mjs";
 import { installDockTabs } from "./shell/dock-tabs.mjs";
@@ -96,7 +96,10 @@ import { dragSlop, beyondSlop, installPenMenuGuard } from "./pen-input.mjs";
 import { installCanvasPinch } from "./canvas-pinch.mjs";
 import { createWheelZoom, smoothWheelZoom } from "./canvas-wheel-zoom.mjs";
 import { createPoseInputQueue } from './canvas-pose-input.mjs';
-import { CanvasHandleOverlay } from './canvas-handle-overlay.mjs';
+import { createCanvasHandles } from './canvas-handles.mjs';
+import { createModelWorkspace } from './model-workspace.mjs';
+import { createMake3D } from './make-3d-ui.mjs';
+import { SHAPE_FIELDS, shapeFieldValue } from './sticknodes/geometry.mjs';
 import { installTouchMode } from "./touch/touch-mode.mjs";
 import { installTouchShell } from "./touch/touch-shell.mjs";
 import { installLongPress } from "./touch/long-press.mjs";
@@ -125,7 +128,6 @@ import {
   getNativePropertyValue,
 } from "./native-property-edit.mjs";
 import {
-  getPivotHandles,
   PIVOT_HANDLE_COLORS,
   pickCanvasHandle,
   pickCanvasSegment,
@@ -141,21 +143,20 @@ import {
   drawCameraViewport,
   drawCameraOutline,
 } from "./camera-overlay.mjs";
-import { EditorSettings, normalizeEditorSettings } from "./settings.mjs";
+import { EditorSettings, normalizeEditorSettings, storedEditorSettings } from "./settings.mjs";
 import { HotkeyManager, HOTKEY_BY_ID, isHotkeyInput } from "./hotkeys.mjs";
 import { hotkeyCommandId, refreshHotkeyHints } from "./hotkey-hints.mjs";
 import { runTimelineHotkey } from "./timeline-hotkeys.mjs";
 
 import { layerIdForUid, layerVisible, layerLocked } from "./layers.mjs";
 import { DocumentExporter } from "./document-export.mjs";
-import { writeNativeBlob as writeNativeBlobRaw, readNativeRecovery } from "./native-files.mjs";
-import { objectBounds } from "./renderer-geometry.mjs";
+import { writeNativeBlob, readNativeRecovery } from "./native-files.mjs";
 import {
   imageFileToFigure,
   imageFileToBackground,
 } from "./media-authoring.mjs";
 import { icon, hydrateIcons } from "./icons.mjs";
-import { MotionPathCache, motionPathTargets, motionPathTargetKey, pickMotionPathPoint, drawMotionPath, drawMotionPathGhost, affineProjection } from "./motion-path.mjs";
+import { MotionTrails, motionPathTargets, motionPathTargetKey, pickMotionPathPoint, drawMotionPath, drawMotionPathGhost, affineProjection } from "./motion-path.mjs";
 import { MOTION_PATH_FALLOFF_MAX } from "./motion-path-falloff.mjs";
 import { CanvasGuides } from "./canvas-guides.mjs";
 import { MotionPathControls } from "./motion-path-controls.mjs";
@@ -163,7 +164,7 @@ import { TweenerControls } from "./tweener-controls.mjs";
 import { onFontsReady } from "./ui/font-loading.mjs";
 import { createOverlayManager } from "./ui/overlay-manager.mjs";
 import { createInvalidator } from "./ui/ui-invalidation.mjs";
-import { setAttr, setHidden, setMarkup, setText } from "./ui/dom-write.mjs";
+import { setAttr, setCanvasSize, setHidden, setMarkup, setProp, setText } from "./ui/dom-write.mjs";
 import { installMenuBar, menuFor, openMenu } from "./ui/ui-menu.mjs";
 import { createToasts } from "./ui/ui-toast.mjs";
 import { createStageHead } from "./shell/stage-head.mjs";
@@ -174,12 +175,15 @@ import { createCommandPalette } from "./ui/command-palette.mjs";
 import { kitText } from "./ui/ui-strings.mjs";
 import { installTooltips } from "./ui/ui-tooltip.mjs";
 import { withShiftHint } from "./ui/quick-actions.mjs";
-import { buildGeometry, evaluatedFrame } from "./pivot/geometry.mjs";
 import {
   cameraIsIdentity,
   gradientAngleFromBackground,
   inverseCameraScale,
 } from "./pivot/background.mjs";
+import {findFigureType, figureRows} from './figure-types.mjs';
+import {traceBegin, traceComplete, traceEnd, tracePhase, tracing, tuned} from './trace.mjs';
+import {tableOf} from './lazy-table.mjs';
+import {startDevtools} from './devtools-gate.mjs';
 
 const $ = (id) => document.getElementById(id),
   esc = (v) =>
@@ -194,12 +198,12 @@ const $ = (id) => document.getElementById(id),
           "'": "&#39;",
         })[c],
     );
+// The engine opens every document (src/engine/engine-open.mjs): it loads before the first one.
+useEngine(await loadEngine());
 const editor = new Editor({ demo: false, propertyChannels: true, layerTimeline: true }).newDocument(),
   desktop = window.stykDesktop,
   importer = new ImportClient(),
   documentExporter = new DocumentExporter(),
-  clipboardWorker = new ClipboardWorkerClient(),
-  preparedScenes = new WeakMap(),
   exportJobs = new Set();
 const browserRecovery = desktop ? null : new BrowserRecoverySession();
 const manualSave = new DocumentSave(), recoveryDeadline = new RecoveryDeadline();
@@ -227,7 +231,6 @@ const projects = createProjectTabsHost({editor, hooks: {
 }});
 const audioEngine = new AudioEngine({desktop, onError: error => { pause(); fail(error); }});
 let audioPreparation, audioScrubController, audioScrubAt = 0;
-editor.setFrameClipboardWorker(clipboardWorker);
 function interruptRecovery() {
   let aborted = false;
   // A resting project's copy is not interrupted: nothing the person does in front can change what it stores.
@@ -239,46 +242,40 @@ function interruptRecovery() {
   clearTimeout(state.recoveryTimer);
   if (editor.dirty) scheduleRecovery();
 }
-async function runDocumentExport(format, consume, { recovery = false, controller = new AbortController() } = {}) {
+/** A save, an export or a recovery write, as one span of the profiler's tasks lane. */
+async function runDocumentExport(format, consume, options) {
+  const started = performance.now();
+  try { return await runDocumentExportTraced(format, consume, options); }
+  finally { if (tracing) traceComplete(options?.recovery ? 'recovery write' : format === 'styk' ? 'save' : 'export', started, performance.now() - started, {format}, 'tasks'); }
+}
+async function runDocumentExportTraced(format, consume, { recovery = false, controller = new AbortController() } = {}) {
   if (!recovery){finishCurrentEdit();await drawingController?.barrier();}
   const job = { controller, recovery };
   exportJobs.add(job);
-  const metric = recovery ? 'recovery' : format === 'styk' ? 'save' : 'export';
-  const started = performance.now();
-  const context = telemetry.consent.diagnostics ? workload({ format, report: editor.report }) : {};
-  let stage = 'serialize';
-  telemetry.count(metric + '_started');
+  const op = recovery ? 'autosave' : format === 'styk' ? 'save' : 'export', started = performance.now();
+  let stage = 'serialize', bytes;
   try {
     const drawingRevision=editor.revision;await drawingBarrier(editor.report,{signal:controller.signal});if(drawingRevision!==editor.revision)throw messageError(new DOMException('', 'AbortError'), "errors.app.theDrawingChangedDuringExport", {});
-    const blob = await documentExporter.export(recovery ? editor.movieclipProjectReport() : editor.report, {
+    // The engine makes Pivot and figure files from the document it holds: its session starts on the open document and takes what the editor changed.
+    if (format !== 'styk' && !editor._shown?.active) throw Object.assign(messageError(new Error(''), "errors.documentExport.theEngineCannotMakeThisFileHere", {}), {fileReason: 'engine', fileStage: 'prepare'});
+    const blob = await documentExporter.export(editor.report, {
       format,
+      scopes: recovery ? movieclipScopes(editor) : undefined,
       name: recovery ? editor._movieclipScopes?.[0]?.parent.name ?? editor.name : editor.name,
-      sourceId: state.sourceId,
       figureTypeId: editor.object?.figure_type_id,
       figureUid: editor.selectedUid,
       tick: editor.tick,
+      revision: editor.revision,
       signal: controller.signal,
-      getRevision: () => `${editor.revision}:${editor.frameDraftRevision}:${saveMutationEpoch}`,
+      getRevision: () => `${editor.revision}:${saveMutationEpoch}`,
     });
-    context.size = sizeBucket(blob.size);
-    telemetry.performance.record('serialize',performance.now()-started);
-    telemetry.timing(metric + '_ms', performance.now() - started);
-    telemetry.operation({ ...context, operation: metric, stage: 'serialize', outcome: 'succeeded' }, performance.now() - started);
-    stage = 'write';
-    const writeStarted = performance.now();
+    bytes = blob.size; stage = 'write';
     const saved = await consume(blob, controller.signal);
-    telemetry.operation({ ...context, operation: metric, stage: 'write', outcome: saved ? 'succeeded' : 'cancelled' }, performance.now() - writeStarted);
-    telemetry.operation({ ...context, operation: metric, stage: 'complete', outcome: saved ? 'succeeded' : 'cancelled' }, performance.now() - started);
-    if (recovery) telemetry.count(saved ? 'recovery_saved' : 'recovery_cancelled');
-    else {
-      telemetry.count(metric + (saved ? '_succeeded' : '_cancelled'));
-      if (saved) { telemetry.milestone(metric === 'save' ? 'first_save' : 'first_export'); if (metric === 'export') telemetry.count(['piv', 'stk'].includes(format) ? 'export_pivot' : 'export_native'); }
-    }
+    stats.file(op, format, saved ? {ms: performance.now() - started} : {cancelled: true});
     return saved;
   } catch (error) {
-    telemetry.count(metric + (error.name === 'AbortError' ? '_cancelled' : '_failed'));
-    telemetry.operation({ ...context, operation: metric, stage: 'complete', outcome: error.name === 'AbortError' ? 'cancelled' : 'failed' }, performance.now() - started);
-    if (error.name !== 'AbortError') telemetry.error(error, metric, { ...context, stage });
+    // The file on disk is replaced only by a finished write (desktop/file-streams.cjs): before the write it is as it was.
+    stats.file(op, format, {error, stage, bytes, kept: stage === 'write' ? 'unknown' : 'untouched', ms: performance.now() - started});
     throw persistentFailure(error);
   } finally {
     exportJobs.delete(job);
@@ -300,7 +297,6 @@ const state = {
   depthHeld: false,
   locked: new Set(),
   hidden: new Set(),
-  sourceId: null,
   documentToken: null,
   dirtyRender: true,
   drag: null,
@@ -322,13 +318,10 @@ const state = {
   loadedName: null,
   playbackPacket: null,
   playbackRevision: null,
-  playbackScale: null,
-  playbackSoftware: false,
   playbackHiddenKey: "",
   previewGovernor: { index: 0 },
   loopRange: null,
   buffering: false,
-  backgroundPending: null,
   rangeIndices: [],
   applyRange: false,
   scrubbing: false,
@@ -338,31 +331,16 @@ const state = {
   hoverPathPoint: null,
 };
 // A lost device usually returns once the browser's GPU process settles, so
-// accelerated reconnects back off per consecutive loss; a renderer surviving
-// the stable window restores the retry budget for the next transient loss.
-const GPU_RECOVERY_DELAYS = [1000, 5000], GPU_STABLE_MS = 30000;
+// reconnects back off per consecutive loss, for about a minute (a driver reset
+// can take several seconds); a stage surviving the stable window restores the
+// retry budget for the next transient loss.
+const GPU_RECOVERY_DELAYS = [1000, 3000, 8000, 15000, 30000], GPU_STABLE_MS = 30000;
 let canvas = $("scene"), rendererRecovery, gpuRecoveryTimer, gpuRecoveryAttempts = 0, gpuStableTimer;
 const viewport = $("viewport"),
   overlay = $("overlay"),
   ctx = overlay.getContext("2d"),
-  images = new PreviewImages({managedInvalidation:true,priorityURLs:playbackImagePriority,onReady: ({retained=false,resized=false,unchanged=false,changedURLs}={}) => {
-    // A worker-proven identical decode keeps consumer identities and GPU pixels.
-    if(unchanged){requestRender();return;}
-    // New lookahead backgrounds cannot change already-complete GPU frames.
-    // Keep their uploads resident; live edits/resized variants still invalidate.
-    if(state.playing&&retained&&!resized){requestRender();return;}
-    const renderer = state.renderer;
-    if (renderer?.invalidateImages && changedURLs) { renderer.invalidateImages(changedURLs); requestRender(); return; }
-    if (renderer) {
-      renderer.generation++; renderer.lastGeometry = null;
-      renderer.clearPreparedFrames?.();
-      for (const entry of renderer.backgroundImages?.values() || []) entry.texture.destroy();
-      renderer.backgroundImages?.clear(); renderer.backgroundKey = '';
-      renderer.clearOnionArtwork?.();
-      renderer.clearArtwork?.();
-    }
-    requestRender();
-  }, onError: error => status(error, true)});
+  // The pictures the interface's own painters read (picking, the asset previews): the stage decodes its own.
+  images = new PreviewImages({managedInvalidation:true,onReady: () => requestRender(), onError: error => status(error, true)});
 hydrateIcons();
 // One owner for dialogs, menus and messages (src/ui/overlay-manager.mjs): the
 // hotkey gate, focus return, and the message slot that stays above every modal.
@@ -389,7 +367,7 @@ const toasts = createToasts({
   area: () => (state.home ? $("home") : viewport).getBoundingClientRect(),
   topInset: () => bandBottom(document),
   t: (key, params) => appLocalization?.t(key, params),
-  feedback: desktop?.sendTelemetryFeedback
+  feedback: desktop?.supportRequest
     ? { label: interfaceText("app.sendFeedback"), labelKey: "app.sendFeedback", run: () => feedbackUI.open({ category: "bug" }) }
     : null,
 });
@@ -413,6 +391,7 @@ let drawingController, timelineUI, timelineHost,
   importSequence = 0,
   canvasPointerId = null,
   inspectorDisclosureOwner = null,
+  drawnInspectorHtml = null,
   spritePlacementDialog,
   spriteImportController;
 // Settles once the editor is ready (styk.ready): work that can wait, such as the band's first measurement, waits for it.
@@ -423,90 +402,57 @@ let warmTimer = null,
   playStarted = false,
   playStartupFrames = 2;
 const playbackMetrics = new PlaybackMetrics();
-const playbackCadence = new PlaybackCadence();
-let presentationDeadline = null;
-function writeNativeBlob(bridge,blob,options={}){
-  const context=telemetry.consent.diagnostics?telemetry.performance.context():null,epoch=telemetry.epoch;
-  return writeNativeBlobRaw(bridge,blob,{...options,...(context?{onTiming:(metric,ms)=>{if(epoch===telemetry.epoch)telemetry.performance.record(metric,ms,context);}}:{})});
-}
-const telemetry = new DesktopTelemetryClient(desktop, { getContext: () => ({
-  mode: state.settings.timelineMode, locale: state.settings.locale,
-  playing: state.playing,
-  pending:playback.stats.pendingFrames,cacheBytes:playback.stats.bytes,cache:playback.stats,
-  performance:{
-    backend:state.renderer?.stats?.backend==='WebGPU'?'webgpu':state.renderer?.softwarePlayback?'canvas2d':'unavailable',
-    complexity:complexityBucket(state.renderer?.stats?.primitives),fps:fpsBucket(editor.report?.fps),
-    pixels:canvas.width*canvas.height<1e6?'under-1mp':canvas.width*canvas.height<4e6?'1-4mp':'4mp-plus',
-    phase:state.playing?'playing':'editing',quality:images.reduced||state.renderer?.stats?.previewReduced||state.previewGovernor?.index?'reduced':'full',
-    features:(state.onion?1:0)|(state.inspectorContext==='camera'?2:0)|(state.vfxEnabled?4:0)|(state.motionPaths?8:0)|(state.renderer?.stats?.textureObjects?16:0),
-  },
-  backend: state.renderer?.stats?.backend === 'WebGPU' ? 'webgpu' : state.renderer?.stats?.backend === 'Canvas 2D fallback' ? 'canvas2d' : 'unavailable',
-  gauges: { gpu_memory_mb: state.renderer?.stats?.gpuBytes / 1048576, draw_calls: state.renderer?.stats?.drawCalls,
-    upload_kb: state.renderer?.stats?.uploadBytes / 1024, scene_figures: state.renderer?.stats?.objects,
-    scene_primitives: state.renderer?.stats?.primitives, scene_frames: editor.totalTicks },
-  gpuFamily: coarseGPUFamily(state.renderer?.stats?.adapter),
-}) });
-function recordPlaybackPresentation() {
-  const now = performance.now();
-  playbackMetrics.present(now);
-  telemetry.playbackPresent(now, playbackMetrics.targetFps,{deadline:presentationDeadline,refreshMs:playbackCadence.interval});
-}
-function coarseGPUFamily(value = '') {
-  return ['nvidia', 'amd', 'intel', 'apple', 'qualcomm', 'software'].find(name => String(value).toLowerCase().includes(name)) || 'unknown';
-}
+/** Playback moved to a frame the stage has not drawn yet. */
+let playbackAwaitsDraw = false;
+/** Statistics (docs/STATISTICS.md): what the collector reads of the editor. Off, it does nothing and the frame loop skips it. */
+const stats = createStats({bridge: desktop, app: {
+  language: () => state.settings.locale, mode: () => state.settings.timelineMode, playing: () => state.playing,
+  activity: () => !window.styk?.ready ? 'starting' : state.playing ? 'playing' : state.scrubbing ? 'scrubbing' : drawingController?.interacting ? 'drawing'
+    : state.drag || editingGestureActive() ? 'dragging' : viewGestureActive() ? 'viewing' : state.importing ? 'opening' : manualSave.active ? 'saving'
+    : exportJobs.size ? 'exporting' : 'idle',
+  featuresOn: () => [state.onion && 'onion', state.inspectorContext === 'camera' && 'camera', state.motionPaths && 'motion-paths',
+    state.renderer?.stats?.engine?.effectLayers > 0 && 'effects'].filter(Boolean),
+  segments: () => state.renderer?.stats?.primitives,
+  project: () => ({segments: state.renderer?.stats?.primitives, figures: state.renderer?.stats?.objects, frames: editor.totalTicks,
+    fps: editor.report?.frame_delay_ms ? 1000 / editor.report.frame_delay_ms : editor.report?.fps}),
+  backend: () => state.renderer?.stats?.backend,
+  commandIds: new Set(COMMAND_BY_ID.keys()),
+}});
+/** What a person does while the stage is drawn, for the frame counter (src/stats/frames.mjs); null for nothing it counts. */
+const statsDoing = viewChanging => state.playing ? 'play' : scrubPreview.active || state.scrubbing ? 'scrub' : drawingController?.interacting ? 'draw'
+  : state.drag?.kind === 'pan' || viewChanging || wheelZoom.active ? 'view' : state.drag || editingGestureActive() ? 'drag' : null;
 const feedbackUI = new FeedbackUI(desktop);
-importer.diagnostics=telemetry.performance;
-const privacyUI = new PrivacyUI(desktop, telemetry, feedbackUI);
 const releaseSplash = new ReleaseSplash(desktop);
 let updateNotice;
-const telemetryInit = telemetry.init().catch(() => null);
-globalThis.addEventListener('error', event => telemetry.error(event.error));
-globalThis.addEventListener('unhandledrejection', event => telemetry.error(event.reason));
-globalThis.addEventListener('pagehide', () => { telemetry.performance.finish();void telemetry.flush(); telemetry.dispose(); });
-const editablePreparation = new EditableScenePreparation(editor, {
-  diagnostics:telemetry.performance,
-  onPending(pending) {
-    state.editablePreparing=pending;
-    syncBackgroundInteraction(Boolean(viewGestureActive()));
-    if(!pending){
-      timelineUI?.setPaused?.(state.playing||document.hidden);
-      state.editablePreparationStats=editablePreparation.stats;
-      if(!state.scrubbing)queueUI();
-      requestRender();
-    }
-  },
-  onReady(){state.editingPacket=null;status({messageKey: "app.ready", messageParams: {}});warmPlayback();},
-  onError:fail,
-});
+void stats.init();
 let lastFpsUI = 0;
 function editingGestureActive(){return Boolean(state.drag||keyboardHandleGesture||editor._drag||editor._authoredPoseEdit||propertyControls?.active||vfxInspector?.active||vfxGizmos?.active||drawingController?.interacting);}
 // The editor chrome as surfaces (src/ui/ui-invalidation.mjs), in today's update order. queueUI()
 // marks them all; one pass a frame updates what is marked. While playing, only the transport updates
 // (at most every 200 ms); the quiet surfaces wait and update in the first pass after playback stops
 // (pause() queues one). Surfaces write through dom-write.mjs, so an unchanged value writes nothing.
+// Properties is not rebuilt while it is hidden (behind VFX in their dock, a closed sheet): it catches up when it shows.
 const ui = createInvalidator({
   isPlaying: () => state.playing,
-  isBlocked: () => Boolean(state.editablePreparing),
-  afterPass: () => requestRender(),
+  // Playback draws its own frames; only the transport updates then, and nothing on the stage changes with it.
+  afterPass: () => { if (!state.playing) requestRender(); },
 });
 ui.surface("title", { on: ["document", "save", "revision"], update: () => updateTitle() });
 ui.surface("transport", { on: ["tick", "document", "settings"], playbackInterval: 200, update: () => timelineHost?.updateTransport() });
 ui.surface("layers", { on: ["selection", "document", "revision"], quiet: true, update: () => renderLayers() });
 ui.surface("vfx", { on: ["selection", "revision", "context", "tick"], quiet: true, update: () => vfxInspector?.sync() });
-ui.surface("inspector", { on: ["selection", "revision", "context", "tick"], quiet: true, update: () => renderProperties() });
+ui.surface("inspector", { on: ["selection", "revision", "context", "tick"], quiet: true, panel: "properties", update: () => renderProperties() });
 ui.surface("selection", { on: ["selection", "range", "drag"], quiet: true, update: () => { if (!state.drag) syncSelectionControls(); } });
 ui.surface("status", { on: ["objects", "document", "selection"], quiet: true, update: () => updateStatus() });
 ui.surface("assets", { on: ["document", "revision"], quiet: true, update: () => { if (state.activeTab === "assets") renderAssets(); } });
-ui.surface("shell", { on: ["mode", "settings", "selection", "context"], quiet: true, update: () => syncShell() });
+ui.surface("shell", { on: ["mode", "settings", "selection", "context", "revision", "tick"], quiet: true, update: () => syncShell() });
 ui.surface("stagehead", { on: ["mode", "settings", "selection", "context", "document", "revision", "tick"], quiet: true, update: () => syncStageHead() });
 function queueUI() {
-  if(state.editablePreparing)return;
   ui.invalidate("all");
 }
 /** The band's session (experience.md §2): Build, a movieclip being edited, or the camera (outside Draw and Build). */
 function bandSession() {
-  if (paintSession && !projects.tabs.get(paintSession.tab)) paintSession = null; // its tab was closed by hand
-  if (paintSession && projects.tabs.activeId === paintSession.tab) return "paint";
+  if (models.activePaintSession()) return "paint";
   if (builderMode?.active) return "build";
   if (editor._movieclipScopes?.length) return "movieclip";
   if (!drawingController?.active && cameraSelected()) return "camera";
@@ -514,8 +460,8 @@ function bandSession() {
 }
 /** The scene's background as the crumb's chip shows it: the frame's colour override, else its background. */
 function sceneBackground() {
-  const frame = editor.frame, background = editor.report.backgrounds?.find((item) => item.background_id === frame?.background_id);
-  const override = frame?._stykBackgroundColor;
+  const frame = editor.frameSummary, background = editor.report.backgrounds?.find((item) => item.background_id === frame.background);
+  const override = frame.color ?? undefined;
   const paint = backgroundPaint(override === undefined ? background : { kind: 2, color: override });
   return { css: paintCSS(paint), label: paint.type === "solid" ? hexColor(paint.stops[0].color).toUpperCase() : interfaceText('app.valueValue1Gradient', {value: {messageKey: 'colorPicker.' + paint.type}, value1: ''}) };
 }
@@ -528,7 +474,7 @@ function syncStageHead() {
     background: sceneBackground(),
     session: session === "movieclip" ? { done: "movieclip-done", name: scopes.map((scope) => scope.name).join(" › ") }
       : session === "camera" ? { done: "camera-done", nameKey: "layers.camera" }
-      : session === "paint" ? { done: "paint-texture-done", name: paintSession.name } : null,
+      : session === "paint" ? { done: "paint-texture-done", name: models.activePaintSession()?.name } : null,
     handles: state.handles, motionPaths: state.motionPaths, grid: Boolean(state.settings.canvasGrid), vfx: state.vfxEnabled,
     staticHandles: state.settings.builderShowStaticHandles !== false, highlight: Boolean(state.settings.builderHighlightSegment),
     isolate: Boolean(state.isolateMode),
@@ -601,137 +547,45 @@ function syncShell() {
   // A workspace change runs this directly (builder onModeChange), outside the invalidator: the stage header follows.
   syncStageHead();
 }
-const playback = new PlaybackCache({
-  gpuIsolation: true,
-  diagnostics:telemetry.performance,
-  onReady: (packet) => {
-    state.lastPacketBytes = packet.byteLength;
-    state.renderer
-      ?.prepareBackgrounds?.(editor.report, packet.frame)
-      .catch(() => {});
-    if (state.playing && state.buffering) requestRender();
-  },
-  onError: (error) => {
-    if (state.playing) {
-      pause();
-      fail(error);
-    }
-  },
-});
-const playbackUploadWarmup = new PlaybackUploadWarmup(requestRender);
-const playbackUploadAhead = new PlaybackUploadAhead();
-let playbackImageTicks=[];
-function playbackImagePriority() {
-  if(!state.playing)return [];
-  const urls=[];
-  // Plain LRU evicts the next prefetched image before recently displayed past
-  // frames. Refresh the bounded lookahead from farthest to nearest instead.
-  for(let i=playbackImageTicks.length-1;i>=0;i--){
-    const packet=playback.get(playbackImageTicks[i]);
-    if(packet)for(const asset of backgroundImageAssets(editor.report,packet.frame))urls.push(assetUrl(asset));
-  }
-  for(const asset of backgroundImageAssets(editor.report,state.playbackPacket?.frame||editor.frame))urls.push(assetUrl(asset));
-  return urls;
-}
-function playbackScale() {
-  // Quantize only after applying the native camera in the worker. Rounding
-  // both here and there can quadruple texture memory at an ordinary zoom.
-  return (
-    state.view.scale *
-    (state.renderer?.dpr ||
-      Math.max(0.5, Math.min(3, window.devicePixelRatio || 1)))
-  );
-}
-const softwarePlayback = () => Boolean(state.renderer?.softwarePlayback);
-// Software packets bake object visibility into the bitmap, so the packet cache
-// observes the same inputs effectiveHidden() reads on the UI thread.
+// The stage: the engine draws every frame of the scene canvas (docs/engine/rendering.md).
+const createRenderer = (surface, options) => createStage(surface, options);
+// D19: the engine owns the document; the editor's calls run in the session its open started (docs/engine/editing.md).
+installEngineOwner(editor);
+// Playback is the engine's: it holds the document already, and a tick is a ticket for a frame it has ready.
+const playback = createStagePlayback({stage: () => state.renderer});
+// Who is hidden is part of each prepared frame, so the engine's frames observe the same
+// inputs effectiveHidden() reads on the UI thread.
 function playbackHiddenKey() {
   const layers = editor.report?._styk?.layers?.byId;
   const layerBits = layers ? Object.keys(layers).sort().map((id) => `${id}:${layers[id].visible === false ? 0 : 1}`).join(",") : "";
   return `${[...state.hidden].sort((a, b) => a - b).join(",")}|${layerBits}`;
 }
 function syncPlayback() {
-  const scale = playbackScale(),
-    cameraEnabled = !state.scrubbing,
-    storedFrames = !editor.report._styk?.layerSheet && state.settings.timelineMode === "simple",
-    softwareFrames = softwarePlayback(),
-    hiddenUids = softwareFrames ? [...state.hidden] : undefined,
-    hiddenKey = softwareFrames ? playbackHiddenKey() : "";
+  const hiddenUids = [...state.hidden], hiddenKey = playbackHiddenKey();
   if (
     state.playbackRevision !== editor.revision ||
     playback.report !== editor.report ||
-    state.playbackScale !== scale ||
-    state.playbackCameraEnabled !== cameraEnabled ||
-    state.playbackStoredFrames !== storedFrames ||
-    state.playbackSoftware !== softwareFrames ||
-    state.playbackHiddenKey !== hiddenKey ||
-    state.playbackDraftRevision !== editor.frameDraftRevision
+    state.playbackHiddenKey !== hiddenKey
   ) {
-    // A density change changes cached pixels, not the current pose. Keep the
-    // uploaded presentation until the replacement view is ready; CPU bitmap
-    // invalidation cannot invalidate an independently owned GPU frame.
-    const heldPacket = state.playing && state.playbackPacket &&
-      state.playbackRevision === editor.revision && playback.report === editor.report &&
-      state.playbackStoredFrames === storedFrames && state.playbackSoftware === softwareFrames &&
-      state.playbackHiddenKey === hiddenKey && state.playbackDraftRevision === editor.frameDraftRevision &&
-      state.playbackCameraEnabled === cameraEnabled && state.renderer?.hasPreparedFrame(state.playbackPacket.key)
-      ? state.playbackPacket : null;
-    // A camera-only toggle keeps prepared frames: packets carry their own crop
-    // mode, so scrubbing does not cold-start the next playback.
-    const cameraOnly =
-      state.playbackRevision === editor.revision &&
-      playback.report === editor.report &&
-      state.playbackScale === scale &&
-      state.playbackStoredFrames === storedFrames &&
-      state.playbackSoftware === softwareFrames &&
-      state.playbackHiddenKey === hiddenKey &&
-      state.playbackDraftRevision === editor.frameDraftRevision &&
-      state.playbackCameraEnabled !== cameraEnabled;
     if (
       state.playbackRevision !== editor.revision ||
       playback.report !== editor.report
     )
-      playback.load(editor.report, {
-        revision: editor.revision,
-        scale,
-        cameraEnabled,
-        storedFrames,
-        softwareFrames,
-        hiddenUids,
-        hiddenKey,
-      });
-    else if (state.playbackDraftRevision !== editor.frameDraftRevision)
-      playback.updateDocument({
-        revision: editor.revision,
-        scale,
-        cameraEnabled,
-        storedFrames,
-        softwareFrames,
-        hiddenUids,
-        hiddenKey,
-        frameIndices: [],
-      });
-    else playback.updateView({ scale, cameraEnabled, storedFrames, softwareFrames, hiddenUids, hiddenKey });
+      playback.load(editor.report, {revision: editor.revision, hiddenUids, hiddenKey});
+    else playback.updateView({hiddenUids, hiddenKey});
     state.playbackRevision = editor.revision;
-    state.playbackScale = scale;
-    state.playbackCameraEnabled = cameraEnabled;
-    state.playbackStoredFrames = storedFrames;
-    state.playbackSoftware = softwareFrames;
     state.playbackHiddenKey = hiddenKey;
-    state.playbackDraftRevision = editor.frameDraftRevision;
-    state.playbackPacket = heldPacket;
-    if (cameraOnly && state.renderer?.retainPreparedFrames)
-      state.renderer.retainPreparedFrames(editor.report, playback.cache.values());
-    else if (heldPacket && state.renderer?.retainPreparedFrames)
-      state.renderer.retainPreparedFrames(editor.report, [heldPacket]);
-    else state.renderer?.clearPreparedFrames?.();
+    state.playbackPacket = null;
   }
 }
 function playbackRange() {
   if(state.motionPreviewRange)return state.motionPreviewRange;
   return normalizePlaybackRange(state.loopRange, editor.totalTicks);
 }
-function prepareAhead(start = editor.tick, count = 48, {bidirectional = false} = {}) {
+/** Frames playback prepares ahead of the playhead, before the core count trims them (playbackLookaheadSize). */
+const LOOKAHEAD_SPEC = Object.freeze({min: 2, max: 240, description: 'Frames prepared ahead of the playhead'});
+const lookahead = () => tuned('playback.lookaheadFrames', 48, LOOKAHEAD_SPEC);
+function prepareAhead(start = editor.tick, count = lookahead(), {bidirectional = false, idle = false} = {}) {
   if (state.drag || state.scrubbing || !editor.totalTicks) return;
   syncPlayback();
   // Preparation shares the CPU with the UI thread: shallow lookahead keeps
@@ -739,12 +593,9 @@ function prepareAhead(start = editor.tick, count = 48, {bidirectional = false} =
   const cores = navigator.hardwareConcurrency || 4;
   count = playbackLookaheadSize(count, cores);
   const range = playbackRange();
-  // PlaybackCache owns admission using unique bitmap footprints. Multiplying
-  // one frame's size here double-counts shared artwork and starves lookahead
-  // precisely when a scene changes from small vector frames to large rasters.
+  // The engine admits the frames it prepares by their footprints.
   const ticks=playbackWindow(start,count,range,{loop:state.loop,bidirectional});
-  if(state.playing)playbackImageTicks=ticks;
-  return playback.prepareRange(ticks, { replacePending: true }).catch((error) => {
+  return playback.prepareRange(ticks, {idle}).catch((error) => {
     if (error.name !== "AbortError" && state.playing) {
       pause();
       fail(error);
@@ -754,48 +605,35 @@ function prepareAhead(start = editor.tick, count = 48, {bidirectional = false} =
 let warmGeneration=0;
 function warmPlayback({immediate = false} = {}) {
   const generation=++warmGeneration;
-  if(state.editablePreparing)return;
   clearTimeout(warmTimer);
-  const report=editor.report,revision=editor.revision,tick=editor.tick,draft=editor.frameDraftRevision,scale=state.view.scale;
-  const current=()=>generation===warmGeneration&&editor.report===report&&editor.revision===revision&&editor.tick===tick&&editor.frameDraftRevision===draft&&state.view.scale===scale&&!state.playing&&!editingGestureActive()&&!state.scrubbing&&!state.editablePreparing&&!document.hidden;
+  const report=editor.report,revision=editor.revision,tick=editor.tick;
+  const current=()=>generation===warmGeneration&&editor.report===report&&editor.revision===revision&&editor.tick===tick&&!state.playing&&!editingGestureActive()&&!state.scrubbing&&!document.hidden;
   warmTimer = setTimeout(async () => {
     if(!current())return;
     // Learn the current frame's real footprint before widening the idle window.
     // User input owns the foreground; obsolete warm-up never chases the playhead.
-    await prepareAhead(tick,2);
-    if(current())await prepareAhead(tick,48,{bidirectional:true});
+    await prepareAhead(tick,2,{idle:true});
+    if(current())await prepareAhead(tick,lookahead(),{bidirectional:true,idle:true});
   }, immediate||playback.report!==report ? 0 : 150);
 }
+// A playhead drag in a scene whose editing frame is dear shows the engine's prepared frames; elsewhere scrubbing is editing
+// (docs/TIMELINE.md, "Scrubbing a dense scene").
+const seekCosts = createSeekCosts();
+const scrubPreview = createScrubPreview({
+  playback, total: () => editor.totalTicks, engine: () => state.renderer?.engineSide?.engine ?? null,
+  prepare: (ticks, playhead) => { syncPlayback(); void playback.prepareRange(ticks, {playhead}).catch(error => { if (error.name !== "AbortError") fail(error); }); },
+});
+/** Whether steering the playhead shows prepared frames (from a press that starts a run, `first`, only where its exact frame is far dearer: FIRST_STEP_MS). The prepared frames have the scene's background: Build's canvas colour keeps the editing scrub. */
+const scrubDear = ({first = false} = {}) => seekCosts.dear(editor.report, first ? FIRST_STEP_MS : undefined) && builderBackgroundColor(state.settings, state) === undefined;
+function scrubStarted({steps = false} = {}) {
+  // Decided once for the drag (or a run of frame steps). A selected layer's figures are found in the frame of the tick it ends on.
+  if (scrubDear()) { scrubPreview.begin(editor.tick, {steps}); editor.holdSheetFollow(true); }
+}
+function scrubEnded() { scrubPreview.end(); editor.holdSheetFollow(false); }
 function previewScrub() {
+  if (scrubPreview.active) scrubPreview.point(editor.tick);
   // Scrubbing is editing: render the current pose with selection and onions.
   requestRender();
-}
-
-let preparationDefinitions, preparationRevision, preparationSizes;
-let preparationRequest=0;
-function queueEditingFrame(){
-  const request=++preparationRequest;
-  // Simple mode updates its working-frame checkpoint in a nested change event.
-  // Capture the final revision after every listener has finished that seek.
-  queueMicrotask(()=>{if(request===preparationRequest)prepareEditingFrame();});
-}
-function prepareEditingFrame() {
-  const renderer=state.renderer;
-  if(state.playing||state.previewing||state.drag||propertyControls?.active||!renderer?.prepareSceneUpdate||renderer.activeReport!==editor.report)return;
-  if(preparationDefinitions!==editor.report.figure_types||preparationRevision!==editor.definitionRevision){
-    preparationDefinitions=editor.report.figure_types;preparationRevision=editor.definitionRevision;
-    // A clip's one editable handle can contain thousands of drawing elements.
-    // Prepare its nested scene cooperatively even when the outer frame is small.
-    preparationSizes=new Map(preparationDefinitions.map(figure=>[figure.figure_type_id,figure._styk?.movieclip ? 2000 : figure.segments.length]));
-  }
-  const objects=editor.evaluatedFrame.objects;
-  const dense=objects.length>=128||objects.reduce((count,object)=>count+(preparationSizes.get(object.figure_type_id)||0),0)>=2000;
-  if(!dense)return;
-  editablePreparation.start(renderer,geometry=>({
-    frame:currentFrame(),view:{...state.view},getView:()=>({...state.view}),cameraEnabled:false,
-    editorBackgroundColor:builderBackgroundColor(state.settings,state),onionFrames:onionSkins(),
-    geometry,artworkRevision:editor.definitionRevision,
-  }));
 }
 
 let nameRevision = -1,
@@ -806,9 +644,7 @@ function nameOf(o) {
   if (nameRevision !== editor.revision || nameReport !== editor.report) {
     nameRevision = editor.revision;
     nameReport = editor.report;
-    nameMap = new Map(
-      editor.report.figure_types.map((f) => [f.figure_type_id, f.name]),
-    );
+    nameMap = new Map(figureRows(editor.report.figure_types).map((row) => [row.id, row.name]));
   }
   return nameMap.get(o?.figure_type_id) || `Figure ${o?.unique_id ?? ""}`;
 }
@@ -926,9 +762,7 @@ function reconcileSelectedSegmentTrack(
   const object = editor.selectionFrame.objects.find(
     (object) => object.unique_id === target.uid,
   );
-  const figure = editor.report.figure_types.find(
-    (figure) => figure.figure_type_id === target.figureTypeId,
-  );
+  const figure = findFigureType(editor.report.figure_types, target.figureTypeId);
   const index =
     object?.figure_type_id === target.figureTypeId
       ? (figure?.segments?.findIndex(
@@ -1123,7 +957,7 @@ const resources = { url: assetUrl, image: imageFor, drawing:figure=>drawingContr
  * status ends it. #status keeps the latest line for tests and the Performance report.
  */
 const activityLog = [];
-let activityTask = null, compatibilityNoticed = false;
+let activityTask = null;
 /** Records a line of activity: #status, the log, and the slow-work message while `busy`. */
 function logActivity(text, error = false, busy = false) {
   const messageKey = text?.messageKey, messageParams = text?.messageParams;
@@ -1169,7 +1003,7 @@ const FAILURE_MESSAGE_MS = 8000;
  * timed warning, an AbortError says nothing). A failed save, export or import
  * stays until dismissed; any other error goes after 8 seconds. */
 function fail(error) {
-  telemetry.error(error);
+  stats.problem(error);
   logActivity(error, true);
   toasts.fail(error, error instanceof UserActionError || persistentFailures.has(error) ? {} : { timeout: FAILURE_MESSAGE_MS, dismissible: true });
   console.error(error);
@@ -1210,43 +1044,62 @@ function requestOverlayRender() {
   state.dirtyOverlay = true;
   if (!raf) raf = requestAnimationFrame(loop);
 }
-function currentFrame() {
+/** A camera monitor picture arrived: only the monitor is painted again, not the scene. */
+function requestMonitorRender() {
+  state.dirtyMonitor = true;
+  if (!raf) raf = requestAnimationFrame(loop);
+}
+/** The frame on show; with `shot`, as the scene camera shoots it (the preview and playback always are). */
+/** The pose a motion-path edit shows at the playhead while it changes it (the engine's session builds it), else null. */
+function motionDisplay() { return editor._drag?.motionPath ? editor._drag.display : null; }
+function currentFrame({ shot = state.playing || state.previewing } = {}) {
   // Playback already evaluated this exact tick in the worker. Overlays need
   // its camera/scene metadata, not another evaluation of all figures on input.
   const packet = state.playing && state.playbackPacket;
-  const motionPath = editor._drag?.motionPath;
-  const frame = motionPath?.display?.frame ?? (packet?.tick === editor.tick ? packet.frame : editor.evaluatedFrame || editor.frame);
+  const frame = motionDisplay()?.frame ?? (packet?.tick === editor.tick ? packet.frame : editor.evaluatedFrame || editor.frame);
+  const seen = shot ? shotThrough(frame) : frame;
   return editor.report._styk?.layers?.fixed?.camera?.visible === false
-    ? { ...frame, camera: null }
-    : frame;
+    ? { ...seen, camera: null }
+    : seen;
+}
+const shotFrames = new WeakMap();
+/** A frame of the editor seen through the scene camera: shot with the camera the engine works out for the playhead (follow travel,
+ * then the presets' shake) instead of the authored one. A playback frame already is. */
+function shotThrough(frame) {
+  if (frame.engine || !editor.report._styk?.cameraMotion?.clips.length) return frame;
+  let shot = shotFrames.get(frame);
+  if (!shot) shotFrames.set(frame, shot = { ...frame, camera: editor._shown?.shot() ?? frame.camera });
+  return shot;
 }
 function previewPacket() {
   if (!state.previewing || state.scrubbing) return null;
   const packet = playback.has(editor.tick) ? playback.get(editor.tick) : null;
   return packet && packet.cameraEnabled !== false ? packet : null;
 }
+// The frame is read only through the scene camera: the editing view does not depend on it (`effectiveCamera`).
 function screenPoint(p) {
-  return worldToScreen(p,{report:editor.report,frame:currentFrame(),view:state.view,cameraEnabled:state.playing||state.previewing});
+  const cameraEnabled = state.playing || state.previewing;
+  return worldToScreen(p,{report:editor.report,frame:cameraEnabled?currentFrame():null,view:state.view,cameraEnabled});
 }
 function worldPoint(event) {
   const r = viewport.getBoundingClientRect();
-  return screenToWorld({x:(event.clientX-r.left)*viewport.clientWidth/r.width,y:(event.clientY-r.top)*viewport.clientHeight/r.height},{report:editor.report,frame:currentFrame(),view:state.view,cameraEnabled:state.playing||state.previewing});
+  const cameraEnabled = state.playing || state.previewing;
+  return screenToWorld({x:(event.clientX-r.left)*viewport.clientWidth/r.width,y:(event.clientY-r.top)*viewport.clientHeight/r.height},{report:editor.report,frame:cameraEnabled?currentFrame():null,view:state.view,cameraEnabled});
 }
 function cameraSelected() {
   return state.inspectorContext === 'camera' && state.selectedTrackId === 'camera';
 }
-const pathCache = new MotionPathCache();
+const trails = new MotionTrails(editor);
 const PATH_COLORS = ['#0d99ff', '#e8590c', '#12b886', '#7048e8', '#e64980', '#f08c00', '#0ca678', '#1098ad'];
 /** Every active trail: the camera, each selected figure, or every figure when
  * "all targets" is on — with limb tips per figure when that is chosen. Each
  * figure keeps one colour; the primary selection keeps the first (accent). All
  * trails sample together, one animation evaluation per display frame. */
 function activeMotionPaths({sample = true} = {}) {
-  if (!state.motionPaths || state.playing || state.previewing || state.editablePreparing || builderMode?.active) return [];
+  if (!state.motionPaths || state.playing || state.previewing || builderMode?.active) return [];
   if (!["select", "pose"].includes(state.tool)) return [];
   const camera = cameraSelected() && state.settings.showCamera;
   const range = Math.round(state.settings.motionPathRange) || 0;
-  const session = editor._drag?.motionPath ? editor._drag : null;
   let targets;
   if (camera) {
     const track = editor.report._styk?.layers?.fixed?.camera;
@@ -1256,8 +1109,8 @@ function activeMotionPaths({sample = true} = {}) {
   if (!targets.length) return [];
   const maxPoints = Math.min(1600, Math.floor(6400 / targets.length));
   const entries = sample
-    ? pathCache.sample(editor, targets, {session, range, deadline: performance.now() + pathCache.budgetMs, maxPoints})
-    : targets.map(target => pathCache.peek(editor, target));
+    ? trails.read(targets, {range, maxPoints})
+    : targets.map(target => trails.peek(target));
   const colors = new Map(), out = [];
   let pending = false;
   targets.forEach((target, i) => {
@@ -1303,7 +1156,7 @@ function nudgePathFalloff(step) {
 /** The canvas tooltip for the hovered trail point names both gestures. */
 function syncPathTooltip() {
   const hover = state.hoverPathPoint;
-  if (!hover) { clearTranslation(overlay, 'title'); overlay.title = ""; return; }
+  if (!hover) { clearTranslation(overlay, 'title'); setProp(overlay, "title", ""); return; }
   const frame = {messageKey:hover.tick===editor.tick?'exportSheet.currentFrame':'filmstrip.card',messageParams:{frame:hover.tick+1}};
   localizedAttribute(overlay, "title", (editor.motionPathFalloff() ? 'app.frameDragToReshapeMotionpathfalloffradiusFramesOfTheArc' : 'app.frameDragToReposeValue1RightDragToReshape'), (editor.motionPathFalloff() ? {frame, motionPathFalloffRadius: state.settings.motionPathFalloffRadius} : {frame, value1: hover.tick === editor.tick ? "" : {messageKey:'app.withoutLeavingThisFrameDoubleClickToGo'}}));
 }
@@ -1387,12 +1240,7 @@ function commitPreviewQuality() {
   const index = pendingPreviewQuality;
   pendingPreviewQuality = null;
   resize();
-  const pending = state.renderer?.setMsaa?.(previewMsaaLevels[index]);
-  pending?.catch(error => {
-    telemetry.error(error, 'gpu');
-    status({messageKey: "app.thePreviousAntialiasingSettingWasRetainedAfterA", messageParams: {}}, true);
-    requestRender();
-  });
+  state.renderer?.setMsaa(previewMsaaLevels[index]);
 }
 function resetPreviewQuality() {
   const governor = state.previewGovernor;
@@ -1414,8 +1262,8 @@ function resize() {
   flushPoseMove();
   const r = viewport.getBoundingClientRect(),
     d = window.devicePixelRatio || 1;
-  overlay.width = Math.round(r.width * d);
-  overlay.height = Math.round(r.height * d);
+  // The overlay repaints in full after a resize; a size it already has is not written (a write clears and reallocates it).
+  setCanvasSize(overlay, Math.round(r.width * d), Math.round(r.height * d));
   state.renderer?.resize(r.width, r.height, d * previewRenderScale());
   timelineUI?.resize();
   if (isFittedView()) {
@@ -1447,7 +1295,6 @@ const wheelZoom = createWheelZoom({
   onSettled: requestRender,
 });
 let canvasPinch, panIdle = null;
-// Zooming and panning both hold the view's rasters until the gesture ends (renderer.md).
 function viewGestureActive() { return wheelZoom.interacting || panIdle !== null || canvasPinch?.active || drawingController?.touchNavigation?.active || drawingController?.gesture?.kind === 'pan' || ['zoom', 'pan'].includes(state.drag?.kind); }
 // A pan ends once the view has been still for 100 ms, which paints full
 // detail: wheel panning has no end event, and quick drag strokes stay one gesture.
@@ -1480,8 +1327,12 @@ function fitSelection() {
   placeArtboard();
   requestRender();
 }
+// The engine measures this callback itself where it owns the document (engine-edit-bounds.mjs).
+markAppBounds(boundsOf);
 const boundsCache = new WeakMap();
 function boundsOf(g) {
+  // The engine measured a group of its geometry with it (drawlist::app_bounds).
+  if (g.bounds) return g.bounds;
   let b = boundsCache.get(g);
   if (!b) {
     const items = [
@@ -1498,101 +1349,9 @@ function boundsOf(g) {
   }
   return b;
 }
-// Keep one surface alive to avoid deferred GPU-context destruction on input.
-const canvasHandleOverlay = new CanvasHandleOverlay(new OffscreenCanvas(1, 1));
-let handleCache = null;
-const handleDescriptors = {};
-const selectionHandleCache = new WeakMap();
-const selectionHandleDescriptors = {};
-function canvasHandles(geometry, {selectStatic = false} = {}) {
-  const frame = currentFrame(),
-    settings = state.settings;
-  const key = [
-    builderMode?.active ? [...editor.selectedSegmentIds].join(',') : '',
-    editor.layerRevision,
-    showStaticHandles(),
-    state.tool,
-    state.figureJoin?.uid,
-    state.handleEditHeld,
-    usesBuilderBranch(),
-    editor.selectedJoint,
-    spatialControlMode(editor),
-    rigDetailsShown(editor),
-    [...rigFaceShownUids(editor)].join(','),
-    settings.showUnselectedHandles,
-    settings.handleSize,
-    settings.autoSizeHandles,
-    settings.outlineHandles,
-    state.view.scale,
-    frame.camera?.scale,
-    builderMode?.session?.typeId ?? "none",
-    ...selection(),
-    ...state.hidden,
-    ...state.locked,
-  ].join("|");
-  const cached = selectStatic ? selectionHandleCache.get(geometry) : handleCache;
-  if (cached?.key === key && (selectStatic || cached.geometry === geometry)) return cached.handles;
-  const bound = builderMode?.boundUids;
-  const hidden = effectiveHidden(frame),
-    locked = new Set(state.locked);
-  for (const object of frame.objects)
-    if (layerLocked(editor.report, object.unique_id) || (bound && !bound.has(object.unique_id)))
-      locked.add(object.unique_id);
-  const handles = getPivotHandles(geometry, {
-    showDetailed: rigDetailsShown(editor),
-    faceShownUids: rigFaceShownUids(editor),
-    spatialMode: builderMode?.active || !['select','pose'].includes(state.tool) ? 'pose' : spatialControlMode(editor),
-    descriptorCache: selectStatic ? selectionHandleDescriptors : handleDescriptors,
-    selectStatic,
-    joinTargetUids: state.figureJoin?.targets,
-    frame,
-    selectedUid: editor.selectedUid,
-    selectedUids: selection(),
-    hiddenUids: hidden,
-    lockedUids: locked,
-    showUnselected: settings.showUnselectedHandles,
-    showStatic: showStaticHandles(),
-    selectedJoint: editor.selectedJoint,
-    selectedHandleIds: builderMode?.active ? editor.selectedSegmentIds : undefined,
-    selectedBranch: usesBuilderBranch(),
-    builder: isBuilderContext(state.tool),
-    attaching: state.tool === "attach",
-    allowStaticManipulation:
-      state.tool === "rig" ||
-      state.handleEditHeld,
-    viewScale: state.view.scale,
-    autoSize: settings.autoSizeHandles,
-    maxDiameter: settings.handleSize * 2,
-  });
-  if (selectStatic) selectionHandleCache.set(geometry, {key, handles});
-  else handleCache = { geometry, key, handles };
-  return handles;
-}
-function gpuHandlesEnabled() {
-  return Boolean(state.renderer?.handleRenderer) && !state.playing && !state.previewing &&
-    !(!editor.branchSelected && (isBuilderContext(state.tool) || builderMode?.active) && state.settings.builderHighlightSegment);
-}
-function drawCanvasHandles(geometry) {
-  const handles = canvasHandles(geometry),
-    translations = state.drag?.translations;
-  const d = window.devicePixelRatio || 1;
-  const key = [
-    handleCache.key,
-    state.view.x,
-    state.view.y,
-    state.view.rotation ?? 0,
-    state.view.flip ?? false,
-    editor.report.canvas_width,
-    editor.report.canvas_height,
-    currentFrame().camera?.x,
-    currentFrame().camera?.y,
-    currentFrame().camera?.angle_rad,
-  ].join("|");
-  canvasHandleOverlay.draw(ctx, handles, {project: screenPoint, projectionKey: key,
-    width: overlay.width / d, height: overlay.height / d, dpr: d, translations,
-    outline: state.settings.outlineHandles});
-}
-const onionCache = new OnionSkinCache();
+const canvasHandleView = createCanvasHandles({editor, state, builderMode: () => builderMode, isHidden, isLocked, selection, currentFrame,
+  showStaticHandles, usesBuilderBranch, status, project: screenPoint, ctx, overlay, requestOverlayRender});
+const canvasHandles = canvasHandleView.handles, drawCanvasHandles = canvasHandleView.draw;
 let onionControls;
 const onionController = new OnionController({editor,
   getSettings: () => state.settings, getEnabled: () => state.onion,
@@ -1603,9 +1362,10 @@ let tweenerControls;
 let canvasGuides;
 // Motion path badges on the overlay draw text in the bundled UI font.
 onFontsReady(requestRender);
+/** The onion skins the engine draws behind the frame, or none when they are off or the animation plays. */
 function onionSkins() {
-  if (!state.onion || state.playing || state.previewing) return [];
-  return onionCache.get(editor, onionController.settings, {selected: selection(), hidden: effectiveHidden(), visibilityKey:[...state.hidden]});
+  if (!state.onion || state.playing || state.previewing) return null;
+  return editor._shown?.onions(onionController.request({selected: selection(), hidden: state.hidden})) ?? null;
 }
 /** What the open falloff gesture changes. */
 function pathInfluence(tick, falloff) {
@@ -1639,9 +1399,10 @@ function drawMotionPaths() {
       faint: motionPaths.length > 1 && focus && focus.key !== key,
     });
   }
-  if (ghost) drawMotionPathGhost(ctx, pathCache.ghost(editor.motionPathReport(), ghost.target, focus.tick, `${editor.revision}:${editor.layerRevision}`), project,
+  if (ghost) drawMotionPathGhost(ctx, trails.ghost(ghost.target, focus.tick), project,
     {color: ghost.color, entry: ghost.entry, relative, tick: editor.tick});
 }
+/** Paints the overlay; `geometry()` is read only by what needs the objects' geometry (the highlight, the handles), so a workspace that shows neither does not have it built after each edit. */
 function overlayRender(geometry) {
   const d = window.devicePixelRatio || 1;
   ctx.setTransform(d, 0, 0, d, 0, 0);
@@ -1651,7 +1412,7 @@ function overlayRender(geometry) {
     !editor.branchSelected && (isBuilderContext(state.tool) || builderMode?.active) && state.settings.builderHighlightSegment &&
     !isHidden(editor.selectedUid)
   )
-    drawBuilderHighlight(ctx, geometry, {
+    drawBuilderHighlight(ctx, geometry(), {
       uid: editor.selectedUid,
       jointIndex: editor.selectedJoint,
       report: editor.report,
@@ -1662,7 +1423,7 @@ function overlayRender(geometry) {
       cameraEnabled: false,
     });
   drawMotionPaths();
-  if ((state.handles || state.tool === 'attach') && !gpuHandlesEnabled()) drawCanvasHandles(geometry);
+  if (state.handles || state.tool === 'attach') drawCanvasHandles(geometry());
   if (
     cameraSelected() &&
     editor.report._styk?.layers?.fixed?.camera?.visible !== false &&
@@ -1673,7 +1434,7 @@ function overlayRender(geometry) {
         ctx,
         cameraViewport(
           editor.report,
-          evaluatedFrame(editor.report, editor.frameIndex - 1),
+          { camera: editor._shown?.frameCamera(editor.timeline[editor.frameIndex - 1].start) },
           state.view,
         ),
         screenPoint,
@@ -1716,7 +1477,7 @@ function overlayRender(geometry) {
     ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
   }
   if (state.polygon) {
-    const g = [...geometry.objects.values()].find(
+    const g = [...geometry().objects.values()].find(
       (g) => g?.obj.unique_id === state.polygon.uid,
     );
     const markers = state.polygon.handles
@@ -1762,8 +1523,8 @@ function overlayRender(geometry) {
     ctx.stroke();
   }
   construction?.draw(ctx);
-  if (state.handles) drawConnectorGuides(ctx,geometry,editor,screenPoint);
-  if (state.handles && builderMode?.active) drawRigGuides(ctx,geometry,editor,screenPoint);
+  if (state.handles) drawConnectorGuides(ctx,geometry(),editor,screenPoint);
+  if (state.handles && builderMode?.active) drawRigGuides(ctx,geometry(),editor,screenPoint);
   if(state.handles&&!builderMode?.active)drawSpatialGizmo(ctx,editor,screenPoint);
   if(state.handles&&!builderMode?.active)drawFaceBadges(ctx,editor,screenPoint,{hidden:effectiveHidden()});
   if(builderMode?.active) {
@@ -1793,13 +1554,13 @@ function overlayRender(geometry) {
     ctx.restore();
   }
 }
+/** Thumbnails wait while the interface is busy: a gesture, a scrub or playback. */
 function syncBackgroundInteraction(viewChanging) {
-  const viewRefining=!state.playing&&!state.previewing&&state.renderer?.artworkRefining;
-  const interacting=Boolean(viewChanging||viewRefining||editingGestureActive()||state.scrubbing||state.editablePreparing||document.hidden);
-  playback.setInteractionActive(interacting);
+  const interacting=Boolean(viewChanging||editingGestureActive()||state.scrubbing||document.hidden);
   thumbnailRenderer?.setPaused(interacting||state.playing);
 }
 function loop(now) {
+  if (stats.on) stats.frames.tick(now);
   flushPoseMove();
   canvasGuides?.render();
   raf = 0;
@@ -1808,9 +1569,9 @@ function loop(now) {
   // before drawing, never after publishing that task's completed frame.
   commitPreviewQuality();
   if (state.playing) syncPlayback();
+  let prepareFrom = null;
   const viewChanging=!state.playing&&!state.previewing&&Boolean(viewGestureActive());
   syncBackgroundInteraction(viewChanging);
-  let advancedPlayback = false;
   if (!$("renderer-error").hidden) return;
   if (state.playing) {
     const fps = editor.report.frame_delay_ms
@@ -1818,7 +1579,6 @@ function loop(now) {
         : editor.report.fps,
       range = playbackRange(),
       interval = 1000 / fps;
-    if(telemetry.consent.diagnostics&&telemetry.isForeground)playbackCadence.observe(now);else playbackCadence.reset();
     playbackMetrics.targetFps = fps;
     if (range.end <= range.start) {
       pause();
@@ -1834,27 +1594,19 @@ function loop(now) {
       }
       if (next !== null) {
         const packet = playback.get(next);
-        const backgroundsReady =
-          packet &&
-          (state.renderer.backgroundsReady?.(editor.report, packet.frame) ??
-            true);
-        if (!playStarted) playStartupFrames = Math.max(playStartupFrames, playbackStartupWindow(fps,
-          Math.max(playback.stats.lastCompileMs, playback.stats.compileMs / Math.max(1, playback.stats.preparedFrames)), navigator.hardwareConcurrency || 4));
-        let startupReady=playStarted || playback.bufferedAhead(next,playStartupFrames,range.end);
-        if(!playStarted&&startupReady&&backgroundsReady){
-          const packets=[];
-          for(let tick=next;tick<Math.min(range.end,next+playStartupFrames);tick++){
-            const ready=playback.get(tick);if(!ready)break;packets.push(ready);
-          }
-          startupReady=playbackUploadWarmup.step(state.renderer,packets,{report:editor.report,view:state.view,cameraEnabled:state.playbackCameraEnabled});
+        if (!playStarted) {
+          // One read of the engine's statistics (each is a JSON answer), not one per field.
+          const { lastCompileMs, compileMs, preparedFrames } = playback.stats;
+          playStartupFrames = Math.max(playStartupFrames, playbackStartupWindow(fps,
+            Math.max(lastCompileMs, compileMs / Math.max(1, preparedFrames)), navigator.hardwareConcurrency || 4));
         }
-        if (packet && backgroundsReady && startupReady) {
+        const startupReady=playStarted || playback.bufferedAhead(next,playStartupFrames,range.end);
+        if (packet && startupReady) {
           if (audioEngine.hasAudio && (!audioEngine.running || next < editor.tick || audioEngine.position > (next + 1.5) / fps))
             void audioEngine.start(next / fps, range.end / fps);
           editor.seek(next, { evaluate: false });
           state.playbackPacket = packet;
-          advancedPlayback = true;
-          presentationDeadline = playStarted ? playDeadline : null;
+          playbackAwaitsDraw = true;
           playDeadline =
             !playStarted || state.buffering
               ? now + interval
@@ -1865,31 +1617,13 @@ function loop(now) {
             status({messageKey: "app.playing", messageParams: {}});
             localizedText($("preview-badge"), "app.playing2", {});
           }
-          prepareAhead(next + 1, 48);
+          prepareFrom = next + 1;
           state.dirtyRender = true;
         } else {
           audioEngine.stop();
           state.buffering = true;
           localizedText($("preview-badge"), "app.preparing", {});
-          if (
-            packet &&
-            !backgroundsReady &&
-            state.backgroundPending !== packet.key
-          ) {
-            state.backgroundPending = packet.key;
-            state.renderer
-              .prepareBackgrounds(editor.report, packet.frame)
-              .then(() => {
-                state.backgroundPending = null;
-                requestRender();
-              })
-              .catch((error) => {
-                state.backgroundPending = null;
-                pause();
-                fail(error);
-              });
-          }
-          prepareAhead(next, 48);
+          prepareAhead(next, lookahead());
         }
       }
     }
@@ -1898,77 +1632,48 @@ function loop(now) {
   if (scenePainted) {
     state.dirtyRender = false;
     state.dirtyOverlay = false;
-    const start = performance.now();
-    const sampled=telemetry.isForeground&&telemetry.performance.sampleFrame(),stages=sampled?{}:null;
-    state.renderer.measureFrame=sampled;state.renderer.telemetryStages=null;
-    let stageStarted=sampled?performance.now():0;
+    const start = performance.now(), span = traceBegin('paint');
+    // A dense scene's scrub shows the prepared frame of the newest tick the pointer passed, in the editing view; until one is ready the picture stays.
+    const scrubFrame = scrubPreview.active && !state.playing ? scrubPreview.next() : null;
     const packet = state.playing ? state.playbackPacket : previewPacket();
-    let preparedPresented = false;
-    if(state.editablePreparing){
-      const held=state.editingPacket?.packet;
-      if(held)state.renderer.renderPrepared(held.key,{report:editor.report,view:state.view,cameraEnabled:held.cameraEnabled,hiddenUids:effectiveHidden(),hiddenKey:state.playbackHiddenKey});
-      preparedPresented = true;
-    } else if (packet && state.renderer.renderPrepared && (packet.cameraEnabled ?? true) === !state.scrubbing) {
-      if (!state.renderer.hasPreparedFrame(packet.key))
-        state.renderer.prepareFrame(packet, {
-          report: editor.report,
-          view: state.view,
-          cameraEnabled: !state.scrubbing,
-        });
-      // Software surfaces reject stale visibility or drag states; those ticks
-      // continue into the live render below instead of showing a frozen frame.
-      preparedPresented = state.renderer.renderPrepared(packet.key, {
-        report: editor.report,
-        view: state.view,
-        cameraEnabled: !state.scrubbing,
-        hiddenUids: effectiveHidden(),
-        hiddenKey: state.playbackHiddenKey,
-      }) === true;
-      if (advancedPlayback && preparedPresented)
-        recordPlaybackPresentation();
-      ctx.clearRect(0, 0, overlay.width, overlay.height);
+    let preparedPresented = false, editingDrawn = false;
+    if (scrubFrame) {
+      preparedPresented = state.renderer.renderPrepared(scrubFrame.packet.key, {view: state.view, cameraEnabled: false}) === true;
+      if (preparedPresented) { scrubPreview.presented(scrubFrame); ctx.clearRect(0, 0, overlay.width, overlay.height); }
+    } else if (packet && (packet.cameraEnabled ?? true) === !state.scrubbing) {
+      preparedPresented = state.renderer.renderPrepared(packet.key, {view: state.view, cameraEnabled: !state.scrubbing}) === true;
+      if (preparedPresented) {
+        // A frame drawn on the engine's workers counts when its picture is shown (onPicture below).
+        if (playbackAwaitsDraw && !state.renderer.presentsLater) playbackMetrics.present(performance.now());
+        playbackAwaitsDraw = false;
+        ctx.clearRect(0, 0, overlay.width, overlay.height);
+      } else if (state.playing) state.dirtyRender = true; // The picture on show stays and the frame is drawn on the next animation frame.
     }
-    if (!preparedPresented && !state.editablePreparing && (!state.playing || !state.buffering)) {
+    // Playback shows prepared frames only: the editing view is unclipped and would blink at the artboard's edge.
+    if (!preparedPresented && !state.playing && !scrubPreview.active) {
+      const editStarted = performance.now();
       const drawingPreview=drawingController?.renderPreview;
-      const frame = drawingPreview?.frame??currentFrame(),
-        geometry =
-          drawingPreview?.geometry ||
-          editor._drag?.motionPath?.display?.geometry ||
-          state.drag?.geometry ||
-          keyboardHandleGesture?.geometry ||
-          editor.geometry;
-      const onionFrames = onionSkins(),
-        editing = state.editingPacket;
-      if (geometry) void images.prepare([
-        ...frameImageDrawables(geometry),
-        ...frameMeshTextureDrawables(geometry),
-        ...onionFrames.flatMap(entry => frameImageDrawables(entry.geometry)),
-        ...backgroundImageAssets(editor.report, frame).map(asset => ({type: 'image', asset})),
-      ], {scale: Math.max(1 / 64, 2 ** Math.ceil(Math.log2(playbackScale() || 1))), maxDimension: 4096}).catch(() => {});
-      state.editingPacket = null;
-      state.renderer.render({
+      // The geometry the overlay reads. The engine draws from its session, so the picture does not wait for it: it is read after the picture.
+      // A drawing's first stroke reads its preview's whole geometry only when the overlay needs it (a dense frame's is a read of every figure).
+      const heldGeometry = drawingPreview ? null : motionDisplay()?.geometry || state.drag?.geometry || keyboardHandleGesture?.geometry;
+      const source = drawingPreview ? null : editor._shown?.source(Boolean(motionDisplay())) ?? null;
+      editingDrawn = state.renderer.render({
+        tick: editor.tick,
         vfxEnabled: state.vfxEnabled,
-        preparedPacket:
-          editing?.report === editor.report &&
-          editing.revision === editor.revision &&
-          editing.tick === editor.tick
-            ? editing.packet
-            : undefined,
         report: drawingPreview?.report??editor.report,
-        frame,
-        geometry,
+        documentReport: editor.report,
+        // The frame as poses is read only by a draw that does not take it from the session. The preview's frame is one object for the
+        // whole stroke: the stage sends it once.
+        get frame() { return drawingPreview?.frame ?? currentFrame(); },
+        geometry: source || drawingPreview ? undefined : heldGeometry ?? editor.geometry,
+        // The engine draws the frame its session shows; the interface's own frame (a drawing's first stroke) crosses as poses.
+        source,
         view: state.view,
-        viewChanging,
         cameraEnabled: state.playing || state.previewing,
         editorBackgroundColor: builderBackgroundColor(state.settings, state),
-        selectedUid: null,
-        showHandles: false,
-        liveEditing: Boolean(editor.dragging || state.drag || keyboardHandleGesture),
-        playing: state.playing,
+        revision: editor.revision,
         artworkRevision: editor.definitionRevision,
-        canvasHandles: !pendingColorSample && !pendingProjectPicture && (state.handles || state.tool === 'attach') && gpuHandlesEnabled() ? canvasHandles(geometry) : undefined,
-        outlineHandles: state.settings.outlineHandles,
-        onionFrames,
+        onions: onionSkins(),
         hiddenUids: effectiveHidden(),
         clipToCanvas: false,
         dragTranslations: state.drag?.translations,
@@ -1976,68 +1681,59 @@ function loop(now) {
       // This paint can start or cancel the last capture. Reconcile both
       // directions before yielding; cancellation may leave no further RAF.
       syncBackgroundInteraction(viewChanging);
-      state.lastEditingPresentation = {tick:editor.tick,revision:editor.revision,at:performance.now(),
-        sequence:(state.lastEditingPresentation?.sequence ?? 0)+1};
-      if (advancedPlayback) recordPlaybackPresentation();
-      overlayRender(geometry);
+      // What is presented is what was drawn: a frame the stage could not draw yet leaves the previous picture on show.
+      if (editingDrawn && !state.renderer.presentsLater) presentedEditing(editor.tick, editor.revision, performance.now());
+      overlayRender(() => drawingPreview?.geometry ?? heldGeometry ?? editor.geometry);
       drawingController?.overlayDraw(ctx);
-      setHidden($('preview-quality'), !(images.reduced || state.renderer.stats?.previewReduced || state.previewGovernor?.index));
+      // What a paint at a new tick costs the interface decides how the next playhead drag of this document scrubs.
+      if (editingDrawn && !drawingPreview) seekCosts.record(editor.report, editor.tick, performance.now() - editStarted);
+      setHidden($('preview-quality'), !(images.reduced || state.previewGovernor?.index));
     }
-    if(pendingColorSample && !state.editablePreparing && (!state.playing || !state.buffering || preparedPresented)){
+    if(pendingColorSample && (!state.playing || !state.buffering || preparedPresented)){
       const sample=pendingColorSample;
       try{
-        const result=sampleCanvasRegion(canvas,sample.clientX,sample.clientY,sample.radius);
+        const result=sampleCanvasRegion(state.renderer.canvas,sample.clientX,sample.clientY,sample.radius);
         sample.finish(null,sample.radius?result:result.color);
       }catch(error){sample.finish(error);}
       requestRender(); // Restore GPU handles after sampling the artwork before presentation.
     }
     // A project's picture is read here too: the canvas holds this frame only until it is presented.
-    if(pendingProjectPicture && !state.editablePreparing && !state.playing){
+    if(pendingProjectPicture && !state.playing){
       const request=pendingProjectPicture,pending=stagePicture();
       if(pending)void pending.then(bitmap=>{if(bitmap)projectTabsView.setPicture(request.id,bitmap);});
       request.finish(Boolean(pending));
       requestRender(); // The joints left out of the picture come back.
     }
-    if(sampled){stages.scene=performance.now()-stageStarted;stageStarted=performance.now();Object.assign(stages,state.renderer.telemetryStages);}
-    // Final editor overlay pass: keep the actual camera above artwork and tool feedback.
-    drawFinalOverlay();
-    if(sampled){stages.overlay=performance.now()-stageStarted;stageStarted=performance.now();}
-    if (state.inspectorContext === 'camera') {
-      const frame = currentFrame();
-      syncCameraControls($('inspector'), frame, {activeKey:propertyControls?.activeKey,guides:state.cameraGuides});
-      if (!state.editablePreparing) drawCameraMonitor($('inspector').querySelector('[data-camera-monitor]'), {
-        onError:error=>telemetry.error(error,'renderer'),onInvalidate:requestRender,onRecovery:(kind,outcome)=>telemetry.performance.recovery(kind,outcome),
-        report:editor.report,frame,geometry:state.playing?null:state.drag?.geometry || keyboardHandleGesture?.geometry || editor.geometry,
-        resources:state.renderer.resources,hiddenUids:effectiveHidden(),
-        prepared:packet?.key!==undefined&&state.renderer?.renderPreparedInto?{renderer:state.renderer,key:packet.key,hiddenKey:packet.hiddenKey||''}:null,
-      });
-    }
+    // Final editor overlay pass: keep the actual camera above artwork and tool feedback (over a picture drawn in this paint).
+    if (!scrubPreview.active || preparedPresented) drawFinalOverlay();
+    state.dirtyMonitor = false;
+    paintCameraMonitor();
     const elapsed = performance.now() - start;
-    if(sampled)stages.camera=performance.now()-stageStarted;
-    if(telemetry.isForeground&&!state.editablePreparing)telemetry.performance.frame(elapsed,stages||{},sampled);
+    // Span arguments only in the developer build: the shipping frame allocates nothing for tracing.
+    if (span !== 0) traceEnd(span, tracing ? {playing: state.playing, prepared: preparedPresented} : undefined);
+    // The statistics' frame counter: a frame drawn for something a person does (no clock read of its own).
+    if (stats.on && (preparedPresented || editingDrawn)) { const doing = statsDoing(viewChanging); if (doing) stats.frames.drawn(doing, start, start + elapsed); }
     state.renderSamples.push(elapsed);
-    if (telemetry.consent.diagnostics && state.drawCalls % 30 === 0) {
-      telemetry.timing('frame_ms', elapsed);
-      if (elapsed > 33) telemetry.count('slow_frames');
-    }
     if (state.renderSamples.length > 300) state.renderSamples.shift();
     state.lastPresent = elapsed;
     state.drawCalls++;
     if (now - lastUI > 200) {
       ui.update("transport");
       localizedText($("render-time"), "app.ms", {value:{format:'number',value:elapsed,options:{minimumFractionDigits:1,maximumFractionDigits:1}}});
-      if (state.renderer.stats?.backend === "Canvas 2D fallback") localizedText($("renderer-label"), "app.compatibilityMode");
-      else if (state.renderer.stats?.backend === "WebGPU device lost") localizedText($("renderer-label"), "rendererStatus.deviceLost");
+      if (state.renderer.stats?.backend === "WebGPU device lost") localizedText($("renderer-label"), "rendererStatus.deviceLost");
       else setText($("renderer-label"), state.renderer.stats?.backend || "WebGPU");
       lastUI = now;
     }
   }
+  // The engine's workers wake for this request and contend for the frames' lock: after the draw, which reads it.
+  if (prepareFrom !== null) prepareAhead(prepareFrom, lookahead());
   // Hover, previews and path sampling change only tool feedback. Keep the
   // displayed artwork intact; document edits still request a scene render.
+  if (scrubPreview.active) scrubPreview.watch(requestRender);
   if (state.dirtyOverlay && !scenePainted) {
     state.dirtyOverlay = false;
-    if (!state.playing && !state.previewing && !state.editablePreparing) {
-      overlayRender(drawingController?.renderPreview?.geometry ?? editor._drag?.motionPath?.display?.geometry ??
+    if (!state.playing && !state.previewing && !scrubPreview.active) {
+      overlayRender(() => drawingController?.renderPreview?.geometry ?? motionDisplay()?.geometry ??
         state.drag?.geometry ?? keyboardHandleGesture?.geometry ?? editor.geometry);
       drawingController?.overlayDraw(ctx);
       drawFinalOverlay();
@@ -2045,34 +1741,52 @@ function loop(now) {
   }
   if (state.playing) {
     const measuredAt = performance.now();
-    if(playStarted&&!state.buffering&&state.playbackPacket){
-      const packets=[state.playbackPacket],range=playbackRange();
-      for(const tick of playbackWindow(editor.tick+1,3,range,{loop:state.loop})){
-        const packet=playback.get(tick);if(!packet)break;packets.push(packet);
-      }
-      playbackUploadAhead.update(state.renderer,packets,{report:editor.report,view:state.view,cameraEnabled:state.playbackCameraEnabled},
-        packet=>state.playing&&!state.scrubbing&&playback.cache.get(packet.tick)===packet);
-    }
     playbackMetrics.buffering(state.buffering, measuredAt);
     if (measuredAt - lastFpsUI >= 250) {
       const sample = playbackMetrics.snapshot(measuredAt), badge = $("playback-fps");
       localizedText(badge, (sample.fps === null ? 'app.fps' : 'app.valueFps'), (sample.fps === null ? {} : {value: sample.fps.toFixed(1)}));
       setAttr(badge, "data-health", sample.coherent === null ? "pending" : sample.coherent ? "good" : "low");
       setAttr(badge, "title", interfaceText('app.sceneTargetValueFps', {value: sample.targetFps.toFixed(1)}));
-      setHidden($('preview-quality'), !(state.playbackPacket?.previewQuality?.reduced || state.previewGovernor?.index));
+      setHidden($('preview-quality'), !state.previewGovernor?.index);
       adaptPreviewQuality(sample, measuredAt);
       lastFpsUI = measuredAt;
     }
+  }
+  if (state.dirtyMonitor) {
+    state.dirtyMonitor = false;
+    paintCameraMonitor();
   }
   // A wheel zoom still gliding has more of the view to draw.
   if (wheelZoom.active) state.dirtyRender = true;
   // A seek/edit event can request the next frame while this callback runs.
   // Keep that request instead of starting a second animation loop.
-  if (!raf && (state.playing || state.dirtyRender || state.dirtyOverlay)) raf = requestAnimationFrame(loop);
+  if (!raf && (state.playing || state.dirtyRender || state.dirtyOverlay || state.dirtyMonitor)) raf = requestAnimationFrame(loop);
+  if (stats.on) stats.frames.end(raf !== 0);
+}
+/** The camera inspector's readouts and monitor, for the frame on show. */
+function paintCameraMonitor() {
+  // A dense scene's scrub reads no frame: the monitor follows on release, as the inspector does.
+  if (state.inspectorContext !== 'camera' || scrubPreview.active) return;
+  const frame = currentFrame();
+  syncCameraControls($('inspector'), frame, {activeKey:propertyControls?.activeKey,guides:state.cameraGuides});
+  drawCameraMonitor($('inspector').querySelector('[data-camera-monitor]'), {
+    onError:error=>stats.problem(error),onInvalidate:requestRender,
+    stage:state.renderer,report:editor.report,frame,
+  });
+}
+/** What the camera outline is drawn from: only its camera is read, and the edit frame the stage drew holds it, so the overlay after a seek
+ * does not read the whole frame for it. */
+function cameraOutlineFrame() {
+  // A dense scene's scrub: the camera of the prepared frame on show, else of the editing frame still on show.
+  if (scrubPreview.active) return { camera: editor.report._styk?.layers?.fixed?.camera?.visible === false ? null : scrubPreview.shown?.frame.camera ?? state.renderer?.shownCamera?.() ?? null };
+  if (state.playing || state.previewing || motionDisplay() || drawingController?.renderPreview) return currentFrame();
+  const camera = state.renderer?.shownCamera?.();
+  if (!camera) return currentFrame();
+  return { camera: editor.report._styk?.layers?.fixed?.camera?.visible === false ? null : camera };
 }
 function drawFinalOverlay() {
   ctx.setTransform(window.devicePixelRatio || 1, 0, 0, window.devicePixelRatio || 1, 0, 0);
-  drawCameraOutline(ctx, cameraViewport(editor.report, currentFrame(), state.view), screenPoint);
+  drawCameraOutline(ctx, cameraViewport(editor.report, cameraOutlineFrame(), state.view), screenPoint);
   vfxGizmos?.draw(ctx);
 }
 async function play() {
@@ -2080,10 +1794,8 @@ async function play() {
   if (!$("renderer-error").hidden) return;
   if (state.playing) return pause();
   if ([...exportJobs].some(job => job.raster)) return notify(interfaceText("app.finishOrCancelTheExportBeforePlaying"), "app.finishOrCancelTheExportBeforePlaying", {});
-  editablePreparation.cancel();
   state.previewing = false;
   if (editor.totalTicks < 1) return;
-  state.renderer?.cancelArtworkRefinement?.();
   cancelDrag();
   // Optionally fit once on transport start; subsequent zoom and pan remain user-controlled.
   if (state.settings.fitViewOnPlayback) fit();
@@ -2094,23 +1806,21 @@ async function play() {
       ? range.start
       : editor.tick;
   playStart = performance.now();
-  playbackCadence.reset();presentationDeadline=null;
-  telemetry.count('playback_started');
+  stats.count('plays'); stats.reach('play');
   playbackMetrics.reset(playStart, editor.report.frame_delay_ms
     ? 1000 / editor.report.frame_delay_ms : editor.report.fps);
-  telemetry.playbackStart(telemetry.consent.diagnostics ? workload({ report: editor.report, fps: playbackMetrics.targetFps }) : {});
   lastFpsUI = playStart;
   localizedText($("playback-fps"), "app.fps", {});
   setAttr($("playback-fps"), "data-health", "pending");
   setHidden($("playback-fps"), false);
   playStarted = false;
+  playbackAwaitsDraw = false;
   playStartupFrames = 2;
-  playbackUploadWarmup.reset();
   playDeadline = playStart;
   state.playbackPacket = null;
   // A changed density is committed with its repaint at the next animation task.
   // Avoid queuing obsolete full-size packets just before that transaction.
-  if (pendingPreviewQuality === null) prepareAhead(playTick, 48);
+  if (pendingPreviewQuality === null) prepareAhead(playTick, lookahead());
   state.playing = true;
   audioScrubController?.abort();
   audioEngine.stop(); audioEngine.hasAudio = false;
@@ -2129,59 +1839,36 @@ async function play() {
   requestRender();
 }
 function pause() {
-  playbackUploadAhead.reset();
-  playbackUploadWarmup.reset();
   state.motionPreviewRange=null;
-  if(state.playing)telemetry.performance.resources('stopped');
   audioPreparation?.abort(); audioScrubController?.abort(); audioEngine.stop(); state.audioReady = true;
   const wasPlaying = state.playing || state.previewing;
   if (state.playing) {
     playbackMetrics.stop(performance.now());
     const summary = playbackMetrics.snapshot(performance.now());
-    telemetry.count('playback_frames', summary.totalFrames);
-    telemetry.count('playback_seconds', Math.round(summary.elapsedMs / 1000));
-    telemetry.count('playback_buffering', summary.bufferingEvents);
-    telemetry.timing('playback_startup_ms', summary.startupMs);
-    telemetry.timing('playback_buffering_ms', summary.bufferingMs);
-    telemetry.playbackStop();
+    stats.count('playSeconds', summary.elapsedMs / 1000);
   }
   setHidden($("playback-fps"), true);
   setHidden($('preview-quality'), true);
-  if (wasPlaying && state.playbackPacket)
-    state.editingPacket = {
-      packet: state.playbackPacket,
-      report: editor.report,
-      revision: editor.revision,
-      tick: editor.tick,
-    };
   state.playing = false;
   state.previewing = false;
   resetPreviewQuality();
-  if (editor.endFrameDraftPreview()) state.editingPacket = null;
-  const prepareEditable=Boolean(wasPlaying&&state.editingPacket&&state.renderer?.prepareSceneUpdate);
-  thumbnailRenderer?.setPaused(prepareEditable||document.hidden);
-  timelineUI?.setPaused?.(prepareEditable||document.hidden);
+  // A pause of a playhead at rest (every stepping key) has no preview to end: the engine's answer to the call is `false`, and the call costs a session round trip.
+  if (wasPlaying) editor.endFrameDraftPreview();
+  thumbnailRenderer?.setPaused(document.hidden);
+  timelineUI?.setPaused?.(document.hidden);
   state.buffering = false;
   state.playbackPacket = null;
   setHidden($("preview-badge"), true);
   timelineHost?.syncPlayButton();
-  if(prepareEditable){
-    editablePreparation.start(state.renderer,geometry=>({
-      frame:currentFrame(),view:{...state.view},getView:()=>({...state.view}),
-      cameraEnabled:false,editorBackgroundColor:builderBackgroundColor(state.settings,state),
-      onionFrames:onionSkins(),geometry,artworkRevision:editor.definitionRevision,
-    }));
-  }
   requestRender();
   if (wasPlaying) {
     reconcileSelectedSegmentTrack();
     queueUI();
-    status(state.editablePreparing?{messageKey: "app.preparingCanvas", messageParams: {}}:{messageKey: "app.ready", messageParams: {}});
+    status({messageKey: "app.ready", messageParams: {}});
   }
 }
 function previewFrame() {
   pause();
-  editablePreparation.cancel();
   cancelDrag();
   state.previewing = true;
   localizedText($("preview-badge"), "app.preview", {});
@@ -2226,11 +1913,11 @@ function syncSelectionControls() {
 /** Every chrome surface now (startup, a restored document); queueUI() marks them for the next frame instead. */
 function updateUI() {
   ui.flushAll();
-  if (facePanel) { facePanel.editor = editor; facePanel.sync(); }
+  models.syncFacePanel();
 }
 /** The scene's size and the figure count. (#selection-summary is the shell's: studio-shell writes the scope there.) */
 function updateStatus() {
-  localizedText($("object-count"), 'counts.figures', {count: editor.frame.objects.length});
+  localizedText($("object-count"), 'counts.figures', {count: editor.frameSummary.figures});
 }
 function renderLayers() {
   if ($("layer-count"))
@@ -2277,7 +1964,7 @@ function renderProperties() {
       ].map((element) => element.dataset.polygonIndex)
     : [];
   const range = rangeFrames(true);
-  updateInspectorDOM($("inspector"), inspectorView({
+  const inspectorHtml = inspectorView({
     editor,
     tab: state.inspectorTab,
     drawing: drawingController,
@@ -2294,7 +1981,11 @@ function renderProperties() {
     applyRange: state.applyRange,
     polygonPage: state.polygonPage || 0,
     palettePage: state.palettePage || 0,
-  }), {preserveDisclosure});
+  });
+  // Draw builds the same brush panel after every undo and stroke: markup the panel already shows is not parsed and reconciled again.
+  if (!(drawingController?.active && inspectorHtml === drawnInspectorHtml && !$("inspector").contains(document.activeElement)))
+    updateInspectorDOM($("inspector"), inspectorHtml, {preserveDisclosure});
+  drawnInspectorHtml = drawingController?.active ? inspectorHtml : null;
   drawingController?.active && drawingController.paintPreview($("inspector"));
   cameraMotionControls?.sync();
   refreshHotkeyHints(hotkeys, $('inspector'));
@@ -2315,14 +2006,6 @@ function renderProperties() {
     $("inspector")
       .querySelector(`details[data-polygon-index="${index}"]`)
       ?.setAttribute("open", "");
-  document
-    .querySelectorAll("[data-inspector]")
-    .forEach((button) =>
-      button.classList.toggle(
-        "active",
-        button.dataset.inspector === state.inspectorTab,
-      ),
-    );
 }
 
 let construction;
@@ -2331,7 +2014,7 @@ function setTool(tool) {
 
   if (tool !== 'attach') state.figureJoin = null;
   if (state.tool !== tool) construction?.cancel();
-  if (tool !== state.tool && ['rig', 'line', 'chain', 'circle', 'polygon'].includes(tool)) telemetry.count('builder');
+  if (tool !== state.tool && ['rig', 'line', 'chain', 'circle', 'polygon'].includes(tool)) stats.feature('builder');
   if (!builderMode?.active && isMovieclip(editor.figure) && ['rig','line','chain','circle','polygon'].includes(tool)) {
     editor.enterMovieclip();
   }
@@ -2377,11 +2060,6 @@ function setTool(tool) {
     state.inspectorTab = "design";
     state.inspectorContext = editor.object ? "figure" : "scene";
   }
-  document
-    .querySelectorAll("[data-inspector]")
-    .forEach((b) =>
-      b.classList.toggle("active", b.dataset.inspector === state.inspectorTab),
-    );
   renderInspector();
   tweenerControls?.sync();
   syncModeMessage();
@@ -2433,7 +2111,7 @@ function polygonClick(p, event = {}) {
     if(!region)return toast(interfaceText("app.noClosedRegionHereCloseTheOutlineAt"), "app.noClosedRegionHereCloseTheOutlineAt", {});
     cancelPolygonDraft();
     const polygon=editor.addPolygon(region.ids,{color:g.segments[editor.selectedJoint]?.rgb??g.segments[0]?.rgb??[43,43,43]});
-    editor.selectPolygon(editor.selectedUid,editor.figure.polyfills.indexOf(polygon));
+    editor.selectPolygon(editor.selectedUid,editor.figure.polyfills.findIndex(item=>item.polyfill_id===polygon.polyfill_id));
     state.bucketPreview=null;status({messageKey: "app.fillAdded", messageParams: {}});return;
   }
   if (!state.polygon && builderMode?.active && !pick(p)) {
@@ -2493,11 +2171,22 @@ function finishPolygon() {
   setTool("select");
   status({messageKey: "app.polygonAdded", messageParams: {}});
 }
+// A click on artwork asks the engine which figure the stage's frame paints at the point (engine-stage.mjs `pickArtwork`).
+function pickedArtwork(p, geometry) {
+  const hidden = [], locked = [];
+  for (const object of editor.evaluatedFrame.objects) {
+    if (isHidden(object.unique_id)) hidden.push(object.unique_id);
+    if (isLocked(object.unique_id)) locked.push(object.unique_id);
+  }
+  const hit = state.renderer.pickArtwork?.(p, {scale: state.view.scale, hiddenUids: hidden, lockedUids: locked});
+  const g = hit && geometry.objects.get(hit.slot);
+  return g ? {g, uid: hit.uid, joint: -1, id: 0, kind: 'body', point: g.root, action: 'select'} : null;
+}
 function pick(p, {preferSelected = false, artwork = false} = {}) {
   const geometry = editor.geometry;
   const body = () => {
     if (!artwork || builderMode?.active || !['select','pose','tweener'].includes(state.tool) || state.handleEditHeld) return null;
-    const hit = pickCanvasArtwork(geometry, p, {resources, hiddenUids: effectiveHidden(), lockedUids: {has: isLocked}, scale: state.view.scale});
+    const hit = pickedArtwork(p, geometry);
     return (state.handles && state.tool !== 'tweener' && pickCanvasSegment(geometry, p,
       {handles: canvasHandles(geometry), uid: hit?.uid, scale: state.view.scale})) || hit;
   };
@@ -2532,12 +2221,10 @@ overlay.addEventListener(
       return;
     }
     finishKeyboardHandle();
-    playback.setInteractionActive(true);
     interruptRecovery();
     toasts.clear({ tones: ["info"] });
     pause();
     viewport.focus({ preventScroll: true });
-    editablePreparation.cancel();
     overlay.setPointerCapture(e.pointerId);
     canvasPointerId = e.pointerId;
     // Where the press began, and how far a pen may wobble before it drags.
@@ -2581,11 +2268,11 @@ overlay.addEventListener(
         // With swap choices (mouths, eyes) the badge opens their menu; with face joints only it shows or hides them.
         // A 2D face (a 3D Nowdz model's painted face) opens the face panel.
         if(badge.painted){const box=viewport.getBoundingClientRect(),sx=box.width/(viewport.clientWidth||box.width),sy=box.height/(viewport.clientHeight||box.height);
-          editor.select(badge.uid,-1);handleCache=null;requestRender();void showFacePanel(badge.uid,{x:box.left+(badge.x+12)*sx,y:box.top+(badge.y-10)*sy});return;}
+          editor.select(badge.uid,-1);canvasHandleView.invalidate();requestRender();void models.showFacePanel(badge.uid,{x:box.left+(badge.x+12)*sx,y:box.top+(badge.y-10)*sy});return;}
         if(badge.choices){const box=viewport.getBoundingClientRect(),sx=box.width/(viewport.clientWidth||box.width),sy=box.height/(viewport.clientHeight||box.height);
-          const items=faceMenuItems(editor,badge.uid,{text:interfaceText,changed:()=>{handleCache=null;requestRender();}});
-          handleCache=null;requestRender();showCommandMenu(items,{left:box.left+badge.x*sx,bottom:box.top+(badge.y+10)*sy,invoker:viewport},{label:interfaceText("spatialControls.faceMenu"),labelKey:"spatialControls.faceMenu"});return;}
-        toggleFaceControls(editor,badge.uid);handleCache=null;requestRender();return;}
+          const items=faceMenuItems(editor,badge.uid,{text:interfaceText,changed:()=>{canvasHandleView.invalidate();requestRender();}});
+          canvasHandleView.invalidate();requestRender();showCommandMenu(items,{left:box.left+badge.x*sx,bottom:box.top+(badge.y+10)*sy,invoker:viewport},{label:interfaceText("spatialControls.faceMenu"),labelKey:"spatialControls.faceMenu"});return;}
+        toggleFaceControls(editor,badge.uid);canvasHandleView.invalidate();requestRender();return;}
       const spatial=spatialGizmoDrag(editor,screenPoint(p),screenPoint);
       if(spatial){if(!editor.beginDrag('Rotate articulated joint'))return;state.drag={kind:'spatial',spatial};viewport.classList.add('dragging');return;}
     }
@@ -2770,8 +2457,7 @@ overlay.addEventListener(
             parent = point;
             joint =
               hit.g.fig?.segments?.findIndex((s) => s.segment_id === id) ??
-              editor.report.figure_types
-                .find((f) => f.figure_type_id === hit.g.obj.figure_type_id)
+              findFigureType(editor.report.figure_types, hit.g.obj.figure_type_id)
                 .segments.findIndex((s) => s.segment_id === id);
           }
         }
@@ -2960,7 +2646,6 @@ const moveCanvasPointer = guarded((e) => {
       return;
     }
     if (!drag && state.tool === 'tweener' && !state.space) return;
-    if(drag&&telemetry.isForeground)telemetry.performance.action(drag.kind==='pan'?'pan':'edit');
     if (!drag && state.tool === 'polygon' && builderMode?.active) {
       state.bucketPreview = e.shiftKey ? bucketRegion(editor.geometry.objects.get(editor.selectedSlot),worldPoint(e)) : null;
       overlay.style.cursor = e.shiftKey ? (state.bucketPreview ? 'copy' : 'not-allowed') : '';
@@ -2970,7 +2655,7 @@ const moveCanvasPointer = guarded((e) => {
     if (!drag) {
       // Playback uses worker packets; hover must not materialize an editable
       // scene (and all its handles) for every mouse move between ticks.
-      if (state.previewing || state.playing || state.editablePreparing) return;
+      if (state.previewing || state.playing) return;
       if (state.spritePlacement || state.duplicatePlacement) {
         const point = worldPoint(e),
           pending = state.spritePlacement || state.duplicatePlacement;
@@ -3397,7 +3082,6 @@ viewport.addEventListener(
       return;
     }
     const shouldZoom = state.settings.canvasZoomGesture === 'scroll' || e.ctrlKey || e.metaKey;
-    if(telemetry.isForeground)telemetry.performance.action(shouldZoom ? 'zoom' : 'pan');
     e.preventDefault();
     // Notify preparation before the first projection/RAF; a busy graphics
     // process can delay that RAF while an awaited background preload resumes.
@@ -3428,7 +3112,6 @@ canvasPinch = installCanvasPinch({
   setView: (view) => { state.view = view; placeArtboard(); requestRender(); },
   enabled: () => !drawingController?.active,
   onStart: () => {
-    if (telemetry.isForeground) telemetry.performance.action('zoom');
     interruptRecovery();
     pause();
     if (state.drag) cancelDrag();
@@ -3437,28 +3120,14 @@ canvasPinch = installCanvasPinch({
   onEnd: requestRender,
 });
 
-async function api(path, options = {}) {
-  const headers = importer.token ? { ...options.headers, Authorization: `Bearer ${importer.token}` } : options.headers;
-  const response = await fetch(path, { ...options, headers });
-  if (!response.ok) {
-    let message = `Request failed (${response.status})`;
-    try {
-      const data = await response.json();
-      message = data.error?.message || data.error || data.message || message;
-    } catch {}
-    throw new Error(message);
-  }
-  return response;
-}
 async function acceptImport(
   result,
   name,
   { openToken, recoveryId } = {},
 ) {
-  try {
   let report = result.document ?? result.report ?? result;
   if (report.format === "stykanimate") report = report.document;
-  const savedDraft = Boolean(report._styk?.simpleFrameDraft);
+  const savedDraft = result.savedDraft ?? Boolean(report._styk?.simpleFrameDraft);
   const kind =
     result.kind ||
     ((name || result.filename || "").toLowerCase().endsWith(".stk")
@@ -3470,66 +3139,32 @@ async function acceptImport(
     const importedName = result.filename || name || {messageKey: "app.figure"};
     notify(interfaceText("app.imported", {value: importedName}), "app.imported", {value: importedName});
   } else {
-    let initialScene;
-    try {
-      // The project opens in a tab of its own; the one in front rests beside it (openProject).
-      if (!await openProject((session) => editor.loadAsync(
-        report,
-        (name || result.filename || "Untitled").replace(
-          /\.(piv|stk|styk|stkz|stykmov|json|nodes|nodemc|stknds)$/i,
-          "",
-        ),
-        {
-          ...session,
-          initialFrameIndex: kind === "piv" && !savedDraft ? "last" : 0,
-          prepareScene: state.renderer?.prepareInitialScene
-            ? async (incoming) => {
-                const renderer = state.renderer;
-                initialScene = await renderer.prepareInitialScene({
-                  ...incoming,
-                  view: fittedView(incoming.report),
-                  getView: () => fittedView(incoming.report),
-                  cameraEnabled: false,
-                  editorBackgroundColor: builderBackgroundColor(
-                    state.settings,
-                    state,
-                  ),
-                  checkCurrent: () => {
-                    incoming.checkCurrent();
-                    if (state.renderer !== renderer)
-                      throw messageError(new DOMException('', "AbortError"), "errors.app.theGraphicsDeviceChangedWhileImporting", {});
-                  },
-                });
-                preparedScenes.set(incoming.report, initialScene);
-                return initialScene;
-              }
-            : undefined,
-        },
-      ), {openToken, recoveryId})) return false;
-      state.sourceId = result.sourceId || null;
-      importer.adoptSource(result);
-      if(result.playbackFrames) {
-        const importedReport=editor.report,revision=editor.revision,draft=editor.frameDraftRevision;
-        playback.stageNativeSnapshot(importedReport,result.playbackFrames,{revision,
-          isCurrent:()=>editor.report===importedReport&&editor.revision===revision&&editor.frameDraftRevision===draft&&!editingGestureActive()});
-        delete result.playbackFrames;
-      }
-    } finally {
-      if (initialScene) {
-        preparedScenes.delete(initialScene.report);
-        initialScene.dispose();
-      }
-    }
-    if (!initialScene?.activated) {
-      state.hidden.clear();
-      state.locked.clear();
-      images.clear();
-      fit();
-    }
+    // The project opens in a tab of its own; the one in front rests beside it (openProject).
+    if (!await openProject((session) => editor.loadAsync(
+      report,
+      (name || result.filename || "Untitled").replace(
+        /\.(piv|stk|styk|stkz|stykmov|json|nodes|nodemc|stknds)$/i,
+        "",
+      ),
+      {
+        ...session,
+        initialFrameIndex: kind === "piv" && !savedDraft ? "last" : 0,
+      },
+    ), {openToken, recoveryId})) return false;
+    state.hidden.clear();
+    state.locked.clear();
+    images.clear();
+    fit();
+  }
+  // A repair is made in memory: the project is marked as having unsaved changes (no history entry), so that the next save writes the file mended
+  // and a close or a crash does not leave the damaged one as the only copy. Autosave follows the mark like any other change.
+  if (result.repairs) {
+    editor.dirty = true;
+    notify(interfaceText("app.openedAfterMendingTheProject", {count: result.repairs}), "app.openedAfterMendingTheProject", {count: result.repairs});
   }
   state.lastImportWarnings = [...(result.warnings || report._styk?.sticknodes?.warnings || []), ...(report.import_warnings || [])];
   if(state.lastImportWarnings.length)dialogs.showImportNotes(state.lastImportWarnings, {pivot: Boolean(report.import_warnings?.length),report});
-  state.lastImport = result.timings || null;
+  state.lastImport = result.timings || null; state.lastMade = [result.kind, result.version];
   const ms = result.timings?.total_ms ?? result.timings?.decode_ms;
   status(
     {messageKey: "app.opened", messageParams: {value: result.filename || name || editor.name, value2: ms !== undefined ? result.timings?.cache_hit ? {messageKey:'app.openedTimingCached',messageParams:{milliseconds:Math.round(ms)}} : ` · ${Math.round(ms)} ms` : ""}},
@@ -3538,9 +3173,6 @@ async function acceptImport(
   if (!["stk", "stkz", "stykmov"].includes(kind) && editor.repairedJoins) notify(interfaceText("app.repairedJoinLoops", {count: editor.repairedJoins}), "app.repairedJoinLoops", {count: editor.repairedJoins});
   warmPlayback({immediate:true});
   return true;
-  } finally {
-    if (result.sourceOwner !== importer.activeSourceOwner) void importer.releaseSource(result);
-  }
 }
 /**
  * Opens a project. `load(session)` publishes it in the editor: a load that takes the `session` options, which
@@ -3557,9 +3189,9 @@ async function openProject(load, { blank = false, openToken, recoveryId } = {}) 
     catch (error) { projects.failed(); throw error; }
     projects.opened({ blank });
     // The open document is a new project: nothing of the previous one in front applies to it.
-    state.documentToken = null; state.sourceId = null; state.lastImport = null; state.lastImportWarnings = [];
+    state.documentToken = null; state.lastImport = null; state.lastImportWarnings = [];
     lastSave = null; recoveredEpoch = -1; recoveryDeadline.reset(); state.recoveryBackoff = 1;
-    if (!beside) { importer.adoptSource(null); if (replaced) void desktop?.releaseDocument?.(replaced)?.catch(fail); }
+    if (!beside && replaced) void desktop?.releaseDocument?.(replaced)?.catch(fail);
     scheduleProjectPicture();
     if (desktop?.activateDocument) {
       // A launch-time file open races init()'s document activation; the file's
@@ -3587,7 +3219,6 @@ async function settleProject() {
   if (builderMode?.active) { builderMode.requestExit(); if (builderMode.active) return false; }
   if (drawingController?.active) { await studioShell.changeMode("animate"); if (drawingController.active) return false; }
   await drawingController?.barrier();
-  editablePreparation.cancel();
   if (editor._drag || editor._animationEdit || editor._authoredPoseEdit) return false;
   // The tab keeps a picture of the project as it was left: one frame, drawn now.
   await requestProjectPicture();
@@ -3602,6 +3233,8 @@ function stagePicture() {
   if (!state.renderer || document.hidden) return null;
   const box = viewport.getBoundingClientRect(), board = $("artboard").getBoundingClientRect();
   if (!(box.width > 0) || state.view.rotation || state.view.flip) return null;
+  // The surface the last frame was drawn on (the engine's while it draws the scene).
+  const canvas = state.renderer.canvas;
   const ratio = canvas.width / box.width;
   const left = Math.max(0, board.left - box.left), top = Math.max(0, board.top - box.top),
     right = Math.min(box.width, board.right - box.left), bottom = Math.min(box.height, board.bottom - box.top);
@@ -3634,7 +3267,7 @@ function requestProjectPicture() {
 function scheduleProjectPicture(delay = 700, attempts = 4) {
   clearTimeout(pictureTimer);
   pictureTimer = setTimeout(() => {
-    if (state.playing || state.editablePreparing || editingGestureActive()) { if (attempts > 1) scheduleProjectPicture(1200, attempts - 1); return; }
+    if (state.playing || editingGestureActive()) { if (attempts > 1) scheduleProjectPicture(1200, attempts - 1); return; }
     void requestProjectPicture();
   }, delay);
 }
@@ -3644,7 +3277,7 @@ function captureProject() {
   return {
     view: { ...state.view }, fitted: isFittedView(),
     hidden: new Set(state.hidden), locked: new Set(state.locked),
-    documentToken: state.documentToken, sourceId: state.sourceId, sourceOwner: importer.detachSource(),
+    documentToken: state.documentToken,
     lastImport: state.lastImport, lastImportWarnings: state.lastImportWarnings, lastSave,
     recoveryCurrent: recoveredEpoch === saveMutationEpoch,
   };
@@ -3652,8 +3285,7 @@ function captureProject() {
 function restoreProject(saved) {
   state.view = saved.view;
   state.hidden = saved.hidden; state.locked = saved.locked;
-  state.documentToken = saved.documentToken; state.sourceId = saved.sourceId;
-  importer.attachSource(saved.sourceOwner);
+  state.documentToken = saved.documentToken;
   state.lastImport = saved.lastImport; state.lastImportWarnings = saved.lastImportWarnings; lastSave = saved.lastSave;
   // Saves follow the project in front. Sent now, in order, so no save can reach the desktop before it.
   if (saved.documentToken) void desktop?.selectDocument?.(saved.documentToken)?.catch(fail);
@@ -3677,7 +3309,7 @@ function projectShown(saved) {
 /** The last project closed: the window keeps a new, empty one in its place. */
 function blankProject() {
   editor.newDocument();
-  state.documentToken = null; state.sourceId = null; state.lastImport = null; state.lastImportWarnings = [];
+  state.documentToken = null; state.lastImport = null; state.lastImportWarnings = [];
   state.hidden.clear(); state.locked.clear();
   lastSave = null;
   if (desktop?.activateDocument) {
@@ -3693,7 +3325,6 @@ function releaseProject(record) {
     drawingResourcesFor(session.report)?.dispose();
     for (const scope of session._movieclipScopes ?? []) drawingResourcesFor(scope.parent.report)?.dispose();
   }
-  if (saved.sourceOwner) void importer.releaseSource(saved.sourceOwner);
   if (desktop) {
     if (saved.documentToken) void Promise.resolve(desktop.deleteRecovery?.({ documentToken: saved.documentToken })).catch(() => {})
       .then(() => desktop.releaseDocument?.(saved.documentToken)).catch(fail);
@@ -3708,13 +3339,13 @@ function projectRefused(reason) {
  * rests, so the snapshot needs no revision checks and edits to the project in front do not interrupt it.
  */
 async function writeRestingRecovery(record, signal) {
-  const { report, name } = sessionProject(record.session), saved = record.state;
+  const { report } = record.session, name = sessionProjectName(record.session), saved = record.state;
   const controller = new AbortController(), job = { controller, recovery: true, resting: true };
   const abort = () => controller.abort();
   signal.addEventListener("abort", abort, { once: true });
   exportJobs.add(job);
   try {
-    const blob = await documentExporter.export(report, { format: "styk", name, sourceId: saved.sourceId, signal: controller.signal });
+    const blob = await documentExporter.export(report, { format: "styk", name, scopes: movieclipScopes(record.session), signal: controller.signal });
     if (desktop) return await writeNativeBlob(desktop, blob, { recovery: true, name, signal: controller.signal, documentToken: saved.documentToken });
     return await browserRecovery.write(blob, name, controller.signal, record.id);
   } finally {
@@ -3845,7 +3476,7 @@ async function importMediaFile(
       return false;
     finishCurrentEdit();
     if (editor.report !== destination) return false;
-    if (background) editor.importBackground(media);
+    if (background) editor.importSceneBackground(media);
     else editor.importFigure(media);
     notify(interfaceText("app.imported2", {name: file.name}), "app.imported2", {name: file.name});
     return true;
@@ -3858,30 +3489,22 @@ async function importMediaFile(
 }
 async function chooseSticknodesFile(file,isCurrent=()=>true) {
   const onProgress=p=>{if(isCurrent())status(`${p.phase || interfaceText("app.importing2")}…`,false,true);};
-  let result=await importer.importFile(file,{onProgress,project:/\.piv$/i.test(file.name)});
-  if(!isCurrent()){void importer.releaseSource(result);return null;}
+  const open={layerTimeline:editor.layerTimeline};
+  let result=await importer.importFile(file,{onProgress,open});
+  if(!isCurrent())return null;
   if(result.kind==='sticknodes-archive'){
     const index=await dialogs.chooseSticknodesEntry(result.entries);
     if(index===null||!isCurrent())return null;
-    result=await importer.importFile(file,{entryIndex:index,onProgress});
+    result=await importer.importFile(file,{entryIndex:index,onProgress,open});
   }
-  if(!isCurrent()){void importer.releaseSource(result);return null;}
+  if(!isCurrent())return null;
   return result;
 }
 async function importFiles(files) {
-  telemetry.performance.resources('before_open');
-  const started = performance.now(); telemetry.count('import_started');
-  try {
-    const result = await importFilesTracked(files);
-    if(result!==false){telemetry.performance.closedAt=null;telemetry.performance.resources('opened');}
-    telemetry.count(result === false ? 'import_cancelled' : 'import_succeeded');
-    if (result !== false) telemetry.timing('import_ms', performance.now() - started);
-    return result;
-  } catch (error) { telemetry.count(error.name === 'AbortError' ? 'import_cancelled' : 'import_failed'); telemetry.error(error, 'import'); throw persistentFailure(error); }
-}
-function recordImportKind(filename = '') {
-  const extension = filename.split('.').at(-1)?.toLowerCase();
-  telemetry.count(['piv', 'stk'].includes(extension) ? 'import_pivot' : ['nodes', 'nodemc', 'stknds', 'zip'].includes(extension) ? 'import_sticknodes' : ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp'].includes(extension) ? 'import_media' : 'import_native');
+  const started = performance.now();
+  try { return await importFilesTracked(files); }
+  catch (error) { throw persistentFailure(error); }
+  finally { if (tracing) traceComplete('open', started, performance.now() - started, {files: files.length}, 'tasks'); }
 }
 async function importFilesTracked(files) {
   finishCurrentEdit();
@@ -3891,32 +3514,27 @@ async function importFilesTracked(files) {
   status({messageKey: "app.importing", messageParams: {}}, false, true);
   try {
     for (const file of files) {
-      recordImportKind(file.name);
-      const started = performance.now(), context = telemetry.consent.diagnostics ? workload({ format: file.name, bytes: file.size }) : {};
-      let outcome = 'succeeded';
+      const started = performance.now();
       try {
       // A 3D Nowdz model file (File › Save model file) opens in 3D Nowdz, not as a project.
-      if (/\.nowdz$/i.test(file.name)) { await openModelFileInModeler(file); continue; }
+      if (/\.nowdz$/i.test(file.name)) { await models.openModelFileInModeler(file); continue; }
       if (/\.(png|jpe?g|gif|bmp|webp)$/i.test(file.name)) {
         if (
           !(await importMediaFile(file, {
             isCurrent: () => seq === importSequence,
           }))
-        ) { outcome = 'cancelled'; return false; }
+        ) { stats.file('open', file.name, {cancelled: true}); return false; }
+        stats.file('open', file.name, {ms: performance.now() - started});
         continue;
       }
       const result = await chooseSticknodesFile(file,()=>seq===importSequence);
-      if (!result || seq !== importSequence) { void importer.releaseSource(result); outcome = 'cancelled'; return false; }
-      if (telemetry.consent.diagnostics) context.complexity = documentComplexity(result.document);
-      telemetry.operation({ ...context, operation: 'import', stage: 'decode', outcome: 'succeeded' }, result.timings?.decode_ms);
-      telemetry.performance.record('decode',result.timings?.decode_ms);
-      if(await acceptImport(result, file.name)===false){outcome='cancelled';return false;}
-      telemetry.timing('import_decode_ms', result.timings?.decode_ms);
+      if (!result || seq !== importSequence) { stats.file('open', file.name, {cancelled: true}); return false; }
+      if(await acceptImport(result, file.name)===false){stats.file('open', file.name, {cancelled: true});return false;}
+      stats.file('open', file.name, {ms: performance.now() - started, kind: result.kind, version: result.version});
       } catch (error) {
-        outcome = error.name === 'AbortError' ? 'cancelled' : 'failed';
-        if (outcome === 'failed') telemetry.error(error, 'import', { ...context, stage: 'decode' });
+        stats.file('open', file.name, {error, stage: 'decode', bytes: file.size, ms: performance.now() - started});
         throw error;
-      } finally { telemetry.operation({ ...context, operation: 'import', stage: 'complete', outcome }, performance.now() - started); }
+      }
     }
   } catch(error) {
     if(error.name!=="AbortError")throw error;
@@ -3927,11 +3545,17 @@ async function importFilesTracked(files) {
 }
 async function openFile() {
   pause();
+  prepareOpen();
   if (desktop) {
     status({messageKey: "app.openingFile", messageParams: {}}, false, true);
-    const result = await desktop.openFile();
-    if (result) await acceptNativeFile(result);
-    else status({messageKey: "app.ready", messageParams: {}});
+    try {
+      const result = await desktop.openFile();
+      if (result) await acceptNativeFile(result);
+      else status({messageKey: "app.ready", messageParams: {}});
+    } catch (error) {
+      // An open that fails says why and leaves the app as it was, whoever asked for it (the menu, a shortcut, a script).
+      fail(error);
+    }
   } else {
     $("file-input").value = "";
     $("file-input").click();
@@ -3939,30 +3563,22 @@ async function openFile() {
 }
 async function acceptNativeFile(result) {
   // A 3D Nowdz model file opens in 3D Nowdz.
-  if (/\.nowdz$/i.test(result?.filename ?? "")) { status({messageKey: "app.ready", messageParams: {}}); return openModelFileInModeler(new File([result.bytes], result.filename)); }
-  const started = performance.now(); telemetry.count('import_started'); recordImportKind(result.filename);
-  const context = telemetry.consent.diagnostics ? workload({ format: result.filename, bytes: result.bytes?.byteLength }) : {};
+  if (/\.nowdz$/i.test(result?.filename ?? "")) { status({messageKey: "app.ready", messageParams: {}}); return models.openModelFileInModeler(new File([result.bytes], result.filename)); }
+  const started = performance.now();
   try {
     const accepted = await acceptNativeFileTracked(result);
-    if (telemetry.consent.diagnostics && accepted !== false) context.complexity = documentComplexity(editor.report);
-    telemetry.operation({ ...context, operation: 'import', stage: 'complete', outcome: accepted === false ? 'cancelled' : 'succeeded' }, performance.now() - started);
-    telemetry.count(accepted === false ? 'import_cancelled' : 'import_succeeded');
-    if (accepted !== false) telemetry.timing('import_ms', performance.now() - started);
-    if (accepted !== false) {
-      telemetry.timing('import_decode_ms', state.lastImport?.decode_ms);
-      telemetry.operation({ ...context, operation: 'import', stage: 'decode', outcome: 'succeeded' }, state.lastImport?.decode_ms);
-    }
+    stats.file('open', result.filename, accepted === false ? {cancelled: true} : {ms: performance.now() - started, kind: state.lastMade?.[0], version: state.lastMade?.[1]});
     return accepted;
   } catch (error) {
-    telemetry.count(error.name === 'AbortError' ? 'import_cancelled' : 'import_failed');
-    telemetry.operation({ ...context, operation: 'import', stage: 'complete', outcome: error.name === 'AbortError' ? 'cancelled' : 'failed' }, performance.now() - started);
-    if (error.name !== 'AbortError') telemetry.error(error, 'import', { ...context, stage: 'decode' }); throw persistentFailure(error);
-  }
+    stats.file('open', result.filename, {error, stage: 'decode', bytes: result.bytes?.byteLength, ms: performance.now() - started});
+    throw persistentFailure(error);
+  } finally { if (tracing) traceComplete('open', started, performance.now() - started, {native: true}, 'tasks'); }
 }
 async function acceptNativeFileTracked(result) {
   pause();
+  // A project's bytes go to the engine as they are; only a Stick Nodes archive needs a file to read twice.
   const decoded = result.bytes
-    ? await chooseSticknodesFile(new File([result.bytes], result.filename))
+    ? await chooseSticknodesFile(/\.(piv|styk|json)$/i.test(result.filename) ? {name: result.filename, size: result.bytes.byteLength, arrayBuffer: async () => result.bytes} : new File([result.bytes], result.filename))
     : result;
   if(!decoded)return false;
   decoded.timings = { ...decoded.timings, ...result.timings };
@@ -3973,7 +3589,7 @@ async function acceptNativeFileTracked(result) {
 async function openSample(path) {
   pause();
   status({messageKey: "app.decodingPivotFile", messageParams: {}}, false, true);
-  try { await acceptImport(await importer.openSample(path,{project:/\.piv$/i.test(path)})); } catch (error) { throw persistentFailure(error); }
+  try { await acceptImport(await importer.openSample(path,{open:{layerTimeline:editor.layerTimeline}})); } catch (error) { throw persistentFailure(error); }
 }
 function saveNative({ saveAs = false } = {}) {
   if (!manualSave.active) finishCurrentEdit();
@@ -4017,7 +3633,6 @@ async function performNativeSave({saveAs}) {
     interruptRecovery();
     status({messageKey: "app.savingProject", messageParams: {}}, false, true);
     const revision = editor.revision,
-      draftRevision = editor.frameDraftRevision,
       report = editor.report,
       documentToken = state.documentToken,
       name = editor.name;
@@ -4051,6 +3666,9 @@ async function performNativeSave({saveAs}) {
         status({messageKey: "app.saveCancelled", messageParams: {}});
         return false;
       }
+      // Whoever shows the failure (fail(), for every save a person asks for) says what happened; until then the line must not go on
+      // saying the project is being saved, nor the busy task go on spinning.
+      status({messageKey: "app.saveFailed", messageParams: {}});
       throw error;
     }
     if (saved) {
@@ -4069,6 +3687,9 @@ async function performNativeSave({saveAs}) {
         }
       }
       updateTitle();
+      // What the engine's check of the file found and mended in what was written (what no repair mends refuses the save before this).
+      const checked = state.lastExport?.engine;
+      if (checked?.repairs) notify(interfaceText("app.savedAfterMendingTheProject", {count: checked.repairs}), "app.savedAfterMendingTheProject", {count: checked.repairs});
       if (editor.dirty) notify(interfaceText("app.savedACopyNewerChangesAreStillUnsaved"), "app.savedACopyNewerChangesAreStillUnsaved", {});
       else { status({messageKey: "app.projectSaved", messageParams: {}}); scheduleProjectPicture(0, 1); }
     } else status(downloaded ? {messageKey: "app.downloadStartedTheProjectStaysEditedUntilA", messageParams: {}} : {messageKey: "app.saveCancelled", messageParams: {}});
@@ -4077,7 +3698,6 @@ async function performNativeSave({saveAs}) {
         editor.report === report &&
         state.documentToken === documentToken &&
         editor.revision === revision &&
-        editor.frameDraftRevision === draftRevision &&
         saveMutationEpoch === checkpoint.epoch &&
         !editor.dirty,
     );
@@ -4093,7 +3713,7 @@ async function performNativeSave({saveAs}) {
 function documentStateNow() {
   const open = projects.summary();
   return {name: editor.name || "Untitled", dirty: open.unsaved > 0, activeDirty: editor.dirty, unsaved: open.unsaved, unsavedName: open.unsavedName,
-    revision: `${state.documentToken}:${editor.revision}:${editor.frameDraftRevision}:${saveMutationEpoch}:${open.stamp}`};
+    revision: `${state.documentToken}:${editor.revision}:${saveMutationEpoch}:${open.stamp}`};
 }
 /** Close/restart only the saved revision, including changes arriving during IPC. */
 async function finishDocumentAction(action, savedCheckpoint = null) {
@@ -4104,7 +3724,7 @@ async function finishDocumentAction(action, savedCheckpoint = null) {
   if (!current()) return false;
   finalizingDocument = true;
   try {
-    for (const flush of [() => workspaceLayout?.flushPreferences(), () => editorSettings?.flush(), () => nativeFrameClipboard?.flush()]) {
+    for (const flush of [() => workspaceLayout?.flushPreferences(), () => editorSettings?.flush()]) {
       await flush();
       if (!current()) return false;
     }
@@ -4215,7 +3835,6 @@ function showBackgroundDialog() {
   backgroundDialog ??= new BackgroundDialog({
     dialog: $("dialog"),
     content: $("dialog-content"),
-    resources,
     onError: fail,
   });
   const options = {
@@ -4315,20 +3934,12 @@ installMenuBar(document.querySelector(".app-menubar"), {
 function closeMenu(reason = "close") {
   menuFor(menuHost)?.close(reason, { restore: false });
 }
-/** The menus live in the mark's menu (the band keeps its room for the open projects): they lead it as submenus. */
-function foldedMenubarItems() {
-  const menus = [...document.querySelectorAll(".titlebar .app-menubar [data-app-menu]")].map((button) => ({
-    label: button.textContent.trim(),
-    submenu: appMenuItems(button.dataset.appMenu),
-  }));
-  return [...menus, null];
-}
 /** The open projects as a submenu, for where the band has no room for their tabs and for the keyboard. */
 function openProjectsMenu() {
-  if (projects.tabs.size < 2) return [];
-  return [{ label: interfaceText("projectTabs.openProjects"), labelKey: "projectTabs.openProjects", icon: "layers",
+  if (projects.tabs.size < 2) return null;
+  return { label: interfaceText("projectTabs.openProjects"), labelKey: "projectTabs.openProjects", icon: "layers",
     submenu: projects.tabs.items.map((item) => ({ label: item.name || interfaceText("app.untitled"), checked: item.id === projects.tabs.activeId,
-      run: guarded(() => projects.activate(item.id)) })) }, null];
+      run: guarded(() => projects.activate(item.id)) })) };
 }
 /** A tab's menu: the project in front has its file commands; a resting one can come forward or close. */
 function projectMenuItems(id) {
@@ -4348,33 +3959,14 @@ function projectMenuItems(id) {
   ];
 }
 function showMenu(anchor) {
-  const items = [
-    ...foldedMenubarItems(),
-    ...openProjectsMenu(),
+  showCommandMenu(markMenuItems({
     // The palette's row shows its first key only (Ctrl+P), from the registry.
-    { command: "command-palette", icon: "search", label: commands.label("command-palette"), labelKey: "overlays.palette.open",
+    palette: { command: "command-palette", icon: "search", label: commands.label("command-palette"), labelKey: "overlays.palette.open",
       shortcut: commands.shortcut("command-palette"), keyshortcuts: commands.keyShortcuts("command-palette") },
-    null,
-    messageTuple(["new", "plus", interfaceText("app.newAnimation"), "Ctrl N"], {2: {key: "app.newAnimation", params: {}}}),
-    messageTuple(["open", "folder", interfaceText("app.openProject"), "Ctrl O"], {2: {key: "app.openProject", params: {}}}),
-    messageTuple(["open-recent", "clock", interfaceText("app.openRecent"), "", !desktop?.listRecentFiles], {2: {key: "app.openRecent", params: {}}}),
-    messageTuple(["save", "save", interfaceText("common.save"), "Ctrl S"], {2: {key: "common.save", params: {}}}),
-    messageTuple(["save-as", "save", interfaceText("common.saveAs"), "Ctrl Shift S"], {2: {key: "common.saveAs", params: {}}}),
-    null,
-    messageTuple(["undo", "undo", interfaceText("common.undo"), "Ctrl Z"], {2: {key: "common.undo", params: {}}}),
-    messageTuple(["redo", "redo", interfaceText("common.redo"), "Ctrl Shift Z"], {2: {key: "common.redo", params: {}}}),
-    null,
-    messageTuple(["import", "import", interfaceText("app.importFigures"), ""], {2: {key: "app.importFigures", params: {}}}),
-    messageTuple(["import-sprite", "frame", interfaceText("app.importSpriteImage"), ""], {2: {key: "app.importSpriteImage", params: {}}}),
-    messageTuple(["import-background", "frame", interfaceText("app.importBackgroundImage"), ""], {2: {key: "app.importBackgroundImage", params: {}}}),
-    messageTuple(["add-text", "text", interfaceText("app.createText"), "T"], {2: {key: "app.createText", params: {}}}),
-    messageTuple(["export", "export", interfaceText("common.export"), ""], {2: {key: "common.export", params: {}}}),
-    null,
-    messageTuple(["settings", "settings", interfaceText("app.settings"), "Ctrl ,"], {2: {key: "app.settings", params: {}}}),
-    messageTuple(["help", "help", interfaceText("app.keyboardShortcuts"), "?"], {2: {key: "app.keyboardShortcuts", params: {}}}),
-    messageTuple(["performance", "activity", interfaceText("app.performance"), ""], {2: {key: "app.performance", params: {}}}),
-  ];
-  showCommandMenu(items, anchor);
+    menus: [...document.querySelectorAll(".titlebar .app-menubar [data-app-menu]")].map((button) => ({
+      label: button.textContent.trim(), submenu: appMenuItems(button.dataset.appMenu) })),
+    projects: openProjectsMenu(),
+  }), anchor);
 }
 /**
  * Opens a command menu below `anchor` (an element, whose second press closes
@@ -4506,53 +4098,16 @@ overlay.addEventListener(
       editor.select(hit.g.obj.unique_id, hit.joint);
     if (hit && selection().size <= 1)
       editor.select(hit.g.obj.unique_id, hit.joint);
-    // The canvas's menus (revision 5): named groups, the rarer paste kinds in a submenu, and Delete last.
-    const pasteKinds = [
-      messageTuple(["paste-in-place", "clipboard", interfaceText("app.pasteInPlace"), "Ctrl Shift V"], {2: {key: "app.pasteInPlace", params: {}}}),
-      messageTuple(["paste-instance", "clipboard", interfaceText("app.pasteInstance")], {2: {key: "app.pasteInstance", params: {}}}),
-      messageTuple(["paste-unique", "duplicate", interfaceText("app.pasteUniqueCopy")], {2: {key: "app.pasteUniqueCopy", params: {}}}),
-    ];
     const joint = hit && hit.joint >= 0 && !editor.figure?._styk?.movieclip && selection().size <= 1;
-    const items = !hit ? [
-      { label: interfaceText("common.paste"), labelKey: "common.paste" },
-      messageTuple(["paste", "clipboard", interfaceText("common.paste"), "Ctrl V"], {2: {key: "common.paste", params: {}}}),
-      ...pasteKinds,
-      null,
-      messageTuple(["select-all", "cursor", interfaceText("app.selectAll"), "Ctrl A"], {2: {key: "app.selectAll", params: {}}}),
-      null,
-      messageTuple(["scene-settings", "scene", interfaceText("app.sceneProperties")], {2: {key: "app.sceneProperties", params: {}}}),
-      messageTuple(["zoom-reset", "fit", interfaceText("app.fitCanvas"), "Shift 1"], {2: {key: "app.fitCanvas", params: {}}}),
-    ] : [
-      { label: selection().size > 1 ? interfaceText('counts.figures', {count: selection().size}) : editor.figure?.name || interfaceText("app.figure") },
-      messageTuple(["copy", "duplicate", interfaceText("common.copy"), "Ctrl C"], {2: {key: "common.copy", params: {}}}),
-      messageTuple(["paste", "clipboard", interfaceText("common.paste"), "Ctrl V"], {2: {key: "common.paste", params: {}}}),
-      { label: interfaceText("app.pasteAs"), labelKey: "app.pasteAs", icon: "clipboard", submenu: pasteKinds },
-      messageTuple(["duplicate", "duplicate", interfaceText("common.duplicate"), "Ctrl D"], {2: {key: "common.duplicate", params: {}}}),
-      null,
-      messageTuple(["mirror", "flip", interfaceText("app.flipHorizontally"), "Shift H"], {2: {key: "app.flipHorizontally", params: {}}}),
-      messageTuple(["mirror-vertical", "flip-vertical", interfaceText("app.flipVertically"), "Shift V"], {2: {key: "app.flipVertically", params: {}}}),
-      joinMenuItem(),
-      ...(joint ? [messageTuple(["disconnect-segment", "cut", interfaceText("app.disconnectSegment"), "", !canDisconnectSegment()], {2: {key: "app.disconnectSegment", params: {}}})] : []),
-      ...(selection().size === 1 && !editor.figure?._styk?.movieclip ? [isFigure3D()
-        ? messageTuple(["make-free-3d-joint", "depth", interfaceText("app.makeFree3DJoint"), "", !canMakeFree3DJoint()], {2: {key: "app.makeFree3DJoint", params: {}}})
-        : messageTuple(["make-3d", "depth", interfaceText("app.make3D"), "", !canMakeFigure3D()], {2: {key: "app.make3D", params: {}}})] : []),
-      ...(selection().size === 1 && modelSourceOf(editor.figure) ? [messageTuple(["model-edit", "depth", interfaceText("modeler.editModel"), "", !canEditModel()], {2: {key: "modeler.editModel", params: {}}})] : []),
-      ...(selection().size >= 1 && !isFigure3D() && isInJoinedGroup() ? [messageTuple(["make-group-3d", "depth", interfaceText("app.makeGroup3D"), "", !canMakeGroup3D()], {2: {key: "app.makeGroup3D", params: {}}})] : []),
-      messageTuple(["camera-follow", "camera", interfaceText("app.followWithCamera"), "", Boolean(builderMode?.active)], {2: {key: "app.followWithCamera", params: {}}}),
-      ...(joint ? [messageTuple(["segment-values", "sliders", interfaceText("app.exactValues"), "I"], {2: {key: "app.exactValues", params: {}}})] : []),
-      messageTuple(["selection-more", "more", interfaceText("app.moreFigureActions")], {2: {key: "app.moreFigureActions", params: {}}}),
-      ...(!builderMode?.active && !editor.figure?._styk?.movieclip ? [
-        null,
-        messageTuple(["edit-in-build-mode", "nodes", interfaceText("app.editInBuild"), "", selection().size !== 1], {2: {key: "app.editInBuild", params: {}}}),
-      ] : []),
-      null,
-      ["delete", "trash", "Delete", "Delete"],
-    ];
+    const items = canvasMenuItems({ hit: Boolean(hit), join: hit && joinMenuItem(), joint, canDisconnect: joint && canDisconnectSegment(),
+      title: selection().size > 1 ? interfaceText('counts.figures', {count: selection().size}) : editor.figure?.name || interfaceText("app.figure"),
+      building: Boolean(builderMode?.active), movieclip: Boolean(editor.figure?._styk?.movieclip), single: selection().size === 1,
+      depth: make3D.menuItems(models.canvasDepthItems()) });
     showCommandMenu(items, { left: e.clientX, bottom: e.clientY });
   }),
 );
 const spatialControls=installSpatialControls({editor,root:$("inspector"),refresh:()=>{queueUI();requestRender();},guard:guarded});
-const rigHost=()=>({editor,showDialog,closeDialog,resources,finish:()=>{pause();finishCurrentEdit();},builderActive:()=>Boolean(builderMode?.active),
+const rigHost=()=>({editor,showDialog,closeDialog,finish:()=>{pause();finishCurrentEdit();},builderActive:()=>Boolean(builderMode?.active),
   addToAnimate:document=>{
     pause();finishCurrentEdit();
     const layer=editor.getLayer(editor.activeLayerId);
@@ -4606,348 +4161,12 @@ function disconnectSegment() {
   editor.disconnectSegment();
   status({messageKey: "app.segmentDisconnected", messageParams: {}});
 }
-/** 3D Nowdz (docs/BLENDER-LITE.md): the 3D modeler. New models are imported as a
- * figure; a figure made in it reopens with its model and updates in place. */
-/** Open a .nowdz model file in 3D Nowdz (opening it first; it asks before replacing a model in progress). */
-async function openModelFileInModeler(file) {
-  const data = await file.text();
-  if (modelerOpen) { modelerApi?.openModelData(data, file.name); return; }
-  if (builderMode?.active) { toast(interfaceText("modeler.finishBuildFirst"), "modeler.finishBuildFirst", {}); return; }
-  if (bandSession() === "paint") { toast(interfaceText("modeler.paint.finishFirst"), "modeler.paint.finishFirst", {}); return; }
-  await openBlenderLite(false, {openFile: {data, name: file.name}});
-}
-function modelSourceOf(figure) { return figure?._styk?.modelSource ?? null; }
-/** A placed model as 3D Nowdz opens it: with the reference images the project kept for it (older figures carry their own). */
-function withKeptReferences(source, typeId) {
-  const kept = editor.report?._styk?.modelReferences?.[String(typeId)];
-  return source && kept?.length && !source.references?.length ? {...source, references: kept} : source;
-}
-function canEditModel() { return !builderMode?.active && Boolean(modelSourceOf(editor.figure)) && !isLocked(editor.selectedUid); }
-let modelerOpen = false, modelerApi = null;
-/** Unfinished 3D Nowdz models are kept with their project (`_styk.modelDrafts`), so
- * saving the project saves the modeling in progress and opening it carries on:
- * 'new' for a new model, a figure type id for edits of an existing one. 3D Nowdz
- * keeps them up to date while open, on Close, and with Save progress (Ctrl+S).
- * Undo history stays in this session only (per document, in memory). Older
- * versions kept a new model in localStorage: it is picked up once, by the next
- * project to open 3D Nowdz. */
-const modelHistories = new WeakMap(), MODEL_DRAFT_KEY = "stykNowdz.modelDraft";
-function modelDraftOf(key, doc = editor.report) {
-  const stored = doc?._styk?.modelDrafts?.[key];
-  if (stored?.model) return {...stored, history: modelHistories.get(doc)?.get(key)};
-  if (key !== "new") return null;
-  try { const saved = JSON.parse(localStorage.getItem(MODEL_DRAFT_KEY) || "null"); return saved?.model ? saved : null; } catch { return null; }
-}
-function keepModelDraft(key, draft, {doc = editor.report, owner = editor} = {}) {
-  if (!doc) return;
-  const styk = doc._styk ??= {}, histories = modelHistories.get(doc) ?? new Map(), had = Boolean(styk.modelDrafts?.[key]);
-  modelHistories.set(doc, histories);
-  if (draft) {
-    styk.modelDrafts = {...styk.modelDrafts, [key]: {model: draft.model, camera: draft.camera, where: draft.where}};
-    if (draft.history) histories.set(key, draft.history);
-  } else {
-    histories.delete(key);
-    if (styk.modelDrafts) { delete styk.modelDrafts[key]; if (!Object.keys(styk.modelDrafts).length) delete styk.modelDrafts; }
-  }
-  // Drafts for models no longer in the project go with them.
-  for (const id of Object.keys(styk.modelDrafts ?? {})) if (id !== "new" && !doc.figure_types?.some((f) => String(f.figure_type_id) === id)) delete styk.modelDrafts[id];
-  if (draft || had) owner.dirty = true;
-  // A new model kept by an older version (outside any project) now belongs to this one.
-  if (key === "new") try { localStorage.removeItem(MODEL_DRAFT_KEY); } catch { /* storage unavailable */ }
-}
-/** The Model tab: 3D Nowdz on the selected 3D model, or a new model. Pressing it again keeps it open. */
-function openModelWorkspace() {
-  if (modelerOpen) return;
-  if (builderMode?.active) { toast(interfaceText("modeler.finishBuildFirst"), "modeler.finishBuildFirst", {}); return; }
-  if (bandSession() === "paint") { toast(interfaceText("modeler.paint.finishFirst"), "modeler.paint.finishFirst", {}); return; }
-  openBlenderLite(canEditModel());
-}
-// While 3D Nowdz is open, Animate, Draw and Build close it (an unfinished model is kept for next time), then switch.
-document.addEventListener("click", (e) => {
-  const button = modelerOpen && e.target.closest?.(".workspace-switch [data-workspace-mode]");
-  if (!button || !modelerApi) return;
-  e.preventDefault(); e.stopImmediatePropagation();
-  modelerApi.requestClose(() => button.click());
-}, true);
-async function openBlenderLite(editing = false, {quiet = false, skipDraft = false, openFile = null} = {}) {
-  if (modelerOpen || builderMode?.active) return;
-  if (editing && !canEditModel()) { toast(interfaceText("modeler.notAModel"), "modeler.notAModel", {}); return; }
-  pause(); finishCurrentEdit();
-  modelerOpen = true;
-  let modules;
-  try { modules = await Promise.all([import("./modeler/modeler-ui.mjs"), import("./modeler/export-figure.mjs"), import("./rig-spatial.mjs"), import("./animation-origin.mjs")]); }
-  catch (error) { modelerOpen = false; fail(error); return; }
-  const [{openModeler}, {modelToFigure, modelDocument, originShift}, {spatialQuaternion, quatRotate}, {animationRotation}] = modules;
-  const typeId = editing ? editor.figure.figure_type_id : null, draftKey = editing ? String(typeId) : "new", draft = skipDraft ? null : modelDraftOf(draftKey);
-  const owner = editor, ownerDoc = editor.report;
-  state.modeling = true; document.body.dataset.modeling = "";
-  // Docked under the band, so the workspace tabs stay in reach.
-  const band = document.querySelector(".shell-top"), top = band && !band.hidden ? Math.round(band.getBoundingClientRect().bottom) : 0;
-  // Opening must never leave the Model tab stuck: if 3D Nowdz can't start (a damaged
-  // unfinished model, say), everything is put back and it opens without that model,
-  // which stays in the project untouched.
-  try {
-  modelerApi = openModeler({
-    model: editing ? withKeptReferences(modelSourceOf(editor.figure), typeId) : null, editing, top, draft,
-    onClose: (unfinished) => {
-      modelerOpen = false; modelerApi = null; state.modeling = false; delete document.body.dataset.modeling;
-      keepModelDraft(draftKey, unfinished, {doc: ownerDoc, owner});
-      const painting = paintRequest; paintRequest = null;
-      if (painting && unfinished) void startTexturePainting({...painting, draftKey, editing, typeId});
-      else if (unfinished) notify(interfaceText("modeler.draftKept"), "modeler.draftKept", {});
-      syncShell(); requestRender();
-    },
-    // Save progress (Ctrl+S): the model in progress goes into the project, which is then saved.
-    // Every few seconds after a change it is kept quietly, so closing or a crash keeps it too.
-    onSave: (progress, {quiet = false} = {}) => {
-      if (editor !== owner || editor.report !== ownerDoc) return;
-      keepModelDraft(draftKey, progress, {doc: ownerDoc, owner});
-      if (quiet) { scheduleRecovery(); return; }
-      return Promise.resolve(saveNative()).then((saved) => saved !== false && !editor.dirty, (error) => { fail(error); return false; });
-    },
-    // Paint texture: 3D Nowdz closes keeping its model, and the texture opens in the Draw tab.
-    onPaintTexture: (request) => { paintRequest = request; modelerApi?.requestClose(); },
-    onDone: (finished) => {
-      // Reference images are background for modeling: they never go into the scene. The
-      // project keeps them beside the model (`_styk.modelReferences`) for editing it again.
-      const references = finished.references ?? [], model = {...finished, references: []};
-      const keepReferences = (id) => {
-        const styk = editor.report._styk ??= {}, kept = {...styk.modelReferences};
-        if (references.length) kept[id] = references; else delete kept[id];
-        for (const key of Object.keys(kept)) if (!editor.report.figure_types.some((f) => String(f.figure_type_id) === key)) delete kept[key];
-        if (Object.keys(kept).length) styk.modelReferences = kept; else delete styk.modelReferences;
-        editor.dirty = true;
-      };
-      if (editing) {
-        const previous = editor.report.figure_types.find((f) => f.figure_type_id === typeId);
-        const {figure, hiddenChoices} = modelToFigure(model, {figureTypeId: typeId, previous});
-        // A moved origin moves the root handle, never the model: each placed figure is shifted back.
-        const from = previous?._styk?.modelSource?.origin ?? [0, 0, 0], to = model.origin ?? [0, 0, 0];
-        const moveRoot = from.some((v, i) => Math.abs(v - to[i]) > 1e-9) ? (obj, oldFigure) => originShift(oldFigure, obj, from, to, {spatialQuaternion, quatRotate, animationRotation}) : null;
-        // Swap choices new to a placed figure start hidden, as in a newly added one.
-        editor.replaceFigureDefinition(typeId, figure, {label: "Edit 3D model", moveRoot, newLengths: new Map([...hiddenChoices].map(id => [id, 0]))});
-        keepReferences(String(typeId));
-        notify(interfaceText("modeler.modelUpdated", {name: figure.name}), "modeler.modelUpdated", {name: figure.name});
-      } else {
-        const {document: incoming, stats} = modelDocument(model);
-        const before = new Set(editor.report.figure_types.map((f) => f.figure_type_id));
-        editor.importFigure(incoming);
-        const added = editor.report.figure_types.find((f) => !before.has(f.figure_type_id));
-        if (added) keepReferences(String(added.figure_type_id));
-        const params = {name: incoming.figure_types[0].name, bones: stats.bones, triangles: stats.triangles};
-        notify(interfaceText("modeler.modelAdded", params), "modeler.modelAdded", params);
-      }
-      requestRender();
-    },
-  });
-  } catch (error) {
-    console.error("3D Nowdz could not open", error);
-    document.querySelector(".modeler")?.remove();
-    modelerOpen = false; modelerApi = null; state.modeling = false; delete document.body.dataset.modeling;
-    if (draft) {
-      notify(interfaceText("modeler.draftCouldNotOpen"), "modeler.draftCouldNotOpen", {});
-      return openBlenderLite(editing, {quiet: true, skipDraft: true, openFile});
-    }
-    fail(error); syncShell(); return;
-  }
-  if (draft && !quiet) notify(interfaceText("modeler.draftResumed"), "modeler.draftResumed", {});
-  if (openFile) modelerApi?.openModelData(openFile.data, openFile.name);
-  syncShell(); requestRender();
-}
-// ---------- Paint texture (docs/BLENDER-LITE.md, "Paint texture") ----------
-// A 3D Nowdz texture opens as a project of its own, the size of the image: a
-// drawing layer holding the texture, under a locked drawing layer with the UV
-// layout. The band's Done writes the painted pixels into the model and goes back
-// to 3D Nowdz; Cancel goes back unchanged. The animation itself is never touched.
-// ---------- Face panel (docs/FACE-RIG.md): a 2D face posed from its badge ----------
-let facePanel = null;
-async function showFacePanel(uid, at) {
-  if (!facePanel) { const {FacePanel} = await import("./face-panel.mjs"); facePanel ??= new FacePanel({editor, changed: () => { handleCache = null; requestRender(); queueUI(); }}); }
-  facePanel.editor = editor; facePanel.show(uid, at);
-}
-let paintRequest = null, paintSession = null;
-/** What a paint request opens: the layers to paint (bottom first), a locked
- * picture under and over them, and where Done writes the result. A texture
- * paints over its UV layout; a 2D face drawing paints over the face around it. */
-function paintJob(request) {
-  if (request.texture) {
-    const {texture, guide} = request;
-    return {name: interfaceText("modeler.paint.projectName", {name: texture.name}), width: texture.width, height: texture.height,
-      layers: [{key: "src", name: interfaceText("modeler.paint.textureLayer"), src: texture.src}], above: guide ? {name: interfaceText("modeler.paint.guideLayer"), src: guide} : null,
-      target: {kind: "texture", id: texture.id}, started: "modeler.paint.started"};
-  }
-  const {paint, target} = request;
-  return {name: interfaceText("modeler.paint.projectName", {name: paint.name}), width: paint.width, height: paint.height, layers: paint.layers,
-    below: paint.reference ? {name: interfaceText("modeler.face2d.aroundLayer"), src: paint.reference} : null, target, started: "modeler.face2d.paintStarted"};
-}
-/** A see-through PNG the size of the canvas, for a layer with nothing drawn yet. */
-function clearPNG(width, height) { const c = document.createElement("canvas"); c.width = width; c.height = height; return c.toDataURL("image/png"); }
-async function startTexturePainting({draftKey, editing, typeId, ...request}) {
-  const origin = projects.tabs.activeId, job = paintJob(request);
-  // The model as 3D Nowdz kept it, for the Model preview (taken now, while its project is the open one).
-  const previewModel = job.target.kind === "texture" && draftKey !== undefined ? modelDraftOf(draftKey)?.model : null;
-  pause();
-  const [{createImageFigure}, {createFrame, createObject}, {drawingSheetPlan, drawingSheetPublish}, {drawingId}, {createBlankDocument}] = await Promise.all([
-    import("./media-authoring.mjs"), import("./demo.mjs"), import("./editor-layer-sheet.mjs"), import("./drawing-model.mjs"), import("./startup-document.mjs")]);
-  try {
-    const {name, width, height} = job;
-    if (!await openProject((session) => editor.load(createBlankDocument({canvas: {width, height}}), name, session))) { await reopenModel({draftKey, editing, typeId, origin}); return; }
-    // Each image becomes a drawing cel whose pixel (0, 0) sits on the canvas's top left.
-    const place = (layerId, dataUrl, label) => {
-      const typeIdNext = editor.report.figure_types.reduce((n, f) => Math.max(n, f.figure_type_id + 1), 1);
-      const figure = createImageFigure({width, height, dataUrl, figureTypeId: typeIdNext, name: label});
-      Object.assign(figure.image_assets[0], {display_width: width, display_height: height});
-      figure._styk.drawing = {version: 1, celId: drawingId(), width, height, pixelsPerUnit: 1, origin: {x: 0, y: 0},
-        crop: {x: 0, y: 0, width, height}, revision: 0, empty: false};
-      const anchor = figure.image_assets[0].anchor_start ?? {x: 0, y: 0}, object = createObject(figure, editor._identity(), anchor.x, anchor.y, {scale: 1});
-      const plan = drawingSheetPlan(editor, [layerId]); plan.definitions = [...editor.report.figure_types, figure];
-      plan.write(layerId, 0, createFrame([object]), {easing: {interpolation: "constant"}});
-      drawingSheetPublish(editor, plan, "Place texture", {assets: {figure_types: {added: [figure]}}});
-    };
-    const blankLayers = [...(editor.report._styk.layers?.order ?? [])], made = new Set();
-    const locked = (picture) => { const layer = editor.createDrawingLayer(picture.name); made.add(layer.id); place(layer.id, picture.src, picture.name); editor.setLayerLocked(layer.id, true); };
-    if (job.below) locked(job.below);
-    const layers = job.layers.map((entry) => { const layer = editor.createDrawingLayer(entry.name); made.add(layer.id); place(layer.id, entry.src ?? clearPNG(width, height), entry.name); return {key: entry.key, id: layer.id}; });
-    if (job.above) locked(job.above);
-    // The empty layer every new project starts with has no place here.
-    for (const id of blankLayers) if (!made.has(id)) try { editor.deleteLayer(id); } catch { /* keep it */ }
-    editor.setActiveLayer(layers.at(-1).id);
-    paintSession = {tab: projects.tabs.activeId, origin, name, layers, target: job.target, width, height, draftKey, editing, typeId};
-    if (previewModel) startPaintPreview(paintSession, structuredClone(previewModel));
-    editor.markSaved();
-    fit();
-    // A texture's symmetry line starts on the model's middle as its UVs place it.
-    if (Number.isFinite(request.texture?.middle)) drawingController?.setMirrorAxis({x: request.texture.middle * width});
-    document.querySelector('.workspace-switch [data-workspace-mode="draw"]')?.click();
-    notify(interfaceText(job.started), job.started, {});
-  } catch (error) { fail(error); }
-  syncShell(); queueUI();
-}
-/** Paint texture's Model preview (src/modeler/model-preview.mjs): the model wearing the texture as painted so far,
- * shown while the paint session's tab is open in the Draw tab. Every quarter second it looks at the texture
- * layer's revision, and only when it changed reads its pixels again. It closes with Done, Cancel, or the tab. */
-let paintPreview = null;
-async function startPaintPreview(session, model) {
-  stopPaintPreview();
-  const {ModelPreview} = await import("./modeler/model-preview.mjs");
-  if (paintSession !== session) return;
-  const preview = new ModelPreview({model, textureId: session.target.id, width: session.width, height: session.height, text: (key) => interfaceText(key)});
-  let seen = -1, busy = false;
-  const look = async () => {
-    if (paintSession !== session) { stopPaintPreview(); return; }
-    const here = projects.tabs.activeId === session.tab && Boolean(drawingController?.active);
-    preview.show(here);
-    if (!here || busy) return;
-    busy = true;
-    try {
-      const target = editor.drawingTarget(session.layers[0].id, 0);
-      if (!target?.figure) return;
-      const store = (await editor.drawingResources.surface(target.figure)).store;
-      if (paintSession !== session || store.revision === seen) return;
-      seen = store.revision;
-      preview.update(store.readRect(0, 0, session.width, session.height));
-    } catch { /* the layer is changing hands: next time */ } finally { busy = false; }
-  };
-  paintPreview = {preview, timer: setInterval(look, 250)};
-  look();
-}
-function stopPaintPreview() {
-  if (!paintPreview) return;
-  clearInterval(paintPreview.timer); paintPreview.preview.destroy(); paintPreview = null;
-}
-/** Write painted images into the kept 3D Nowdz draft: a texture, or a 2D face drawing (an empty layer removes it). */
-function applyPainted(model, target, images) {
-  if (target.kind === "texture") { const texture = model?.textures?.find((t) => t.id === target.id); if (texture && images.src) texture.src = images.src; return Boolean(texture); }
-  const feature = model?.face?.features?.find((f) => f.id === target.feature);
-  if (!feature) return false;
-  if (target.kind === "pupil") { if (feature.pupil) { if (images.src) feature.pupil.src = images.src; else delete feature.pupil.src; } return true; }
-  const state = feature.states?.[target.state]; if (!state) return false;
-  for (const [key, src] of Object.entries(images)) { if (src) state[key] = src; else delete state[key]; }
-  return true;
-}
-/** Done (keep) or Cancel on the paint session: back to 3D Nowdz with the painting kept or as it was. */
-async function finishTexturePainting(keep) {
-  const session = paintSession; if (!session) return;
-  if (projects.tabs.activeId !== session.tab && !await projects.activate(session.tab)) return;
-  try {
-    if (keep) {
-      finishCurrentEdit(); await drawingController?.barrier();
-      const [{encodeDrawingPNG}] = await Promise.all([import("./drawing-png.mjs")]), images = {};
-      for (const layer of session.layers) {
-        const target = editor.drawingTarget(layer.id, 0);
-        if (!target.figure) { images[layer.key] = null; continue; }
-        const surface = await editor.drawingResources.surface(target.figure), pixels = surface.store.readRect(0, 0, session.width, session.height);
-        // A layer left empty holds nothing (a closed eye has no white).
-        let any = false; for (let i = 3; i < pixels.length; i += 4) if (pixels[i]) { any = true; break; }
-        images[layer.key] = any ? await encodeDrawingPNG(pixels, session.width, session.height) : null;
-      }
-      session.painted = images;
-    }
-  } catch (error) { fail(error); return; }
-  paintSession = null;
-  stopPaintPreview();
-  editor.markSaved();
-  if (drawingController?.active) document.querySelector('.workspace-switch [data-workspace-mode="animate"]')?.click();
-  await projects.close(session.tab);
-  await reopenModel(session);
-  if (keep) notify(interfaceText(session.target.kind === "texture" ? "modeler.paint.saved" : "modeler.face2d.paintSaved"), session.target.kind === "texture" ? "modeler.paint.saved" : "modeler.face2d.paintSaved", {});
-}
-/** Back to the project the model belongs to, and 3D Nowdz on its kept draft. */
-async function reopenModel({origin, editing, typeId, draftKey, target, painted}) {
-  if (origin && projects.tabs.get(origin) && projects.tabs.activeId !== origin) await projects.activate(origin);
-  // Painting done: into the model kept with the project it came from.
-  if (painted && draftKey !== undefined) { const draft = modelDraftOf(draftKey); if (applyPainted(draft?.model, target, painted)) keepModelDraft(draftKey, draft); }
-  if (editing) {
-    const placed = editor.frame?.objects.find((o) => o.figure_type_id === typeId);
-    if (placed && editor.figure?.figure_type_id !== typeId) editor.select?.(placed.unique_id);
-  }
-  syncShell();
-  await openBlenderLite(editing && editor.figure?.figure_type_id === typeId, {quiet: true});
-}
-
-/** Make 3D converts the selected figure's definition into a 3D rig (docs/PSEUDO-3D-PLAN.md). */
-function isFigure3D() { return Boolean(editor.figure?.segments.some(s => s._stykRig?.spatial)); }
-function canMakeFigure3D() {
-  return !builderMode?.active && Boolean(editor.object) && !isHidden(editor.selectedUid) && !isLocked(editor.selectedUid) && editor.canMakeFigure3D();
-}
-function canMakeFree3DJoint() {
-  return !builderMode?.active && Boolean(editor.object) && !isHidden(editor.selectedUid) && !isLocked(editor.selectedUid) && editor.canMakeFree3DJoint();
-}
-function isInJoinedGroup() {
-  const frame = editor.frame, object = editor.object;
-  return Boolean(object && (object.join || frame?.objects.some(o => o.join?.target_unique_id === object.unique_id)));
-}
-function canMakeGroup3D() {
-  return !builderMode?.active && Boolean(editor.object) && !isHidden(editor.selectedUid) && editor.canMakeGroup3D();
-}
-/** Asks for an optional side-view frame (a turnaround), then makes the whole joined group 3D. */
-async function makeGroup3D() {
-  if (builderMode?.active || isHidden(editor.selectedUid)) return;
-  const count = editor.report.keyframes.length;
-  const text = await promptText({overlays, t: kitT, title: interfaceText("app.makeGroup3DTitle"), titleKey: "app.makeGroup3DTitle",
-    label: interfaceText("app.sideViewFrameOptional"), labelKey: "app.sideViewFrameOptional",
-    placeholder: interfaceText("app.sideViewFramePlaceholder"), placeholderKey: "app.sideViewFramePlaceholder",
-    validate: value => { const v = value.trim(); return !v || (/^\d+$/.test(v) && +v >= 1 && +v <= count) ? null : interfaceText("errors.spatialConvert.enterAFrameNumberFrom1ToCount", {count}); }});
-  if (text === null) return;
-  pause(); finishCurrentEdit();
-  const side = text.trim() ? Number(text.trim()) - 1 : null;
-  let result;
-  try { result = editor.makeGroup3D({sideFrame: side}); } catch (error) { fail(error); return; }
-  status(side === null ? {messageKey: "app.groupMade3D", messageParams: {count: result.pieces}}
-    : {messageKey: "app.groupMade3DFromSideView", messageParams: {count: result.pieces, matched: result.matched}});
-}
-function makeFigure3D() {
-  if (builderMode?.active || isHidden(editor.selectedUid)) return;
-  pause(); finishCurrentEdit();
-  const result = editor.makeFigure3D();
-  status({messageKey: result.ikRemoved ? "app.figureMade3DIkOff" : "app.figureMade3D", messageParams: {}});
-}
-function makeFree3DJoint() {
-  if (builderMode?.active || isHidden(editor.selectedUid)) return;
-  pause(); finishCurrentEdit();
-  editor.makeFree3DJoint();
-  status({messageKey: "app.jointMadeFree3D", messageParams: {}});
-}
+/** The Model tab (3D Nowdz, Paint texture, the face panel): src/model-workspace.mjs. */
+const models = createModelWorkspace({editor, state, projects, get builderMode() { return builderMode; }, get drawingController() { return drawingController; },
+  toast, notify, status, fail, pause, finishCurrentEdit, syncShell, requestRender, queueUI, scheduleRecovery, saveNative,
+  bandSession, selection, isLocked, invalidateHandles: () => canvasHandleView.invalidate(), openProject, fit});
+const make3D = createMake3D({get editor() { return editor; }, get builderMode() { return builderMode; }, selection, isHidden, isLocked,
+  prompt: (options) => promptText({...options, overlays, t: kitT}), status, fail, pause, finishCurrentEdit});
 function toggleFigureJoin() {
   if (state.figureJoin) {setTool('select'); return;}
   pause(); finishCurrentEdit();
@@ -4968,6 +4187,7 @@ function toggleFigureJoin() {
   viewport.focus({preventScroll: true});
 }
 const actions = {
+  "make-3d": () => make3D.actions["make-3d"](), "make-free-3d-joint": () => make3D.actions["make-free-3d-joint"](), "make-group-3d": () => make3D.actions["make-group-3d"](),
   'join-figure': toggleFigureJoin,
   /** A follow clip for the selected figures from the playhead, opened in Camera → Motion. */
   'camera-follow': () => {
@@ -4993,19 +4213,7 @@ const actions = {
     if (editor.object && selection().size === 1 && !editor.figure?._styk?.movieclip)
       studioShell?.changeMode('rig');
   },
-  "selection-more": () => showCommandMenu([
-    { label: interfaceText("app.select"), labelKey: "app.select" },
-    messageTuple(["select-same", "person", interfaceText("app.selectSameFigure")], {2: {key: "app.selectSameFigure", params: {}}}),
-    messageTuple(["select-invert", "cursor", interfaceText("app.invertSelection")], {2: {key: "app.invertSelection", params: {}}}),
-    null,
-    { label: interfaceText("app.pose"), labelKey: "app.pose" },
-    messageTuple(["locate-previous", "match-prev", interfaceText("app.matchPreviousPose"), "L"], {2: {key: "app.matchPreviousPose", params: {}}}),
-    messageTuple(["locate-next", "match-next", interfaceText("app.matchNextPose"), "Shift L"], {2: {key: "app.matchNextPose", params: {}}}),
-    joinMenuItem(),
-    null,
-    messageTuple(["add-to-library", "plus", interfaceText("app.addToLibrary")], {2: {key: "app.addToLibrary", params: {}}}),
-    messageTuple(["zoom-selection", "center", interfaceText("app.fitSelection"), "Shift 2"], {2: {key: "app.fitSelection", params: {}}}),
-  ], lastMenuAnchor || viewport, { label: interfaceText("app.moreFigureActions2"), labelKey: "app.moreFigureActions2" }),
+  "selection-more": () => showCommandMenu(selectionMoreItems({ join: joinMenuItem() }), lastMenuAnchor || viewport, { label: interfaceText("app.moreFigureActions2"), labelKey: "app.moreFigureActions2" }),
   "segment-values": () => showSegmentValues(),
   menu: (e) =>
     showMenu(e?.closest?.("button") || document.querySelector(".brand")),
@@ -5027,7 +4235,6 @@ const actions = {
   new: async () => {
     pause();
     if (!await openProject((session) => editor.newDocument(session), { blank: true })) return;
-    telemetry.performance.resources('closed');telemetry.performance.closedAt=performance.now();
     state.hidden.clear();
     state.locked.clear();
     images.clear();
@@ -5071,51 +4278,47 @@ const actions = {
     pause();
     if (state.settings.timelineMode === "simple")
       return timelineUI.selectFrame(0);
-    editor.seek(0);
+    editor.seek(0, { evaluate: false });
   },
-  "previous-frame": () => {
+  // `evaluate: false`: a step of a run of steps in a dense scene (runKeyboardCommand), which shows prepared frames.
+  "previous-frame": ({evaluate = true} = {}) => {
     pause();
     if (state.settings.timelineMode === "simple")
-      return timelineUI.selectFrame(Math.max(0, timelineUI.selectedIndex - 1));
-    editor.seek(Math.max(0, editor.tick - 1));
+      return timelineUI.selectFrame(Math.max(0, timelineUI.selectedIndex - 1), {evaluate});
+    editor.seek(Math.max(0, editor.tick - 1), { evaluate: false });
   },
-  "next-frame": () => {
+  "next-frame": ({evaluate = true} = {}) => {
     pause();
     if (state.settings.timelineMode === "simple")
       return timelineUI.selectFrame(
-        Math.min(timelineUI.frameCount - 1, timelineUI.selectedIndex + 1),
+        Math.min(timelineUI.frameCount - 1, timelineUI.selectedIndex + 1), {evaluate},
       );
-    editor.seek(Math.min(editor.totalTicks - 1, editor.tick + 1));
+    editor.seek(Math.min(editor.totalTicks - 1, editor.tick + 1), { evaluate: false });
   },
   "last-frame": () => {
     pause();
     if (state.settings.timelineMode === "simple")
       return timelineUI.selectFrame(timelineUI.frameCount - 1);
-    editor.seek(Math.max(0, editor.totalTicks - 1));
+    editor.seek(Math.max(0, editor.totalTicks - 1), { evaluate: false });
   },
-  "previous-keyframe": () => { pause(); runTimelineHotkey(timelineUI, 'previous-keyframe'); },
-  "next-keyframe": () => { pause(); runTimelineHotkey(timelineUI, 'next-keyframe'); },
+  "previous-keyframe": ({evaluate = true} = {}) => { pause(); runTimelineHotkey(timelineUI, 'previous-keyframe', {evaluate}); },
+  "next-keyframe": ({evaluate = true} = {}) => { pause(); runTimelineHotkey(timelineUI, 'next-keyframe', {evaluate}); },
   "add-frame": () => addFrameKeepingDrag(() => {
     if(editor.getLayer(editor.activeLayerId)?.drawing)return editor.addDrawingFrame();
-    if(editor.report._styk?.layerSheet) {
-      if(state.settings.timelineMode !== 'simple')
-        return timelineUI.addFrameCell();
-      const result=editor.sheetDuplicateFrameAfter(['scene','camera',...editor.report._styk.layers.order]);
-      timelineUI.revealPlayhead();
-      return result;
-    }
-    return editor.addFrame();
+    if(state.settings.timelineMode !== 'simple')
+      return timelineUI.addFrameCell();
+    const result=editor.sheetDuplicateFrameAfter(['scene','camera',...editor.report._styk.layers.order]);
+    timelineUI.revealPlayhead();
+    return result;
   }),
   "extend-keyframe": () => {
     pause();finishCurrentEdit();
     if(drawingController?.active)return editor.extendDrawing(timelineUI?.ids?.length?timelineUI.ids:[editor.activeLayerId],drawingController.settings.length);
-    if(editor.report._styk?.layerSheet) return timelineUI.extendKeyframe();
-    return editor.setFrameDuration(editor.frame.duration_raw + 1);
+    return timelineUI.extendKeyframe();
   },
   "delete-frame": () => {
     pause();
-    if(editor.report._styk?.layerSheet)return state.settings.timelineMode === "simple"?timelineUI.action("delete"):timelineUI.removeFrames();
-    editor.deleteFrame();
+    return state.settings.timelineMode === "simple"?timelineUI.action("delete"):timelineUI.removeFrames();
   },
   "add-figure": () => {
     pause();
@@ -5131,12 +4334,9 @@ const actions = {
   "attach-figure": toggleFigureJoin,
   "detach-figure": () => {if (selectedFigureJoinAction()?.kind === 'unjoin') toggleFigureJoin();},
   "disconnect-segment": disconnectSegment,
-  "make-3d": makeFigure3D,
-  "model-new": () => openBlenderLite(false),
-  "model-workspace": openModelWorkspace,
-  "model-edit": () => openBlenderLite(true),
-  "make-group-3d": makeGroup3D,
-  "make-free-3d-joint": makeFree3DJoint,
+  "model-new": () => models.openBlenderLite(false),
+  "model-workspace": models.openModelWorkspace,
+  "model-edit": () => models.openBlenderLite(true),
   "combine-figures": () => {
     const roots = editor.resolveTranslationSelection().rootUids;
     if (roots.length !== 1)
@@ -5308,8 +4508,8 @@ const actions = {
       finishCurrentEdit();
       if (editor.branchSelected) return editor.cutSelection();
       if (rangeFrames()) {
-        const count = editor.copySelection();
-        if (count) { editor._selectionClipboard.offset = 0; editor.deleteFiguresInFrames(rangeFrames()); }
+        const count = editor.copySelection({ inPlace: true });
+        if (count) editor.deleteFiguresInFrames(rangeFrames());
         return count;
       }
       return editor.cutSelection();
@@ -5425,7 +4625,7 @@ const actions = {
     if (shell?.presentation("properties") === "sheet") shell.showPanel("properties", { focus: false });
   },
   settings: () => editorSettings?.open(),
-  privacy: () => privacyUI.open(),
+  privacy: () => openPrivacy(editorSettings),
   feedback: () => feedbackUI.open(),
   website: () => desktop?.openServicePage('home'),
   "builder-static-handles": () =>
@@ -5451,8 +4651,8 @@ const actions = {
     else editorSettings?.commit({showCamera:!state.settings.showCamera});
   },
   // The band's Done and Cancel while painting a 3D Nowdz texture.
-  "paint-texture-done": () => finishTexturePainting(true),
-  "paint-texture-cancel": () => finishTexturePainting(false),
+  "paint-texture-done": () => models.finishTexturePainting(true),
+  "paint-texture-cancel": () => models.finishTexturePainting(false),
   // The band's Done in a camera session: back to the figure the camera session kept selected, or the Scene.
   "camera-done": () => {
     if (!cameraSelected()) return;
@@ -5494,13 +4694,12 @@ const actions = {
   close: async () => {
     await workspaceLayout?.flushPreferences?.();
     await editorSettings?.flush();
-    await nativeFrameClipboard?.flush();
     await desktop?.close();
   },
 };
 // The export flow and the app's prompts add their commands (src/export-flow.mjs, src/app-dialogs.mjs).
 const exportFlow = createExportFlow({
-  editor, state, actions, desktop, importer, telemetry, audioEngine, exportJobs, playback, editablePreparation,
+  editor, state, actions, desktop, stats, audioEngine, exportJobs, playback,
   fail, status, toast, persistentFailure, finishCurrentEdit, pause, interruptRecovery,
   runDocumentExport, writeNativeBlob, currentFrame, nameOf, simpleFrameCount,
   // The export dialog joins the overlay stack, uses the app's words and remembers its choices in the editor settings.
@@ -5525,6 +4724,10 @@ const projectSwitcher = createProjectSwitcher({
   activate: guarded((id) => projects.activate(id)),
   picture: (id) => projectTabsView.picture(id),
 });
+// Statistics' interface (src/privacy-settings.mjs): Home's first-start line and Preferences' Privacy section.
+const privacy = createPrivacy({ desktop, overlays, t: (key, params) => kitT(key, params) ?? interfaceText(key, params) });
+// Read once at start, so Preferences never opens on a switch that is not yet known; changes are pushed after that.
+void privacy.refresh().catch(() => {});
 // Home (src/home/home.mjs, docs/HOME.md): the page with the projects and the tutorials, over the workspace.
 const home = createHome({
   root: $("home"), editor, state, actions, desktop, overlays, guarded, fail, toast, fit, pause, acceptNativeFile,
@@ -5538,7 +4741,7 @@ const home = createHome({
   },
   picture: () => projectTabsView.picture(projects.tabs.activeId),
   focusStage: () => viewport.focus({ preventScroll: true }),
-  settings: () => editorSettings, tutorials: () => tutorials, studio: () => studioShell,
+  settings: () => editorSettings, tutorials: () => tutorials, studio: () => studioShell, privacy,
   startupView: desktop?.startupView ?? window.stykStartupView,
 });
 // The tutorials (src/tutorials/tutorials.mjs, docs/TUTORIALS.md): guided steps in the editor itself, on a practice animation.
@@ -5597,7 +4800,7 @@ for (const [name, action] of Object.entries(actions)) {
         return false;
       }
     }
-    telemetry.action(name);
+    stats.command(name);
     // A command that works on the animation sends Home away first; a tutorial hears which command ran.
     home.before(name);
     const result = action(...args);
@@ -5650,7 +4853,7 @@ document.addEventListener(
 );
 
 installInspectorBindings($("inspector"), {
-  editor, state, telemetry, guarded, pause, finishCurrentEdit, queueUI, requestRender, fit, changeFigureLayer,
+  editor, state, stats, guarded, pause, finishCurrentEdit, queueUI, requestRender, fit, changeFigureLayer,
   timeline: () => timelineUI, builderActive: () => Boolean(builderMode?.active), usesBuilderBranch, updateBuilderStyle,
   rangeFrames, selectionBounds, moveSelected, updateSelection, showDialog, closeDialog,
   // The header's quick actions read the command registry (built below) when the inspector renders.
@@ -5871,10 +5074,11 @@ function cancelKeyboardCommand() {
   if (state.tool === 'attach') setTool('select');
   closeMenu("cancel");
 }
+/** The commands that step the playhead, which a held key repeats. */
+const FRAME_STEPS = new Set(['previous-frame', 'next-frame', 'previous-keyframe', 'next-keyframe', 'previous-exposure', 'next-exposure']);
 function runKeyboardCommand(id, event, modifiers = {shift: event.shiftKey}) {
   if(id!=='cancel'&&id!=='play-pan'&&(drawingController?.gesture?.kind==='stroke'||drawingController?.loading||drawingController?.selection?.committing||drawingController?.operation))
     return drawingController.afterGesture(()=>runKeyboardCommand(id,event,modifiers));
-  editablePreparation.cancel();
   if(drawingController?.active){
     if(id==='play-pan')drawingController.finish();
     if(id.startsWith('drawing-')){drawingController.finish();const tool=id.slice(8),actions={'select-all':'select-all',deselect:'deselect','invert-selection':'invert-selection','fill-selection':'fill-selection',mirror:'mirror-x','flip-view':'flip-view','swap-colors':'swap-colors'};if(['brush','eraser','fill','lasso','shape'].includes(tool))drawingController.tool=tool;else if(tool==='apply')drawingController.run(()=>drawingController.applySelection());else if(actions[tool])return drawingController.run(()=>drawingController.action(actions[tool]));else drawingController.hotkey(tool);drawingController.sync();return;}
@@ -5926,10 +5130,12 @@ function runKeyboardCommand(id, event, modifiers = {shift: event.shiftKey}) {
     return setTool(id.slice(5));
   }
   if (id === 'segment-values') return showSegmentValues({hover: true});
+  // From the second step of a run (a held key) a dense scene's steps seek without evaluating and show prepared frames (docs/TIMELINE.md).
+  const evaluate = !(FRAME_STEPS.has(id) && timelineHost?.steps.step(event));
   if (id === 'previous-exposure' || id === 'next-exposure')
-    return timelineUI.selectFrame(timelineUI.selectedIndex + (id === 'previous-exposure' ? -1 : 1), {extend: modifiers.shift});
-  if (event.target.closest?.('.layer-timeline,.sheet-filmstrip') && runTimelineHotkey(timelineUI, id, {shiftKey:modifiers.shift})) return;
-  return actions[id]?.();
+    return timelineUI.selectFrame(timelineUI.selectedIndex + (id === 'previous-exposure' ? -1 : 1), {extend: modifiers.shift, evaluate});
+  if (event.target.closest?.('.layer-timeline,.sheet-filmstrip') && runTimelineHotkey(timelineUI, id, {shiftKey:modifiers.shift, evaluate})) return;
+  return FRAME_STEPS.has(id) ? actions[id]?.({evaluate}) : actions[id]?.();
 }
 function releaseKeyboardCommand(id, event) {
   if (id === 'handle-edit-hold') { state.handleEditHeld = false; requestRender(); }
@@ -5951,10 +5157,10 @@ const hotkeys = new HotkeyManager({run: guarded(runKeyboardCommand), release: gu
 overlays.hotkeys = hotkeys;
 // The timeline island: its mount, its header's controls and what the header shows (src/timeline-host.mjs).
 timelineHost = createTimelineHost({
-  editor, state, $, actions, guarded, audioEngine, onionController, hotkeys, overlays, play, pause, finishKeyboardHandle, cancelDrag,
+  editor, state, $, actions, guarded, audioEngine, onionController, hotkeys, overlays, play, pause, finishKeyboardHandle,
   cancelPolygonDraft, interruptRecovery, cancelWarmPlayback: () => clearTimeout(warmTimer), warmPlayback, scheduleRecovery,
-  requestRender, queueUI, renderInspector, syncSelectionControls, rangeFrames, selectTrack, previewScrub, scrubAudio, stopAudioScrub,
-  changeFigureLayer, runClipboardOperation, confirmDiscardFrame: dialogs.confirmDiscardFrame, simpleFrameCount, fail,
+  requestRender, queueUI, renderInspector, syncSelectionControls, rangeFrames, selectTrack, previewScrub, scrubStarted, scrubEnded, scrubDear, scrubAudio, stopAudioScrub,
+  changeFigureLayer, confirmDiscardFrame: dialogs.confirmDiscardFrame, simpleFrameCount, fail,
   setTimelineMode: (mode) => editorSettings?.commit({ timelineMode: mode }),
   onMount: (timeline) => { timelineUI = timeline; window.styk.timeline = timeline; },
   propertyControls: () => propertyControls, cameraMotionControls: () => cameraMotionControls, drawing: () => drawingController,
@@ -5974,8 +5180,8 @@ const commandRequirements = {
   "desktop:newWindow": () => onDesktop(desktop?.newWindow),
   "desktop:recentFiles": () => onDesktop(desktop?.listRecentFiles),
   "desktop:updates": () => onDesktop(desktop?.getUpdateState),
-  "desktop:feedback": () => onDesktop(desktop?.sendTelemetryFeedback),
-  "desktop:telemetry": () => onDesktop(desktop?.getTelemetryState),
+  "desktop:feedback": () => onDesktop(desktop?.supportRequest),
+  "desktop:stats": () => onDesktop(desktop?.getStatsState),
   "update-ready": () => updateNotice?.state?.status === "ready" || (desktop?.getUpdateState ? requirementReason("updateReady") : requirementReason("desktop")),
   figure: () => Boolean(editor.object) || requirementReason("figure"),
   figures: () => selection().size > 1 || requirementReason("figures"),
@@ -6039,14 +5245,16 @@ const projectProvider = {
         ranges: match.ranges, run: () => { selectTrack({ id: layer.id, target: { kind: "layer", id: layer.id } }); timelineUI?.selectTrack?.(layer.id); } });
     }
     if (context?.mode !== "draw") {
-      const figures = new Map(editor.report.figure_types.map((figure) => [figure.figure_type_id, figure]));
+      // The rows of the figure types say which are movieclips, with no type fetched from the engine.
+      const types = new Map(figureRows(editor.report.figure_types).map((row) => [row.id, row]));
       for (const object of editor.selectionFrame?.objects ?? []) {
-        const figure = figures.get(object.figure_type_id), name = figure?.name;
+        const type = types.get(object.figure_type_id), name = type?.name;
         const match = name && fuzzyMatch(query, name);
         if (!match) continue;
         const layer = editor.getLayer(editor.layerForUid(object.unique_id))?.name ?? "";
-        rows.push({ id: `figure:${object.unique_id}`, label: name, icon: isMovieclip(figure) ? "frame" : "person",
-          meta: kitText(kitT, isMovieclip(figure) ? "overlays.palette.movieclipIn" : "overlays.palette.figureIn", { layer }), metaKey: isMovieclip(figure) ? "overlays.palette.movieclipIn" : "overlays.palette.figureIn", metaParams: { layer }, match, ranges: match.ranges,
+        const metaKey = type.kind === "Movieclip" ? "overlays.palette.movieclipIn" : "overlays.palette.figureIn";
+        rows.push({ id: `figure:${object.unique_id}`, label: name, icon: type.kind === "Movieclip" ? "frame" : "person",
+          meta: kitText(kitT, metaKey, { layer }), metaKey, metaParams: { layer }, match, ranges: match.ranges,
           run: () => selectTrack({ uid: object.unique_id, target: { kind: "figure", uid: object.unique_id } }) });
       }
     }
@@ -6154,10 +5362,17 @@ document.addEventListener('keyup', guarded(event => {
   state.builderShiftHeld = event.shiftKey;
   refreshOriginDragModifiers(event);
   if(!event.shiftKey && state.tool==='polygon'){state.bucketPreview=null;overlay.style.cursor='';requestRender();}
+  // A held frame step's run ends with its key: the exact frame is drawn.
+  timelineHost?.steps.keyup(event);
   hotkeys.keyup(event);
 }), true);
+// Any other key or press ends a run of frame steps first: every other command acts on the exact frame and its selection.
+document.addEventListener('keydown', event => {
+  if (timelineHost?.steps.active && !FRAME_STEPS.has(hotkeys.resolve(event, hotkeyScopes(event))?.id)) guarded(() => timelineHost.steps.finish())();
+}, true);
+document.addEventListener('pointerdown', () => { if (timelineHost?.steps.active) guarded(() => timelineHost.steps.finish())(); }, true);
 window.addEventListener('blur', () => {
-  hotkeys.releaseAll(); finishKeyboardHandle();
+  hotkeys.releaseAll(); finishKeyboardHandle(); timelineHost?.steps.finish();
   if (state.drag) cancelDrag();
   state.builderShiftHeld = false;
 });
@@ -6171,13 +5386,12 @@ document.addEventListener('visibilitychange', () => {
     }
     // A hidden page cannot present anything; park speculative preparation the
     // same way a long canvas drag does. Exports keep their own workers.
-    playback.setInteractionActive(true);
     thumbnailRenderer?.setPaused(true);
     timelineUI?.setPaused?.(true);
     return;
   }
   syncBackgroundInteraction(Boolean(viewGestureActive()));
-  timelineUI?.setPaused?.(Boolean(state.playing||state.editablePreparing));
+  timelineUI?.setPaused?.(Boolean(state.playing));
   // A warm-up skipped while hidden still owes the playhead its neighbors.
   warmPlayback();
 });
@@ -6193,7 +5407,6 @@ editor.addEventListener("change", (e) => {
   }
   if ((['toggle-selection', 'duplicate-pending'].includes(state.drag?.kind) || state.drag?.kind === 'tweener' && state.drag.press) &&
       ['document', 'seek', 'history', 'selection', 'edit'].includes(kind)) cancelDrag();
-  if(['edit','history','document','preview','frame-draft'].includes(kind))playback.discardNativeSnapshot();
   const joining = state.figureJoin;
   if (joining && (joining.token !== editor._documentToken || joining.uid !== editor.selectedUid ||
       joining.frameIndex !== editor.frameIndex || joining.tick !== editor.tick ||
@@ -6214,9 +5427,7 @@ editor.addEventListener("change", (e) => {
   }
   if (['edit','history','document'].includes(kind) && !e.detail?.live) { audioPreparation?.abort(); audioScrubController?.abort(); audioEngine.stop(); }
   if (kind === 'document') void audioEngine.clear().catch(fail);
-  if(kind==='seek'&&!state.playing&&telemetry.isForeground)telemetry.performance.action('seek');
-  if (kind === 'edit' && !e.detail?.live) { telemetry.count('edits'); telemetry.milestone('first_edit'); }
-  if(['edit','history','document','preview','frame-draft','seek'].includes(kind))editablePreparation.cancel();
+  if (kind === 'edit' && !e.detail?.live) { stats.count('edits'); stats.reach('edit'); }
   const selectedTrack = ["seek", "history", "frame-draft"].includes(kind)
     ? timelineUI?.trackById?.get(state.selectedTrackId)
     : null;
@@ -6234,33 +5445,12 @@ editor.addEventListener("change", (e) => {
       editor.selectedUid !== state.polygon.uid)
   )
     cancelPolygonDraft();
-  if (kind === "document" && e.detail?.scenePrepared) {
-    const prepared = preparedScenes.get(editor.report);
-    if (prepared) {
-      state.hidden.clear();
-      state.locked.clear();
-      images.clear();
-      for (const [url, image] of prepared.images) images.set(url, image);
-      state.view = prepared.view;
-      state.renderer.activatePreparedScene(prepared, {
-        report: editor.report,
-        frame: editor.evaluatedFrame,
-        geometry: editor.geometry,
-        view: state.view,
-      });
-      preparedScenes.delete(editor.report);
-      placeArtboard();
-      requestRender();
-    }
-  }
   if (kind === "document" || kind === "seek") {
     keyboardHandleGesture = null;
     heldArrows.clear();
     state.hoverHandle = null;
     state.hoverCameraHandle = null;
   }
-  if (["edit", "history", "document", "preview", "frame-draft"].includes(kind))
-    state.editingPacket = null;
   if (
     (kind === "selection" || (e.detail?.structural &&
       !(e.detail?.layerSheet && ['camera','scene'].includes(state.inspectorContext)))) &&
@@ -6288,8 +5478,7 @@ editor.addEventListener("change", (e) => {
     kind === "document"
   ) {
     invalidatePivotHandleTopology();
-    handleCache = null;
-    canvasHandleOverlay.clear();
+    canvasHandleView.invalidate({document: kind === "document"});
     assetLibrary?.invalidate();
   }
   if (["edit", "history", "document", "frame-draft"].includes(kind))
@@ -6298,8 +5487,7 @@ editor.addEventListener("change", (e) => {
     (kind === "edit" || kind === "frame-draft" || (kind === "history" && (e.detail.layerSheet || e.detail.figureIndices?.length || (e.detail.frameIndices || e.detail.animation) && !e.detail.structural))) &&
     !e.detail?.live &&
     playback.report === editor.report &&
-    (state.playbackRevision !== editor.revision ||
-      state.playbackDraftRevision !== editor.frameDraftRevision)
+    state.playbackRevision !== editor.revision
   ) {
     const metadataOnly = Boolean(
       kind === "frame-draft" || e.detail.animation || e.detail.cameraMotion || e.detail.layerMetadata || e.detail.layerSheet,
@@ -6317,31 +5505,23 @@ editor.addEventListener("change", (e) => {
       structural: Boolean(e.detail.structural && !metadataOnly),
     });
     state.playbackRevision = editor.revision;
-    state.playbackDraftRevision = editor.frameDraftRevision;
     state.playbackPacket = null;
-    if (state.renderer?.retainPreparedFrames)
-      state.renderer.retainPreparedFrames(editor.report, playback.cache.values());
-    else state.renderer?.clearPreparedFrames?.();
   }
   if (kind === "seek") interruptRecovery();
   if (kind === "seek") {
-    queueEditingFrame();
     requestRender();
     if (!state.playing && !state.scrubbing) {
       queueUI();
       warmPlayback();
     }
+    // A scrub's readout follows the playhead; the rest of the chrome waits for the release (it reads the frame on show).
+    else if (state.scrubbing) { ui.update("transport"); timelineHost?.stepped(); }
     return;
   }
   if (kind === "preview" || e.detail?.live || state.drag || state.scrubbing) {
     requestRender();
     return;
   }
-  // A shared definition commit (and its undo/redo) invalidates every instance.
-  // Use the same bounded staging as a seek before panels or rendering force a
-  // synchronous rebuild. The previous canvas remains visible until activation.
-  if (e.detail?.definition || kind === 'history' && e.detail?.structural)
-    queueEditingFrame();
   queueUI();
   if (["edit", "history", "document", "frame-draft"].includes(kind))
     warmPlayback();
@@ -6432,6 +5612,7 @@ function offerRecovery() {
     ? desktop.listRecoveries().then(records => records.map(record => ({...record, native: true, savedAt: Date.parse(record.savedAt)})))
     : desktop ? Promise.resolve([]) : browserRecovery.list();
   void copies.then(records => {
+    if (records.length) stats.recovery('offered');
     if (records.length === 1) showRecovery(records[0]);
     else if (records.length > 1) showRecovery(null, records);
   }).catch(error => status({messageKey: "app.recoveryCouldNotBeRead", messageParams: {message: error.message}}, true));
@@ -6464,6 +5645,7 @@ function showRecovery(record, records = [record]) {
     const reservation = browserRecovery ? await browserRecovery.reserve(chosen) : null;
     if (browserRecovery && !reservation) throw messageError(new Error(''), "errors.app.thisRecoveryCopyIsOpenInAnotherTab", {});
     let adopted = false;
+    const started = performance.now();
     try {
       let copy;
       if (chosen.native) {
@@ -6474,7 +5656,7 @@ function showRecovery(record, records = [record]) {
         if (!copy || copy.savedAt !== chosen.savedAt || copy.token !== chosen.token) throw messageError(new Error(''), "errors.app.theRecoveryCopyChangedReopenStykanimateToSee", {});
       }
       const name = chosen.name || copy.name;
-      const restored = await importer.importNative(new File([copy.blob], `${name}.styk`));
+      const restored = await importer.importNative(new File([copy.blob], `${name}.styk`), {open: {layerTimeline: editor.layerTimeline}});
       // The restored project adopts the copy it came from: its next recovery write replaces it, saving removes it.
       if (!await acceptImport(restored, name, {recoveryId: chosen.native ? chosen.id : undefined})) return;
       editor.dirty = true;
@@ -6482,11 +5664,12 @@ function showRecovery(record, records = [record]) {
       adopted = true;
       fit();
       updateUI();
-      telemetry.count('recovery_restored');
+      stats.recovery('restored'); stats.file('recover', 'styk', {ms: performance.now() - started});
       offer.dismiss();
       records.splice(records.indexOf(chosen), 1);
       if (records.length) showRecovery(records.length === 1 ? records[0] : null, records);
-    } finally { if (!adopted) reservation?.release(); }
+    } catch (error) { stats.recovery('failed'); stats.file('recover', 'styk', {error, stage: 'read', ms: performance.now() - started}); throw error; }
+    finally { if (!adopted) reservation?.release(); }
   };
 }
 if (desktop) {
@@ -6516,9 +5699,7 @@ if (desktop) {
     }),
   );
   desktop.onOpenFile?.(guarded(acceptNativeFile));
-  desktop.onBackendError?.(fail);
 }
-window.addEventListener("pagehide", () => clipboardWorker.dispose());
 window.addEventListener("pagehide", event => { if (!event.persisted) importer.dispose(); });
 window.addEventListener("pagehide", event => { if (!event.persisted) browserRecovery?.dispose(); });
 window.addEventListener("pagehide", () => projects.dispose());
@@ -6538,18 +5719,25 @@ window.styk = {
   tutorials,
   state,
   actions,
+  // The playback adapter: tools drive exports and playback through the app's own objects.
+  playback,
+  // How a playhead drag scrubs: the rule's measurements and the prepared-frame presenter (docs/TIMELINE.md).
+  scrub: { costs: seekCosts, preview: scrubPreview },
   importFiles,
   acceptImport,
   fit,
+  // Draws the scene again on the next animation frame (the developer tools' control channel waits for that frame).
+  requestRender,
   drawingResourcesFor,
   // Where the face badges sit on the stage (viewport units), for tests and tools.
   faceBadges: () => faceBadges(editor, screenPoint, {hidden: effectiveHidden()}),
+  // The figure-bounds callback of alignment and camera centering: tools replay recorded calls through it.
+  boundsOf,
   // The overlay kit: the open overlays and the hotkey gate, the message slot,
   // the command registry and the tooltip.
   ui: { overlays, toasts, commands, palette, tooltips, context: commandContext, stageHead },
   performance: () => ({
     editingPresentation:state.lastEditingPresentation,
-    editablePreparation:{pending:editablePreparation.pending,...editablePreparation.stats},
     samples: [...state.renderSamples],
     renderer: state.renderer?.stats,
     import: state.lastImport,
@@ -6558,7 +5746,9 @@ window.styk = {
   }),
   ready: false,
 };
-let thumbnailRenderer, nativeFrameClipboard, sharedClipboard;
+let thumbnailRenderer, sharedClipboard;
+// Poses of the open document drawn through a camera of their own (the parallax monitor).
+const posePictures = new EnginePoses(editor, { stage: () => state.renderer });
 async function changeFigureLayer(label, operation, {labelKey} = {}) {
   pause();
   finishKeyboardHandle();
@@ -6630,87 +5820,6 @@ async function changeFigureLayer(label, operation, {labelKey} = {}) {
     queueUI();
   }
 }
-let clipboardOperationTail = Promise.resolve();
-function runClipboardOperation(kind, execute) {
-  const source = editor._documentToken;
-  const operation = clipboardOperationTail.then(() => {
-    if (editor._documentToken !== source) return 0;
-    return performClipboardOperation(kind, execute);
-  });
-  clipboardOperationTail = operation.catch(() => {});
-  return operation;
-}
-async function performClipboardOperation(kind, execute) {
-  finishCurrentEdit();
-  interruptRecovery();
-  const controller = new AbortController(),
-    source = editor._documentToken,
-    dialog = $("dialog"),
-    originalContent = $("dialog-content").firstChild,
-    originalOpen = dialog.open;
-  const labels = {
-    copy: interfaceText("app.copyingFrames"),
-    cut: interfaceText("app.cuttingFrames"),
-    paste: interfaceText("app.pastingFrames"),
-  };
-  let progressElement, latest;
-  const cancel = () => controller.abort();
-  const changed = () => {
-    if (editor._documentToken !== source) cancel();
-  };
-  const onClose = () => {
-    if (!dialog.open || !progressElement?.isConnected) cancel();
-  };
-  const refresh = () => {
-    if (!progressElement?.isConnected || !latest) return;
-    if (Number.isFinite(latest.total) && latest.total > 0) {
-      progressElement.max = latest.total;
-      progressElement.value = latest.completed || 0;
-    } else progressElement.removeAttribute("value");
-  };
-  editor.addEventListener("change", changed);
-  const timer = setTimeout(() => {
-    if (controller.signal.aborted) return;
-    if (
-      $("dialog-content").firstChild !== originalContent ||
-      dialog.open !== originalOpen
-    ) {
-      cancel();
-      return;
-    }
-    showDialog(
-      labels[kind] || interfaceText("app.updatingFrames"),
-      `<progress id="clipboard-progress" style="width:100%;accent-color:#0d99ff"></progress><div class="dialog-actions"><button class="button" id="cancel-clipboard" data-i18n="common.cancel">${messageHTML("app.cancel", {})}</button></div>`,
-      {titleKey: ({copy: "app.copyingFrames", cut: "app.cuttingFrames", paste: "app.pastingFrames"})[kind] ?? "app.updatingFrames"},
-    );
-    progressElement = $("clipboard-progress");
-    $("cancel-clipboard").onclick = cancel;
-    dialog.addEventListener("close", onClose);
-    refresh();
-  }, 150);
-  try {
-    const count = await execute({
-      signal: controller.signal,
-      onProgress: (progress) => {
-        latest = progress;
-        refresh();
-      },
-    });
-    if (count && kind === "copy")
-      notify(interfaceText("app.frameCopied", {count}), "app.frameCopied", {count});
-    return count;
-  } catch (error) {
-    if (error.name !== "AbortError") throw error;
-    status({messageKey: "app.clipboardOperationCancelled", messageParams: {}});
-    return 0;
-  } finally {
-    clearTimeout(timer);
-    editor.removeEventListener("change", changed);
-    dialog.removeEventListener("close", onClose);
-    if (progressElement?.isConnected) closeDialog();
-    queueUI();
-  }
-}
 /** The timeline's audio Scrub option: a short slice of the sound under the scrubbed frame. */
 function scrubAudio(tick) {
   if (timelineUI?.audio?.scrub.checked && performance.now() - audioScrubAt > 100) {
@@ -6725,6 +5834,7 @@ function stopAudioScrub() {
   audioScrubController?.abort(); audioEngine.stop();
 }
 async function init() {
+  tracePhase('start: document activation');
   if (desktop?.activateDocument) {
     const activation = desktop.activateDocument({});
     documentActivation = activation.catch(() => {});
@@ -6734,7 +5844,11 @@ async function init() {
     ? await window.stykInitialEditorSettings
     : desktop?.getEditorSettings
     ? await desktop.getEditorSettings()
-    : undefined;
+    : storedEditorSettings();
+  // The saved language is loaded before anything chooses it.
+  tracePhase('start: language');
+  await loadLocale(settingsValue?.locale);
+  tracePhase('start: interface');
   appLocalization = new AppLocalization({ locale: settingsValue?.locale });
   editorSettings = new EditorSettings({
     value: settingsValue,
@@ -6746,21 +5860,20 @@ async function init() {
       try { if (previousMode !== next.timelineMode) timelineHost.mount(); }
       catch (error) { state.settings = previousSettings; throw error; }
       if (patch.touchInterface !== undefined) touchMode?.refresh();
-      if (patch.rendererMode !== undefined && state.renderer) void recoverCanvas(true);
       if (patch.playbackQuality !== undefined && state.playing) selectPlaybackQuality();
       if (patch.hotkeys) { hotkeys.setBindings(next.hotkeys); refreshHotkeyHints(hotkeys); }
       onionController.sync();
       syncAutoKey();
-      if (patch.motionPathRange !== undefined || patch.motionPathAllTargets !== undefined) pathCache.clear();
+      if (patch.motionPathRange !== undefined || patch.motionPathAllTargets !== undefined) trails.clear();
       state.handles = drawingController?.active ? false : next.showHandles;
       state.loop = next.loopPlayback;
       state.motionPaths = next.motionPaths;
       pathControls?.sync();
       canvasGuides?.sync();
-      if (!state.motionPaths) { state.hoverPathPoint = null; syncPathTooltip(); pathCache.clear(); }
+      if (!state.motionPaths) { state.hoverPathPoint = null; syncPathTooltip(); trails.clear(); }
       if (patch.motionPathFalloffRadius !== undefined || patch.motionPathFalloffShape !== undefined || patch.motionPaths !== undefined) syncPathFalloff();
       appLocalization.setLocale(next.locale);
-      canvasHandleOverlay.clear();
+      canvasHandleView.repaint();
       scheduleRecovery();
       requestRender();
       queueUI();
@@ -6771,8 +5884,8 @@ async function init() {
       ? (value) => desktop.setEditorSettings(value)
       : undefined,
     onResetWorkspace: () => workspaceLayout?.reset(),
-    onPrivacy: desktop?.getTelemetryState ? () => privacyUI.open() : undefined,
-    onFeedback: desktop?.sendTelemetryFeedback ? options => feedbackUI.open(options) : undefined,
+    privacy,
+    onFeedback: desktop?.supportRequest ? options => feedbackUI.open(options) : undefined,
     onDonate: desktop?.openDonate ? () => desktop.openDonate() : undefined,
   });
   state.settings = editorSettings.value;
@@ -6791,6 +5904,8 @@ async function init() {
   refreshHotkeyHints(hotkeys);
   appLocalization.updatePlayback($("play-button"), state);
   window.styk.localization = appLocalization;
+  // The page's own message catalogs: a script that needs another language loads it through here, not through a second copy of the module.
+  window.styk.loadLocale = loadLocale;
   state.handles = state.settings.showHandles;
   state.loop = state.settings.loopPlayback;
   state.motionPaths = state.settings.motionPaths;
@@ -6808,7 +5923,7 @@ async function init() {
     getState: () => ({settings: state.settings, view: state.view, report: editor.report,
       hidden: state.playing || state.previewing}),
     onChange: patch => editorSettings.commit(patch)});
-  window.styk.onionCache = onionCache;
+  window.styk.onionSkins = () => onionSkins() && editor._shown.skins(onionController.request({selected: selection(), hidden: state.hidden}));
   // The shell: the stored layout loads before its first commit, then the dock
   // host lays the panels out and owns which one shows where.
   shell = await installShell({
@@ -6823,9 +5938,19 @@ async function init() {
     ready: editorReady,
     touch: touchMode,
   });
+  // A fitted view follows the stage's clearance as it follows its size: a solve can change the clearance without
+  // resizing #viewport (the tool rail going from two columns to one), which no resize reports.
+  let clearance = Object.values(shell.stageInsets()).join();
+  shell.onSolve(() => {
+    const next = Object.values(shell.stageInsets()).join();
+    if (next === clearance) return;
+    clearance = next;
+    if (isFittedView()) fit();
+  });
   workspaceLayout = shell.workspace;
   window.styk.workspace = workspaceLayout;
   window.styk.shell = shell;
+  ui.followPanels(shell.registry);
   window.styk.touchShell = installTouchShell({ touch: touchMode, stageHead, shell });
   // Press and hold: the right-click menus and the controls' names, for fingers (docs/TOUCH.md).
   installLongPress({ touch: touchMode, tooltips });
@@ -6872,21 +5997,16 @@ async function init() {
   });
   installShellCommands(actions, { shell, keyboard: shellKeyboard, layout: layoutPopover });
   timelineHost.attach(shell);
-  editor.setLayerMigrationPlanner((params, options) => {
-    syncPlayback();
-    return playback.planLayerMigration(params, options);
-  });
-  editor.setInbetweenPlanner((params, options) => {
-    syncPlayback();
-    return playback.planInsertInbetweens(params, options);
-  });
-  cameraMotionControls = new CameraMotionControls($('inspector'),editor,{onError:fail,onRender:()=>{queueUI();requestRender();},beforeEdit:()=>{pause();interruptRecovery();propertyControls?.commit();},onPreview:clip=>{pause();editor.seek(clip.start);state.motionPreviewRange={start:clip.start,end:Math.min(editor.totalTicks,clip.start+clip.duration)};play();},getResources:()=>state.renderer?.resources});
+  cameraMotionControls = new CameraMotionControls($('inspector'),editor,{onError:fail,onRender:()=>{queueUI();requestRender();},beforeEdit:()=>{pause();interruptRecovery();propertyControls?.commit();},onPreview:clip=>{pause();editor.seek(clip.start);state.motionPreviewRange={start:clip.start,end:Math.min(editor.totalTicks,clip.start+clip.duration)};play();},posePicture:(pose,options)=>posePictures.picture(pose,options)});
+  /** A Stick Nodes shape field's value for the selected part (src/sticknodes/geometry.mjs), or undefined. */
+  const shapeField = (key) => SHAPE_FIELDS[key] ? shapeFieldValue(editor.figure?.segments[editor.selectedJoint], key) : undefined;
   propertyControls = new PropertyControls($("inspector"), {
     canHandle: (key, input) =>
-      (drawingController?.active&&key.startsWith('draw:')) || cameraMotionControls.handlesProperty(input) || Boolean(propertyChannel(key)) || canEditNativeProperty(editor, key),
+      (drawingController?.active&&key.startsWith('draw:')) || cameraMotionControls.handlesProperty(input) || Boolean(propertyChannel(key)) || canEditNativeProperty(editor, key) || shapeField(key) !== undefined,
     getValue: (key, input) => {
       if(key.startsWith('draw:'))return drawingController.propertyValue(key);
       if (cameraMotionControls.handlesProperty(input)) return cameraMotionControls.propertyValue(input);
+      if (shapeField(key) !== undefined) return shapeField(key);
       const value = propertyState(key).value;
       return (
         value ??
@@ -6898,6 +6018,8 @@ async function init() {
       pause();
       interruptRecovery();
       if (cameraMotionControls.handlesProperty(element)) return { cameraMotion: cameraMotionControls.beginProperty(element) };
+      // A Stick Nodes shape field (sides, curve, trapezoid widths) is set once, when the drag ends.
+      if (shapeField(key) !== undefined) return { shapeField: key };
       const branch = usesBuilderBranch() || editor.selectedSegmentIds.size > 1;
       const binding =
         branch && ["thickness", "segment_opacity", "segment_gradient_opacity"].includes(key)
@@ -6923,6 +6045,7 @@ async function init() {
     preview: ({ value, token }) => {
       if(token.drawing)return drawingController.propertySet(token.drawing,value);
       if (token.cameraMotion) return cameraMotionControls.previewProperty(token.cameraMotion, value);
+      if (token.shapeField) return;
       if (token.binding)
         editor.previewAnimationEdit(token.binding.fromUI(value));
       else previewNativePropertyEdit(token.native, value);
@@ -6931,6 +6054,7 @@ async function init() {
     commit: ({ token, value }) => {
       if(token.drawing){drawingController.propertySet(token.drawing,value);queueUI();return;}
       if (token.cameraMotion) return cameraMotionControls.commitProperty(token.cameraMotion, value);
+      if (token.shapeField) { editor.setShapeOptions({ [SHAPE_FIELDS[token.shapeField]]: value }); queueUI(); return; }
       if(token.binding&&token.ticks){editor.cancelAnimationEdit();editor.addAnimationKeys(token.ticks.map(tick=>({target:token.binding.target,property:token.binding.property,tick,value:token.binding.fromUI(value),...token.binding.options})));
       } else if (token.binding && token.indices?.length > 1) {
         editor.cancelAnimationEdit();editor.addAnimationKeys(token.indices.map(index=>({target:token.binding.target,property:token.binding.property,
@@ -6942,6 +6066,7 @@ async function init() {
     cancel: ({ token }) => {
       if(token?.drawing){drawingController.propertySet(token.drawing,token.initial);queueUI();return;}
       if (token?.cameraMotion) cameraMotionControls.cancelProperty(token.cameraMotion);
+      else if (token?.shapeField) { /* nothing was applied */ }
       else if (token?.binding) editor.cancelAnimationEdit();
       else if (token?.native) cancelNativePropertyEdit(token.native);
       queueUI();
@@ -6955,9 +6080,9 @@ async function init() {
   window.styk.vfx=vfxInspector;
   // The timeline's VFX rows follow the VFX panel's visibility, which the shell owns.
   shell.define({id:'vfx',root:()=>$('vfx-panel'),onVisibility:visible=>{editor._vfxTimelineVisible=visible;editor._emit('vfx-selection');vfxInspector.panelVisible(visible);}});
-  vfxGizmos=new VfxGizmos({canvas:overlay,inspector:vfxInspector,editor,pickNativeHandle:event=>pick(worldPoint(event)),getOptions:()=>({report:editor.report,frame:currentFrame(),geometry:state.playing?null:editor.geometry,view:state.view,cameraEnabled:state.playing||state.previewing,playing:state.playing,vfxEnabled:state.vfxEnabled,resources:state.renderer?.resources}),onChange:()=>{queueUI();requestRender();},onError:fail});
+  vfxGizmos=new VfxGizmos({canvas:overlay,inspector:vfxInspector,editor,pickNativeHandle:event=>pick(worldPoint(event)),getOptions:()=>({report:editor.report,frame:currentFrame({shot:true}),geometry:state.playing?null:editor.geometry,view:state.view,cameraEnabled:state.playing||state.previewing,playing:state.playing,vfxEnabled:state.vfxEnabled,resources}),onChange:()=>{queueUI();requestRender();},onError:fail});
   window.styk.vfxGizmos=vfxGizmos;
-  $('vfx-preview').addEventListener('click',()=>{finishCurrentEdit();pause();state.vfxEnabled=!state.vfxEnabled;playback.setVfxEnabled(state.vfxEnabled);state.playbackPacket=null;state.editingPacket=null;state.renderer?.clearPreparedFrames?.();state.renderer.lastGeometry=null;syncStageHead();requestRender();queueUI();});
+  $('vfx-preview').addEventListener('click',()=>{finishCurrentEdit();pause();state.vfxEnabled=!state.vfxEnabled;playback.setVfxEnabled(state.vfxEnabled);state.playbackPacket=null;syncStageHead();requestRender();queueUI();});
   assetLibrary = new AssetLibrary($("asset-list"), {
     onAdd: (id) => {
       pause();
@@ -6968,13 +6093,12 @@ async function init() {
       setTool("select");
     },
     onError: fail,
-    resources,
   });
   window.styk.assets = assetLibrary;
   // The desktop app keeps the library in its Documents folder; in a browser it lives in that browser's own storage.
   window.styk.library = new UserLibrary({editor, desktop: desktop ?? createBrowserLibraryApi({library: new LocalLibrary(),
     community: new CommunityLibrary({downloads: new DownloadLedger(localStorageLedgerStorage())})}), exporter:documentExporter, importer, pause, finishEdit:finishCurrentEdit, setTool, vfxInspector, hotkeys,
-    activate: id => shell.showPanel(id, {focus: false})});
+    activate: id => shell.showPanel(id, {focus: false}), playheadHeld: () => state.scrubbing});
   shell.define({id: 'library', root: () => $('user-library'), onVisibility: visible => window.styk.library.panelVisible(visible)});
   const libraryInsert = (asset, point) =>
     builderMode?.active ? toast(interfaceText("app.finishTheFigureOrReturnToAnimateTo2"), "app.finishTheFigureOrReturnToAnimateTo2", {}) : window.styk.library.insert(asset, point);
@@ -6986,13 +6110,12 @@ async function init() {
     moveItem: (asset, folder) => window.styk.library.moveItem(asset, folder),
     position: worldPoint, insert: libraryInsert, onError: fail,
   });
-  $('library-tab')?.addEventListener('click', () => telemetry.count('library'));
-  actions['add-to-library'] = () => { telemetry.count('library'); return window.styk.library.run(() => window.styk.library.save()); };
+  $('library-tab')?.addEventListener('click', () => stats.feature('library'));
+  actions['add-to-library'] = () => window.styk.library.run(() => window.styk.library.save());
   window.styk.movieclips = installMovieclipUI({editor,actions,pause,finishEdit:finishCurrentEdit,
     getTimeline:()=>timelineUI,setTool,onError:fail,queueUI,exportClip:()=>exportFlow.exportPivot('stykmov'),
     // The session breadcrumb sits above the stage until the inspector names the scope (M4).
     mountBreadcrumb:element=>document.querySelector('.context-strip').before(element)});
-  for (const [name, action] of Object.entries(actions)) if (name.startsWith('movieclip-')) actions[name] = (...args) => { telemetry.count('movieclip'); return action(...args); };
   editor.addEventListener('change',event=>{
     if(event.detail?.kind==='movieclip-scope' || event.detail?.movieclipScope) {
       timelineHost.mount(); state.inspectorContext=editor.object?'figure':'scene';state.inspectorTab='design';queueUI();
@@ -7015,7 +6138,7 @@ async function init() {
   actions['chain-cancel'] = () => construction.cancel();
   actions['toggle-builder-snap'] = () => construction.toggleSnap();
   window.styk.builder = builderMode;
-  drawingController=new DrawingController({editor,state,overlay,viewport,onRender:()=>{if(!state.playing&&!state.previewing)syncBackgroundInteraction(Boolean(viewGestureActive()));requestRender();},onOverlayRender:requestOverlayRender,onView:placeArtboard,onUI:queueUI,onError:fail,onStatus:toast,beforeEdit:()=>{finishCurrentEdit();interruptRecovery();},getImageSource:()=>({baseURL:importer.baseURL,token:importer.token}),sampleColor:(x,y,signal)=>sampleCanvasColor(x,y,signal),getTimeline:()=>timelineUI,getClipboard:()=>sharedClipboard,
+  drawingController=new DrawingController({editor,state,overlay,viewport,onRender:()=>{if(!state.playing&&!state.previewing)syncBackgroundInteraction(Boolean(viewGestureActive()));requestRender();},onOverlayRender:requestOverlayRender,onView:placeArtboard,onUI:queueUI,onError:fail,onStatus:toast,beforeEdit:()=>{finishCurrentEdit();interruptRecovery();},artwork:({bounds,matrix,signal})=>engineComposite({document:(report,revision,check)=>engineDocument({stage:state.renderer,report,revision,check}),engine:()=>state.renderer?.engineSide?.engine,current:()=>({report:editor.report,revision:editor.revision,tick:editor.tick}),bounds,matrix,signal}),sampleColor:(x,y,signal)=>sampleCanvasColor(x,y,signal),getTimeline:()=>timelineUI,getClipboard:()=>sharedClipboard,
     // A finger draws in the touch interface (Settings › Draw with a finger); elsewhere it pans, as before.
     // Automatic draws with a finger only in the touch interface; Always also does on a desktop layout.
     fingerDrawing:()=>{const mode=state.settings.fingerDraw;return mode==='auto'&&!touchMode?.active?'never':mode;}});
@@ -7034,52 +6157,52 @@ async function init() {
     if (drawingController?.active) return drawingController.run(() => drawingController.action("new"));
     showAddMenu(event.currentTarget);
   }));
-  if (desktop?.beginClipboardRead)
-    nativeFrameClipboard = installNativeFrameClipboard(editor, desktop, {
-      onError: fail,
-      onRestored: queueUI,
-    });
-  thumbnailRenderer = new ThumbnailRenderer(editor, { onError: fail });
+  // Frame thumbnails: the engine draws them (src/engine/engine-thumbnails.mjs).
+  thumbnailRenderer = createThumbnailRenderer(editor, { stage: () => state.renderer });
   sharedClipboard = new SharedClipboard(editor, desktop);
   window.styk.clipboard = sharedClipboard;
   window.styk.thumbnails = thumbnailRenderer;
   timelineHost.mount();
   status({messageKey: "app.preparingCanvasAndEffects", messageParams: {}}, false, true);
-  try {
-    state.renderer = await createRenderer(canvas, rendererOptions());
-  } catch (error) {
-    // A failure during context configuration leaves this canvas GPU-only.
-    const replacement = canvas.cloneNode(false);
-    canvas.replaceWith(replacement); canvas = replacement;
-    state.renderer = await createRenderer(canvas, {...rendererOptions(), forceCanvas2D: true, fallbackReason: error.message});
-  }
+  // A stage that cannot start is reported by the catch of init() below: nothing else draws the scene. A start that fails or
+  // never settles is tried again over a new canvas first (startStage).
+  tracePhase('start: stage and graphics device');
+  state.renderer = await startStage(surface => createRenderer(surface, rendererOptions()), canvas, {
+    replace: () => { const replacement = canvas.cloneNode(false); canvas.replaceWith(replacement); canvas = replacement; return canvas; },
+  });
+  tracePhase('start: first layout');
+  // The document was loaded into playback before the stage existed: the engine takes it now.
+  state.playbackRevision = null;
   new ResizeObserver(resize).observe(viewport);
   resize();
   fit();
   updateUI();
   status({messageKey: "app.ready", messageParams: {}});
   window.styk.ready = true;
+  tracePhase(null);
   markEditorReady();
-  window.styk.telemetry = telemetry;
-  window.styk.privacyUI = privacyUI;
+  window.styk.stats = stats;
+  // The developer build's tools (src/devtools/, never shipped): nothing happens in the shipping build.
+  startDevtools(window.styk, {loadEngine, tableOf});
+  // The listeners for what the main process pushes (the launch file, a stykanimate:// link's menu action) are all on: it sends what it kept (desktop/page-pushes.cjs).
+  desktop?.pageListening?.();
   updateNotice = new UpdateUI(desktop, { onRestart: () => actions['restart-update']() });
   queueStartupPrompts();
-  void telemetryInit.then(() => telemetry.timing('startup_ms', performance.now()));
   // Prompts wait for the first rendered frame.
   requestAnimationFrame(() => overlays.markReady());
   warmPlayback();
   offerRecovery();
-  // The first Pivot import or export in the browser downloads the converter
-  // (about 13 MB); say so instead of leaving the operation looking stuck. A
-  // failure is reported by the import or export that hit it.
-  if (codecMode() === "browser") {
+  // The first Pivot import or export in the browser downloads the converter;
+  // say so instead of leaving the operation looking stuck. A failure is
+  // reported by the import or export that hit it.
+  if (codecProfile() === "web") {
     browserCodecHost().subscribe(({ state, stage }) => {
       if (state === "loading") status(stage === "runtime" ? {messageKey: "app.loadingThePivotConverterFirstUseOnly", messageParams: {}} : {messageKey: "app.startingThePivotConverter", messageParams: {}}, false, true);
     });
   }
   try {
-    // The in-browser codec has no workspace: people open the files they pick.
-    const data = codecMode() === "browser" ? {samples: []} : await (await api("/api/samples")).json();
+    // Only the desktop app has a sample list (desktop/samples.cjs); in a browser people open the files they pick.
+    const data = desktop?.listSamples ? await desktop.listSamples() : {samples: []};
     state.samples = data.samples || [];
     renderAssets();
   } catch (error) {
@@ -7090,9 +6213,8 @@ async function init() {
 /**
  * Startup prompts open one at a time through the overlay manager's queue,
  * after the first rendered frame and never over a dialog or a menu: the notes
- * of a new version, then the privacy choice on first run (today's order; the
- * choice waits until the notes are known). The recovery offer and the update
- * notice are not prompts: they show at once without taking focus.
+ * of a new version. The recovery offer and the update notice are not prompts:
+ * they show at once without taking focus.
  */
 function queueStartupPrompts() {
   let release;   // undefined while the notes load, then the notes or null
@@ -7111,27 +6233,17 @@ function queueStartupPrompts() {
   releaseSplash.startupInfo()
     .then((info) => { release = info ?? null; }, (error) => { console.warn(error); release = null; })
     .finally(() => { if (!release) overlays.cancelPrompt("release-notes"); overlays.pumpPrompts(); });
-  void telemetryInit.then((info) => {
-    if (!info || info.decided) return;
-    overlays.enqueuePrompt({
-      id: "privacy-first-run", priority: 1, ready: () => release !== undefined,
-      open: async () => {
-        try { await privacyUI.open({ firstRun: true }); } catch { return; }
-        await whenClosed(privacyUI.dialog);
-      },
-    });
-  });
 }
 function scheduleGpuRecovery() {
   if (gpuRecoveryTimer !== undefined) return;
-  // Two accelerated attempts; exhausting them selects software immediately.
-  // Count the fallback too, so recovery does not confuse it with the last retry.
+  // Each attempt later than the last (GPU_RECOVERY_DELAYS); the person can always reconnect by hand.
   const delay = GPU_RECOVERY_DELAYS[gpuRecoveryAttempts++] ?? 0;
   gpuRecoveryTimer = setTimeout(() => {
     gpuRecoveryTimer = undefined;
     recoverCanvas().catch(error => {
       localizedText($("renderer-error").querySelector('p'), "app.theCanvasCouldNotReconnectYourAnimationIs", {});
       status(error, true);
+      if (gpuRecoveryAttempts < GPU_RECOVERY_DELAYS.length) scheduleGpuRecovery();
     });
   }, delay);
 }
@@ -7143,85 +6255,54 @@ function recoverCanvas(refreshGpuBudget) {
   rendererRecovery = (async () => {
     // A canvas cannot switch context types. Replace only the scene surface;
     // document/history and pointer handlers on the overlay remain available.
-    editablePreparation.cancel();
-    state.editingPacket = null;
     playback.invalidate();
     state.renderer?.destroy();
-    const replaceCanvas = () => {
-      const replacement = canvas.cloneNode(false);
-      canvas.replaceWith(replacement); canvas = replacement;
-    };
-    replaceCanvas();
-    // An exhausted retry budget takes the software path until the renderer
-    // stays healthy or explicit user action refreshes the budget.
-    const forceCanvas2D = gpuRecoveryAttempts > GPU_RECOVERY_DELAYS.length || state.settings.rendererMode === "canvas";
-    try {
-      state.renderer = await createRenderer(canvas, {...rendererOptions(), forceCanvas2D});
-    } catch (error) {
-      // Initialization may fail after acquiring a WebGPU canvas context.
-      replaceCanvas();
-      state.renderer = await createRenderer(canvas, {...rendererOptions(), forceCanvas2D: true,
-        fallbackReason: `Graphics reconnection failed: ${error.message}`, fallbackReasonKey:'rendererStatus.reconnectionFailed',
-        fallbackReasonParams:{detail:error.messageKey ? error : error.message}});
-    }
+    const replacement = canvas.cloneNode(false);
+    canvas.replaceWith(replacement); canvas = replacement;
+    state.renderer = await createRenderer(canvas, rendererOptions());
     clearTimeout(gpuStableTimer);
-    telemetry.performance.recovery('gpu','recovered');
+    stats.recovered('graphics-lost');
     gpuStableTimer = setTimeout(() => { gpuRecoveryAttempts = 0; }, GPU_STABLE_MS);
     $("renderer-error").hidden = true;
     resize(); requestRender();
   })().finally(() => {rendererRecovery = null;});
   return rendererRecovery;
 }
+/** The stage shows the edit frame of `tick` at `revision` (what the developer tools wait for). */
+function presentedEditing(tick, revision, at) { state.lastEditingPresentation = {tick, revision, at, sequence: (state.lastEditingPresentation?.sequence ?? 0) + 1}; }
 function rendererOptions() {
   return {
-    diagnosticsEnabled:()=>telemetry.consent.diagnostics&&telemetry.isForeground,
-    measurementContext:()=>({...telemetry.performance.context(),epoch:telemetry.epoch}),
-    onGpuTiming:(ms,context)=>{if(context.epoch===telemetry.epoch)telemetry.performance.record('gpu',ms,context);},
-    onGpuTimingSupport:supported=>telemetry.performance.supported('gpu',supported),
-    onRecovery:(kind,outcome)=>telemetry.performance.recovery(kind,outcome),
-    resources,
-    forceCanvas2D: state.settings.rendererMode === "canvas",
-    allowSoftwareAdapter: state.settings.rendererMode === "gpu",
-    onInvalidate: requestRender,
+    // A frame drawn on the engine's workers is presented when its picture is shown, not when it was asked for.
+    onInvalidate: requestRender, onPicture: (prepared, at, frame) => { if (!prepared) presentedEditing(frame.tick, frame.revision, at); else if (state.playing) playbackMetrics.present(at); },
+    onMonitorPicture: requestMonitorRender, onReducedEffects: clipIds => vfxInspector?.setReducedEffects(clipIds),
+    // A frame the engine refused: the previous picture stays and the document's next revision is tried again.
+    onError: error => { stats.problem(error); status(error, true); },
     onStatus: (message) => {
-      const compatibility = message.backend === "Canvas 2D fallback";
-      $("renderer-label").classList.toggle("compatibility", compatibility);
-      if (compatibility) localizedText($("renderer-label"), "app.compatibilityMode");
-      else if (message.backend === "WebGPU device lost") localizedText($("renderer-label"), "rendererStatus.deviceLost");
-      else setText($("renderer-label"), message.backend || "WebGPU");
-      const reason = message.reasonKey ? {messageKey:message.reasonKey, messageParams:message.reasonParams} : message.reason || {messageKey:"app.webgpuIsUnavailable"};
-      if (compatibility) localizedAttribute($("renderer-label"), 'title', 'app.valueCanvasCompatibilityRenderingIsActive', {value:reason});
-      else { clearTranslation($("renderer-label"), 'title'); $("renderer-label").title = ""; }
-      status(typeof message === "string" ? message : message.messageKey ? message : message.message || {messageKey:"app.ready"});
-      // Compatibility rendering is slower: say so once, unless Canvas was chosen in Settings.
-      if (compatibility && !compatibilityNoticed && state.settings.rendererMode !== "canvas") {
-        compatibilityNoticed = true;
-        toasts.show({ message: interfaceText("app.theCanvasUsesCompatibilityRenderingWhichCanBe", {value:reason}), messageKey: "app.theCanvasUsesCompatibilityRenderingWhichCanBe", messageParams: {value:reason}, tone: "warning", timeout: 12000, dismissible: true });
-      }
-      if (message.backend === "WebGPU device lost") {
-        telemetry.performance.recovery('gpu','started');telemetry.performance.incident('gpu');
-        telemetry.count('gpu_errors');
-        telemetry.error(Object.assign(messageError(new Error(''), "errors.app.theGraphicsDeviceWasLost", {}), { name: 'GPUError', telemetryCode: 'device_lost' }), 'gpu');
-        pause();
-        propertyControls?.cancel();
-        cancelDrag();
-        editor.cancelDrag();
-        editor.cancelAnimationEdit();
-        keyboardHandleGesture = null;
-        heldArrows.clear();
-        state.handleEditHeld = false;
-        state.space = false;
-        state.spacePanned = false;
-        state.isolateHeld = false;
-        state.depthHeld = false;
-        state.hoverHandle = null;
-        state.hoverCameraHandle = null;
-        viewport.classList.toggle("panning", state.tool === "hand");
-        $("renderer-error").hidden = false;
-        localizedMarkup($("renderer-error"), `<p data-i18n="app.theGraphicsDeviceWasResetReconnectingYourCanvas">${messageHTML("app.theGraphicsDeviceWasResetReconnectingYourCanvas", {})}</p><button class="button" id="retry-renderer" data-i18n="app.reconnectCanvas">${messageHTML("app.reconnectCanvas", {})}</button>`);
-        $("retry-renderer").onclick = guarded(() => recoverCanvas(true));
-        scheduleGpuRecovery();
-      }
+      if (message.backend !== "WebGPU device lost") return;
+      localizedText($("renderer-label"), "rendererStatus.deviceLost");
+      status({messageKey: message.messageKey, messageParams: message.messageParams});
+      stats.count('graphicsLost');
+      // The browser's reason (a driver reset, out of memory, the GPU process ended) tells lost devices apart: it is the reported message.
+      stats.problem(Object.assign(new Error(`The graphics device was lost: ${message.reason || 'no reason given'}`), {name: 'GPUError'}), {type: 'graphics-lost', recovered: false});
+      pause();
+      propertyControls?.cancel();
+      cancelDrag();
+      editor.cancelDrag();
+      editor.cancelAnimationEdit();
+      keyboardHandleGesture = null;
+      heldArrows.clear();
+      state.handleEditHeld = false;
+      state.space = false;
+      state.spacePanned = false;
+      state.isolateHeld = false;
+      state.depthHeld = false;
+      state.hoverHandle = null;
+      state.hoverCameraHandle = null;
+      viewport.classList.toggle("panning", state.tool === "hand");
+      $("renderer-error").hidden = false;
+      localizedMarkup($("renderer-error"), `<p data-i18n="app.theGraphicsDeviceWasResetReconnectingYourCanvas">${messageHTML("app.theGraphicsDeviceWasResetReconnectingYourCanvas", {})}</p><button class="button" id="retry-renderer" data-i18n="app.reconnectCanvas">${messageHTML("app.reconnectCanvas", {})}</button>`);
+      $("retry-renderer").onclick = guarded(() => recoverCanvas(true));
+      scheduleGpuRecovery();
     },
   };
 }

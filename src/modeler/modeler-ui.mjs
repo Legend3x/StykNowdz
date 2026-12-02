@@ -4,7 +4,7 @@
  * on a plain model document (model.mjs); `onDone(model)` hands it back. */
 import {skeletonFile, readSkeletonFile, applySkeleton} from './skeleton-file.mjs';
 import {t} from '../localization.mjs';
-import {faceCopy, reversedFace, adoptTextures, remapFaceTextures, addTexture, textureFromBytes, TEXTURE_LIMIT, textureMiddle} from './uv.mjs';
+import {faceCopy, reversedFace, adoptTextures, remapFaceTextures, addTexture, textureFromBytes, TEXTURE_LIMIT, withStageTextures, textureMiddle} from './uv.mjs';
 import {unwrapParts} from './unwrap.mjs';
 import {createUVEditor} from './uv-editor.mjs';
 import * as M from './mesh.mjs';
@@ -3788,10 +3788,16 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     const changed = !finished && (S.undo.length > 0 || Boolean(draft?.model) || S.keepDraft) && hasWork();
     onClose?.(changed ? draftNow() : null);
   }
-  function done() {
+  let finishing = false;
+  async function done() {
+    if (finishing || finished) return;
     if (!model.parts.some(p => p.visible !== false && p.mesh.faces.length)) { toast(t("modeler.addAPartFirst")); return; }
-    try { onDone?.(structuredClone(model)); finished = true; close(); }
+    finishing = true;
+    // Only WebP textures wait for converting; otherwise the model is handed over at once.
+    const copy = structuredClone(model), converting = copy.textures?.some(texture => texture.src?.startsWith('data:image/webp;'));
+    try { onDone?.(converting ? await withStageTextures(copy) : copy); finished = true; close(); }
     catch (error) { toast(error.modelerMessage ? error.message : (error.message || t("modeler.couldNotAdd"))); }
+    finally { finishing = false; }
   }
   // This tab now takes Blender's changes, including any saved while it was closed.
   blender.open = {owner: close, pullBlender, blenderClosed};

@@ -6,116 +6,80 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 ## [Unreleased]
 
+## [1.7.0]
+
+StykAnimate 1.3, textured 3D models and a deep purple look
+
 ### Added
 
-- Drag the mirror line's round handle in the Draw tab to move it. Paint texture starts it on the middle of your model's face.
-- Weight painting in 3D Nowdz gains Blender's quick tools: a Gradient brush, Ctrl+X to fill a whole piece, Shift+X to sample a weight, and F or Shift+F to resize the brush.
-- Pick points on the model to paint only those, then set their weight with Ctrl+X.
-- Weight painting has its own toolbar, like Photoshop: tools down the left of the view and their options along the top.
-- Weight painting is more precise: the brush paints only what you can see inside its circle, and a Constant falloff paints the circle evenly.
-- Save a 3D Nowdz skeleton to its own file and load it back, or onto another model.
-- Weight brush strokes in 3D Nowdz paint the same however fast you draw them, and Strength now means full strength at 1.
-- Accumulate, Front faces only and pen pressure for 3D Nowdz's weight brushes, as in Blender.
-- 3D Nowdz's weight brushes are now one Draw brush with Blender's blend modes: Mix, Add, Subtract, Lighten, Darken and Multiply. Add, Remove and Set are its presets.
-- Blur, Average and Smear weight brushes in 3D Nowdz, as in Blender. Blur replaces Smooth and softens evenly, however the brush crosses the model.
-- 3D Nowdz's weight Gradient can be Linear or Radial and fades back to the weights already there, without a hard edge where it ends. Gradient and Fill can now reach the whole model.
-- Invert, Clean, Levels, Quantize and Mirror for weights, in the Weight painting panel, as in Blender's Weights menu.
-- A Vertex groups list in 3D Nowdz's Bones mode, with a lock for each group. You can add, rename, remove and paint groups that move nothing, to use as masks.
-- While you paint a 3D Nowdz texture in the Draw tab, a Model preview shows the model wearing it as you paint. Drag it to turn the model.
-- Weight painting in 3D Nowdz gains Blender's options: Auto Normalize, Lock weights for a bone, Multi-Paint, Lock relative and Normalize all.
-- Zero weights in black, in 3D Nowdz's Bones panel, shows exactly which points a bone doesn't move at all.
-- Turn off Preserve volume in 3D Nowdz's Bones panel to bend joints Blender's default way; the Pose preview, your animation and Blender follow it.
-- Unwrap in 3D Nowdz lays the selected faces, points or edges flat in one piece, the right way up. On a Mirror part both halves show as one face, each with its own side of the texture.
-- 3D Nowdz models can have textures: images painted onto their faces show in 3D Nowdz, on the stage, in playback and in exports. Turn them off under View > Textures.
+- StykNowdz is now built on StykAnimate 1.3.1: keep several projects open in tabs (Ctrl+Tab), start from the new Home page, learn with five short tutorials, and dock, group, float and save your own panel layouts.
+- Named poses for articulated figures, individual colors on 3D figures, and Disconnect segment to turn part of a figure into a figure of its own.
+- 3D Nowdz models can have textures: unwrap with U, arrange the UVs in the UV editor, and paint with every Draw tool while a Model preview shows the result. Textures show on the stage, in playback and in exports.
 - Textured models come in from .glb files and Open in Blender with their images and UVs, and textures painted in Blender come back too.
-- Unwrap 3D Nowdz models with U (Smart UV Project, Cube, Project from View) and arrange the UVs over the texture in the new UV editor. Unwrapping several parts gives them one shared texture with their colours already in it.
-- Paint a 3D Nowdz model's texture with every Draw tool: Paint texture opens it in Draw with the UV layout on top, and Done puts it back on the model.
-- Save your progress in 3D Nowdz with Ctrl+S: an unfinished model is kept with your project and saved with it, so you can carry on another time. It's also kept automatically while you work.
-- Save a 3D Nowdz model as its own .nowdz file from the File menu, and open it again later or in another project.
-- Press Alt+Z in 3D Nowdz to turn X-ray on or off, as in Blender.
-- 3D Nowdz can merge a point of one piece onto a point of another, as in Blender, so pieces can be joined point by point.
-- The 3D Nowdz knife can cut through points anywhere on a face, not just on edges and corners.
-- Joining parts in 3D Nowdz keeps Mirror mode on, joins into the part you clicked last, and asks before mirroring the joined parts too.
-- If an unfinished 3D Nowdz model can't be reopened, 3D Nowdz now starts fresh instead of getting stuck, and keeps the unfinished model.
-- Open a .nowdz model file from the main Open command or by dropping it on the window, and it opens in 3D Nowdz.
-- Squash and stretch 3D figures on the stage: the whole figure in any direction, from its feet or its middle, or a single part with or without the parts below it. Shapes keep their volume, and every change keys like a pose.
-- 3D Nowdz reference images are now layers: select one to nudge it with the arrow keys, move it with G (then X, Y or Z) or scale it with S, and right-click it to flip it, change its opacity, hide it or lock it in place.
-- Reference images stay in 3D Nowdz and are no longer added to the animation with the model, but they come back when you edit the model again.
-- 3D Nowdz Mirror mode can join the two halves into one piece with Join to middle, and Apply mirror keeps the mirrored half for good. Turning Mirror off now asks whether to keep that half.
-- 3D Nowdz models can have a 2D face: + › 2D face paints eyes, brows, lip-sync mouths, blush and sweat onto the head, and you can repaint any of them in Draw.
-- Pose a 2D face on the stage from its face badge: drag where the eyes look, pick eye and mouth shapes, raise and tilt the brows, and add a blink. It keys like any pose.
-
-- Stick Nodes filters such as tint, hue shift, glow, blur, outline and drop shadow now import as effects you can edit. Projects imported earlier get them when opened.
-- Stick Nodes camera wobble now comes in as a Handheld camera move.
+- Weight painting in 3D Nowdz works like Blender's: one Draw brush with Mix, Add, Subtract, Lighten, Darken and Multiply, plus Blur, Average, Smear and a Linear or Radial Gradient, on a toolbar of its own.
+- Blender's weight painting keys and options: Ctrl+X to fill, Shift+X to sample, F to resize, Accumulate, Front faces only, pen pressure, Auto Normalize, bone locks, Multi-Paint and Normalize all.
+- Invert, Clean, Levels, Quantize and Mirror for weights, in the Weight painting panel.
+- Pick points on a model to paint only those, or highlight parts to paint only them, and Mirror painting paints both sides at once.
+- A Vertex groups list in Bones mode, with a lock for each group and groups that move nothing to use as masks.
+- 3D Nowdz bones have Strength and Reach sliders, and Zero weights in black shows exactly which points a bone doesn't move.
+- Pose mode bends your model with a bone before you add it to an animation, and you can paint weights while it's bent.
+- Turn off Preserve volume to bend joints Blender's default way, in 3D Nowdz, on the stage and in Blender.
+- Save a 3D Nowdz skeleton to its own file and load it back, or onto another model.
+- Save your progress in 3D Nowdz with Ctrl+S, or save a model as its own .nowdz file and open it later from Open or by dropping it on the window.
+- Squash and stretch 3D figures on the stage, the whole figure or a single part. Shapes keep their volume, and every change keys like a pose.
+- 3D Nowdz models can have a 2D face with eyes, brows, lip-sync mouths, blush and sweat, posed on the stage from the face badge.
+- Faces made of swap sets: model several mouths, eyes or brows and pick which one shows in each frame. A Starter face adds ready-made ones shaped to your model.
+- Start > Examples opens Juniper and Kettle, two finished characters to take apart or build on.
+- Blender's tools built in, run without a Blender window: Remesh, Decimate, Boolean, Smooth, Relax, Bumps, 3D text and tubes for cables, straps and hair.
+- File > Open in Blender sends your model to Blender and brings your changes back each time you save there.
+- Blender's modeling tools: Bevel, Knife, Dissolve, Rip, Grid fill, Triangulate, Tris to quads, Poke, Fill holes, Merge, Shrinkwrap, Solidify and point-to-point merging between pieces.
+- Inset, Bevel and new shapes can be adjusted after you add them, and you can type exact amounts while moving, rotating or scaling (for example G Z 0.5).
+- Front, Back and Side views show a Blender-style grid, a Second view shows the model from another side, and Alt+Z turns X-ray on or off.
+- A Layers panel for 3D Nowdz, and reference images as layers you can move, scale, flip, fade, hide or lock.
+- Mirror mode is a checkbox in the Edit panel, and can join the two halves with Join to middle or keep the mirrored half with Apply mirror.
+- Humanoid skeleton fits imported and cartoon models, so a model from a game can be rigged in one click.
+- Import .glb and .gltf models with their bones and weights, and export models as .glb with the rig attached.
+- Shading normals, tapered outlines in darker part colors, soft select's Connected only, hiding parts while you edit, and sharp edges when smoothing.
+- Stick Nodes filters such as tint, hue shift, glow, blur, outline and drop shadow import as effects you can edit, and camera wobble as a Handheld camera move.
 - Color grading has Hue and Invert settings.
-
-- 3D Nowdz has Blender's tools built in, run by Blender itself with no Blender window: Remesh, Decimate, Boolean (cut, join, overlap), Smooth, Relax and Bumps, 3D text, and tubes through selected points for cables, straps and hair strands. Find them under Blender tools; the Portable version uses Blender if it's installed.
-- 3D Nowdz File > Open in Blender sends your model to Blender and brings your changes back each time you save there, with bones, mirror and smoothing kept. Blender's other tools, such as Boolean, Remesh, text and curves, come back as finished shapes.
-- 3D Nowdz Front, Back and Side views show a grid with a line up the middle and along the ground, as in Blender, so you can see where your model lines up and where Mirror reflects it. The grid gets finer as you zoom in.
-- 3D Nowdz bones have Strength and Reach sliders, and you can paint exactly what each bone moves with Add, Remove, Smooth and Set brushes, so a shoulder no longer tugs the chest or back. Find them in Bones mode with a bone selected.
-- 3D Nowdz has Pose mode: in Bones mode, press Pose and drag a bone to see the model bend with it before adding it to an animation. You can paint weights while it's bent, and Stop posing puts every bone back.
-- 3D Nowdz weight painting can paint only on the parts you highlight (click a part while painting), and Mirror painting paints both sides at once.
-- 3D Nowdz shapes can be adjusted right after you add them, as in Blender: change a cylinder's vertices, radius, depth and cap fill (N-gon, Triangle fan or Nothing) in the Part panel.
-- 3D Nowdz faces are made of swap sets: model several mouths, eyes or brows, put them in a folder and choose Make swap set, then pick which one shows in each frame from the face badge on the stage.
-- 3D Nowdz Starter face adds ready-made mouths (Closed, Open, A, O, Smile) and eyes (Open, Closed, Happy) shaped to your model's face, and Stick to face presses your own onto it.
-- 3D Nowdz Second view shows the model from another side in a corner while you work, so you can place things on a face accurately.
-- Juniper now has swappable eyes, mouths and brows, and Kettle a starter face.
-- 3D Nowdz has a Layers panel: imported models arrive as one folder, you can group parts into folders and lock them, and bones are listed under the bones they attach to.
-- 3D Nowdz bones start loose, so placing them doesn't move the model. Right-click a bone to group it to the model or merge it, which locks it with what it moves.
-- 3D Nowdz shows the figure's origin as an orange dot in Bones mode, with dashed lines to the bones that hang from it. Drag it to choose where the figure stands; figures already on the stage stay where they are.
-- 3D Nowdz traced shapes close when you Ctrl+click their first point, and right-clicking a point lets you connect, fill or split the shape.
-- 3D Nowdz Start > Examples opens two finished characters made with its own tools, Juniper and Kettle, to take apart or build on.
-- Type a number while moving, rotating or scaling in 3D Nowdz for an exact amount, as in Blender (for example G Z 0.5 or R 90).
-- 3D Nowdz Inset and Bevel can be changed after they finish, with exact thickness, width and segments.
-- 3D Nowdz Humanoid skeleton now fits imported and cartoon models: bones go where the model's hands, crotch, ankles and toes are, for big heads, short legs, large shoes and arms held out in a T or A pose, so a model from a game can be rigged in one click and posed on the stage.
-- 3D Nowdz OBJ import gives each material its own colour when no .mtl file is chosen.
-- 3D Nowdz outlines can taper to sharp tips and use a darker shade of each part's colour for coloured line art.
-- 3D Nowdz can set shading normals, so faces shade smoothly like a 2D drawing instead of showing every nose and cheek bump.
-- 3D Nowdz soft select has Connected only (Alt+O), so pulling an upper eyelid or lip leaves the one next to it alone.
-- 3D Nowdz has Blender's modeling tools: Bevel (Ctrl+B), Knife (K), Dissolve (Ctrl+X), Rip (V), Grid fill, Smooth, Triangulate (Ctrl+T), Tris to quads (Alt+J), Poke, Fill holes, and a Merge menu (M) with At First, At Last and Collapse.
-- 3D Nowdz Shrinkwrap presses points onto another part's surface, for hair or clothes on a head or body. Set Wrap to Along view to press them onto the surface you see them on, so an eye drawn in Front view lands on the face.
-- 3D Nowdz can hide parts of a model while you edit (H, Shift+H, Alt+H), keep edges sharp when smoothing (Shift+E), and give clothes and hair thickness with Solidify.
-- 3D Nowdz can import .glb and .gltf models with their bones and weights, and export models as .glb with the rig attached.
-- 3D Nowdz: Mirror mode is now a checkbox at the top of the Edit panel, so you can trace one side of a face and see the other side follow.
-- 3D Nowdz: File > Start over clears the model in one step, and Undo brings it back.
 
 ### Changed
 
+- StykNowdz has its own look: a rich deep purple theme, in light and dark, and a purple app icon.
 - Blender Lite is now called 3D Nowdz.
-- Leaving 3D Nowdz for another tab keeps your unfinished model, and it comes back where you left off the next time you open the Model tab, even after a restart.
-- Extrude, Delete and Duplicate now work on selections Blender allows, such as faces that touch only at a corner or a whole block of faces.
+- Your unfinished 3D Nowdz model is kept when you leave the Model tab, even after a restart.
+- Extrude, Delete and Duplicate work on any selection Blender allows.
+- 3D Nowdz bones start loose, so placing them doesn't move the model; right-click a bone to group or merge it.
+- A calmer top bar and shorter right-click menus, with your open projects in place of the main menus.
+- Recent colors, personal palettes and your brush library are kept between launches.
 
 ### Fixed
 
-- Weight painting a highlighted piece in 3D Nowdz now reaches the parts of it under another piece, like an arm under a cuff or armor.
-- Weight painting a posed model in 3D Nowdz now paints where the brush is, not where the part would be at rest. Gradient follows the pose too.
-- In 3D Nowdz, E now grows a new bone from the joint you clicked, including a bone's starting joint.
-- In 3D Nowdz, Ctrl+X now dissolves, ? opens the controls, and Humanoid skeleton asks the right question before replacing a skeleton.
-- 3D Nowdz's Pose preview now bends your model exactly as it will move in your animation.
-- Weight colours in 3D Nowdz now match Blender's and blend smoothly across faces instead of showing one flat colour per face.
-- Fixed Unwrap in 3D Nowdz laying out a face with one half larger and skewed. A symmetric face now unwraps symmetric; unwrap it again to get the even layout.
-- Fixed weight painting in 3D Nowdz quietly changing other bones' weights where a point is moved by more than four bones. Every bone's weight is now kept, and models open with exactly the weights they were saved with.
-- Rigged .glb models from Blender come into 3D Nowdz cleaner: only the bones that move the model come in, a model built with Mirror gets both halves, and toon or unlit textures show.
-- Fixed 3D Nowdz foot bones moving nothing when the boots or shoes cover the ankles. The foot now moves the bottom of the boot and the shin moves the top.
-- Fixed 3D Nowdz models that wouldn't open, or vanished after texture painting, when Mirror had been used on a whole part. Those models now open with the broken parts repaired, and Mirror on a whole part keeps its right half and copies it over the left.
-- Fixed the web version now and then opening to a blank page. If part of the editor doesn't arrive, the page now loads it again, and says so if it still can't.
-- Fixed movieclips made while another layer had figures joining their figures to the wrong part (or to itself), which could stop the project from opening with “Figures contain a cyclic join.” Such projects now open with their movieclips repaired.
-- Fixed heads and other parts of older Stick Nodes figures drawing as five-sided polygons after import. Stick Nodes' legacy Filled circle parts now import as round circles, in the editor, in exports and in the import preview.
-- Fixed the 3D Nowdz knife refusing to cut across a pushed-in panel or step.
-- Fixed parts of 3D figures that switch with a named pose, such as a prop's alternate parts, growing or shrinking between eased keys instead of switching.
-- Fixed 3D Nowdz weight painting where erasing a bone's paint didn't stop that spot from moving: the erased area went to the bone below it (erasing a shoulder gave the chest to the upper arm, which the shoulder carries along). Erased weight now goes to bones that stay still, such as the chest.
-- Fixed 3D Nowdz bones pulling the wrong part of an imported model, such as both legs following one shin or a hand following a leg, when the model's pieces were joined into one part.
-- Fixed 3D Nowdz automatic weights locking a leg made in one piece to the thigh so it couldn't bend at the knee, and hair or quills at the back of the head following the chest or an arm.
-- Fixed 3D Nowdz showing "OBJ imported" while adding nothing. Models from games and other programs that break the mesh rules (doubled faces, three faces on one edge, mixed winding) are now repaired on import, and a file that still can't be read shows why.
-- Fixed 3D Nowdz drawing parts that pass through each other wrongly, such as hair through a head: each spot now shows the nearest surface.
-- Fixed stretched or resized 3D limbs pinching thin where two bones meet when they twist.
-- Fixed being unable to leave the Model tab without closing the app.
-- Fixed traced points looking greyed out and not editable after coming back to the Model tab.
-- Fixed half of an extruded eye ring or other open surface disappearing in 3D Nowdz: both sides now show and can be edited, as in Blender.
-- Fixed Close and Add to animation being hidden off the edge of the 3D Nowdz bar on smaller windows.
-- Fixed Symmetrize mirroring around the part instead of the middle of the model.
-- Fixed the walls of an extruded eye ring disappearing while you dragged them.
-- Fixed Loop cut on a traced line, which now cuts the line into pieces.
+- Weight painting in 3D Nowdz reaches parts under other pieces, such as an arm under a cuff, and paints a posed model where the brush is.
+- Weight colors match Blender's, erased weight goes to bones that stay still, and every bone's weight is kept where more than four bones move a point.
+- Fixed 3D Nowdz bones pulling the wrong parts of imported models, legs made in one piece that couldn't bend, and foot bones that moved nothing under boots.
+- Fixed Unwrap laying out a face with one half larger and skewed.
+- Fixed models that wouldn't open after Mirror was used on a whole part. They now open repaired.
+- Rigged .glb models from Blender come in cleaner, and broken models from games and other programs are repaired on import.
+- Fixed parts that pass through each other, such as hair through a head, drawing in the wrong order.
+- Fixed E, Ctrl+X and ? in 3D Nowdz, and the knife refusing to cut across a pushed-in panel.
+- Fixed half of an extruded eye ring or other open surface disappearing, and Symmetrize and Loop cut on traced lines.
+- Fixed being unable to leave the Model tab without closing the app, and the 3D Nowdz bar hiding its buttons on smaller windows.
+- Fixed movieclips joining figures to the wrong part, and projects that wouldn't open again after a second movieclip. Such projects now open repaired.
+- Fixed older Stick Nodes heads importing as five-sided shapes.
+- Fixed stretched 3D limbs pinching where two bones twist, and alternate parts growing between eased keys instead of switching.
+- Fixed the web version sometimes opening to a blank page.
+- The canvas comes back by itself after the graphics driver resets or fails to start, and saving no longer fails while Windows scans the file.
+
+### Performance
+
+- Starts faster, opens large Pivot files several times faster, and saves large projects in a fraction of the time.
+- Big scenes, effects, particles and 3D figures play and edit smoothly, even without a dedicated graphics card.
+- Exports with effects, particles, 3D or many figures are several times faster, and GIF exports about three times faster.
+
+### Removed
+
+- The Graphics mode setting: StykNowdz now picks the best option for your computer.
 
 ## [1.6.2]
 

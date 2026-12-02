@@ -41,9 +41,12 @@ turned into the texture slot (`spatialMesh.face`).
 A posed object holds `_stykFace`: per feature id, `{s, x, y, r, a, o}`. Missing
 values are rest (first state, looking ahead, level, extras hidden) and are not
 stored, so a face at rest saves nothing. Between keys the numbers tween and
-states hold until the next key (pivot/geometry.mjs, `interpolateFace`).
+states hold until the next key (`interpolateFace`; on the engine
+`styk-eval/src/face.rs`, which writes the tweened values into the frame the
+editor reads).
 
-Editor commands (`src/editor-face.mjs`):
+Editor commands (the engine session's, `styk-edit/src/face.rs`; the reads `face`
+and `faceValues` are `src/editor-face.mjs`):
 
 - `setFaceValues(patch, {linked})` changes values on the selected figure as one
   undo step, or as part of a `beginDrag`/`commitDrag` gesture. With `linked`, a
@@ -55,6 +58,16 @@ Editor commands (`src/editor-face.mjs`):
 Auto key applies as for any pose change.
 
 ## Pictures
+
+On the engine (this branch), the face is not composed into a new picture. Its
+drawings are images of the document, loaded with the mesh (`FacePlan`), and the
+stage lays each over the faces that show the face's texture as a *decal*
+(`styk-eval/src/face.rs` `decals`, styk-draw `F_TEXTURE` mode 1): placed, turned
+and flipped as the composer below places them, an eye's pupil cut to its white,
+a brow raised and tilted, an extra at its opacity. Both renderers blend a decal
+over its face at the same depth (`prim.wgsl` `shade_decal`, styk-raster
+`decal_texel`), and a face in a toon shadow darkens it too. The composer below is
+what 3D Nowdz's own preview still uses.
 
 Each distinct combination of a face, its base texture and values is one
 picture. `faceRecipe` lists what to draw and a key naming exactly that picture

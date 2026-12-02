@@ -22,7 +22,8 @@ const site = remote
   : await startWebServer({ root: existing ?? (await buildWeb({ output: path.join(temp, 'site') })).output });
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 const checks = [];
-const check = (name, condition) => { assert.ok(condition, name); checks.push(name); console.log('PASS', name); };
+// `measured` is what a failure reports beside the name: a run that fails on a runner can then be read from its log.
+const check = (name, condition, measured) => { assert.ok(condition, measured === undefined ? name : `${name} (measured ${JSON.stringify(measured)})`); checks.push(name); console.log('PASS', name); };
 
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
@@ -37,13 +38,14 @@ try {
   page.on('console', (message) => { if (message.type() === 'error') problems.push(message.text()); });
   page.on('request', (request) => requests.push(new URL(request.url()).pathname));
   const since = (mark) => requests.slice(mark);
-  const runtimeLoaded = (list) => list.some((pathname) => pathname.startsWith('/vendor/pyodide/pyodide.asm'));
+  // The Pivot codec's WebAssembly module (src/codec-web-worker.mjs loads it on the first Pivot request).
+  const runtimeLoaded = (list) => list.some((pathname) => pathname === '/src/engine/pkg/styk_codec_bg.wasm');
 
   await page.goto(site.origin, { waitUntil: 'load' });
   await page.waitForFunction(() => window.styk?.ready === true, undefined, { timeout: 60000 });
   check('The site boots with the browser codec selected', await page.evaluate(() => document.querySelector('meta[name="styk-codec"]')?.content === 'browser' && !window.stykDesktop));
-  check('The editor renders (WebGPU or the compatibility renderer)', await page.evaluate(() => ['WebGPU', 'Canvas 2D fallback'].includes(window.styk.state.renderer.stats.backend)));
-  check('Opening the editor does not download the Pivot runtime', !runtimeLoaded(requests));
+  check('The editor renders (WebGPU or the compatibility renderer)', await page.evaluate(() => ['WebGPU', 'WebGL2'].includes(window.styk.state.renderer.stats.backend)));
+  check('Opening the editor does not download the Pivot codec', !runtimeLoaded(requests));
 
   // Native projects never need the codec.
   const save = page.waitForEvent('download');
@@ -54,7 +56,7 @@ try {
   await page.locator('#file-input').setInputFiles(saved);
   await page.waitForFunction(() => window.styk.editor.name === 'project', undefined, { timeout: 30000 });
   check('The saved project reopens', await page.evaluate(() => window.styk.editor.frame.objects.length >= 1));
-  check('Native save and open do not download the Pivot runtime', !runtimeLoaded(requests));
+  check('Native save and open do not download the Pivot codec', !runtimeLoaded(requests));
 
   // Pivot files go through the in-browser codec.
   const exportPiv = async (name) => {
@@ -66,7 +68,7 @@ try {
   };
   let mark = requests.length;
   const first = await exportPiv('first.piv');
-  check('A Pivot export downloads the runtime on demand', runtimeLoaded(since(mark)));
+  check('A Pivot export downloads the codec on demand', runtimeLoaded(since(mark)));
   check('The exported Pivot file has content', (await stat(first)).size > 100);
 
   await page.locator('#file-input').setInputFiles(first);
@@ -75,7 +77,7 @@ try {
 
   mark = requests.length;
   const second = await exportPiv('second.piv');
-  check('The runtime is downloaded once and reused', !runtimeLoaded(since(mark)));
+  check('The codec is downloaded once and reused', !runtimeLoaded(since(mark)));
   check('Re-exporting an unchanged Pivot import is byte-identical', Buffer.compare(await readFile(first), await readFile(second)) === 0);
 
   // The readout once updated inside a hidden status bar. Check its rendered
@@ -130,11 +132,15 @@ try {
   const tone = Float32Array.from({ length: 48000 }, (_, i) => 0.5 * Math.sin(2 * Math.PI * 440 * i / 48000));
   const recording = path.join(temp, 'tone.wav');
   await writeFile(recording, new Uint8Array(await pcmWave([tone]).arrayBuffer()));
+  // The recording goes in at the playhead. Playback above leaves that wherever it stopped, which on a slow machine
+  // is sometimes the first tick, where the placement check below would say nothing: put it on a known later tick.
+  const playhead = await page.evaluate(() => { const { editor } = window.styk; editor.seek(Math.min(3, editor.totalTicks - 1)); return { tick: editor.tick, ticks: editor.totalTicks }; });
+  assert.ok(playhead.tick > 0, `the scene has a tick after the first to place the recording on (${JSON.stringify(playhead)})`);
   await page.getByRole('button', { name: 'Audio', exact: true }).click();
   await page.getByLabel('Choose audio recording').setInputFiles(recording);
   await page.waitForFunction(() => window.styk.editor.report._styk.audio?.tracks[0]?.clips.length === 1, undefined, { timeout: 30000 });
   // The recording starts at the playhead and the scene grows to fit it.
-  const place = await page.evaluate(() => { const { editor } = window.styk, report = editor.report; return { start: report._styk.audio.tracks[0].clips[0].start, seconds: editor.totalTicks / (report.frame_delay_ms ? 1000 / report.frame_delay_ms : report.fps) }; });
+  const place = await page.evaluate(() => { const { editor } = window.styk, report = editor.report; return { start: report._styk.audio.tracks[0].clips[0].start, tick: editor.tick, seconds: editor.totalTicks / (report.frame_delay_ms ? 1000 / report.frame_delay_ms : report.fps) }; });
   const heard = async (action, name) => {
     const [download] = await Promise.all([
       page.waitForEvent('download', { timeout: 120000 }),
@@ -158,7 +164,7 @@ try {
   if (aacSupported) {
     const withMp4 = await heard('export-mp4', 'sound.mp4');
     check('An MP4 carries the project\'s sound (AAC): the same pitch, level and stereo layout', Math.abs(withMp4.hertz - 440) < 6 && Math.abs(withMp4.rms - 0.354) < 0.05 && withMp4.channels === 2);
-    check('The MP4 soundtrack lasts as long as the animation', Math.abs(withMp4.seconds - place.seconds) < 0.1);
+    check('The MP4 soundtrack lasts as long as the animation', Math.abs(withMp4.seconds - place.seconds) < 0.1, {sound: withMp4, place});
   } else {
     // AAC encoding is unavailable in Linux Chromium. Verify the supported error
     // path rather than leaving a pending download or silently losing sound.
@@ -171,7 +177,7 @@ try {
   }
   const withWebm = await heard('export-video', 'sound.webm');
   check('A WebM carries the project\'s sound (Opus): the same pitch and level', Math.abs(withWebm.hertz - 440) < 6 && Math.abs(withWebm.rms - 0.354) < 0.05);
-  check('The soundtrack is as long as the animation, with the recording where it was placed', Math.abs(withWebm.seconds - place.seconds) < 0.1 && place.start > 0);
+  check('The soundtrack is as long as the animation, with the recording where it was placed', Math.abs(withWebm.seconds - place.seconds) < 0.1 && place.start > 0, {sound: withWebm, place});
 
   const capabilities = await page.evaluate(async () => (await import('/src/export-capabilities.mjs')).getExportCapabilities());
   const offered = capabilities.formats.find((item) => item.id === 'mp4');

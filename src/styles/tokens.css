@@ -20,7 +20,7 @@
    - No `var(--x, #fallback)` anywhere. Tokens always exist.
    - No `light-dark()` or `color-mix()` in any token that JavaScript reads
      (canvas painters). Those tokens resolve to plain hex / rgba strings.
-   - Never put white text or icons on --blue-500 (#0d99ff, 2.99:1).
+   - Never put white text on --purple-500 (#8b5cf6): ink on it, or white glyphs on --purple-550.
    - No text token below 11px.
    - Contrast ratios in comments are WCAG 2.x, measured against the surface
      named in brackets (see visual-system.md section 3 for the full matrix).
@@ -42,6 +42,7 @@
     --mist-175: #eceff4;      /* the window field under the white islands */
     --mist-200: #eceef3;      /* site --mist-2 */
     --mist-250: #e7e9ef;      /* site --line */
+    --mist-275: #dfe2ea;      /* a value field's travel: a clear step off a field, still quiet in a column */
     --mist-300: #e2e5ec;      /* site .btn--light:hover */
     --mist-400: #d9dce5;      /* site --line-2 */
     --mist-500: #c8ccd6;      /* timeline hold bars: a clear step off white */
@@ -56,28 +57,39 @@
     --slate-600: #676c7a;     /* site --text-3, 5.25:1 [paper] */
     --slate-700: #525868;     /* site --text-2, 7.11:1 [paper] */
 
-    /* Dark neutrals (ink / night) */
-    --ink-400: #5d6272;
-    --ink-500: #3a3f4f;
-    --ink-550: #2a2e3a;       /* site --ink-2 */
-    --ink-600: #262833;       /* site primary hover */
-    --ink-650: #22242e;
-    --ink-700: #1e2029;
-    --ink-750: #1b1c23;
-    --ink-800: #15161c;
-    --ink-850: #111217;
-    --ink-880: #0f1014;       /* site --night */
-    --ink-900: #0c0d12;       /* site --ink, 19.41:1 [paper] */
-    --ink-950: #0a0b0f;
+    /* Dark neutrals (ink / night), StykNowdz: tinted deep purple, at StykAnimate's lightness */
+    --ink-400: #615a76;
+    --ink-500: #3d3552;
+    --ink-550: #2e2740;
+    --ink-600: #29223a;
+    --ink-650: #241e34;
+    --ink-700: #201a2e;
+    --ink-750: #1c1728;
+    --ink-800: #171321;
+    --ink-850: #12101b;
+    --ink-880: #100d17;
+    --ink-900: #0d0b14;       /* 19.2:1 [paper] */
+    --ink-950: #0a0910;
 
-    /* Blue - Styk Blue, the one interaction colour */
-    --blue-50: #eaf5ff;       /* site --blue-soft */
-    --blue-100: #dcefff;      /* site blue-soft hover */
+    /* Purple - StykNowdz's one interaction colour, and its logo (--purple-600) */
+    --purple-50: #f3eeff;
+    --purple-100: #e9e0ff;
+    --purple-400: #b69cff;    /* text on dark, 7.98:1 [ink-800] */
+    --purple-500: #8b5cf6;    /* fills and graphics; ink on it 4.61:1, never white text */
+    --purple-550: #7c3aed;    /* 1-2px rings on light, 4.91:1 [mist-200]; white glyphs on it 5.70:1 */
+    --purple-600: #6d28d9;    /* text, 7.10:1 [paper] */
+    --purple-700: #5b21b6;    /* text on mist-200, 7.74:1 */
+    --purple-850: #33215e;
+    --purple-900: #28194b;
+
+    /* Blue - StykAnimate's Styk Blue; in StykNowdz it means time */
+    --blue-50: #eaf5ff;
+    --blue-100: #dcefff;
     --blue-400: #45b0ff;      /* text on dark, 7.66:1 [ink-800] */
-    --blue-500: #0d99ff;      /* site --blue. Fills and graphics only on light */
-    --blue-550: #0a8ae6;      /* 1-2px rings on light, 3.12:1 [mist-200] */
-    --blue-600: #006dd1;      /* site --blue-ink, 5.11:1 [paper] */
-    --blue-700: #0059ab;      /* blue text on mist-200, 6.00:1 */
+    --blue-500: #0d99ff;      /* fills and graphics only on light */
+    --blue-550: #0a8ae6;
+    --blue-600: #006dd1;      /* 5.11:1 [paper], 4.63:1 [blue-50] */
+    --blue-700: #0059ab;
     --blue-850: #17344d;
     --blue-900: #132a3e;
 
@@ -341,8 +353,8 @@
     --surface-well: var(--mist-200);          /* segmented track, soft button */
     --surface-hover: var(--mist-150);
     --surface-pressed: var(--mist-300);
-    --surface-selected: var(--blue-50);
-    --surface-selected-hover: var(--blue-100); /* only --text-1, --text-2, --accent-text-strong on it */
+    --surface-selected: var(--purple-50);
+    --surface-selected-hover: var(--purple-100); /* only --text-1, --text-2, --accent-text-strong on it */
     --surface-inverse: var(--ink-900);        /* toasts, tooltips, range chip */
     --surface-stage: var(--mist-100);         /* the dotted desk around the artboard (the site's canvas) */
     --surface-construction: var(--mist-100);  /* Build: dotted construction desk */
@@ -358,9 +370,9 @@
     --text-placeholder: var(--slate-600);
     --text-inverse: var(--paper);             /* on --surface-inverse, 19.41 */
     --text-inverse-2: rgba(255, 255, 255, 0.68);
-    --text-on-accent: var(--ink-900);         /* on --accent #0d99ff, 6.49 */
-    --text-on-strong: var(--paper);           /* on --accent-strong (#0a8ae6): 3.63, glyphs and bold words only */
-    --text-link: var(--blue-600);
+    --text-on-accent: var(--ink-900);         /* on --accent #8b5cf6, 4.61 */
+    --text-on-strong: var(--paper);           /* on --accent-strong (#7c3aed): 5.70 */
+    --text-link: var(--purple-600);
 
     /* Lines. line-1..3 are decorative; line-control meets 3:1 for control boundaries */
     --line-1: var(--mist-200);                /* inner hairlines */
@@ -368,26 +380,26 @@
     --line-3: var(--mist-400);                /* strong decorative: dashed ghost cards */
     --line-control: var(--slate-500);         /* checkbox, radio, switch-off: 3.59 [surface] 3.09 [well] */
 
-    /* Accent: one blue, four jobs */
-    --accent: var(--blue-500);                /* fills and graphics: playhead, keys, selection marks */
-    --accent-strong: var(--blue-550);         /* vivid fills behind white glyphs: the active tool, switch on, checkbox */
-    --accent-line: var(--blue-550);           /* 1-2px rings: selection outline, focus, drop zones */
-    --accent-text: var(--blue-600);           /* small blue text: 5.11 [surface] 4.63 [selected] */
-    --accent-text-strong: var(--blue-700);    /* blue text on well, pressed and hover tints: 6.00 [well] 5.91 [accent-soft-hover] */
-    --accent-soft: var(--blue-50);
-    --accent-soft-hover: var(--blue-100);
+    /* Accent: one purple, four jobs */
+    --accent: var(--purple-500);                /* fills and graphics: playhead, keys, selection marks */
+    --accent-strong: var(--purple-550);         /* vivid fills behind white glyphs: the active tool, switch on, checkbox */
+    --accent-line: var(--purple-550);           /* 1-2px rings: selection outline, focus, drop zones */
+    --accent-text: var(--purple-600);           /* small accent text: 7.10 [surface] 6.25 [selected] */
+    --accent-text-strong: var(--purple-700);    /* accent text on well, pressed and hover tints: 7.74 [mist-200] 7.09 [accent-soft-hover] */
+    --accent-soft: var(--purple-50);
+    --accent-soft-hover: var(--purple-100);
 
     /* Selection */
-    --selection-fill: var(--blue-50);
-    --selection-line: var(--blue-550);
-    --selection-text: var(--blue-600);
-    --text-selection: rgba(13, 153, 255, 0.22); /* ::selection */
+    --selection-fill: var(--purple-50);
+    --selection-line: var(--purple-550);
+    --selection-text: var(--purple-600);
+    --text-selection: rgba(139, 92, 246, 0.22); /* ::selection */
 
     /* Focus */
-    --focus-ring: var(--blue-550);            /* outset rings: 3.63 [surface] 3.36 [sunken, field] 3.12 [well] */
-    --inverse-focus: var(--blue-400);         /* ring on --surface-inverse (toasts, range chip): 8.23 */
+    --focus-ring: var(--purple-550);            /* outset rings: 5.70 [surface] 5.18 [sunken, field] 4.91 [well] */
+    --inverse-focus: var(--purple-400);         /* ring on --surface-inverse (toasts, range chip): 8.55 */
     --export-focus: var(--ink-900);           /* ring on the lime export pane: 15.04 */
-    --focus-halo: rgba(13, 153, 255, 0.18);   /* field double ring */
+    --focus-halo: rgba(139, 92, 246, 0.18);   /* field double ring */
 
     /* Primary action: the ink pill. One per surface. */
     --primary: var(--ink-900);
@@ -406,15 +418,19 @@
     --switch-knob-off: var(--slate-600);
     --switch-knob-on: var(--paper);
     --slider-track: var(--mist-300);
-    --slider-fill: var(--blue-500);
+    --slider-fill: var(--purple-500);
     --slider-thumb: var(--paper);
+    --value-fill: var(--mist-275);           /* a value field's travel at rest: where the value sits */
+    --value-fill-hover: var(--mist-400);
+    --value-edge: var(--mist-500);           /* the travel's end, where the value is: a 2px line */
+    --value-fill-active: var(--purple-100);    /* while it is dragged or typed, on --surface */
     --kbd-bg: var(--paper);
     --kbd-line: var(--mist-400);
     --inverse-hover: rgba(255, 255, 255, 0.12);
     --inverse-line: rgba(255, 255, 255, 0.16);
     --inverse-track: rgba(255, 255, 255, 0.16);  /* progress track inside toasts */
-    --inverse-accent: var(--blue-400);         /* 8.23 [inverse] */
-    --inverse-time: var(--violet-300);         /* 7.95 [inverse] */
+    --inverse-accent: var(--purple-400);         /* 8.55 [inverse] */
+    --inverse-time: var(--blue-400);           /* 8.29 [inverse] */
     --inverse-success: var(--mint-300);        /* 11.03 [inverse] */
     --inverse-danger: var(--red-300);          /* 8.50 [inverse] */
     --scrollbar-thumb: rgba(12, 13, 18, 0.18);
@@ -440,12 +456,12 @@
     /* Concept tints. -fill: dots, chips, bars, key glyphs (graphics).
        -soft: row and chip backgrounds. -ink: small text and icons (>= 4.5:1
        on surface, sunken and its own soft). */
-    --tint-select: var(--blue-500);
-    --tint-select-soft: var(--blue-50);
-    --tint-select-ink: var(--blue-600);       /* 4.63 [soft] */
-    --tint-time: var(--violet-500);
-    --tint-time-soft: var(--violet-50);
-    --tint-time-ink: var(--violet-600);       /* 4.73 [soft] */
+    --tint-select: var(--purple-500);
+    --tint-select-soft: var(--purple-50);
+    --tint-select-ink: var(--purple-600);       /* 6.25 [soft] */
+    --tint-time: var(--blue-500);
+    --tint-time-soft: var(--blue-50);
+    --tint-time-ink: var(--blue-600);         /* 4.63 [soft] */
     --tint-library: var(--mint-500);
     --tint-library-soft: var(--mint-50);
     --tint-library-ink: var(--mint-700);      /* 4.60 [soft] */
@@ -474,8 +490,8 @@
     --hold-line: var(--mint-700);             /* 1px hold-bar edge: 5.08 [surface] */
     --easing-ink: var(--tint-time-ink);
     --easing-soft: var(--tint-time-soft);
-    --badge-accent: var(--blue-600);          /* white text 5.11 */
-    --badge-time: var(--violet-600);          /* white text 5.48 */
+    --badge-accent: var(--purple-600);          /* white text 7.10 */
+    --badge-time: var(--blue-600);            /* white text 5.11 */
     --badge-library: var(--mint-700);         /* white text 5.08 */
     --badge-new: var(--orange-700);           /* white text 5.55 */
     --badge-camera: var(--gold-800);          /* white text 6.80 */
@@ -495,7 +511,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     TIER 2 - SEMANTIC, DARK (first-class, neutral ink, true brand blue)
+     TIER 2 - SEMANTIC, DARK (first-class, purple-tinted ink, the brand purple)
      ------------------------------------------------------------------------ */
   :root[data-theme="dark"] {
     color-scheme: dark;
@@ -507,8 +523,8 @@
     --surface-well: var(--ink-650);
     --surface-hover: var(--ink-600);
     --surface-pressed: var(--ink-550);
-    --surface-selected: var(--blue-900);
-    --surface-selected-hover: var(--blue-850);
+    --surface-selected: var(--purple-900);
+    --surface-selected-hover: var(--purple-850);
     --surface-inverse: var(--mist-100);
     --surface-stage: var(--ink-850);
     --surface-construction: var(--ink-850);
@@ -523,32 +539,32 @@
     --text-placeholder: var(--slate-450);
     --text-inverse: var(--ink-900);
     --text-inverse-2: rgba(12, 13, 18, 0.64);
-    --text-on-accent: var(--ink-900);         /* 6.49 on #0d99ff */
-    --text-on-strong: var(--ink-900);         /* dark --accent-strong is #0d99ff: ink, never white */
-    --text-link: var(--blue-400);
+    --text-on-accent: var(--ink-900);         /* 4.61 on #8b5cf6 */
+    --text-on-strong: var(--ink-900);         /* dark --accent-strong is #8b5cf6: ink, never white */
+    --text-link: var(--purple-400);
 
     --line-1: var(--ink-650);
     --line-2: var(--ink-550);
     --line-3: var(--ink-500);
     --line-control: var(--slate-550);         /* 4.20 [surface] 3.41 [hover] */
 
-    --accent: var(--blue-500);                /* true brand blue in dark: 6.03 [surface] */
-    --accent-strong: var(--blue-500);
-    --accent-line: var(--blue-500);           /* 4.91 [selected] */
-    --accent-text: var(--blue-400);           /* 7.66 [surface] 6.24 [selected] */
-    --accent-text-strong: var(--blue-400);   /* 5.45 [accent-soft-hover] */
-    --accent-soft: var(--blue-900);
-    --accent-soft-hover: var(--blue-850);
+    --accent: var(--purple-500);                /* 4.31 [surface] */
+    --accent-strong: var(--purple-500);
+    --accent-line: var(--purple-500);           /* 3.73 [selected] */
+    --accent-text: var(--purple-400);           /* 7.98 [surface] 6.90 [selected] */
+    --accent-text-strong: var(--purple-400);   /* 6.05 [accent-soft-hover] */
+    --accent-soft: var(--purple-900);
+    --accent-soft-hover: var(--purple-850);
 
-    --selection-fill: var(--blue-900);
-    --selection-line: var(--blue-500);
-    --selection-text: var(--blue-400);
-    --text-selection: rgba(13, 153, 255, 0.34);
+    --selection-fill: var(--purple-900);
+    --selection-line: var(--purple-500);
+    --selection-text: var(--purple-400);
+    --text-selection: rgba(139, 92, 246, 0.34);
 
-    --focus-ring: var(--blue-500);            /* 6.03 [surface] */
-    --inverse-focus: var(--blue-600);         /* ring on the light inverse surface: 4.73 */
+    --focus-ring: var(--purple-500);            /* 4.31 [surface] */
+    --inverse-focus: var(--purple-600);         /* ring on the light inverse surface: 6.57 */
     --export-focus: var(--ink-900);
-    --focus-halo: rgba(13, 153, 255, 0.28);
+    --focus-halo: rgba(139, 92, 246, 0.28);
 
     --primary: var(--mist-100);               /* white pill, ink label: 17.96 */
     --primary-hover: var(--paper);
@@ -565,15 +581,19 @@
     --switch-knob-off: var(--slate-450);
     --switch-knob-on: var(--ink-900);
     --slider-track: var(--ink-550);
-    --slider-fill: var(--blue-500);
+    --slider-fill: var(--purple-500);
     --slider-thumb: var(--mist-200);
+    --value-fill: var(--ink-600);
+    --value-fill-hover: var(--ink-550);
+    --value-edge: var(--ink-500);
+    --value-fill-active: var(--purple-850);
     --kbd-bg: var(--ink-650);
     --kbd-line: var(--ink-500);
     --inverse-hover: rgba(12, 13, 18, 0.08);
     --inverse-line: rgba(12, 13, 18, 0.14);
     --inverse-track: var(--ink-900);           /* lime fill stays visible on the light toast */
-    --inverse-accent: var(--blue-600);         /* 4.73 [mist-100] */
-    --inverse-time: var(--violet-600);         /* 5.07 [mist-100] */
+    --inverse-accent: var(--purple-600);         /* 6.57 [mist-100] */
+    --inverse-time: var(--blue-600);           /* 4.73 [mist-100] */
     --inverse-success: var(--mint-700);        /* 4.70 [mist-100] */
     --inverse-danger: var(--red-700);          /* 6.05 [mist-100] */
     --scrollbar-thumb: rgba(255, 255, 255, 0.16);
@@ -595,12 +615,12 @@
     --success-dot: var(--mint-500);
     --neutral-dot: var(--slate-450);
 
-    --tint-select: var(--blue-500);
-    --tint-select-soft: var(--blue-900);
-    --tint-select-ink: var(--blue-400);       /* 6.24 [soft] */
-    --tint-time: var(--violet-500);
-    --tint-time-soft: var(--violet-900);
-    --tint-time-ink: var(--violet-300);       /* 6.44 [soft]. Never #7c5cff/#6a47f5 as text on dark */
+    --tint-select: var(--purple-500);
+    --tint-select-soft: var(--purple-900);
+    --tint-select-ink: var(--purple-400);       /* 6.90 [soft] */
+    --tint-time: var(--blue-500);
+    --tint-time-soft: var(--blue-900);
+    --tint-time-ink: var(--blue-400);         /* 6.24 [soft]. Never #0d99ff/#006dd1 as text on dark */
     --tint-library: var(--mint-500);
     --tint-library-soft: var(--mint-900);
     --tint-library-ink: var(--mint-300);      /* 8.26 [soft] */
@@ -620,8 +640,8 @@
 
     --hold: var(--slate-550);                 /* 4.20 [surface] */
     --hold-line: var(--mint-500);
-    --badge-accent: var(--blue-600);
-    --badge-time: var(--violet-600);
+    --badge-accent: var(--purple-600);
+    --badge-time: var(--blue-600);
     --badge-library: var(--mint-700);
     --badge-new: var(--orange-700);
     --badge-camera: var(--gold-800);
@@ -664,7 +684,7 @@
     --preview-dark-surface: var(--ink-750);
     --preview-dark-stage: var(--ink-850);
     --preview-dark-line: var(--ink-500);
-    --preview-accent: var(--blue-500);
+    --preview-accent: var(--purple-500);
   }
 
   /* ------------------------------------------------------------------------
@@ -689,41 +709,41 @@
     --sheet-line: var(--mist-200);
     --sheet-ink: var(--ink-900);              /* key fill without a layer colour */
     --sheet-muted: var(--slate-600);          /* ruler numerals: 5.25 */
-    --sheet-accent: var(--blue-550);          /* keys, tween lines, range outline: 3.63 on white */
-    --sheet-selected: var(--blue-50);
+    --sheet-accent: var(--purple-550);          /* keys, tween lines, range outline: 5.70 on white */
+    --sheet-selected: var(--purple-50);
     --sheet-span: var(--mist-400);            /* a hold's thin line */
-    --sheet-tween: var(--blue-100);           /* tween span */
+    --sheet-tween: var(--purple-100);           /* tween span */
     --sheet-camera-accent: var(--gold-500);   /* the camera's colour everywhere (its section badge, the stage frame) */
     --sheet-camera-tint: var(--gold-50);
-    --sheet-layer: var(--blue-500);           /* keys of a layer without a colour of its own */
+    --sheet-layer: var(--purple-500);           /* keys of a layer without a colour of its own */
     --sheet-lane: var(--mist-200);            /* the hairline under each lane and, zoomed in, each frame's edge */
     --sheet-tick: var(--mist-400);            /* the ruler's frame ticks */
-    --sheet-scene-accent: var(--violet-500);
-    --sheet-scene-tint: var(--violet-50);
+    --sheet-scene-accent: var(--blue-500);
+    --sheet-scene-tint: var(--blue-50);
     /* Camera motions by type (the Motion row's pills, the collapsed Camera ribbon, the Motion tab's icons); gold stays
      * the camera's own colour. The pills tint the surface with 20% of these, so they serve light and dark alike. */
-    --sheet-motion-follow: var(--blue-500);
+    --sheet-motion-follow: var(--purple-500);
     --sheet-motion-shake: var(--orange-500);
     --sheet-motion-impact: var(--rose-500);
     --sheet-motion-handheld: var(--teal-500);
     --sheet-motion-wobble: var(--mint-500);
-    --sheet-motion-pulse: var(--violet-500);
+    --sheet-motion-pulse: var(--blue-500);
     /* NEW - read after the painter update */
     --sheet-row-alt: var(--mist-100);         /* every 5th frame's column */
     --sheet-cell: var(--mist-500);            /* a held pose's bar, key to next key; ink keys on it 12.9:1 */
-    --sheet-cell-tween: rgba(124, 92, 255, 0.3);  /* a tween's bar: time's violet */
+    --sheet-cell-tween: rgba(13, 153, 255, 0.3);  /* a tween's bar: time's violet */
     --sheet-cell-divider: var(--paper);       /* the 1px seams that count frames inside a bar */
     --sheet-cell-blank: var(--slate-400);     /* a blank span's dashed outline */
-    --sheet-cell-selected: rgba(13, 153, 255, 0.32);  /* the selected frames' wash, over the bars */
+    --sheet-cell-selected: rgba(139, 92, 246, 0.32);  /* the selected frames' wash, over the bars */
     --sheet-hatch: rgba(12, 13, 18, 0.05);
     --sheet-end: var(--slate-500);            /* the end line: 3.59 [paper] */
-    --sheet-playhead: var(--blue-550);        /* 1.5px line needs 3:1: 3.63 on white */
-    --sheet-playhead-tab: var(--blue-600);    /* the playhead tab fill */
+    --sheet-playhead: var(--purple-550);        /* 1.5px line needs 3:1: 5.70 on white */
+    --sheet-playhead-tab: var(--purple-600);    /* the playhead tab fill */
     --sheet-playhead-ink: var(--paper);       /* white numerals on the tab: 5.11 */
     --sheet-cel: var(--mist-100);             /* drawing cels and effect clips: neutral blocks, the keys carry the colour */
     --sheet-cel-line: var(--mist-400);
-    --sheet-easing: var(--violet-600);
-    --sheet-easing-soft: var(--violet-50);
+    --sheet-easing: var(--blue-600);
+    --sheet-easing-soft: var(--blue-50);
     --sheet-fx: var(--rose-500);
     --sheet-fx-tint: var(--rose-50);
     --sheet-draw: var(--orange-500);
@@ -731,7 +751,7 @@
     /* Thin marks (tween lines, hollow keys, cel and clip edges) need 3:1 on the rows:
        the base hues above are fills only in light (gold 2.04, orange 2.86 on white). */
     --sheet-camera-line: var(--gold-800);     /* 6.80 [sheet-surface]; also the camera frame in a session */
-    --sheet-scene-line: var(--violet-600);    /* 5.48 */
+    --sheet-scene-line: var(--blue-600);      /* 5.11 */
     --sheet-fx-line: var(--rose-700);         /* 5.78 */
     --sheet-draw-line: var(--orange-700);     /* 5.55 */
     --sheet-key-outline: rgba(12, 13, 18, 0.28);  /* 1px edge: defines light hues (gold) on white without a black ring */
@@ -748,8 +768,8 @@
     --layer-teal: var(--teal-500);
 
     /* canvasChromeTheme (UI-drawn canvas overlays; joint handles stay renderer-owned) */
-    --canvas-selection: var(--blue-550);      /* thin marks on the white artboard: 3.63 */
-    --canvas-selection-fill: rgba(13, 153, 255, 0.08);
+    --canvas-selection: var(--purple-550);      /* thin marks on the white artboard: 5.70 */
+    --canvas-selection-fill: rgba(139, 92, 246, 0.08);
     --canvas-pivot: var(--ink-900);          /* neutral: gold means camera on the stage */
     --canvas-snap: var(--mint-500);
     --canvas-guide: var(--teal-500);          /* off rose, so guides never read as effects */
@@ -764,38 +784,38 @@
     --sheet-line: var(--ink-650);
     --sheet-ink: var(--mist-200);
     --sheet-muted: var(--slate-450);          /* 6.02 */
-    --sheet-accent: var(--blue-500);
-    --sheet-selected: var(--blue-900);
+    --sheet-accent: var(--purple-500);
+    --sheet-selected: var(--purple-900);
     --sheet-span: var(--ink-500);
-    --sheet-tween: var(--blue-850);
+    --sheet-tween: var(--purple-850);
     --sheet-camera-accent: var(--gold-500);
     --sheet-camera-tint: var(--gold-900);
-    --sheet-layer: var(--blue-500);
+    --sheet-layer: var(--purple-500);
     --sheet-lane: var(--ink-700);
     --sheet-tick: var(--ink-500);
-    --sheet-scene-accent: var(--violet-500);
-    --sheet-scene-tint: var(--violet-900);
+    --sheet-scene-accent: var(--blue-500);
+    --sheet-scene-tint: var(--blue-900);
     --sheet-row-alt: var(--ink-750);
     --sheet-cell: var(--ink-500);             /* 1.8:1 off the rows; mist keys on it 9.4:1 */
-    --sheet-cell-tween: rgba(124, 92, 255, 0.5);
+    --sheet-cell-tween: rgba(13, 153, 255, 0.5);
     --sheet-cell-divider: var(--ink-700);
     --sheet-cell-blank: var(--ink-400);
-    --sheet-cell-selected: rgba(13, 153, 255, 0.42);
+    --sheet-cell-selected: rgba(139, 92, 246, 0.42);
     --sheet-hatch: rgba(255, 255, 255, 0.04);
     --sheet-end: var(--slate-450);
-    --sheet-playhead: var(--blue-500);
-    --sheet-playhead-tab: var(--blue-600);
+    --sheet-playhead: var(--purple-500);
+    --sheet-playhead-tab: var(--purple-600);
     --sheet-playhead-ink: var(--paper);       /* 5.11 */
     --sheet-cel: var(--ink-700);
     --sheet-cel-line: var(--ink-500);
-    --sheet-easing: var(--violet-300);
-    --sheet-easing-soft: var(--violet-900);
+    --sheet-easing: var(--blue-400);
+    --sheet-easing-soft: var(--blue-900);
     --sheet-fx: var(--rose-500);
     --sheet-fx-tint: var(--rose-900);
     --sheet-draw: var(--orange-500);
     --sheet-draw-tint: var(--orange-900);
     --sheet-camera-line: var(--gold-300);     /* base hues clear 3:1 on dark rows */
-    --sheet-scene-line: var(--violet-300);    /* 6.95 */
+    --sheet-scene-line: var(--blue-400);      /* 7.74 */
     --sheet-fx-line: var(--rose-300);         /* 6.84 */
     --sheet-draw-line: var(--orange-500);     /* 5.94 */
     --sheet-key-outline: rgba(0, 0, 0, 0.55);  /* decorative in dark: every layer hue is >= 3:1 on the rows */
@@ -803,8 +823,8 @@
     --audio-ink: var(--mint-300);
     --audio-fill: var(--mint-900);
 
-    --canvas-selection: var(--blue-550);      /* the artboard stays white in dark too: 3.63 */
-    --canvas-selection-fill: rgba(13, 153, 255, 0.12);
+    --canvas-selection: var(--purple-550);      /* the artboard stays white in dark too: 5.70 */
+    --canvas-selection-fill: rgba(139, 92, 246, 0.12);
     --canvas-label-bg: var(--mist-100);
     --canvas-label-text: var(--ink-900);
     --canvas-pivot: var(--ink-900);          /* the artboard stays white in dark */
@@ -867,6 +887,10 @@
       --accent-text-strong: LinkText;
       --accent-soft: Canvas;
       --accent-soft-hover: Canvas;
+      --value-fill: Canvas;                /* a value field draws its travel as a line in forced colours */
+      --value-fill-hover: Canvas;
+      --value-edge: Canvas;
+      --value-fill-active: Canvas;
       --selection-fill: Canvas;
       --selection-line: Highlight;
       --focus-ring: Highlight;

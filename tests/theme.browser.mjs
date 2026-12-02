@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 
-const base=process.env.STYK_TEST_URL || 'http://127.0.0.1:47831';
+const base=process.env.STYK_URL || process.env.STYK_TEST_URL || 'http://127.0.0.1:47831';
 const output=path.resolve('artifacts/themes');
 await mkdir(output,{recursive:true});
 const browser=await chromium.launch({channel:'chrome',headless:true});
@@ -60,23 +60,23 @@ try {
   await page.emulateMedia({colorScheme:'light'});
   check('Explicit dark choice overrides the OS',await theme()==='dark');
   check('Native form controls use the selected scheme',await page.locator('html').evaluate(el=>getComputedStyle(el).colorScheme)==='dark');
-  check('Settings and helper text have readable contrast',await readable('.styk-settings-head h2') && await readable('.styk-settings-note'));
+  check('Settings and helper text have readable contrast',await readable('.styk-settings-head h2') && await readable('.styk-settings-hint'));
   await shot('settings-dark');
   await page.getByRole('radio',{name:'Dark',exact:true}).press('ArrowLeft');
   check('Theme control supports the keyboard',await theme()==='light');
   await page.getByRole('radio',{name:'Light',exact:true}).press('ArrowRight');
   check('Keyboard selection restores dark mode',await theme()==='dark');
-  check('Keyboard focus stays visible',await page.locator('[data-setting=theme]:checked + span').evaluate(el=>getComputedStyle(el).outlineStyle)==='solid');
+  check('Keyboard focus stays visible',await page.locator('[data-setting=theme]:checked').evaluate(el=>getComputedStyle(el.closest('label')).outlineStyle)==='solid');
   for(const tab of ['canvas','animation','shortcuts']) {
     await page.locator(`.styk-settings [data-tab=${tab}]`).click();await shot('settings-'+tab+'-dark');
   }
   await closeSettings();await page.mouse.move(1,1);await settle();
-  check('Canvas timeline repaints its cached palette',await page.evaluate(()=>styk.timeline.colors.surface==='#15161c' && styk.timeline.colors['scene-tint']==='#231f3d'));
+  check('Canvas timeline repaints its cached palette',await page.evaluate(()=>styk.timeline.colors.surface==='#171321' && styk.timeline.colors['scene-tint']==='#231f3d'));
   check('Animation data and dirty state are unchanged',await page.evaluate(({model,dirty})=>JSON.stringify(styk.editor.report)===model && styk.editor.dirty===dirty,{model,dirty}));
   check('Rendered artwork is pixel-identical in both themes',lightArtwork.equals(await artwork(stage)));
   // The panels are islands on the window's field: the stage, the inspector and the timeline are
   // surfaces, and the tool bar floats beside the canvas on the raised surface.
-  for(const selector of ['.titlebar','.right-panel > [data-island="right-0"]','.shell-stage','.layer-timeline'])
+  for(const selector of ['.titlebar','.shell-island[data-side="right"]','.shell-stage','.layer-timeline'])
     check(selector+' uses the dark palette',await background(selector)==='rgb(21, 22, 28)');
   const field=(await background('.workspace')).match(/\d+/g).slice(0,3).map(Number);
   check('The tool bar floats on the dark raised surface',await background('.studio-rail')==='rgb(27, 28, 35)'&&field.every(channel=>channel<32));

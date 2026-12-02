@@ -45,11 +45,17 @@ blend around the bone heading. Vertices then take
 the figure rotation, scale, reflection and optional perspective. Faces are
 culled by the reference parity with the native edge-on tolerance and clipped
 against the perspective near plane. A textured mesh's evaluation also gives
-each drawn triangle its corner UVs and image, blended along toon shadow cuts and
-near-plane clips from the source triangle, and each point its perspective
-divisor, so the compositor (surface-raster.mjs) samples images with perspective.
-Textured meshes are drawn by the Canvas compositor in every renderer; image
-loaders decode their images as whole pictures (`withMeshTextureImages`).
+each drawn triangle its corner UVs and picture, blended along near-plane clips
+from the source triangle, and each point its perspective divisor
+(`styk-eval/src/spatial.rs`). Each texture is a picture of the document,
+decoded and placed in the atlas like any other (`styk-eval/src/load.rs`). The
+draw list marks a textured face `F_TEXTURE`, with its UVs, divisors and picture
+place in four paint rows (`styk-draw`); the GPU (`prim.wgsl`, `shade_texture`)
+and the software renderer (`styk-raster/src/frame.rs`) sample the picture with
+perspective: it repeats, v points up, a texel under half opacity is cut out and
+the rest draws opaque. A picture not loaded yet, an onion skin and SVG export
+show the faces' colours. The stage shows PNG and JPEG textures; 3D Nowdz turns
+WebP ones into PNG when it adds or updates a model (`withStageTextures`).
 Attached movieclip meshes don't carry textures yet and show colours.
 Positions and depth are typed arrays with
 native Float32 rounding. An unchanged pose, including colours, returns the
@@ -118,7 +124,7 @@ A mesh may add `viewPositions`: four or eight complete position arrays with the
 same length and vertex order as `positions`, authored for headings 0°, 90°... or
 0°, 45°... of the attachment bone (slot k faces turn k×step). The evaluator blends
 the two sets around the bone's current heading with the same smoothstep and
-vertical fade as view-corrected skin (`spatialViewInterpolation`), then applies the
+vertical fade as view-corrected skin, then applies the
 ordinary bone, figure and perspective transforms. Topology, indices, palette and
 draw order never change; looking straight up or down uses `positions`. This is
 art direction in the style of per-camera model adjustment: it lets an attached

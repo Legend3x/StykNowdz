@@ -2,6 +2,9 @@ import {chromium} from './support/playwright.mjs';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';
+import {execFileSync} from 'node:child_process';
+// The imported projects come from the repository's own generator (docs/RIG-CONSTRAINTS.md), rebuilt from the current examples.
+execFileSync(process.execPath,['scripts/build-rig-collection.mjs'],{stdio:'ignore'});
 const browser=await chromium.launch({channel:'chrome',headless:true}),page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];
 const output='artifacts/rig-constraints';await mkdir(output,{recursive:true});
 page.on('pageerror',e=>errors.push(e.message));
@@ -13,7 +16,7 @@ try{
   const rigs=await page.evaluate(async()=>{const m=await import('/src/rig-examples.mjs');return m.RIG_EXAMPLES.map(r=>({id:r.id,control:r.control}));});
   for(const r of rigs){
     await page.evaluate(async r=>{const {rigExampleDocument}=await import('/src/rig-examples.mjs');styk.editor.load(rigExampleDocument(r.id));styk.editor.select(1,r.control-1);styk.builder.enter();styk.editor.select(1,r.control-1);},r);await settle();
-    await page.locator('.rail-quick [data-action="zoom-selection"]').click();await settle();
+    await page.evaluate(()=>styk.actions['zoom-selection']());await settle();
     if(await page.locator('[data-connector-part="segment"]').count())await page.locator('[data-connector-part="segment"]').click();
     assert.ok(await page.locator('[data-section="rig-controls"] > .ui-section-body').count());
     await page.screenshot({path:`${output}/${r.id}.png`});
@@ -36,7 +39,7 @@ try{
   await page.screenshot({path:`${output}/smart-stretch-setup.png`});
   await page.locator('#builder-done').click();await page.locator('#builder-exit-update').click();await settle();await page.locator('[data-tool="select"]').click();await page.evaluate(()=>{styk.fit();styk.editor.select(1,0);});await settle();
   assert.equal(await page.locator('[data-section="rig-controls"]').count(),0);
-  const screen=async(point)=>page.evaluate(async point=>{const {worldToScreen}=await import('/src/renderer.mjs'),{editor,state}=styk,q=worldToScreen(point,{report:editor.report,frame:editor.frame,view:state.view}),r=document.querySelector('#viewport').getBoundingClientRect();return {x:r.x+q.x,y:r.y+q.y};},point);
+  const screen=async(point)=>page.evaluate(async point=>{const {worldToScreen}=await import('/src/renderer-geometry.mjs'),{editor,state}=styk,q=worldToScreen(point,{report:editor.report,frame:editor.frame,view:state.view}),r=document.querySelector('#viewport').getBoundingClientRect();return {x:r.x+q.x,y:r.y+q.y};},point);
   const joint=()=>page.evaluate(()=>{const s=styk.editor.geometry.objects.get(0).segments[0];return {start:s.start,end:s.end,length:s.length};});
   const dragTo=async(target,ctrl=false)=>{const a=await screen((await joint()).end),b=await screen(target);await page.mouse.move(a.x,a.y);if(ctrl)await page.keyboard.down('Control');await page.mouse.down();await page.mouse.move(b.x,b.y,{steps:8});await page.mouse.up();if(ctrl)await page.keyboard.up('Control');await settle();};
   const first=await joint();await dragTo({x:first.start.x+260,y:first.start.y-100});assert.ok(Math.abs((await joint()).length-180)<.01);

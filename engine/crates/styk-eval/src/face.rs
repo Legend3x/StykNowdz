@@ -1,0 +1,455 @@
+//! The 2D face rig (StykNowdz, docs/FACE-RIG.md): a figure's face definition (drawn features on its head's texture) and a
+//! posed object's face values (`_stykFace`), which key and tween with the pose: states hold until the next key, the
+//! numbers move with the tween. Mirrors src/face-rig.mjs (`readFace`, `featureValue`, `readFaceValues`, `interpolateFace`).
+
+use std::sync::Arc;
+
+use styk_doc::{Obj, Value};
+
+/// The kinds of feature a face has.
+pub const FACE_KINDS: [&str; 4] = ["eye", "brow", "mouth", "extra"];
+/// At most this many features, and states per feature.
+pub const FACE_FEATURES: usize = 24;
+pub const FACE_STATES: usize = 24;
+
+/// One feature's values as a pose stores them; a value left out is rest.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FaceValue {
+    /// State index (held between keys).
+    pub s: Option<f64>,
+    /// Look (-1..1).
+    pub x: Option<f64>,
+    pub y: Option<f64>,
+    /// A brow's raise and tilt (-1..1).
+    pub r: Option<f64>,
+    pub a: Option<f64>,
+    /// An extra's opacity (0..1).
+    pub o: Option<f64>,
+}
+
+/// The tweened numbers, in the order a record writes them.
+const NUMBERS: [&str; 5] = ["x", "y", "r", "a", "o"];
+
+impl FaceValue {
+    fn get(&self, key: &str) -> Option<f64> {
+        match key {
+            "s" => self.s,
+            "x" => self.x,
+            "y" => self.y,
+            "r" => self.r,
+            "a" => self.a,
+            _ => self.o,
+        }
+    }
+
+    fn set(&mut self, key: &str, value: Option<f64>) {
+        match key {
+            "s" => self.s = value,
+            "x" => self.x = value,
+            "y" => self.y = value,
+            "r" => self.r = value,
+            "a" => self.a = value,
+            _ => self.o = value,
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        ["s", "x", "y", "r", "a", "o"].iter().all(|k| self.get(k).is_none())
+    }
+}
+
+/// A posed object's `_stykFace`: per feature id, its values, in the order the record has them.
+pub type FaceValues = Vec<(String, FaceValue)>;
+
+/// `_stykFace` of an object record, as stored (numbers only; other entries are left out).
+pub fn parse_values(value: Option<&Value>) -> Option<Arc<FaceValues>> {
+    let map = value?.as_obj()?;
+    let mut out = FaceValues::new();
+    for (id, v) in map.iter() {
+        let mut face = FaceValue::default();
+        for key in ["s", "x", "y", "r", "a", "o"] {
+            face.set(key, v.get(key).and_then(Value::as_f64).filter(|n| n.is_finite()));
+        }
+        out.push((id.to_string(), face));
+    }
+    Some(Arc::new(out))
+}
+
+/// `interpolateFace(a, b, t)`: between two keys states hold until the next key and the numbers move with `t` (already
+/// eased). A missing value is rest (0); a value that comes out 0 is left out.
+pub fn interpolate(a: Option<&FaceValues>, b: Option<&FaceValues>, t: f64) -> Option<FaceValues> {
+    let Some(b) = b.filter(|_| t > 0.0) else { return a.cloned() };
+    let empty = FaceValues::new();
+    let a = a.unwrap_or(&empty);
+    let find = |values: &FaceValues, id: &str| values.iter().find(|(k, _)| k == id).map(|(_, v)| *v);
+    let mut ids: Vec<&str> = a.iter().map(|(id, _)| id.as_str()).collect();
+    for (id, _) in b {
+        if !ids.contains(&id.as_str()) {
+            ids.push(id);
+        }
+    }
+    let mut out = FaceValues::new();
+    for id in ids {
+        let (p, q) = (find(a, id).unwrap_or_default(), find(b, id).unwrap_or_default());
+        let mut v = FaceValue::default();
+        for key in NUMBERS {
+            if p.get(key).is_none() && q.get(key).is_none() {
+                continue;
+            }
+            let (f0, f1) = (p.get(key).unwrap_or(0.0), q.get(key).unwrap_or(0.0));
+            let n = f0 + (f1 - f0) * t;
+            if n != 0.0 {
+                v.set(key, Some(n));
+            }
+        }
+        let s = if t >= 1.0 { q.s } else { p.s };
+        if s.is_some_and(|s| s != 0.0) {
+            v.s = s;
+        }
+        if !v.is_empty() {
+            out.push((id.to_string(), v));
+        }
+    }
+    Some(out)
+}
+
+/// The `_stykFace` record of values: `{id: {x, y, r, a, o, s}}` in the order `interpolateFace` writes them.
+pub fn record(values: &FaceValues) -> Value {
+    let mut out = Obj::new();
+    for (id, v) in values {
+        let mut entry = Obj::new();
+        for key in NUMBERS.into_iter().chain(["s"]) {
+            if let Some(n) = v.get(key) {
+                entry.set(key, Value::Num(n));
+            }
+        }
+        out.set(id, Value::object(entry));
+    }
+    Value::object(out)
+}
+
+/// One feature of a face definition, as the editing commands and the drawing read it.
+#[derive(Clone, Debug, Default)]
+pub struct Feature {
+    pub id: String,
+    pub kind: String,
+    /// The feature whose drawings it shows (`mirrorOf`), when it mirrors one.
+    pub mirror_of: Option<String>,
+    /// How many states its drawings have.
+    pub states: usize,
+}
+
+/// `readFace` for what the commands need: the features with their kinds, mirrors and state counts. `None` without a
+/// usable feature.
+pub fn read_features(face: &Value) -> Option<Vec<Feature>> {
+    face.get("texture").and_then(Value::as_f64).filter(|t| t.fract() == 0.0)?;
+    let mut features: Vec<Feature> = Vec::new();
+    for f in face.get("features").and_then(Value::as_arr).unwrap_or(&[]) {
+        let (Some(id), Some(kind)) = (f.get("id").and_then(Value::as_str), f.get("kind").and_then(Value::as_str)) else { continue };
+        let good_id = (1..=40).contains(&id.len()) && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+        if features.len() >= FACE_FEATURES || !FACE_KINDS.contains(&kind) || !good_id || features.iter().any(|g| g.id == id) {
+            continue;
+        }
+        let states = f.get("states").and_then(Value::as_arr).map_or(0, |s| s.len().min(FACE_STATES));
+        features.push(Feature { id: id.into(), kind: kind.into(), mirror_of: f.get("mirrorOf").and_then(Value::as_str).map(str::to_string), states });
+    }
+    // A mirror shows another feature of the same kind that is not itself a mirror.
+    let snapshot = features.clone();
+    for f in &mut features {
+        if let Some(of) = f.mirror_of.clone() {
+            let ok = snapshot.iter().find(|g| g.id == of).is_some_and(|g| g.id != f.id && g.kind == f.kind && g.mirror_of.is_none());
+            if !ok {
+                f.mirror_of = None;
+            }
+        }
+    }
+    (!features.is_empty()).then_some(features)
+}
+
+/// `drawingsOf`: the feature whose drawings `f` shows.
+pub fn drawings_of<'a>(features: &'a [Feature], f: &'a Feature) -> &'a Feature {
+    f.mirror_of.as_ref().and_then(|of| features.iter().find(|g| &g.id == of)).unwrap_or(f)
+}
+
+/// `featureValue`: one feature's values with its rest filled in: `[s, x, y, r, a, o]`.
+pub fn feature_value(features: &[Feature], f: &Feature, v: Option<&FaceValue>) -> [f64; 6] {
+    let v = v.copied().unwrap_or_default();
+    let n = drawings_of(features, f).states.max(1) as f64;
+    let num = |x: Option<f64>, d: f64| x.filter(|x| x.is_finite()).unwrap_or(d);
+    [
+        // `Math.round`
+        (num(v.s, 0.0) + 0.5).floor().clamp(0.0, n - 1.0),
+        num(v.x, 0.0).clamp(-1.0, 1.0),
+        num(v.y, 0.0).clamp(-1.0, 1.0),
+        num(v.r, 0.0).clamp(-1.0, 1.0),
+        num(v.a, 0.0).clamp(-1.0, 1.0),
+        num(v.o, if f.kind == "extra" { 0.0 } else { 1.0 }).clamp(0.0, 1.0),
+    ]
+}
+
+/// `readFaceValues`: an object's values cleaned against its face: unknown features and fields go, rest values (0) are
+/// left out, and nothing at all is `None`.
+pub fn clean_values(features: &[Feature], values: &FaceValues) -> Option<FaceValues> {
+    let mut out = FaceValues::new();
+    for f in features {
+        let Some((_, v)) = values.iter().find(|(id, _)| id == &f.id) else { continue };
+        let mut keep = FaceValue::default();
+        for key in ["s", "x", "y", "r", "a", "o"] {
+            let Some(n) = v.get(key).filter(|n| n.is_finite()) else { continue };
+            let n = match key {
+                "s" => (n + 0.5).floor().max(0.0),
+                "o" => n.clamp(0.0, 1.0),
+                _ => n.clamp(-1.0, 1.0),
+            };
+            if n != 0.0 {
+                keep.set(key, Some(n));
+            }
+        }
+        if !keep.is_empty() {
+            out.push((f.id.clone(), keep));
+        }
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// The record of cleaned values in `readFaceValues`'s order (`s, x, y, r, a, o`), as the editing commands store them.
+pub fn stored_record(values: &FaceValues) -> Value {
+    let mut out = Obj::new();
+    for (id, v) in values {
+        let mut entry = Obj::new();
+        for key in ["s", "x", "y", "r", "a", "o"] {
+            if let Some(n) = v.get(key) {
+                entry.set(key, Value::Num(n));
+            }
+        }
+        out.set(id, Value::object(entry));
+    }
+    Value::object(out)
+}
+
+// ------------------------------------------------------------ drawing the face on the stage
+
+/// No picture (a drawing a state does not have).
+pub const NO_IMAGE: u32 = u32::MAX;
+
+/// One feature's drawings as the stage draws them (`readFace`'s numbers, clamped as it clamps them).
+#[derive(Clone, Debug, Default)]
+pub struct FeatureDrawing {
+    /// Centre and size in UV units (v up), angle in degrees.
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    pub angle: f64,
+    /// Each state's `under` (an eye's white) and `over` drawing: document images or [`NO_IMAGE`].
+    pub states: Vec<[u32; 2]>,
+    /// An eye's pupil: its picture, size (a fraction of the width) and how far it moves (fractions of width and height).
+    pub pupil: Option<(u32, f64, [f64; 2])>,
+}
+
+/// A face as a figure mesh draws it (`spatialMesh.face`): the texture slot it is painted on and that texture's size in
+/// pixels, and its features.
+#[derive(Clone, Debug, Default)]
+pub struct FacePlan {
+    pub slot: usize,
+    pub size: [f64; 2],
+    pub features: Vec<Feature>,
+    pub drawn: Vec<FeatureDrawing>,
+}
+
+impl FacePlan {
+    /// The face of a mesh, its drawings turned into document images by `image` (a record and the key path of its data URL).
+    pub fn compile(face: &Value, textures: &[Value], image: &mut dyn FnMut(&Value, &[&str]) -> Option<u32>) -> Option<FacePlan> {
+        let features = read_features(face)?;
+        let slot = face.get("texture").and_then(Value::as_f64)? as usize;
+        let texture = textures.get(slot)?;
+        let size = [texture.get("width").and_then(Value::as_f64)?, texture.get("height").and_then(Value::as_f64)?];
+        let records: Vec<&Value> = face.get("features").and_then(Value::as_arr).unwrap_or(&[]).iter().collect();
+        let num = |v: Option<&Value>, d: f64| v.and_then(Value::as_f64).filter(|n| n.is_finite()).unwrap_or(d);
+        let mut drawn = Vec::new();
+        for f in &features {
+            let record = records.iter().find(|r| r.get("id").and_then(Value::as_str) == Some(f.id.as_str()))?;
+            let states = record.get("states").and_then(Value::as_arr).unwrap_or(&[]).iter().take(FACE_STATES)
+                .map(|state| [if f.kind == "eye" { image(state, &["under"]) } else { None }.unwrap_or(NO_IMAGE), image(state, &["over"]).unwrap_or(NO_IMAGE)])
+                .collect();
+            let pupil = (f.kind == "eye").then(|| record.get("pupil")).flatten().and_then(|pupil| {
+                let picture = image(record, &["pupil", "src"])?;
+                let range = pupil.get("range");
+                Some((picture, num(pupil.get("size"), 0.45).clamp(0.05, 1.5), [num(range.and_then(|r| r.item(0)).as_ref(), 0.28).clamp(0.0, 1.0), num(range.and_then(|r| r.item(1)).as_ref(), 0.2).clamp(0.0, 1.0)]))
+            });
+            drawn.push(FeatureDrawing {
+                x: num(record.get("x"), 0.5).clamp(-1.0, 2.0),
+                y: num(record.get("y"), 0.5).clamp(-1.0, 2.0),
+                w: num(record.get("w"), 0.1).clamp(0.001, 2.0),
+                h: num(record.get("h"), 0.1).clamp(0.001, 2.0),
+                angle: num(record.get("angle"), 0.0).clamp(-360.0, 360.0),
+                states,
+                pupil,
+            });
+        }
+        Some(FacePlan { slot, size, features, drawn })
+    }
+}
+
+/// A face's drawings for one pose: the document image it is painted on, and its decals in drawing order.
+#[derive(Clone, Debug, Default)]
+pub struct FaceDraw {
+    pub image: u32,
+    pub decals: Vec<Decal>,
+}
+
+/// One drawing laid over the faces that show the face's texture: `box_of` takes a texture coordinate (u, v) to the
+/// feature's box (s, t: 0..1 across, top to bottom), and `picture` takes the box to the drawing's own (`[A, B, C, D]`:
+/// `(s·A + B, t·C + D)`, the identity but for a pupil, which slides). An eye's pupil is cut to the white (`mask`, sampled
+/// in the box); an extra fades (`opacity`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Decal {
+    pub image: u32,
+    pub mask: u32,
+    pub opacity: f32,
+    pub box_of: [f64; 6],
+    pub picture: [f64; 4],
+}
+
+impl Decal {
+    /// The box coordinates of a texture coordinate.
+    pub fn at(&self, [u, v]: [f64; 2]) -> [f64; 2] {
+        let m = self.box_of;
+        [m[0] * u + m[1] * v + m[2], m[3] * u + m[4] * v + m[5]]
+    }
+}
+
+/// `composeFace`'s drawings for a pose, in drawing order, as decals: for each feature its state's drawings (an eye's
+/// white, its pupil cut to the white, then its lids), placed, turned and flipped as the composer places them; a brow
+/// raised and tilted; an extra at its opacity, and not at all when hidden.
+pub fn decals(plan: &FacePlan, values: Option<&FaceValues>) -> Vec<Decal> {
+    let [width, height] = plan.size;
+    let mut out = Vec::new();
+    for (index, f) in plan.features.iter().enumerate() {
+        let v = feature_value(&plan.features, f, values.and_then(|values| values.iter().find(|(id, _)| id == &f.id)).map(|(_, v)| v));
+        let [s, look_x, look_y, raise, tilt, opacity] = v;
+        if f.kind == "extra" && opacity <= 0.0 {
+            continue;
+        }
+        let source = drawings_of(&plan.features, f);
+        let flip = source.id != f.id;
+        let Some(drawing) = plan.features.iter().position(|g| g.id == source.id).map(|i| &plan.drawn[i]) else { continue };
+        let at = &plan.drawn[index];
+        let state = drawing.states.get(s as usize).copied().unwrap_or([NO_IMAGE; 2]);
+        let (fw, fh) = (at.w * width, at.h * height);
+        let (cos_a, sin_a) = (styk_math::cos(at.angle.to_radians()), styk_math::sin(at.angle.to_radians()));
+        let brow = (f.kind == "brow").then(|| (raise * 0.3 * fh, (tilt * 18.0).to_radians()));
+        // The composer's transform, undone: texture pixels to the box (`translate`, `rotate(-angle)`, a flip, a brow's
+        // raise and tilt, then the drawing over -fw/2..fw/2, -fh/2..fh/2).
+        let to_box = |u: f64, v: f64| -> [f64; 2] {
+            let (qx, qy) = (u * width - at.x * width, height - v * height - (1.0 - at.y) * height);
+            let (mut lx, mut ly) = (cos_a * qx - sin_a * qy, sin_a * qx + cos_a * qy);
+            if flip {
+                lx = -lx;
+            }
+            if let Some((lift, turn)) = brow {
+                let (x, y) = (lx, ly + lift);
+                let (c, s) = (styk_math::cos(turn), styk_math::sin(turn));
+                (lx, ly) = (c * x + s * y, -s * x + c * y);
+            }
+            [(lx + fw / 2.0) / fw, (ly + fh / 2.0) / fh]
+        };
+        let (o, ux, vy) = (to_box(0.0, 0.0), to_box(1.0, 0.0), to_box(0.0, 1.0));
+        let box_of = [ux[0] - o[0], vy[0] - o[0], o[0], ux[1] - o[1], vy[1] - o[1], o[1]];
+        let plain = |image: u32, opacity: f64| Decal { image, mask: NO_IMAGE, opacity: opacity as f32, box_of, picture: [1.0, 0.0, 1.0, 0.0] };
+        let [under, over] = state;
+        if f.kind == "eye" {
+            if under != NO_IMAGE {
+                out.push(plain(under, 1.0));
+                if let Some((pupil, size, range)) = drawing.pupil {
+                    // The pupil slides inside the white; a flipped eye looks the same way on screen.
+                    let lx = if flip { -look_x } else { look_x } * range[0] * fw;
+                    let ly = -look_y * range[1] * fh;
+                    let ps = size * fw;
+                    let (left, top) = (fw / 2.0 + lx - ps / 2.0, fh / 2.0 + ly - ps / 2.0);
+                    out.push(Decal { image: pupil, mask: under, opacity: 1.0, box_of, picture: [fw / ps, -left / ps, fh / ps, -top / ps] });
+                }
+            }
+            if over != NO_IMAGE {
+                out.push(plain(over, 1.0));
+            }
+        } else if over != NO_IMAGE {
+            out.push(plain(over, if f.kind == "extra" { opacity } else { 1.0 }));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn values(entries: &[(&str, FaceValue)]) -> FaceValues {
+        entries.iter().map(|(id, v)| (id.to_string(), *v)).collect()
+    }
+
+    #[test]
+    fn between_keys_states_hold_and_numbers_tween() {
+        let a = values(&[("eyeL", FaceValue { x: Some(-1.0), ..Default::default() })]);
+        let b = values(&[("eyeL", FaceValue { x: Some(1.0), ..Default::default() }), ("mouth", FaceValue { s: Some(1.0), ..Default::default() })]);
+        let mid = interpolate(Some(&a), Some(&b), 0.25).unwrap();
+        assert_eq!(mid, values(&[("eyeL", FaceValue { x: Some(-0.5), ..Default::default() })]), "the mouth holds its rest state, at rest nothing is kept");
+        let end = interpolate(Some(&a), Some(&b), 1.0).unwrap();
+        assert_eq!(end[1], ("mouth".to_string(), FaceValue { s: Some(1.0), ..Default::default() }), "at the next key its state");
+        assert_eq!(interpolate(Some(&a), Some(&b), 0.0), Some(a.clone()), "at the key itself, the key");
+        assert_eq!(interpolate(None, None, 0.5), None);
+    }
+
+    #[test]
+    fn values_are_cleaned_against_the_face() {
+        let features = vec![
+            Feature { id: "eyeL".into(), kind: "eye".into(), mirror_of: None, states: 3 },
+            Feature { id: "eyeR".into(), kind: "eye".into(), mirror_of: Some("eyeL".into()), states: 0 },
+        ];
+        let stored = values(&[("eyeR", FaceValue { s: Some(1.6), x: Some(4.0), y: Some(0.0), ..Default::default() }), ("ghost", FaceValue { s: Some(1.0), ..Default::default() })]);
+        let clean = clean_values(&features, &stored).unwrap();
+        assert_eq!(clean, values(&[("eyeR", FaceValue { s: Some(2.0), x: Some(1.0), ..Default::default() })]));
+        // A mirror counts the states of the feature it shows.
+        assert_eq!(feature_value(&features, &features[1], Some(&FaceValue { s: Some(9.0), ..Default::default() }))[0], 2.0);
+        assert_eq!(feature_value(&features, &features[0], None), [0.0, 0.0, 0.0, 0.0, 0.0, 1.0]);
+        assert!(clean_values(&features, &values(&[("eyeL", FaceValue { x: Some(0.0), ..Default::default() })])).is_none(), "rest stores nothing");
+    }
+
+    fn face_plan() -> FacePlan {
+        let features = vec![
+            Feature { id: "eyeL".into(), kind: "eye".into(), mirror_of: None, states: 2 },
+            Feature { id: "eyeR".into(), kind: "eye".into(), mirror_of: Some("eyeL".into()), states: 0 },
+            Feature { id: "blush".into(), kind: "extra".into(), mirror_of: None, states: 1 },
+        ];
+        let eye = FeatureDrawing { x: 0.25, y: 0.75, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, 2], [3, 4]], pupil: Some((5, 0.5, [0.25, 0.2])) };
+        let right = FeatureDrawing { x: 0.75, y: 0.75, w: 0.2, h: 0.1, angle: 0.0, states: Vec::new(), pupil: None };
+        let blush = FeatureDrawing { x: 0.5, y: 0.5, w: 0.5, h: 0.1, angle: 0.0, states: vec![[NO_IMAGE, 6]], pupil: None };
+        FacePlan { slot: 0, size: [100.0, 200.0], features, drawn: vec![eye, right, blush] }
+    }
+
+    #[test]
+    fn a_face_draws_its_state_as_decals_in_the_composers_order() {
+        let plan = face_plan();
+        let rest = decals(&plan, None);
+        // The left eye: white, pupil cut to the white, lids; the right eye the same drawings, flipped; the blush hidden.
+        assert_eq!(rest.iter().map(|d| (d.image, d.mask)).collect::<Vec<_>>(), vec![(1, NO_IMAGE), (5, 1), (2, NO_IMAGE), (1, NO_IMAGE), (5, 1), (2, NO_IMAGE)]);
+        // The left eye's box is centred on its place on the texture (v up), across 0..1.
+        let eye = rest[0];
+        let centre = eye.at([0.25, 0.75]);
+        assert!((centre[0] - 0.5).abs() < 1e-12 && (centre[1] - 0.5).abs() < 1e-12);
+        let corner = eye.at([0.15, 0.8]);
+        assert!(corner[0].abs() < 1e-12 && corner[1].abs() < 1e-12, "top left: {corner:?}");
+        // The right eye is the left one flipped: its left edge shows the drawing's right.
+        let right = rest[3].at([0.65, 0.75]);
+        assert!((right[0] - 1.0).abs() < 1e-12, "{right:?}");
+        // A look to the side slides the pupil the same way on screen in both eyes.
+        let looking = values(&[("eyeL", FaceValue { x: Some(1.0), ..Default::default() }), ("eyeR", FaceValue { x: Some(1.0), ..Default::default() })]);
+        let moved = decals(&plan, Some(&looking));
+        let pupil_x = |d: &Decal, u: f64| { let [s, _] = d.at([u, 0.75]); s * d.picture[0] + d.picture[1] };
+        assert!(pupil_x(&moved[1], 0.25) < pupil_x(&rest[1], 0.25), "the left pupil's drawing moves right on the texture");
+        // The second state, and the blush shown at half.
+        let shown = values(&[("eyeL", FaceValue { s: Some(1.0), ..Default::default() }), ("blush", FaceValue { o: Some(0.5), ..Default::default() })]);
+        let later = decals(&plan, Some(&shown));
+        assert_eq!((later[0].image, later.last().unwrap().image, later.last().unwrap().opacity), (3, 6, 0.5));
+    }
+}

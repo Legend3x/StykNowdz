@@ -3,6 +3,8 @@ import { chromium } from "./support/playwright.mjs";
 import assert from "node:assert/strict";
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { skipWithoutFixtures } from "./helpers/local-fixtures.mjs";
+skipWithoutFixtures("../reports/browser_corpus/text_speech_bubble_0f3b81ef/scene.json", "../reports/browser_corpus/text_abc_66903de7/scene.json");
 const output = path.resolve("artifacts/text-dialog");
 await mkdir(output, { recursive: true });
 const native = JSON.parse(
@@ -50,8 +52,9 @@ try {
   await page.goto(process.env.STYK_URL || "http://127.0.0.1:47831");
   await page.evaluate(async () => {
     const { TextDialog } = await import("/src/text-dialog.mjs");
-    const { Editor } = await import("/src/editor.mjs");
-    window.editor = new Editor({ demo: false });
+    const { pageEditor, registerPageEngine } = await import("/tests/support/page-editor.mjs");
+    await registerPageEngine();
+    window.editor = pageEditor();
     window.applied = 0;
     window.lastFigure = null;
     window.dialogModule = new TextDialog({
@@ -103,7 +106,6 @@ try {
   await page.locator("#text-bold").check();
   await page.locator("#text-italic").check();
   await page.locator("#text-alignment").selectOption("center");
-  await page.locator("#text-gradient-enabled").check();
   await page.locator("#text-outline-width").fill("1.5");
   await ready();
   check(

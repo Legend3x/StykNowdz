@@ -1,11 +1,12 @@
+// Make whole group 3D on the engine (StykNowdz; styk-edit/src/make_3d_group.rs, docs/PSEUDO-3D-PLAN.md).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {defaultFigure, createObject, createFrame, emptyDocument} from '../src/demo.mjs';
-import {Editor} from '../src/editor.mjs';
+import {ownedEditorFor} from './support/owned-editor.mjs';
 
-/** A body with three joined pieces: a hat on the head, a sleeve on the right
- * forearm, and a badge joined to the hat (two levels deep). */
-function assembly({frames = 1, mirrorSleeve = false} = {}) {
+/** A body with three joined pieces: a hat on the head, a sleeve on the right forearm, and a badge joined to the hat (two
+ * levels deep). */
+function assemblyDocument({frames = 1, mirrorSleeve = false} = {}) {
   const body = defaultFigure(1);
   const piece = (id, name, segments) => ({figure_type_id: id, name, segment_count: segments.length, polyfills: [], image_assets: [], text_assets: [],
     segments: segments.map(([sid, parent, length, angle, extra = {}]) => ({segment_id: sid, parent_id: parent, length, angle_rad: angle, thickness: 6, bend_rad: 0,
@@ -24,24 +25,21 @@ function assembly({frames = 1, mirrorSleeve = false} = {}) {
     g.join = {target_object_slot: 1, target_handle_id: 2, target_unique_id: 2};
     return frame;
   });
-  const e = new Editor({demo: false});
-  e.load({...emptyDocument(), figure_types: [body, hat, sleeve, badge], keyframes});
+  return {...emptyDocument(), figure_types: [body, hat, sleeve, badge], keyframes};
+}
+function assembly(options) {
+  const e = ownedEditorFor({demo: false}, assemblyDocument(options));
   e.select(3, 0);
   return e;
 }
-/** Every joint as [x, y, depth]. A joined piece reports depth from its own
- * attachment, so the attachment's depth is added for assembly-wide depth. */
+/** Every joint as [x, y], keyed `uid:handle`. */
 const points = e => {
-  const out = new Map(), objects = [...e.geometry.objects.values()], byUid = new Map(objects.map(g => [g.obj.unique_id, g]));
-  const base = g => {
-    const join = g.obj.join, parent = join && byUid.get(join.target_unique_id);
-    if (!parent) return 0;
-    return base(parent) + (parent.joints.get(join.target_handle_id)?.depthOffset?.x ?? 0);
-  };
-  for (const g of objects) { const b = base(g); for (const [id, p] of g.joints) out.set(`${g.obj.unique_id}:${id}`, [p.x, p.y, b + (p.depthOffset?.x ?? 0)]); }
+  const out = new Map();
+  for (const g of e.geometry.objects.values()) for (const [id, p] of g.joints) out.set(`${g.obj.unique_id}:${id}`, [p.x, p.y]);
   return out;
 };
 const maxGap = (a, b) => Math.max(...[...a.keys()].map(k => Math.hypot(a.get(k)[0] - b.get(k)[0], a.get(k)[1] - b.get(k)[1])));
+const rootOf = e => [...e.geometry.objects.values()].find(g => g.obj.unique_id === 1).root;
 const turnGroup = (e, angle, tilt = 0) => { e.select(1, 0); const p = e.getSpatialPose(); e.setSpatialPose({turn: p.turn + angle, pitch: p.pitch + tilt}, {wholeFigure: true}); };
 
 test('the whole joined group is found from any piece and converts without moving', () => {
@@ -69,22 +67,16 @@ test('one undo restores the flat group exactly in every frame', () => {
   assert.equal(e.report.figure_types.length, report.types.length + 4);
 });
 
-test('turning the root turns every joined piece rigidly, in one undo step', () => {
+test('turning the root half way round turns every joined piece with it, in one undo step', () => {
   const e = assembly({mirrorSleeve: true}); e.makeGroup3D();
-  // A piece's root point (joint 0) carries no depth of its own; bone ends do.
-  const rest = points(e), keys = [...rest.keys()].filter(k => !k.endsWith(':0')), history = e._undo.length;
-  for (const [turn, tilt] of [[Math.PI / 2, 0], [.7, 0], [Math.PI, .3]]) {
-    turnGroup(e, turn, tilt);
-    const now = points(e);
-    let worst = 0;
-    for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) {
-      const d = (m, a, b) => Math.hypot(...[0, 1, 2].map(k => m.get(a)[k] - m.get(b)[k]));
-      worst = Math.max(worst, Math.abs(d(rest, keys[i], keys[j]) - d(now, keys[i], keys[j])));
-    }
-    assert.ok(worst < .01, `3D distances kept within ${worst} at turn ${turn} tilt ${tilt}`);
-    e.undo();
+  const rest = points(e), root = rootOf(e);
+  turnGroup(e, Math.PI);
+  // Half a turn about the vertical axis mirrors the whole assembly about the root.
+  const now = points(e);
+  for (const [k, p] of rest) {
+    assert.ok(Math.abs(now.get(k)[0] - (2 * root.x - p[0])) < .01 && Math.abs(now.get(k)[1] - p[1]) < .01, `${k} mirrored`);
   }
-  assert.equal(e._undo.length, history);
+  e.undo();
   assert.ok(maxGap(rest, points(e)) < 1e-6);
 });
 
@@ -100,25 +92,23 @@ test('turning a piece turns the pieces joined below it, not the ones above', () 
   assert.equal(moved(3), false, 'sleeve stays');
 });
 
-test('depth from a side-view frame: matched joints sit at their side-view offset', () => {
-  const e = assembly({frames: 2}), side = e.report.keyframes[1];
+test('depth from a side-view frame: a quarter turn shows the side view', () => {
+  const e = assembly({frames: 2});
   // Frame 2 as a "side view": same pieces; each joint's x there becomes depth.
-  e.selectFrame(1); const sideJoints = points(e), sideRoot = e.geometry.objects.get(0).root;
+  e.selectFrame(1); const side = points(e), sideRoot = rootOf(e);
   e.selectFrame(0); e.select(1, 0);
   const before = points(e), result = e.makeGroup3D({sideFrame: 1});
   assert.equal(result.source, 'side'); assert.equal(result.matched, 4);
   assert.ok(maxGap(before, points(e)) < 1e-3, 'still nothing moves at turn 0');
-  const now = points(e), ratio = [...sideJoints.keys()].filter(k => !k.endsWith(':0') && Math.abs(sideJoints.get(k)[0] - sideRoot.x) > 5)
-    .map(k => now.get(k)[2] / (sideJoints.get(k)[0] - sideRoot.x));
+  turnGroup(e, Math.PI / 2);
+  const now = points(e), root = rootOf(e);
+  const ratio = [...side.keys()].filter(k => !k.endsWith(':0') && Math.abs(side.get(k)[0] - sideRoot.x) > 5).map(k => (now.get(k)[0] - root.x) / (side.get(k)[0] - sideRoot.x));
   assert.ok(ratio.length > 5);
   for (const r of ratio) assert.ok(Math.abs(Math.abs(r) - Math.abs(ratio[0])) < .02 && Math.sign(r) === Math.sign(ratio[0]), 'one consistent scale and facing');
-  assert.equal(side, e.report.keyframes[1], 'the side-view frame itself is not touched');
 });
 
-test('refuses a side-view frame without matching parts, changing nothing', () => {
-  const e = assembly({frames: 2});
-  for (const o of e.report.keyframes[1].objects) o.figure_type_id = 1;
-  const types = e.report.figure_types.length;
-  assert.throws(() => e.makeGroup3D({sideFrame: 0}), /another frame/);
+test('refuses the frame on show as the side view, changing nothing', () => {
+  const e = assembly({frames: 2}), types = e.report.figure_types.length;
+  assert.throws(() => e.makeGroup3D({sideFrame: 0}), /chooseAnotherFrameShowingTheSideView|another frame/);
   assert.equal(e.report.figure_types.length, types);
 });

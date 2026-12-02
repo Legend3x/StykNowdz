@@ -1,0 +1,1660 @@
+//! 3D: perspective, one-sided surfaces, figure meshes and attached movieclip
+//! meshes (docs/engine/spatial.md). The JavaScript editor is the oracle:
+//! `src/spatial-projection.mjs`, `src/pivot/surfaces.mjs`, `src/spatial-mesh.mjs`
+//! and `src/movieclip-mesh.mjs`, followed operation for operation.
+//!
+//! Evaluated positions and depths are rounded to single precision exactly where
+//! the editor stores them in `Float32Array`s, and trigonometry is V8's
+//! (`styk-math`): whether an edge-on face is culled is decided by a relative
+//! tolerance of 2e-7, so the engine must not differ in the last bits.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use styk_doc::Value;
+use styk_math::{atan2, cos, sin};
+
+use crate::doc::{Object, SpatialCamera, SpatialPose, SpatialShape, Surface};
+use crate::rig::{spatial_point, view_interpolation, SpatialFrame};
+
+/// The nearest a perspective divisor gets (`NEAR`).
+pub const NEAR: f64 = 0.05;
+const EPS: f64 = 1e-9;
+
+/// `Math.max(a, b)`: NaN when either is.
+fn js_max(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) }
+}
+
+/// `Math.sign(v)`.
+fn js_sign(v: f64) -> f64 {
+    if v.is_nan() || v == 0.0 { v } else { v.signum() }
+}
+
+/// The perspective of one pose (`projection(object, root)`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Camera {
+    pub root: [f64; 2],
+    pub k: f64,
+    pub scale: f64,
+}
+
+impl Camera {
+    /// `projection(object, root)`: none without strength or scale.
+    pub fn of(object: &Object, root: [f64; 2]) -> Option<Camera> {
+        let c = object.spatial.as_ref()?.camera?;
+        let falsy = |v: f64| v == 0.0 || v.is_nan();
+        if falsy(c.strength) || falsy(object.scale) {
+            return None;
+        }
+        Some(Camera { root: [c.center[0].unwrap_or(root[0]), c.center[1].unwrap_or(root[1])], k: c.strength / (c.distance * object.scale.abs()), scale: object.scale.abs() })
+    }
+
+    /// The divisor of a point at depth `z`.
+    fn divisor(&self, z: f64) -> f64 {
+        js_max(NEAR, 1.0 - self.k * z)
+    }
+
+    /// `unprojectSpatial(p, depth, object, root)` with this camera: the scene point at
+    /// `depth` that projects to `p`.
+    pub fn unproject(&self, p: [f64; 2], depth: f64) -> [f64; 2] {
+        let d = self.divisor(depth);
+        [self.root[0] + (p[0] - self.root[0]) * d, self.root[1] + (p[1] - self.root[1]) * d]
+    }
+
+    /// `projectSpatial(p, camera)`.
+    pub fn project(&self, p: [f64; 3]) -> [f64; 2] {
+        let d = self.divisor(p[2]);
+        [self.root[0] + (p[0] - self.root[0]) / d, self.root[1] + (p[1] - self.root[1]) / d]
+    }
+
+    /// The depth beyond which a point is behind the near plane.
+    fn near(&self) -> f64 {
+        (1.0 - NEAR) / self.k
+    }
+}
+
+/// `interpolateSpatialPose(a, b, t)`: the pose between two keys. Always has a
+/// camera; a centre a key does not set is that key's root.
+pub fn interpolate_pose(a: &Object, b: &Object, t: f64) -> SpatialPose {
+    let lerp = |x: f64, y: f64, min: f64, max: f64| js_max(min, {
+        let v = x + (y - x) * t;
+        if v.is_nan() { v } else { v.min(max) }
+    });
+    let camera = |o: &Object| {
+        let c = o.spatial.as_ref().and_then(|s| s.camera);
+        (c.map_or(0.0, |c| c.strength), c.map_or(600.0, |c| c.distance), c.and_then(|c| c.center[0]).unwrap_or(o.root[0]), c.and_then(|c| c.center[1]).unwrap_or(o.root[1]))
+    };
+    let (ca, cb) = (camera(a), camera(b));
+    let shapes = |o: &Object| o.spatial.as_ref().and_then(|s| s.shape.clone()).unwrap_or_default();
+    let (sa, sb) = (shapes(a), shapes(b));
+    let rest = SpatialShape { width: 1.0, taper: 0.0 };
+    let mut shape = BTreeMap::new();
+    for id in sa.keys().chain(sb.keys()) {
+        let (x, y) = (sa.get(id).copied().unwrap_or(rest), sb.get(id).copied().unwrap_or(rest));
+        shape.insert(*id, SpatialShape { width: lerp(x.width, y.width, 0.1, 5.0), taper: lerp(x.taper, y.taper, -0.9, 3.0) });
+    }
+    SpatialPose {
+        camera: Some(SpatialCamera {
+            strength: lerp(ca.0, cb.0, 0.0, 1.0),
+            distance: lerp(ca.1, cb.1, 10.0, 100000.0),
+            center: [Some(lerp(ca.2, cb.2, -1e7, 1e7)), Some(lerp(ca.3, cb.3, -1e7, 1e7))],
+        }),
+        shape: (!shape.is_empty()).then_some(shape),
+    }
+}
+
+/// `_stykSpatial` of a pose.
+pub fn parse_pose(v: &Value) -> Option<SpatialPose> {
+    if !v.is_object() {
+        return None;
+    }
+    let num = |v: &Value, k: &str| v.get(k).and_then(Value::as_f64);
+    let camera = v.get("camera").filter(|c| c.is_object()).map(|c| SpatialCamera {
+        strength: num(c, "strength").unwrap_or(0.0),
+        distance: num(c, "distance").unwrap_or(600.0),
+        center: [num(c, "centerX"), num(c, "centerY")],
+    });
+    let shape = match v.get("shape") {
+        Some(Value::Obj(map)) => {
+            Some(map.iter().filter_map(|(id, s)| Some((id.parse::<u32>().ok()?, SpatialShape { width: num(s, "width").unwrap_or(1.0), taper: num(s, "taper").unwrap_or(0.0) }))).collect::<BTreeMap<_, _>>())
+        }
+        _ => None,
+    };
+    Some(SpatialPose { camera, shape })
+}
+
+/// `_stykSurface` of a polygon.
+pub fn parse_surface(v: &Value) -> Option<Surface> {
+    let basis = v.get("basis")?.numbers()?;
+    if basis.len() != 3 {
+        return None;
+    }
+    Some(Surface {
+        basis: [basis[0] as u32, basis[1] as u32, basis[2] as u32],
+        back: v.get("side").and_then(Value::as_str) == Some("back"),
+        flipped: v.get("flipped") == Some(&Value::Bool(true)),
+        depth: v.get("depth").and_then(Value::numbers).map(|d| d.into_iter().map(|id| id as u32).collect()).unwrap_or_default(),
+        depth_test: v.get("depthTest") == Some(&Value::Bool(true)),
+    })
+}
+
+// ------------------------------------------------------------ surfaces
+
+/// What geometry knows about a joint of a spatial figure, beyond its position.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct JointDepth {
+    /// `depthOffset`: the joint's depth along the surface reference X, from the root.
+    pub offset: Option<[f64; 2]>,
+    /// `rawPoint`: the joint before perspective.
+    pub raw: Option<[f64; 3]>,
+}
+
+/// One evaluated surface (`surfaceEvaluation(poly, points, projected)`).
+pub struct SurfaceResult {
+    pub culled: bool,
+    pub z: f64,
+    /// One depth per point of a depth-tested face.
+    pub depth_values: Option<Vec<f64>>,
+}
+
+/// `projectSpatialFace(points, camera)`: a depth-tested face clipped against the
+/// near plane before projection. `None` when the pose has no perspective or a
+/// point has no depth; `Ok(depths)` keeps the points; `Err` replaces them.
+#[allow(clippy::type_complexity)]
+pub fn project_face(points: &[[f64; 2]], raws: &[Option<[f64; 3]>], camera: Option<&Camera>) -> Option<Result<Vec<f64>, (Vec<[f64; 2]>, Vec<f64>)>> {
+    let camera = camera?;
+    if points.is_empty() || raws.iter().any(Option::is_none) {
+        return None;
+    }
+    let raw: Vec<[f64; 3]> = raws.iter().map(|r| r.unwrap()).collect();
+    let near = camera.near();
+    if !raw.iter().any(|p| p[2] > near) {
+        return Some(Ok(raw.iter().map(|p| p[2] / (1.0 - camera.k * p[2]) / camera.scale).collect()));
+    }
+    let mut clipped: Vec<[f64; 3]> = Vec::with_capacity(raw.len() + 1);
+    for i in 0..raw.len() {
+        let (a, b) = (raw[i], raw[(i + 1) % raw.len()]);
+        let (inside, next) = (a[2] <= near, b[2] <= near);
+        if inside {
+            clipped.push(a);
+        }
+        if inside != next {
+            let t = (near - a[2]) / (b[2] - a[2]);
+            clipped.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, near]);
+        }
+    }
+    let projected = clipped.iter().map(|p| camera.project(*p)).collect();
+    let depths = clipped.iter().map(|p| p[2] / camera.divisor(p[2]) / camera.scale).collect();
+    Some(Err((projected, depths)))
+}
+
+/// `surfaceCulled(poly, points, joints, parity)`: the face looks away, or is edge-on.
+fn surface_culled(surface: &Surface, points: &[[f64; 2]], parity: f64) -> bool {
+    if points.len() < 3 {
+        return true;
+    }
+    let p = points[0];
+    let (mut area, mut extent) = (0.0f64, 0.0f64);
+    for i in 1..points.len() {
+        let (x, y) = (points[i][0] - p[0], points[i][1] - p[1]);
+        extent = js_max(extent, x * x + y * y);
+        if i + 1 < points.len() {
+            area += x * (points[i + 1][1] - p[1]) - y * (points[i + 1][0] - p[0]);
+        }
+    }
+    let facing = if surface.back { -1.0 } else { 1.0 } * if surface.flipped { -1.0 } else { 1.0 };
+    area * js_sign(parity) * facing <= extent * 2e-7
+}
+
+/// `createSurfaceEvaluation(joints)` for one face. `joint` answers a handle's
+/// position, `depth` what else is known about it; handle 0 is the root.
+pub fn evaluate_surface(
+    surface: &Surface,
+    base: f64,
+    points: &[[f64; 2]],
+    projected: Option<Vec<f64>>,
+    root: [f64; 2],
+    joint: &dyn Fn(u32) -> Option<[f64; 2]>,
+    depth: &dyn Fn(u32) -> JointDepth,
+) -> SurfaceResult {
+    let (Some(o), Some(x), Some(y)) = (joint(surface.basis[0]), joint(surface.basis[1]), joint(surface.basis[2])) else {
+        return SurfaceResult { culled: true, z: base, depth_values: None };
+    };
+    let (dx, dy) = (x[0] - o[0], x[1] - o[1]);
+    let den = dx * dx + dy * dy;
+    let parity = dx * (y[1] - o[1]) - dy * (y[0] - o[0]);
+    if let Some(mut values) = projected {
+        let mut sum = 0.0;
+        for v in values.iter_mut() {
+            sum += *v;
+            *v += base;
+        }
+        let count = if values.is_empty() { 1.0 } else { values.len() as f64 };
+        return SurfaceResult { culled: surface_culled(surface, points, parity), z: base + sum / count, depth_values: Some(values) };
+    }
+    let mut sum = 0.0;
+    let mut values = surface.depth_test.then(|| Vec::with_capacity(surface.depth.len()));
+    for &id in &surface.depth {
+        let value = match joint(id) {
+            None => 0.0,
+            Some(_) if den < 1e-16 => 0.0,
+            Some(p) => match depth(id).offset {
+                Some(offset) => ((root[0] + offset[0] - o[0]) * dx + (root[1] + offset[1] - o[1]) * dy) / den,
+                None => ((p[0] - o[0]) * dx + (p[1] - o[1]) * dy) / den,
+            },
+        };
+        sum += value;
+        if let Some(values) = &mut values {
+            values.push(base + value);
+        }
+    }
+    let z = base + if surface.depth.is_empty() { 0.0 } else { sum / surface.depth.len() as f64 };
+    SurfaceResult { culled: surface_culled(surface, points, parity), z, depth_values: values }
+}
+
+// ------------------------------------------------------------ evaluated meshes
+
+/// An evaluated mesh: the visible faces of one pose, with depth
+/// (`evaluateSpatialMeshSteps` and `buildMovieclipMeshSteps` return this record).
+#[derive(Clone, Debug, Default)]
+pub struct MeshGeometry {
+    /// Screen x and y per vertex (the mesh's own, then those a near clip added).
+    pub positions: Vec<f32>,
+    /// Depth per vertex: larger is nearer.
+    pub depth: Vec<f32>,
+    /// Three vertex indices per visible face, in the order they are drawn:
+    /// definition order within each painter-order bucket ([`MeshGeometry::split`]).
+    pub triangles: Vec<u32>,
+    /// Palette index per visible face.
+    pub materials: Vec<u16>,
+    /// Painter depth per visible face.
+    pub z: Vec<f32>,
+    /// The palette as this pose draws it (the object's colour override applied).
+    pub colors: Vec<[u8; 3]>,
+    /// Bounds of the visible faces (x0, y0, x1, y1), if any face is visible.
+    pub bounds: Option<[f32; 4]>,
+    pub z_min: f32,
+    pub z_max: f32,
+    /// A textured mesh's (StykNowdz): each visible face's corner texture coordinates (six numbers, v up), the picture it
+    /// shows (an index into the document's images, or [`NO_IMAGE`] for its colour), and each vertex's perspective divisor
+    /// (1 without a camera). Empty for a mesh without textures.
+    pub uvs: Vec<f32>,
+    pub images: Vec<u32>,
+    /// A toon mesh's (StykNowdz): the first shadow colour (faces at or past it are in shadow) and the shadow strength,
+    /// which darkens a textured face in shadow as the shadow of white.
+    pub shadow: Option<(u16, f32)>,
+    /// A 2D face (StykNowdz): the document image it is painted on and its drawings for this pose.
+    pub face: Option<Arc<crate::face::FaceDraw>>,
+    pub w: Vec<f32>,
+}
+
+/// [`MeshGeometry::images`] of a face drawn in its colour.
+pub const NO_IMAGE: u32 = u32::MAX;
+
+/// One painter-order drawable of a mesh (`spatialMeshDrawables`): faces
+/// `faces.0..faces.1` of [`MeshGeometry::triangles`], drawn at `z`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MeshDrawable {
+    pub index: u32,
+    pub faces: (u32, u32),
+    pub z: f64,
+}
+
+impl MeshGeometry {
+    pub fn count(&self) -> usize {
+        self.materials.len()
+    }
+
+    /// `spatialMeshDrawables(mesh, owner, others)`: the other visible primitives
+    /// of the figure split the faces where per-face painter order would place
+    /// them; a face tied with a level goes below it. Faces are regrouped by
+    /// bucket, keeping their order within each.
+    pub fn split(&mut self, others: &[f64]) -> Vec<MeshDrawable> {
+        let count = self.count();
+        if count == 0 {
+            return Vec::new();
+        }
+        let mut levels: Vec<f64> = others.iter().copied().filter(|v| v.is_finite()).collect();
+        levels.sort_by(|a, b| a.total_cmp(b));
+        levels.dedup();
+        if levels.is_empty() || (self.z_max as f64) < levels[0] {
+            let z = if levels.is_empty() { self.z_min as f64 } else { levels[0] };
+            return vec![MeshDrawable { index: 0, faces: (0, count as u32), z }];
+        }
+        let bucket: Vec<u32> = self.z.iter().map(|&value| levels.partition_point(|&level| level < value as f64) as u32).collect();
+        let mut sizes = vec![0u32; levels.len() + 1];
+        for &b in &bucket {
+            sizes[b as usize] += 1;
+        }
+        let mut starts = vec![0u32; levels.len() + 2];
+        for k in 0..=levels.len() {
+            starts[k + 1] = starts[k] + sizes[k];
+        }
+        let mut next = starts.clone();
+        let mut triangles = vec![0u32; count * 3];
+        let mut materials = vec![0u16; count];
+        let mut z = vec![0f32; count];
+        let textured = !self.images.is_empty();
+        let (mut uvs, mut images) = if textured { (vec![0f32; count * 6], vec![NO_IMAGE; count]) } else { (Vec::new(), Vec::new()) };
+        for t in 0..count {
+            let at = next[bucket[t] as usize] as usize;
+            next[bucket[t] as usize] += 1;
+            triangles[at * 3..at * 3 + 3].copy_from_slice(&self.triangles[t * 3..t * 3 + 3]);
+            materials[at] = self.materials[t];
+            z[at] = self.z[t];
+            if textured {
+                uvs[at * 6..at * 6 + 6].copy_from_slice(&self.uvs[t * 6..t * 6 + 6]);
+                images[at] = self.images[t];
+            }
+        }
+        self.triangles = triangles;
+        self.materials = materials;
+        self.z = z;
+        if textured {
+            self.uvs = uvs;
+            self.images = images;
+        }
+        (0..=levels.len())
+            .filter(|&k| sizes[k] > 0)
+            .map(|k| MeshDrawable { index: k as u32, faces: (starts[k], starts[k + 1]), z: if k < levels.len() { levels[k] } else { self.z_max as f64 } })
+            .collect()
+    }
+}
+
+/// Collects visible faces and the bounds and depth range of their vertices.
+struct Faces {
+    positions: Vec<f32>,
+    depth: Vec<f32>,
+    triangles: Vec<u32>,
+    materials: Vec<u16>,
+    z: Vec<f32>,
+    bounds: [f32; 4],
+    range: [f32; 2],
+    /// A textured mesh's per-face texture coordinates and pictures, and per-vertex perspective divisors
+    /// ([`MeshGeometry::uvs`]); `None` without textures.
+    texture: Option<(Vec<f32>, Vec<u32>, Vec<f32>)>,
+}
+
+impl Faces {
+    fn new(positions: Vec<f32>, depth: Vec<f32>, triangles: usize) -> Faces {
+        Faces {
+            positions,
+            depth,
+            triangles: Vec::with_capacity(triangles * 3),
+            materials: Vec::with_capacity(triangles),
+            z: Vec::with_capacity(triangles),
+            bounds: [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY],
+            range: [f32::INFINITY, f32::NEG_INFINITY],
+            texture: None,
+        }
+    }
+
+    /// Faces of a textured mesh, its vertices' perspective divisors `w`.
+    fn textured(mut self, w: Vec<f32>, triangles: usize) -> Faces {
+        self.texture = Some((Vec::with_capacity(triangles * 6), Vec::with_capacity(triangles), w));
+        self
+    }
+
+    /// The texture coordinates and picture of the face just pushed (ignored without textures).
+    fn texture(&mut self, uv: [f32; 6], image: u32) {
+        if let Some((uvs, images, _)) = self.texture.as_mut() {
+            uvs.extend_from_slice(&uv);
+            images.push(image);
+        }
+    }
+
+    fn include(&mut self, v: usize) {
+        let (x, y, d) = (self.positions[v * 2], self.positions[v * 2 + 1], self.depth[v]);
+        if x < self.bounds[0] {
+            self.bounds[0] = x;
+        }
+        if x > self.bounds[2] {
+            self.bounds[2] = x;
+        }
+        if y < self.bounds[1] {
+            self.bounds[1] = y;
+        }
+        if y > self.bounds[3] {
+            self.bounds[3] = y;
+        }
+        if d < self.range[0] {
+            self.range[0] = d;
+        }
+        if d > self.range[1] {
+            self.range[1] = d;
+        }
+    }
+
+    fn push(&mut self, a: u32, b: u32, c: u32, material: u16, z: f64) {
+        self.triangles.extend_from_slice(&[a, b, c]);
+        self.materials.push(material);
+        self.z.push(z as f32);
+    }
+
+    /// A vertex's perspective divisor (1 for an untextured mesh).
+    fn divisor(&self, v: usize) -> f64 {
+        self.texture.as_ref().and_then(|(_, _, w)| w.get(v)).map_or(1.0, |&w| w as f64)
+    }
+
+    /// Adds a projected vertex a near clip produced, its perspective divisor `w`.
+    fn vertex(&mut self, x: f64, y: f64, d: f64, w: f64) -> u32 {
+        self.positions.push(x as f32);
+        self.positions.push(y as f32);
+        self.depth.push(d as f32);
+        if let Some((_, _, divisors)) = self.texture.as_mut() {
+            divisors.push(w as f32);
+        }
+        let at = self.depth.len() - 1;
+        self.include(at);
+        at as u32
+    }
+
+    fn finish(self, colors: Vec<[u8; 3]>) -> MeshGeometry {
+        let visible = !self.materials.is_empty() && self.bounds[0] <= self.bounds[2];
+        let (uvs, images, w) = self.texture.unwrap_or_default();
+        MeshGeometry {
+            uvs,
+            images,
+            w,
+            positions: self.positions,
+            depth: self.depth,
+            triangles: self.triangles,
+            materials: self.materials,
+            z: self.z,
+            colors,
+            shadow: None,
+            face: None,
+            bounds: visible.then_some(self.bounds),
+            z_min: self.range[0],
+            z_max: self.range[1],
+        }
+    }
+}
+
+/// A triangle crossing the near plane, clipped before projection: its corners
+/// (X, Y, Z before perspective) in order.
+fn clip_near(raw: &[f64], [a, b, c]: [usize; 3], near: f64) -> Vec<[f64; 3]> {
+    let mut clipped = Vec::with_capacity(4);
+    for (p, q) in [(a, b), (b, c), (c, a)] {
+        let (pz, qz) = (raw[p * 3 + 2], raw[q * 3 + 2]);
+        let (inside, next) = (pz <= near, qz <= near);
+        if inside {
+            clipped.push([raw[p * 3], raw[p * 3 + 1], pz]);
+        }
+        if inside != next {
+            let s = (near - pz) / (qz - pz);
+            clipped.push([raw[p * 3] + (raw[q * 3] - raw[p * 3]) * s, raw[p * 3 + 1] + (raw[q * 3 + 1] - raw[p * 3 + 1]) * s, near]);
+        }
+    }
+    clipped
+}
+
+/// [`clip_near`] with each corner's texture coordinates `uv` (corners a, b, c): those of the clipped polygon's corners,
+/// blended along the edges a cut lies on.
+fn clip_near_uv(raw: &[f64], [a, b, c]: [usize; 3], uv: [[f64; 2]; 3], near: f64) -> Vec<[f64; 2]> {
+    let mut clipped = Vec::with_capacity(4);
+    let corner = |v: usize| if v == a { uv[0] } else if v == b { uv[1] } else { uv[2] };
+    for (p, q) in [(a, b), (b, c), (c, a)] {
+        let (pz, qz) = (raw[p * 3 + 2], raw[q * 3 + 2]);
+        let (inside, next) = (pz <= near, qz <= near);
+        if inside {
+            clipped.push(corner(p));
+        }
+        if inside != next {
+            let s = (near - pz) / (qz - pz);
+            let (from, to) = (corner(p), corner(q));
+            clipped.push([from[0] + (to[0] - from[0]) * s, from[1] + (to[1] - from[1]) * s]);
+        }
+    }
+    clipped
+}
+
+// ------------------------------------------------------------ figure meshes
+
+/// Whether a figure's swap sets change at keys instead of tweening (StykNowdz): those of a model 3D Nowdz made, which keeps
+/// its source in `_styk.modelSource`. Other pose choices (expressions drawn as segments) grow and shrink between keys.
+pub fn swaps_snap(styk: &Value) -> bool {
+    styk.get("modelSource").is_some_and(|source| !matches!(source, Value::Null))
+}
+
+/// A figure's mesh (`_styk.spatialMesh`) compiled against its joints
+/// (`spatialMeshPlan`): vertex slots hold bone ordinals, `bones[ordinal]` is
+/// the segment index.
+#[derive(Clone, Debug, Default)]
+pub struct MeshPlan {
+    pub vertices: usize,
+    pub triangles: usize,
+    /// Bind-space x, y, z per vertex.
+    pub positions: Vec<f64>,
+    /// Four slots per vertex: a bone ordinal, packed to the front.
+    pub slots: Vec<u32>,
+    pub weights: Vec<f64>,
+    /// Bones bound per vertex (1 to 4).
+    pub counts: Vec<u8>,
+    pub bones: Vec<u32>,
+    pub indices: Vec<u32>,
+    pub materials: Vec<u16>,
+    /// The definition's palette.
+    pub palette: Vec<[u8; 3]>,
+    /// Origin, X and Y reference joints (handle ids).
+    pub basis: [u32; 3],
+    /// `z`: the depth-order offset of every face.
+    pub base: f64,
+    /// 0, 4 or 8 view targets per view-corrected vertex.
+    pub views: usize,
+    /// Per vertex: its row in `view_points`, or `u32::MAX`.
+    pub view_slot: Vec<u32>,
+    pub view_points: Vec<f64>,
+    /// A textured mesh's (StykNowdz, `textures`, `uvs`, `textureIndex`): each triangle corner's texture coordinates (six
+    /// numbers, v up) and each triangle's texture slot (-1 for its colour). Empty for a mesh without a textured triangle.
+    pub uvs: Vec<f32>,
+    pub texture_slots: Vec<i16>,
+    /// The document image each texture slot shows ([`NO_IMAGE`] for one that is no picture), set where the document is
+    /// loaded ([`crate::load`]).
+    pub texture_images: Vec<u32>,
+    /// `skinning: 'linear'` (StykNowdz, Preserve Volume off): points between bones average where each bone puts them.
+    pub linear: bool,
+    /// Toon (cel) shading (StykNowdz `toon`): faces turned from a view-space light take their colour's shadow.
+    pub toon: Option<ToonPlan>,
+    /// Custom shading normals (StykNowdz `normals`, toon meshes only): a unit normal per vertex in figure space, and
+    /// whether the vertex has one (otherwise its faces' smooth normal shades it).
+    pub normals: Option<(Vec<f64>, Vec<bool>)>,
+    /// A 2D face painted on one of the mesh's textures (StykNowdz `face`; [`crate::face`]), set where the document is
+    /// loaded with its drawings as document images.
+    pub face: Option<Arc<crate::face::FacePlan>>,
+}
+
+/// `toonPlan` (StykNowdz src/spatial-mesh.mjs): the light as a unit vector, the lit/shadow cut-off, the shadow
+/// strength, and the triangles drawn without shadows (`flat` groups, such as ink outlines).
+#[derive(Clone, Debug, Default)]
+pub struct ToonPlan {
+    pub light: [f64; 3],
+    pub threshold: f64,
+    pub strength: f64,
+    pub flat: Vec<bool>,
+}
+
+impl ToonPlan {
+    fn compile(mesh: &Value, triangles: usize) -> Option<ToonPlan> {
+        let toon = mesh.get("toon")?;
+        let light = toon.get("light")?.numbers()?;
+        if light.len() != 3 {
+            return None;
+        }
+        let len = styk_math::norm(&light);
+        let mut flat = vec![false; triangles];
+        let groups: Vec<Value> = mesh.get("groups").and_then(Value::elements).map(|g| g.into_iter().collect()).unwrap_or_default();
+        for g in toon.get("flat").and_then(Value::numbers).unwrap_or_default() {
+            let Some(group) = groups.get(g as usize) else { continue };
+            let start = group.get("start").and_then(Value::as_f64).unwrap_or(0.0) as usize;
+            let count = group.get("count").and_then(Value::as_f64).unwrap_or(0.0) as usize;
+            flat[start.min(triangles)..(start + count).min(triangles)].fill(true);
+        }
+        Some(ToonPlan {
+            light: [light[0] / len, light[1] / len, light[2] / len],
+            threshold: toon.get("threshold").and_then(Value::as_f64)?,
+            strength: toon.get("strength").and_then(Value::as_f64)?,
+            flat,
+        })
+    }
+}
+
+/// `customNormals`: the unit custom normals of a toon mesh, or none when it has none (zero entries are skipped).
+fn custom_normals(mesh: &Value, vertices: usize) -> Option<(Vec<f64>, Vec<bool>)> {
+    let normals = mesh.get("normals")?.numbers()?;
+    if normals.len() != vertices * 3 {
+        return None;
+    }
+    let (mut out, mut has) = (vec![0.0; vertices * 3], vec![false; vertices]);
+    for v in 0..vertices {
+        let (x, y, z) = (normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2]);
+        let l = styk_math::norm(&[x, y, z]);
+        if l > 1e-6 {
+            out[v * 3..v * 3 + 3].copy_from_slice(&[x / l, y / l, z / l]);
+            has[v] = true;
+        }
+    }
+    has.iter().any(|&h| h).then_some((out, has))
+}
+
+/// `shadowColor` (src/toon-shading.mjs): a colour's toon shadow for a strength 0..1, darker with blue kept a little
+/// more than red and green, as painted anime shadows are.
+pub fn shadow_color(rgb: [u8; 3], strength: f64) -> [u8; 3] {
+    let s = strength.clamp(0.0, 1.0);
+    let keep = [1.0 - s, 1.0 - s * 0.92, 1.0 - s * 0.6];
+    // `Math.round` of a non-negative value.
+    std::array::from_fn(|k| (rgb[k] as f64 * keep[k] + 0.5).floor().clamp(0.0, 255.0) as u8)
+}
+
+impl MeshPlan {
+    /// Reads and compiles `_styk.spatialMesh`. `index_of` maps a joint handle to
+    /// its segment index. Returns the reason when the mesh cannot be evaluated
+    /// (the editor rejects such a file when it loads).
+    pub fn compile(mesh: &Value, index_of: &dyn Fn(u32) -> Option<u32>) -> Result<MeshPlan, String> {
+        let numbers = |key: &str| mesh.get(key).and_then(Value::numbers).ok_or_else(|| format!("a 3D mesh needs `{key}`"));
+        let positions = numbers("positions")?;
+        let (bones, weights, indices, materials, basis) = (numbers("bones")?, numbers("weights")?, numbers("indices")?, numbers("materials")?, numbers("basis")?);
+        let vertices = positions.len() / 3;
+        if positions.len() % 3 != 0 || vertices < 3 || bones.len() != vertices * 4 || weights.len() != vertices * 4 {
+            return Err("a 3D mesh needs xyz positions and four bindings per vertex".into());
+        }
+        let triangles = indices.len() / 3;
+        if indices.len() % 3 != 0 || triangles == 0 || materials.len() != triangles || basis.len() != 3 {
+            return Err("a 3D mesh needs triangles, one colour each, and three reference joints".into());
+        }
+        if indices.iter().any(|&i| i < 0.0 || i as usize >= vertices) {
+            return Err("3D mesh triangles must reference existing vertices".into());
+        }
+        let palette: Vec<[u8; 3]> = mesh
+            .get("colors")
+            .and_then(Value::elements)
+            .map(|colors| colors.iter().filter_map(|c| c.numbers().filter(|c| c.len() == 3).map(|c| [c[0] as u8, c[1] as u8, c[2] as u8])).collect())
+            .unwrap_or_default();
+        if palette.is_empty() || materials.iter().any(|&m| m < 0.0 || m as usize >= palette.len()) {
+            return Err("each 3D mesh triangle needs a colour".into());
+        }
+        let mut ordinals: std::collections::HashMap<u32, u32> = std::collections::HashMap::new();
+        let mut order: Vec<u32> = Vec::new();
+        let mut slots = vec![u32::MAX; vertices * 4];
+        let mut packed = vec![0.0; vertices * 4];
+        let mut counts = vec![0u8; vertices];
+        for v in 0..vertices {
+            for k in 0..4 {
+                let bone = bones[v * 4 + k] as u32;
+                if bone == 0 {
+                    continue;
+                }
+                let index = index_of(bone).ok_or("a 3D mesh references a missing bone")?;
+                let ordinal = *ordinals.entry(index).or_insert_with(|| {
+                    order.push(index);
+                    order.len() as u32 - 1
+                });
+                let at = v * 4 + counts[v] as usize;
+                slots[at] = ordinal;
+                packed[at] = weights[v * 4 + k];
+                counts[v] += 1;
+            }
+            if counts[v] == 0 {
+                return Err("every 3D mesh vertex needs a bone".into());
+            }
+        }
+        let views = mesh.get("views").and_then(Value::as_f64).unwrap_or(0.0) as usize;
+        let view_vertices = mesh.get("viewVertices").and_then(Value::numbers).unwrap_or_default();
+        let view_points = mesh.get("viewPoints").and_then(Value::numbers).unwrap_or_default();
+        let mut view_slot = vec![u32::MAX; vertices];
+        if views != 0 {
+            if ![4, 8].contains(&views) || view_points.len() != view_vertices.len() * views * 3 {
+                return Err("view-corrected mesh vertices need four or eight positions each".into());
+            }
+            for (i, &v) in view_vertices.iter().enumerate() {
+                *view_slot.get_mut(v as usize).ok_or("view-corrected vertices must exist")? = i as u32;
+            }
+        }
+        // Textures (StykNowdz): kept only when a triangle shows one; the validator has checked their sizes.
+        let texture_index = mesh.get("textureIndex").and_then(Value::numbers).unwrap_or_default();
+        let uvs = mesh.get("uvs").and_then(Value::numbers).unwrap_or_default();
+        let textured = texture_index.len() == triangles && uvs.len() == triangles * 6 && texture_index.iter().any(|&i| i >= 0.0);
+        let (uvs, texture_slots) = if textured {
+            (uvs.into_iter().map(|v| v as f32).collect(), texture_index.into_iter().map(|i| if i >= 0.0 && i < 16.0 { i as i16 } else { -1 }).collect())
+        } else {
+            (Vec::new(), Vec::new())
+        };
+        Ok(MeshPlan {
+            linear: mesh.get("skinning").and_then(Value::as_str) == Some("linear"),
+            toon: ToonPlan::compile(mesh, triangles),
+            normals: if mesh.get("toon").is_some() { custom_normals(mesh, vertices) } else { None },
+            face: None,
+            uvs,
+            texture_slots,
+            texture_images: Vec::new(),
+            vertices,
+            triangles,
+            positions,
+            slots,
+            weights: packed,
+            counts,
+            bones: order,
+            indices: indices.into_iter().map(|i| i as u32).collect(),
+            materials: materials.into_iter().map(|m| m as u16).collect(),
+            palette,
+            basis: [basis[0] as u32, basis[1] as u32, basis[2] as u32],
+            base: mesh.get("z").and_then(Value::as_f64).unwrap_or(0.0),
+            views,
+            view_slot,
+            view_points,
+        })
+    }
+}
+
+/// Per-pose values of one bone, as `boneValues` lays them out.
+#[derive(Clone, Copy)]
+struct Bone {
+    q: [f64; 4],
+    t: [f64; 3],
+    origin: [f64; 3],
+    axis: [f64; 3],
+    stretch: f64,
+    choice: Option<f64>,
+    shape: Option<SpatialShape>,
+    rest_length: f64,
+    dual: [f64; 4],
+    stretched: bool,
+    /// `spatialViewInterpolation` for the mesh's view count.
+    view: (usize, usize, f64, f64, f64, f64),
+}
+
+impl Bone {
+    fn of(f: &SpatialFrame, views: usize) -> Bone {
+        Bone {
+            q: f.q,
+            t: f.t,
+            origin: f.origin,
+            axis: f.axis,
+            stretch: f.stretch,
+            choice: f.choice_scale,
+            shape: f.shape,
+            rest_length: f.rest_length,
+            dual: f.dual,
+            stretched: (f.stretch - 1.0).abs() > EPS,
+            view: if views != 0 { view_interpolation(f, views) } else { (0, 0, 0.0, 1.0, 0.0, 0.0) },
+        }
+    }
+
+    /// `framePoint`: `spatialPoint(frame, [x, y, z])` from the cached values, in the same order.
+    fn point(&self, p: [f64; 3]) -> [f64; 3] {
+        let [x, y, z] = self.bind(p);
+        let [qx, qy, qz, qw] = self.q;
+        let (tx, ty, tz) = (2.0 * (qy * z - qz * y), 2.0 * (qz * x - qx * z), 2.0 * (qx * y - qy * x));
+        [x + qw * tx + qy * tz - qz * ty + self.t[0], y + qw * ty + qz * tx - qx * tz + self.t[1], z + qw * tz + qx * ty - qy * tx + self.t[2]]
+    }
+
+    /// `bindPoint`: the bone's part proportions, pose-choice scale and stretch, still in bind space (before its rotation
+    /// and move).
+    fn bind(&self, [x0, y0, z0]: [f64; 3]) -> [f64; 3] {
+        let (mut x, mut y, mut z) = (x0, y0, z0);
+        let [ox, oy, oz] = self.origin;
+        let [ax, ay, az] = self.axis;
+        if let Some(shape) = self.shape {
+            let (rx, ry, rz) = (x0 - ox, y0 - oy, z0 - oz);
+            let d = rx * ax + ry * ay + rz * az;
+            let u = (d / self.rest_length).clamp(0.0, 1.0);
+            let amount = shape.width * (1.0 + shape.taper * u * u * (3.0 - 2.0 * u)) - 1.0;
+            x = x0 + (rx - d * ax) * amount;
+            y = y0 + (ry - d * ay) * amount;
+            z = z0 + (rz - d * az) * amount;
+        }
+        if let Some(choice) = self.choice {
+            x = ox + (x - ox) * choice;
+            y = oy + (y - oy) * choice;
+            z = oz + (z - oz) * choice;
+        } else if self.stretched {
+            let s = self.stretch;
+            let d = (x0 - ox) * ax + (y0 - oy) * ay + (z0 - oz) * az;
+            x += d * (s - 1.0) * ax;
+            y += d * (s - 1.0) * ay;
+            z += d * (s - 1.0) * az;
+        }
+        [x, y, z]
+    }
+
+    /// Whether [`Bone::bind`] moves a point at all.
+    fn deforms(&self) -> bool {
+        self.shape.is_some() || self.choice.is_some() || self.stretched
+    }
+}
+
+/// `blendedVertex`: a vertex bound to several bones (StykNowdz, src/skinning.mjs). By default dual quaternions, scale
+/// separated: each bone's part proportions, pose-choice scale and stretch are applied in bind space and blended by
+/// weight, then the blended dual quaternion moves the point, so a stretched, twisted limb keeps its thickness. A mesh
+/// with `skinning: 'linear'` (Preserve Volume off) averages the point as each bone moves it instead.
+fn blended(plan: &MeshPlan, bones: &[Bone], v: usize, [px, py, pz]: [f64; 3]) -> [f64; 3] {
+    let count = plan.counts[v] as usize;
+    let base = v * 4;
+    if plan.linear {
+        let (mut sx, mut sy, mut sz, mut total) = (0.0, 0.0, 0.0, 0.0);
+        for k in 0..count {
+            let p = bones[plan.slots[base + k] as usize].point([px, py, pz]);
+            let weight = plan.weights[base + k];
+            sx += p[0] * weight;
+            sy += p[1] * weight;
+            sz += p[2] * weight;
+            total += weight;
+        }
+        return [sx / total, sy / total, sz / total];
+    }
+    let first = &bones[plan.slots[base] as usize];
+    let (mut x, mut y, mut z, mut w, mut dx, mut dy, mut dz, mut dw) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+    let (mut ox, mut oy, mut oz) = (0.0, 0.0, 0.0);
+    for k in 0..count {
+        let b = &bones[plan.slots[base + k] as usize];
+        let own = plan.weights[base + k];
+        let facing = b.q[0] * first.q[0] + b.q[1] * first.q[1] + b.q[2] * first.q[2] + b.q[3] * first.q[3];
+        let weight = own * if facing < 0.0 { -1.0 } else { 1.0 };
+        x += b.q[0] * weight;
+        y += b.q[1] * weight;
+        z += b.q[2] * weight;
+        w += b.q[3] * weight;
+        dx += b.dual[0] * weight;
+        dy += b.dual[1] * weight;
+        dz += b.dual[2] * weight;
+        dw += b.dual[3] * weight;
+        if b.deforms() {
+            let [bx, by, bz] = b.bind([px, py, pz]);
+            ox += (bx - px) * own;
+            oy += (by - py) * own;
+            oz += (bz - pz) * own;
+        }
+    }
+    move_by_dual([x, y, z, w], [dx, dy, dz, dw], [px + ox, py + oy, pz + oz])
+}
+
+/// The blended rotation of a vertex bound to several bones (`blendedVertex`'s `rotation`): the weighted quaternions,
+/// each turned to agree with the first, normalised. Custom normals turn by it.
+fn blended_rotation(plan: &MeshPlan, bones: &[Bone], v: usize) -> [f64; 4] {
+    let base = v * 4;
+    let first = bones[plan.slots[base] as usize].q;
+    let mut q = [0.0; 4];
+    for k in 0..plan.counts[v] as usize {
+        let b = &bones[plan.slots[base + k] as usize];
+        let facing = b.q[0] * first[0] + b.q[1] * first[1] + b.q[2] * first[2] + b.q[3] * first[3];
+        let weight = plan.weights[base + k] * if facing < 0.0 { -1.0 } else { 1.0 };
+        for i in 0..4 {
+            q[i] += b.q[i] * weight;
+        }
+    }
+    let norm = styk_math::norm(&q);
+    q.map(|v| v / norm)
+}
+
+/// `moveByDual` (src/skinning.mjs): a point moved by a blended dual quaternion of any length (normalising divides by
+/// the total weight).
+pub(crate) fn move_by_dual([x, y, z, w]: [f64; 4], [dx, dy, dz, dw]: [f64; 4], [a, b, c]: [f64; 3]) -> [f64; 3] {
+    let norm = styk_math::norm(&[x, y, z, w]);
+    let (x, y, z, w, dx, dy, dz, dw) = (x / norm, y / norm, z / norm, w / norm, dx / norm, dy / norm, dz / norm, dw / norm);
+    let (tx, ty, tz) = (2.0 * (y * c - z * b), 2.0 * (z * a - x * c), 2.0 * (x * b - y * a));
+    [
+        a + w * tx + y * tz - z * ty + 2.0 * (-dw * x + dx * w - dy * z + dz * y),
+        b + w * ty + z * tx - x * tz + 2.0 * (-dw * y + dx * z + dy * w - dz * x),
+        c + w * tz + x * ty - y * tx + 2.0 * (-dw * z - dx * y + dy * x + dz * w),
+    ]
+}
+
+/// What a pose gives a figure mesh besides its bone frames.
+pub struct MeshContext<'a> {
+    pub root: [f64; 2],
+    pub scale: f64,
+    pub figure_angle: f64,
+    pub mirror: bool,
+    pub camera: Option<Camera>,
+    /// A handle's position (0 is the root).
+    pub joint: &'a dyn Fn(u32) -> Option<[f64; 2]>,
+    /// The palette as this pose draws it.
+    pub colors: Vec<[u8; 3]>,
+    /// The pose's 2D face values (StykNowdz `_stykFace`), for a mesh with a face.
+    pub face: Option<&'a crate::face::FaceValues>,
+    /// The whole figure's squash and stretch on screen (StykNowdz `_stykSquash`), before perspective.
+    pub squash: Option<crate::squash::SquashMap>,
+}
+
+/// `evaluateSpatialMeshSteps(plan, frames, context)`: skins and projects the
+/// vertices, then keeps the faces that look at the viewer, clipped against the
+/// near plane. `frame(i)` is the spatial frame of segment `i`. `None` when a
+/// bone was not evaluated.
+pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, context: MeshContext<'_>) -> Option<MeshGeometry> {
+    let MeshContext { root, scale, figure_angle, mirror, camera, joint, colors, face, squash } = context;
+    let bones: Vec<Bone> = plan.bones.iter().map(|&i| frame(i as usize).map(|f| Bone::of(&f, plan.views))).collect::<Option<_>>()?;
+    let (o, bx, by) = (joint(plan.basis[0]), joint(plan.basis[1]), joint(plan.basis[2]));
+    let n = plan.vertices;
+    let (cs, sn) = (cos(figure_angle), sin(figure_angle));
+    let sign = if mirror { -1.0 } else { 1.0 };
+    let base = plan.base;
+    let near = camera.map_or(f64::INFINITY, |c| c.near());
+    let stride = plan.views * 3;
+    let mut positions = vec![0f32; n * 2];
+    let mut depth = vec![0f32; n];
+    let mut raw = if camera.is_some() { vec![0f64; n * 3] } else { Vec::new() };
+    // A textured mesh keeps each vertex's perspective divisor, so its pictures are sampled with perspective.
+    let textured = !plan.texture_slots.is_empty();
+    let mut divisors = if textured { vec![1f32; n] } else { Vec::new() };
+    let (dx, dy) = match (bx, o) {
+        (Some(bx), Some(o)) => (bx[0] - o[0], bx[1] - o[1]),
+        _ => (0.0, 0.0),
+    };
+    let den = dx * dx + dy * dy;
+    let flat = o.filter(|_| den >= 1e-16);
+    // Toon shading (StykNowdz): each point in view space (the figure's turn and mirror, unscaled), and custom normals
+    // turned with each point's (blended) bone rotation, then the figure's.
+    let toon = plan.toon.as_ref();
+    let custom = plan.normals.as_ref().filter(|_| toon.is_some());
+    let mut view = if toon.is_some() { vec![0f64; n * 3] } else { Vec::new() };
+    let mut custom_view = if custom.is_some() { vec![0f64; n * 3] } else { Vec::new() };
+    for v in 0..n {
+        let (mut px, mut py, mut pz) = (plan.positions[v * 3], plan.positions[v * 3 + 1], plan.positions[v * 3 + 2]);
+        let point = if plan.counts[v] == 1 {
+            let bone = &bones[plan.slots[v * 4] as usize];
+            let view = plan.view_slot[v];
+            if view != u32::MAX {
+                let (index, next, t, cos, sin, k) = bone.view;
+                let (a, c) = (view as usize * stride + index * 3, view as usize * stride + next * 3);
+                let views = &plan.view_points;
+                let (x, y, z) = (views[a] + (views[c] - views[a]) * t, views[a + 1] + (views[c + 1] - views[a + 1]) * t, views[a + 2] + (views[c + 2] - views[a + 2]) * t);
+                px += (bone.origin[0] + x * cos - z * sin - px) * k;
+                py += (bone.origin[1] + y - py) * k;
+                pz += (bone.origin[2] + x * sin + z * cos - pz) * k;
+            }
+            bone.point([px, py, pz])
+        } else {
+            blended(plan, &bones, v, [px, py, pz])
+        };
+        if toon.is_some() {
+            view[v * 3] = point[0] * cs - point[1] * sign * sn;
+            view[v * 3 + 1] = point[0] * sn + point[1] * sign * cs;
+            view[v * 3 + 2] = point[2];
+        }
+        if let Some((normals, _)) = custom.filter(|(_, has)| has[v]) {
+            let q = if plan.counts[v] == 1 { bones[plan.slots[v * 4] as usize].q } else { blended_rotation(plan, &bones, v) };
+            let [nx, ny, nz] = crate::rig::quat_rotate(q, [normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2]]);
+            custom_view[v * 3] = nx * cs - ny * sign * sn;
+            custom_view[v * 3 + 1] = nx * sn + ny * sign * cs;
+            custom_view[v * 3 + 2] = nz;
+        }
+        let [x, y] = {
+            let flat = [root[0] + (point[0] * cs - point[1] * sign * sn) * scale, root[1] + (point[0] * sn + point[1] * sign * cs) * scale];
+            squash.map_or(flat, |q| q.map(flat))
+        };
+        let (sx, sy, d);
+        match &camera {
+            Some(camera) => {
+                let rz = point[2] * scale;
+                let q = camera.divisor(rz);
+                if textured {
+                    divisors[v] = q as f32;
+                }
+                sx = camera.root[0] + (x - camera.root[0]) / q;
+                sy = camera.root[1] + (y - camera.root[1]) / q;
+                d = base + rz / q / camera.scale;
+                raw[v * 3] = x;
+                raw[v * 3 + 1] = y;
+                raw[v * 3 + 2] = rz;
+            }
+            None => {
+                sx = x;
+                sy = y;
+                d = match flat {
+                    Some(o) => base + ((root[0] + point[2] * scale * cs - o[0]) * dx + (root[1] + point[2] * scale * sn - o[1]) * dy) / den,
+                    None => base,
+                };
+            }
+        }
+        positions[v * 2] = sx as f32;
+        positions[v * 2 + 1] = sy as f32;
+        depth[v] = d as f32;
+    }
+    let parity = match (o, bx, by) {
+        (Some(o), Some(_), Some(by)) => js_sign(dx * (by[1] - o[1]) - dy * (by[0] - o[0])),
+        _ => 0.0,
+    };
+    let mut faces = Faces::new(positions, depth, plan.triangles);
+    if textured {
+        faces = faces.textured(divisors, plan.triangles);
+    }
+    // Toon shading: a face turned from the light takes its colour's shadow twin (`shadow_at` on). Its outward normal is
+    // the view-space cross product signed like the on-screen winding test, so it agrees with which faces show; smooth
+    // vertex normals (area-weighted face normals, or custom ones) give a clean shadow edge across small faces.
+    let mut colors = colors;
+    let shadow_at = colors.len() as u16;
+    if let Some(toon) = toon {
+        for i in 0..colors.len() {
+            let shadow = shadow_color(colors[i], toon.strength);
+            colors.push(shadow);
+        }
+    }
+    let normals: Option<Vec<f64>> = toon.filter(|_| parity == 1.0 || parity == -1.0).map(|_| {
+        let mut normals = vec![0.0; n * 3];
+        for t in 0..plan.triangles {
+            let (a, b, c) = (plan.indices[t * 3] as usize * 3, plan.indices[t * 3 + 1] as usize * 3, plan.indices[t * 3 + 2] as usize * 3);
+            let (ux, uy, uz) = (view[b] - view[a], view[b + 1] - view[a + 1], view[b + 2] - view[a + 2]);
+            let (vx, vy, vz) = (view[c] - view[a], view[c + 1] - view[a + 1], view[c + 2] - view[a + 2]);
+            let (nx, ny, nz) = ((uy * vz - uz * vy) * parity, (uz * vx - ux * vz) * parity, (ux * vy - uy * vx) * parity);
+            for v in [a, b, c] {
+                normals[v] += nx;
+                normals[v + 1] += ny;
+                normals[v + 2] += nz;
+            }
+        }
+        // Custom normals replace the smooth ones; turned like the points, they stay outward as they are.
+        if let Some((_, has)) = custom {
+            for v in (0..n).filter(|&v| has[v]) {
+                normals[v * 3..v * 3 + 3].copy_from_slice(&custom_view[v * 3..v * 3 + 3]);
+            }
+        }
+        normals
+    });
+    // A face's colour: its own, or its shadow when its corners' unit normals, averaged, turn from the light.
+    let material = |t: usize| -> u16 {
+        let m = plan.materials[t];
+        let (Some(toon), Some(normals)) = (toon, normals.as_ref()) else { return m };
+        if toon.flat[t] {
+            return m;
+        }
+        let (mut nx, mut ny, mut nz) = (0.0, 0.0, 0.0);
+        for k in 0..3 {
+            let v = plan.indices[t * 3 + k] as usize * 3;
+            let l = styk_math::norm(&normals[v..v + 3]);
+            let l = if l == 0.0 { 1.0 } else { l };
+            nx += normals[v] / l;
+            ny += normals[v + 1] / l;
+            nz += normals[v + 2] / l;
+        }
+        let len = styk_math::norm(&[nx, ny, nz]);
+        let l = toon.light;
+        if len > 0.0 && (nx * l[0] + ny * l[1] + nz * l[2]) / len < toon.threshold { m + shadow_at } else { m }
+    };
+    // A clean shadow edge: each point's distance past the cut-off; faces that straddle it are cut along the exact line,
+    // at points shared by neighbouring faces so nothing cracks.
+    let side: Option<Vec<f64>> = toon.zip(normals.as_ref()).map(|(toon, normals)| {
+        (0..n)
+            .map(|v| {
+                let (x, y, w) = (normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2]);
+                let l = styk_math::norm(&[x, y, w]);
+                if l > 0.0 { (x * toon.light[0] + y * toon.light[1] + w * toon.light[2]) / l - toon.threshold } else { 1.0 }
+            })
+            .collect()
+    });
+    let mut cuts: std::collections::HashMap<(usize, usize), u32> = std::collections::HashMap::new();
+    let mut cut_from: std::collections::HashMap<u32, (usize, usize, f64)> = std::collections::HashMap::new();
+    // Triangle `t`'s corner texture coordinates and the picture it shows.
+    let corner_uvs = |t: usize| -> [f32; 6] { if textured { plan.uvs[t * 6..t * 6 + 6].try_into().unwrap() } else { [0.0; 6] } };
+    let image_of = |t: usize| -> u32 {
+        let slot = if textured { plan.texture_slots[t] } else { -1 };
+        if slot < 0 { NO_IMAGE } else { plan.texture_images.get(slot as usize).copied().unwrap_or(NO_IMAGE) }
+    };
+    let mut used = vec![false; n];
+    // A parity of zero (a flattened reference) or NaN hides every face.
+    if parity == 1.0 || parity == -1.0 {
+        for t in 0..plan.triangles {
+            let (a, b, c) = (plan.indices[t * 3] as usize, plan.indices[t * 3 + 1] as usize, plan.indices[t * 3 + 2] as usize);
+            let whole = camera.is_none() || (raw[a * 3 + 2] <= near && raw[b * 3 + 2] <= near && raw[c * 3 + 2] <= near);
+            if whole {
+                let p = &faces.positions;
+                let (ax, ay) = (p[a * 2] as f64, p[a * 2 + 1] as f64);
+                let (ux, uy, vx, vy) = (p[b * 2] as f64 - ax, p[b * 2 + 1] as f64 - ay, p[c * 2] as f64 - ax, p[c * 2 + 1] as f64 - ay);
+                if (ux * vy - uy * vx) * parity <= js_max(ux * ux + uy * uy, vx * vx + vy * vy) * 2e-7 {
+                    continue;
+                }
+                // A point's texture coordinates within face `t`: a corner's own, or blended along the edge a shadow cut is on.
+                let corner = |v: usize, k: usize| -> f64 {
+                    let at = if plan.indices[t * 3] as usize == v { 0 } else if plan.indices[t * 3 + 1] as usize == v { 1 } else { 2 };
+                    corner_uvs(t)[at * 2 + k] as f64
+                };
+                let uv_of = |v: u32, k: usize, cut_from: &std::collections::HashMap<u32, (usize, usize, f64)>| -> f32 {
+                    if (v as usize) < n {
+                        return corner(v as usize, k) as f32;
+                    }
+                    cut_from.get(&v).map_or(0.0, |&(lo, hi, s)| (corner(lo, k) + (corner(hi, k) - corner(lo, k)) * s) as f32)
+                };
+                let emit = |faces: &mut Faces, cut_from: &std::collections::HashMap<u32, (usize, usize, f64)>, [p, q, r]: [u32; 3], m: u16| {
+                    let z = (faces.depth[p as usize] as f64 + faces.depth[q as usize] as f64 + faces.depth[r as usize] as f64) / 3.0;
+                    faces.push(p, q, r, m, z);
+                    if textured {
+                        faces.texture([uv_of(p, 0, cut_from), uv_of(p, 1, cut_from), uv_of(q, 0, cut_from), uv_of(q, 1, cut_from), uv_of(r, 0, cut_from), uv_of(r, 1, cut_from)], image_of(t));
+                    }
+                };
+                let m = plan.materials[t];
+                match side.as_ref().filter(|_| !toon.is_some_and(|toon| toon.flat[t])) {
+                    None => emit(&mut faces, &cut_from, [a as u32, b as u32, c as u32], m),
+                    Some(side) => {
+                        let (la, lb, lc) = (side[a] >= 0.0, side[b] >= 0.0, side[c] >= 0.0);
+                        if la == lb && lb == lc {
+                            emit(&mut faces, &cut_from, [a as u32, b as u32, c as u32], if la { m } else { m + shadow_at });
+                        } else {
+                            // Turned so `p` is the corner alone on its side, keeping the winding.
+                            let (p, q, r, lit) = if la != lb && la != lc { (a, b, c, la) } else if lb != la && lb != lc { (b, c, a, lb) } else { (c, a, b, lc) };
+                            let mut cut = |faces: &mut Faces, cut_from: &mut std::collections::HashMap<u32, (usize, usize, f64)>, p: usize, q: usize| -> u32 {
+                                let (lo, hi) = (p.min(q), p.max(q));
+                                if let Some(&at) = cuts.get(&(lo, hi)) {
+                                    return at;
+                                }
+                                let s = side[lo] / (side[lo] - side[hi]);
+                                let lerp = |from: f32, to: f32| from as f64 + (to as f64 - from as f64) * s;
+                                let (x, y) = (lerp(faces.positions[lo * 2], faces.positions[hi * 2]), lerp(faces.positions[lo * 2 + 1], faces.positions[hi * 2 + 1]));
+                                let d = lerp(faces.depth[lo], faces.depth[hi]);
+                                let (wl, wh) = (faces.divisor(lo), faces.divisor(hi));
+                                let at = faces.vertex(x, y, d, wl + (wh - wl) * s);
+                                cuts.insert((lo, hi), at);
+                                cut_from.insert(at, (lo, hi, s));
+                                at
+                            };
+                            let pq = cut(&mut faces, &mut cut_from, p, q);
+                            let rp = cut(&mut faces, &mut cut_from, r, p);
+                            let (own, other) = if lit { (m, m + shadow_at) } else { (m + shadow_at, m) };
+                            emit(&mut faces, &cut_from, [p as u32, pq, rp], own);
+                            emit(&mut faces, &cut_from, [pq, q as u32, r as u32], other);
+                            emit(&mut faces, &cut_from, [pq, r as u32, rp], other);
+                        }
+                    }
+                }
+                used[a] = true;
+                used[b] = true;
+                used[c] = true;
+                continue;
+            }
+            let camera = camera.as_ref().expect("only a perspective pose clips");
+            let clipped = clip_near(&raw, [a, b, c], near);
+            if clipped.len() < 3 {
+                continue;
+            }
+            let projected: Vec<[f64; 3]> = clipped
+                .iter()
+                .map(|&[x, y, z]| {
+                    let d = camera.divisor(z);
+                    [camera.root[0] + (x - camera.root[0]) / d, camera.root[1] + (y - camera.root[1]) / d, base + z / d / camera.scale]
+                })
+                .collect();
+            let p0 = projected[0];
+            let (mut area, mut extent) = (0.0f64, 0.0f64);
+            for i in 1..projected.len() {
+                let (ux, uy) = (projected[i][0] - p0[0], projected[i][1] - p0[1]);
+                extent = js_max(extent, ux * ux + uy * uy);
+                if i + 1 < projected.len() {
+                    area += ux * (projected[i + 1][1] - p0[1]) - uy * (projected[i + 1][0] - p0[0]);
+                }
+            }
+            if area * parity <= extent * 2e-7 {
+                continue;
+            }
+            let ids: Vec<u32> = projected.iter().zip(&clipped).map(|(&[x, y, d], corner)| faces.vertex(x, y, d, camera.divisor(corner[2]))).collect();
+            let value = projected.iter().fold(0.0, |s, p| s + p[2]) / projected.len() as f64;
+            // The clipped corners' texture coordinates, blended along the edges the near plane cuts.
+            let uv = if textured {
+                let own = corner_uvs(t);
+                clip_near_uv(&raw, [a, b, c], [[own[0] as f64, own[1] as f64], [own[2] as f64, own[3] as f64], [own[4] as f64, own[5] as f64]], near)
+            } else {
+                Vec::new()
+            };
+            let shade = material(t);
+            for i in 1..ids.len() - 1 {
+                faces.push(ids[0], ids[i], ids[i + 1], shade, value);
+                if textured {
+                    let at = |k: usize| uv[k].map(|v| v as f32);
+                    let (p, q, r) = (at(0), at(i), at(i + 1));
+                    faces.texture([p[0], p[1], q[0], q[1], r[0], r[1]], image_of(t));
+                }
+            }
+        }
+    }
+    for v in (0..n).filter(|&v| used[v]) {
+        faces.include(v);
+    }
+    let mut geometry = faces.finish(colors);
+    geometry.shadow = toon.map(|toon| (shadow_at, toon.strength as f32));
+    // A 2D face: its drawings for this pose, laid over the faces that show its texture.
+    geometry.face = plan.face.as_ref().and_then(|plan_face| {
+        let image = plan.texture_images.get(plan_face.slot).copied().filter(|&i| i != NO_IMAGE)?;
+        Some(Arc::new(crate::face::FaceDraw { image, decals: crate::face::decals(plan_face, face) }))
+    });
+    Some(geometry)
+}
+
+// ------------------------------------------------------------ movieclip meshes
+
+/// One form of an attached movieclip mesh (`spatialMeshes[frame]`).
+#[derive(Clone, Debug, Default)]
+pub struct ClipMesh {
+    pub positions: Vec<f64>,
+    pub indices: Vec<u32>,
+    pub colors: Vec<[u8; 3]>,
+    pub materials: Vec<u16>,
+    /// `viewPositions`: four or eight complete position sets, or none.
+    pub view_positions: Vec<Vec<f64>>,
+    /// `viewTurns`, `viewPivot` and `viewTurnWeights`.
+    pub view_turns: Option<Vec<f64>>,
+    pub view_pivot: [f64; 3],
+    pub view_turn_weights: Option<Vec<f64>>,
+}
+
+impl ClipMesh {
+    /// Reads one mesh of `spatialMeshes`; `None` when it is not a valid indexed mesh.
+    pub fn parse(mesh: &Value) -> Option<ClipMesh> {
+        let positions = mesh.get("positions")?.numbers()?;
+        let indices = mesh.get("indices")?.numbers()?;
+        let materials = mesh.get("materials")?.numbers()?;
+        let colors: Vec<[u8; 3]> = mesh.get("colors")?.elements()?.iter().filter_map(|c| c.numbers().filter(|c| c.len() == 3).map(|c| [c[0] as u8, c[1] as u8, c[2] as u8])).collect();
+        let vertices = positions.len() / 3;
+        if positions.len() % 3 != 0 || vertices < 3 || indices.len() % 3 != 0 || indices.is_empty() || materials.len() != indices.len() / 3 || colors.is_empty() {
+            return None;
+        }
+        if indices.iter().any(|&i| i < 0.0 || i as usize >= vertices) || materials.iter().any(|&m| m < 0.0 || m as usize >= colors.len()) {
+            return None;
+        }
+        let view_positions: Vec<Vec<f64>> = match mesh.get("viewPositions").and_then(Value::elements) {
+            Some(views) => views.iter().map(|v| v.numbers().filter(|v| v.len() == positions.len())).collect::<Option<_>>()?,
+            None => Vec::new(),
+        };
+        if !view_positions.is_empty() && ![4, 8].contains(&view_positions.len()) {
+            return None;
+        }
+        let view_turns = mesh.get("viewTurns").and_then(Value::numbers).filter(|t| t.len() == view_positions.len() && !t.is_empty());
+        let pivot = mesh.get("viewPivot").and_then(Value::numbers).filter(|p| p.len() == 3);
+        if view_turns.is_some() && pivot.is_none() {
+            return None;
+        }
+        let view_turn_weights = mesh.get("viewTurnWeights").and_then(Value::numbers).filter(|w| w.len() == vertices && view_turns.is_some());
+        Some(ClipMesh {
+            positions,
+            indices: indices.into_iter().map(|i| i as u32).collect(),
+            colors,
+            materials: materials.into_iter().map(|m| m as u16).collect(),
+            view_positions,
+            view_turns,
+            view_pivot: pivot.map_or([0.0; 3], |p| [p[0], p[1], p[2]]),
+            view_turn_weights,
+        })
+    }
+}
+
+/// The spatial bone an attached mesh hangs from, and its figure's pose.
+pub struct Attachment<'a> {
+    pub frame: &'a SpatialFrame,
+    /// `animationRotation(parent.fig, parent.obj)`.
+    pub figure_angle: f64,
+    pub root: [f64; 2],
+    pub scale: f64,
+    pub mirror: bool,
+    pub camera: Option<Camera>,
+}
+
+/// The placement of an attached mesh (`buildMovieclipMeshSteps`).
+pub struct ClipPose<'a> {
+    /// The instance's root: the bone's start when attached to one.
+    pub root: [f64; 2],
+    /// The instance's own angle, used when no bone owns its orientation.
+    pub angle: f64,
+    pub scale: f64,
+    pub mirror: bool,
+    /// The clip's pivot.
+    pub pivot: [f64; 2],
+    pub attachment: Option<Attachment<'a>>,
+    pub colors: Vec<[u8; 3]>,
+}
+
+/// `buildMovieclipMeshSteps`: an attached mesh evaluated through its bone's
+/// frame (or placed flat by its own angle), with the same face and depth
+/// contract as native surfaces.
+pub fn evaluate_clip_mesh(mesh: &ClipMesh, pose: ClipPose<'_>) -> MeshGeometry {
+    evaluate_clip_mesh_cancellable(mesh, pose, &|| false).expect("uncancelled clip mesh")
+}
+
+pub(crate) fn evaluate_clip_mesh_cancellable(mesh: &ClipMesh, pose: ClipPose<'_>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<MeshGeometry> {
+    if cancelled() { return None; }
+    let attachment = pose.attachment.as_ref();
+    let frame = attachment.map(|a| a.frame);
+    let angle = attachment.map_or(pose.angle, |a| a.figure_angle);
+    let (cs, sn) = (cos(angle), sin(angle));
+    let scale = pose.scale;
+    let flip = |mirrored: bool| if mirrored { -1.0 } else { 1.0 };
+    let mirror = flip(pose.mirror) * flip(attachment.is_some_and(|a| a.mirror));
+    let camera = attachment.and_then(|a| a.camera);
+    let parent_scale = attachment.map_or(1.0, |a| a.scale);
+    let ratio = if frame.is_some() && parent_scale.abs() > 1e-12 { scale / parent_scale } else { 0.0 };
+    let n = mesh.positions.len() / 3;
+    let (flip_y, parent_flip) = (flip(pose.mirror), flip(attachment.is_some_and(|a| a.mirror)));
+    // Most attachments are affine: the bone is evaluated four times, not once per vertex.
+    let affine = frame.filter(|f| !f.shape.is_some_and(|s| s.taper != 0.0 && !s.taper.is_nan())).map(|f| {
+        let o = spatial_point(f, f.origin);
+        let column = |i: usize| {
+            let mut p = f.origin;
+            p[i] += 1.0;
+            let q = spatial_point(f, p);
+            [q[0] - o[0], q[1] - o[1], q[2] - o[2]]
+        };
+        [o, column(0), column(1), column(2)]
+    });
+    // Art-directed views blend around the bone's heading, like view-corrected skin.
+    let view = frame.filter(|_| !mesh.view_positions.is_empty()).map(|f| view_interpolation(f, mesh.view_positions.len()));
+    let wrap = |a: f64| atan2(sin(a), cos(a));
+    let turn = match (view, &mesh.view_turns) {
+        (Some((index, next, blend, _, _, strength)), Some(turns)) => (turns[index] + wrap(turns[next] - turns[index]) * blend) * strength,
+        _ => 0.0,
+    };
+    let pivot = mesh.view_pivot;
+    let (mut tc, mut ts, mut weight) = (cos(turn), sin(turn), 1.0);
+    let authored = |k: usize| -> f64 {
+        let base = mesh.positions[k];
+        let Some((index, next, blend, _, _, strength)) = view else { return base };
+        let (from, to) = (&mesh.view_positions[index], &mesh.view_positions[next]);
+        let target = from[k] + (to[k] - from[k]) * blend;
+        base + (target - base) * strength
+    };
+    let near = camera.map_or(f64::INFINITY, |c| c.near());
+    let mut positions = vec![0f32; n * 2];
+    let mut depth = vec![0f32; n];
+    let mut raw = vec![0f64; n * 3];
+    for i in 0..n {
+        if cancelled() { return None; }
+        let at = i * 3;
+        let (mut vx, vy, mut vz) = (authored(at), authored(at + 1), authored(at + 2));
+        if turn != 0.0 && !turn.is_nan() {
+            if let Some(weights) = &mesh.view_turn_weights
+                && weights[i] != weight
+            {
+                weight = weights[i];
+                tc = cos(turn * weight);
+                ts = sin(turn * weight);
+            }
+            let (x, z) = (vx - pivot[0], vz - pivot[2]);
+            vx = pivot[0] + x * tc + z * ts;
+            vz = pivot[2] - x * ts + z * tc;
+        }
+        let (px, py, pz) = (vx - pose.pivot[0], (vy - pose.pivot[1]) * flip_y, vz);
+        let (x, y, z);
+        match (attachment, frame) {
+            (Some(a), Some(f)) => {
+                let [bx, by, bz] = match &affine {
+                    Some(m) => [
+                        m[0][0] + ratio * (px * m[1][0] + py * m[2][0] + pz * m[3][0]),
+                        m[0][1] + ratio * (px * m[1][1] + py * m[2][1] + pz * m[3][1]),
+                        m[0][2] + ratio * (px * m[1][2] + py * m[2][2] + pz * m[3][2]),
+                    ],
+                    None => spatial_point(f, [f.origin[0] + px * ratio, f.origin[1] + py * ratio, f.origin[2] + pz * ratio]),
+                };
+                x = a.root[0] + (bx * cs - by * parent_flip * sn) * parent_scale;
+                y = a.root[1] + (bx * sn + by * parent_flip * cs) * parent_scale;
+                z = bz * parent_scale;
+            }
+            _ => {
+                x = pose.root[0] + (px * cs - py * sn) * scale;
+                y = pose.root[1] + (px * sn + py * cs) * scale;
+                z = pz * scale;
+            }
+        }
+        raw[at] = x;
+        raw[at + 1] = y;
+        raw[at + 2] = z;
+        match &camera {
+            Some(camera) => {
+                let d = camera.divisor(z);
+                positions[i * 2] = (camera.root[0] + (x - camera.root[0]) / d) as f32;
+                positions[i * 2 + 1] = (camera.root[1] + (y - camera.root[1]) / d) as f32;
+                depth[i] = (z / (d * camera.scale)) as f32;
+            }
+            None => {
+                positions[i * 2] = x as f32;
+                positions[i * 2 + 1] = y as f32;
+                depth[i] = (z / js_max(1e-12, scale.abs())) as f32;
+            }
+        }
+    }
+    let count = mesh.materials.len();
+    let mut faces = Faces::new(positions, depth, count);
+    for t in 0..count {
+        if cancelled() { return None; }
+        let (a, b, c) = (mesh.indices[t * 3] as usize, mesh.indices[t * 3 + 1] as usize, mesh.indices[t * 3 + 2] as usize);
+        if raw[a * 3 + 2] <= near && raw[b * 3 + 2] <= near && raw[c * 3 + 2] <= near {
+            // Closed meshes wind outward; screen coordinates have Y down.
+            let p = &faces.positions;
+            let (ax, ay) = (p[a * 2] as f64, p[a * 2 + 1] as f64);
+            let area = (p[b * 2] as f64 - ax) * (p[c * 2 + 1] as f64 - ay) - (p[b * 2 + 1] as f64 - ay) * (p[c * 2] as f64 - ax);
+            if area * mirror > 1e-10 {
+                let z = (faces.depth[a] as f64 + faces.depth[b] as f64 + faces.depth[c] as f64) / 3.0;
+                faces.push(a as u32, b as u32, c as u32, mesh.materials[t], z);
+                faces.include(a);
+                faces.include(b);
+                faces.include(c);
+            }
+            continue;
+        }
+        let Some(camera) = &camera else { continue };
+        let clipped = clip_near(&raw, [a, b, c], near);
+        if clipped.len() < 3 {
+            continue;
+        }
+        let projected: Vec<[f64; 3]> = clipped
+            .iter()
+            .map(|&[x, y, z]| {
+                let d = camera.divisor(z);
+                [camera.root[0] + (x - camera.root[0]) / d, camera.root[1] + (y - camera.root[1]) / d, z / d / camera.scale]
+            })
+            .collect();
+        let (p0, p1, p2) = (projected[0], projected[1], projected[2]);
+        if ((p1[0] - p0[0]) * (p2[1] - p0[1]) - (p1[1] - p0[1]) * (p2[0] - p0[0])) * mirror <= 1e-10 {
+            continue;
+        }
+        let ids: Vec<u32> = projected.iter().map(|&[x, y, d]| faces.vertex(x, y, d, 1.0)).collect();
+        let value = projected.iter().fold(0.0, |s, p| s + p[2]) / projected.len() as f64;
+        for i in 1..ids.len() - 1 {
+            faces.push(ids[0], ids[i], ids[i + 1], mesh.materials[t], value);
+        }
+    }
+    if cancelled() { None } else { Some(faces.finish(pose.colors)) }
+}
+
+/// Shares one evaluated mesh between the scene and its items.
+pub type SharedMesh = Arc<MeshGeometry>;
+
+/// Whether a document (or a movieclip in it) uses 3D: a figure mesh, a one-sided
+/// surface, an attached movieclip mesh or a pose with `_stykSpatial`.
+pub fn document_has_3d(doc: &crate::doc::Document) -> bool {
+    let poses = doc.keyframes.iter().chain(doc.frame_sources.values()).any(|frame| frame.objects.iter().any(|o| o.spatial.is_some()));
+    poses
+        || doc.figures.iter().any(|f| {
+            f.mesh.is_some() || f.polyfills.iter().any(|p| p.surface.is_some()) || f.movieclip.as_ref().is_some_and(|clip| clip.meshes.is_some() || document_has_3d(&clip.document))
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mesh(z: &[f32]) -> MeshGeometry {
+        MeshGeometry {
+            triangles: (0..z.len() as u32 * 3).collect(),
+            materials: (0..z.len() as u16).collect(),
+            z: z.to_vec(),
+            z_min: z.iter().copied().fold(f32::INFINITY, f32::min),
+            z_max: z.iter().copied().fold(f32::NEG_INFINITY, f32::max),
+            ..Default::default()
+        }
+    }
+
+    /// A bone frame: turn by `q`, then move by `t` (its dual part ½·(t, 0)·q), origin at zero along Y.
+    fn frame(q: [f64; 4], t: [f64; 3], stretch: f64) -> crate::rig::SpatialFrame {
+        let dual = crate::rig::quat_multiply([t[0], t[1], t[2], 0.0], q).map(|v| v / 2.0);
+        crate::rig::SpatialFrame { q, t, dual, axis: [0.0, 1.0, 0.0], stretch, rest_length: 40.0, ..Default::default() }
+    }
+
+    fn about_y(angle: f64) -> [f64; 4] {
+        [0.0, (angle / 2.0).sin(), 0.0, (angle / 2.0).cos()]
+    }
+
+    /// One point bound to two bones with `weight` and 1 − weight.
+    fn shared(frames: [crate::rig::SpatialFrame; 2], weight: f64, point: [f64; 3], linear: bool) -> [f64; 3] {
+        let plan = MeshPlan { counts: vec![2], slots: vec![0, 1, 0, 0], weights: vec![weight, 1.0 - weight, 0.0, 0.0], linear, ..Default::default() };
+        blended(&plan, &frames.map(|f| Bone::of(&f, 0)), 0, point)
+    }
+
+    /// A strip bent round the Y axis (three columns at -60, 0 and 60 degrees, two rows), one bone, seen from the front.
+    fn bent_strip(toon: Option<ToonPlan>, reversed: bool) -> MeshGeometry {
+        let column = |degrees: f64| {
+            let a = degrees.to_radians();
+            [a.sin() * 10.0, a.cos() * 10.0]
+        };
+        let mut positions = Vec::new();
+        for y in [0.0, 10.0] {
+            for degrees in [-60.0, 0.0, 60.0] {
+                let [x, z] = column(degrees);
+                positions.extend([x, y, z]);
+            }
+        }
+        let mut indices = vec![0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4];
+        if reversed {
+            indices.chunks_mut(3).for_each(|t| t.swap(1, 2));
+        }
+        let plan = MeshPlan {
+            vertices: 6,
+            triangles: 4,
+            positions,
+            slots: vec![0; 24],
+            weights: (0..24).map(|i| if i % 4 == 0 { 1.0 } else { 0.0 }).collect(),
+            counts: vec![1; 6],
+            bones: vec![0],
+            indices,
+            materials: vec![0; 4],
+            palette: vec![[200, 100, 50]],
+            basis: [0, 1, 2],
+            view_slot: vec![u32::MAX; 6],
+            toon,
+            ..Default::default()
+        };
+        let identity = frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0);
+        let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
+        evaluate_mesh(&plan, &|_| Some(identity), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None }).unwrap()
+    }
+
+    #[test]
+    fn toon_faces_turned_from_the_light_take_its_shadow_cut_along_a_shared_edge() {
+        // Whichever winding the strip shows from the front.
+        let reversed = bent_strip(None, false).materials.is_empty();
+        assert!(!bent_strip(None, reversed).materials.is_empty(), "one winding shows");
+        let toon = ToonPlan { light: [1.0, 0.0, 0.0], threshold: 0.0, strength: 0.35, flat: vec![false; 4] };
+        let shaded = bent_strip(Some(toon.clone()), reversed);
+        assert_eq!(shaded.colors, vec![[200, 100, 50], shadow_color([200, 100, 50], 0.35)]);
+        assert_eq!(shaded.shadow, Some((1, 0.35)));
+        assert!(shaded.materials.contains(&0) && shaded.materials.contains(&1), "lit and shadow faces: {:?}", shaded.materials);
+        // Faces that straddle the cut-off are cut along it, at points neighbouring faces share: no cracks.
+        let added = shaded.positions.len() / 2 - 6;
+        assert!(added > 0, "the shadow edge cuts faces");
+        for cut in 6..6 + added {
+            let uses = shaded.triangles.iter().filter(|&&v| v as usize == cut).count();
+            assert!(uses >= 2, "cut point {cut} is shared ({uses})");
+        }
+        // Flat triangles (an outline) keep their colour.
+        let flat = bent_strip(Some(ToonPlan { flat: vec![true; 4], ..toon }), reversed);
+        assert!(flat.materials.iter().all(|&m| m == 0));
+        assert_eq!(shadow_color([200, 100, 50], 0.35), [130, 68, 40], "as StykNowdz rounds it");
+    }
+
+    #[test]
+    fn a_stretched_limb_twisted_between_two_bones_keeps_its_thickness() {
+        // Two bones along Y, both stretched 1.5 times, the second twisted 170 degrees about the limb. A point shared half
+        // and half sits 10 units off the axis: dual quaternions keep it there, stretched along the limb.
+        let frames = [frame(about_y(0.0), [0.0; 3], 1.5), frame(about_y(170f64.to_radians()), [0.0; 3], 1.5)];
+        let point = shared(frames, 0.5, [10.0, 20.0, 0.0], false);
+        assert!((point[0].hypot(point[2]) - 10.0).abs() < 1e-9, "{point:?}");
+        assert!((point[1] - 30.0).abs() < 1e-9, "{point:?}");
+        // A skinned joint bound the same way (rig.rs) too.
+        let joint = crate::rig::skin_point([10.0, 20.0, 0.0], &[(1, 0.5), (2, 0.5)], None, &|id| Some(frames[id as usize - 1])).unwrap();
+        assert!((joint[0].hypot(joint[2]) - 10.0).abs() < 1e-9 && (joint[1] - 30.0).abs() < 1e-9, "{joint:?}");
+    }
+
+    #[test]
+    fn preserve_volume_off_averages_where_each_bone_puts_the_point_and_pinches() {
+        let frames = [frame(about_y(0.0), [0.0; 3], 1.0), frame(about_y(170f64.to_radians()), [0.0; 3], 1.0)];
+        let linear = shared(frames, 0.5, [10.0, 20.0, 0.0], true);
+        let a = Bone::of(&frames[0], 0).point([10.0, 20.0, 0.0]);
+        let b = Bone::of(&frames[1], 0).point([10.0, 20.0, 0.0]);
+        assert_eq!(linear, [(a[0] * 0.5 + b[0] * 0.5) / 1.0, (a[1] * 0.5 + b[1] * 0.5) / 1.0, (a[2] * 0.5 + b[2] * 0.5) / 1.0]);
+        assert!(linear[0].hypot(linear[2]) < 1.0, "the linear blend pulls it to the axis ({linear:?})");
+        let kept = shared(frames, 0.5, [10.0, 20.0, 0.0], false);
+        assert!((kept[0].hypot(kept[2]) - 10.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_hidden_swap_choice_shrinks_points_it_shares() {
+        let mut hidden = frame(about_y(0.0), [0.0; 3], 1.0);
+        hidden.choice_scale = Some(0.0);
+        let point = shared([hidden, frame(about_y(0.0), [0.0; 3], 1.0)], 0.5, [10.0, 20.0, 0.0], false);
+        assert!(point.iter().zip([5.0, 10.0, 0.0]).all(|(a, b)| (a - b).abs() < 1e-12), "{point:?}");
+    }
+
+    #[test]
+    fn mesh_points_skin_exactly_like_skinned_joints_with_stretch_scale_and_shape() {
+        // StykNowdz tests/spatial-mesh-skinning.test.mjs: the same frames move a mesh point and a joint bound alike.
+        let mut seed: u32 = 991;
+        let mut random = move || {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            seed as f64 / 4294967296.0
+        };
+        for sample in 0..120 {
+            let kind = sample % 4;
+            let mut frames = [0, 1].map(|_| {
+                let q = crate::rig::spatial_quaternion(random() * 6.0, random() * 6.0, random() * 6.0);
+                let t = [random() * 30.0, random() * 40.0, random() * 50.0];
+                let mut f = frame(q, t, 1.0);
+                f.origin = [0.0, 20.0, 0.0];
+                f
+            });
+            match kind {
+                1 => (frames[0].stretch, frames[1].stretch) = (1.6, 0.7),
+                2 => frames[1].choice_scale = Some(1.3),
+                3 => frames[1].shape = Some(crate::doc::SpatialShape { width: 1.4, taper: -0.3 }),
+                _ => {}
+            }
+            let weight = 0.2 + random() * 0.6;
+            let point = [random() * 20.0, 5.0 + random() * 40.0, random() * 10.0];
+            let mesh = shared(frames, weight, point, false);
+            let joint = crate::rig::skin_point(point, &[(1, weight), (2, 1.0 - weight)], None, &|id| Some(frames[id as usize - 1])).unwrap();
+            for i in 0..3 {
+                assert!((mesh[i] - joint[i]).abs() < 1e-9, "sample {sample}: {mesh:?} vs {joint:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn splitting_a_textured_mesh_keeps_each_faces_texture_with_it() {
+        let mut m = mesh(&[3.0, 1.0, 2.0]);
+        m.uvs = (0..18).map(|v| v as f32).collect();
+        m.images = vec![7, NO_IMAGE, 9];
+        assert_eq!(m.split(&[1.5, 2.5]).len(), 3);
+        // Lowest level first: the face at 1, then 2, then 3.
+        assert_eq!(m.images, vec![NO_IMAGE, 9, 7]);
+        assert_eq!(&m.uvs[0..6], &[6.0, 7.0, 8.0, 9.0, 10.0, 11.0]);
+        assert_eq!(&m.uvs[12..18], &[0.0, 1.0, 2.0, 3.0, 4.0, 5.0]);
+    }
+
+    #[test]
+    fn a_near_cut_blends_texture_coordinates_along_the_edges_it_cuts() {
+        // Corner a is in front of the near plane (z 0), b and c beyond it (z 2): the cuts lie halfway along ab and ca.
+        let raw = [0.0, 0.0, 0.0, 10.0, 0.0, 2.0, 0.0, 10.0, 2.0];
+        let uv = clip_near_uv(&raw, [0, 1, 2], [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]], 1.0);
+        assert_eq!(uv, vec![[0.0, 0.0], [0.5, 0.0], [0.0, 0.5]]);
+        assert_eq!(uv.len(), clip_near(&raw, [0, 1, 2], 1.0).len(), "one per clipped corner");
+    }
+
+    #[test]
+    fn a_mesh_alone_is_one_drawable_at_its_farthest_face() {
+        let mut m = mesh(&[3.0, 1.0, 2.0]);
+        assert_eq!(m.split(&[]), vec![MeshDrawable { index: 0, faces: (0, 3), z: 1.0 }]);
+        assert_eq!(m.materials, vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn a_mesh_below_every_level_takes_the_lowest_level() {
+        let mut m = mesh(&[3.0, 1.0, 2.0]);
+        assert_eq!(m.split(&[9.0, 5.0, 5.0, f64::NAN]), vec![MeshDrawable { index: 0, faces: (0, 3), z: 5.0 }]);
+    }
+
+    #[test]
+    fn levels_split_faces_keeping_their_order_and_ties_go_below() {
+        let mut m = mesh(&[3.0, 1.0, 2.0, 2.0, 5.0]);
+        let drawables = m.split(&[2.0, 4.0]);
+        // Faces at or below 2 (1, 2, 3), then between the levels (0), then above 4 (4).
+        assert_eq!(m.materials, vec![1, 2, 3, 0, 4]);
+        assert_eq!(m.triangles[..3], [3, 4, 5]);
+        assert_eq!(
+            drawables,
+            vec![MeshDrawable { index: 0, faces: (0, 3), z: 2.0 }, MeshDrawable { index: 1, faces: (3, 4), z: 4.0 }, MeshDrawable { index: 2, faces: (4, 5), z: 5.0 }]
+        );
+    }
+
+    #[test]
+    fn a_face_behind_the_near_plane_is_clipped_to_a_quad() {
+        let camera = Camera { root: [0.0, 0.0], k: 0.01, scale: 1.0 };
+        let near = camera.near();
+        let raw = [0.0, 0.0, 0.0, 10.0, 0.0, 0.0, 0.0, 10.0, near + 50.0];
+        let clipped = clip_near(&raw, [0, 1, 2], near);
+        assert_eq!(clipped.len(), 4);
+        assert!(clipped.iter().all(|p| p[2] <= near));
+    }
+}

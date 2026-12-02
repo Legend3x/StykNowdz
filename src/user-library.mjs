@@ -10,7 +10,7 @@ import {icon} from './icons.mjs';
 import {HotkeyManager} from './hotkeys.mjs';
 import {librarySnapshot, libraryPreview, pngThumbnail, saveLibraryFile, readLibraryFile} from './library-files.mjs';
 import {LibraryHoverPreview} from './library-hover-preview.mjs';
-import {libraryPreviewMatte, LIBRARY_MATTES} from './library-preview-core.mjs';
+import {libraryPreviewMatte, LIBRARY_MATTES} from './library-matte.mjs';
 import {canMoveLibraryItem} from './library-drag.mjs';
 import {openMenu} from './ui/ui-menu.mjs';
 import {setAttr, setFlag, setProp, setText} from './ui/dom-write.mjs';
@@ -38,9 +38,9 @@ export class UserLibrary {
    * stykanimate.com, desktop/public-library.cjs). Cards insert on double-click,
    * Enter or a drag to the stage; everything else is in a card's ⋯ menu.
    */
-  constructor({editor, desktop, exporter, importer, pause, finishEdit, setTool, vfxInspector, activate, hotkeys = new HotkeyManager()}) {
+  constructor({editor, desktop, exporter, importer, pause, finishEdit, setTool, vfxInspector, activate, playheadHeld, hotkeys = new HotkeyManager()}) {
     this.hotkeys = hotkeys;
-    Object.assign(this, {editor, desktop, exporter, importer, pause, finishEdit, setTool, vfxInspector, activate});
+    Object.assign(this, {editor, desktop, exporter, importer, pause, finishEdit, setTool, vfxInspector, activate, playheadHeld});
     this.source = 'mine'; this.folder = ''; this.entries = []; this.selected = null; this.generation = 0; this.busy = false; this.thumbnails = new Map();
     this.publicCatalog = null; this.publicState = 'idle'; this.publicError = ''; this.publicSelected = null; this.publicGeneration = 0;
     this.filterValue = 'all'; this.background = 'auto'; this.menu = null;
@@ -114,7 +114,8 @@ export class UserLibrary {
       for (const item of items) if (item.isIntersecting) { this.observer.unobserve(item.target); this.loadThumbnail(item.target, this.generation); }
     }, {root: this.content, rootMargin: '150px'});
     window.addEventListener('focus', () => { if (this.visible && this.source === 'mine' && !this.busy && !this.grid.querySelector('input')) this.run(() => this.refresh()); });
-    editor.addEventListener('change', () => this.syncSelection()); this.syncSelection();
+    editor.addEventListener('change', event => this.editorChanged(event));
+    this.syncSelection();
     // stykanimate://library/<id> from the website: the main process keeps the link until it is taken.
     if (desktop?.takePublicLibraryLink) {
       const take = () => this.run(async () => { const id = await desktop.takePublicLibraryLink(); if (id !== null && id !== undefined) await this.openPublic(id); });
@@ -191,6 +192,17 @@ export class UserLibrary {
   }
   setFilter(value) { this.filterValue = value; this.kindSelect.value = value; this.render(); }
   setBackground(value) { this.background = value; this.container.dataset.background = value; }
+  /** A playhead move changes only which selected figures the frame on show holds, and finding out builds that frame: playback moves
+   * the playhead on every tick, so these wait for the playhead to rest, and for its release while it is dragged (`playheadHeld`). Any
+   * other change is shown at once. */
+  editorChanged(event) {
+    if (event.detail?.kind !== 'seek') return this.syncSelection();
+    this.syncWhenRested();
+  }
+  syncWhenRested() {
+    clearTimeout(this.selectionTimer);
+    this.selectionTimer = setTimeout(() => this.playheadHeld?.() ? this.syncWhenRested() : this.syncSelection(), 250);
+  }
   syncSelection() {
     const count = this.editor.selectedObjects.length, available = Boolean(this.desktop?.listLibrary);
     const saves = this.roots.flatMap(root => [...root.querySelectorAll('[data-library-action="save"]')]);
@@ -360,7 +372,7 @@ export class UserLibrary {
         const generate = async () => {
           if (generation !== this.generation || !card.isConnected) return null;
           const file = await readLibraryFile(this.desktop,path), result = await this.importer.importFile(file), report = result.document ?? result.report ?? result;
-          const thumbnail = await libraryPreview(report), kind = report.keyframes[0].objects.length > 1 ? 'set' : item.kind;
+          const thumbnail = await libraryPreview(file), kind = report.keyframes[0].objects.length > 1 ? 'set' : item.kind;
           await this.desktop.cacheLibraryThumbnail({path, thumbnail, modified:item.modified, kind});
           if (generation === this.generation && card.isConnected) { item.kind = kind; localizedAttribute(card, 'aria-label', 'userLibrary.assetLabel', {name:item.name, kind:{messageKey:KIND_KEYS[item.kind]??'userLibrary.figure'}}); localizedText(card.querySelector('.library-kind'), KIND_KEYS[item.kind]??'userLibrary.figure'); }
           return thumbnail;
@@ -519,7 +531,9 @@ export class UserLibrary {
     try {
       const revision=this.editor.revision;await drawingBarrier(this.editor.report);if(revision!==this.editor.revision)throw messageError(new Error(''), "errors.userLibrary.theSelectionChangedBeforeSavingToTheLibrary", {});
       const report = librarySnapshot(this.editor), format = report._styk.libraryKind === 'movieclip' ? 'stykmov' : 'stkz';
-      const [thumbnail, blob] = await Promise.all([libraryPreview(report), this.exporter.export(report, {format, figureUids:report.keyframes[0].objects.map(o => o.unique_id)})]);
+      // The preview is drawn by the engine from the saved bytes (src/library-files.mjs).
+      const exported = this.exporter.export(this.editor.report, {format, figureUids:report.keyframes[0].objects.map(o => o.unique_id), tick:this.editor.tick, revision});
+      const [thumbnail, blob] = await Promise.all([libraryPreview(exported, format), exported]);
       let name = report._styk.name.replace(/[<>:"/\\|?*\x00-\x1f]/g,'-').replace(/^\.+|[. ]+$/g,'').slice(0,110).trim() || interfaceText("userLibrary.untitledAsset");
       if (/^(con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\.|$)/i.test(name)) name = `Asset ${name}`;
       const result = await saveLibraryFile(this.desktop, blob, {folder, name, kind:report._styk.libraryKind, extension:`.${format}`, thumbnail});

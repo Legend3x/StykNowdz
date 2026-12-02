@@ -11,13 +11,13 @@ const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const run = path.join(appRoot, 'artifacts', `project-tabs-desktop-${Date.now()}`), profile = path.join(run, 'profile');
 await mkdir(run, {recursive: true});
 await mkdir(profile, {recursive: true});
-// The privacy choice is made, so no first-run prompt covers the editor.
-await writeFile(path.join(profile, 'telemetry-state.json'), JSON.stringify({decided: true, consent: {analytics: false, diagnostics: false, policyVersion: '2026-09-10', updatedAt: Date.now()}}));
+// Statistics off (docs/STATISTICS.md): a script's runs are not counted and nothing waits to be sent.
+await writeFile(path.join(profile, 'stats-state.json'), JSON.stringify({v: 1, enabled: false, noticeSeen: true}));
 const launch = () => electron.launch({args: [appRoot], cwd: appRoot, timeout: 60000,
   env: {...process.env, STYK_USER_DATA_DIR: profile, STYK_STARTUP_VIEW: 'editor'}});
 const checks = [], check = (name, value) => { assert.ok(value, name); checks.push(name); console.log('PASS', name); };
 const ready = page => page.waitForFunction(() => window.styk?.ready, null, {timeout: 60000});
-const dismissPrompts = async page => { for (const selector of ['.styk-privacy [data-decline]', '.release-splash [aria-label="Close welcome screen"]']) await page.locator(selector).click({timeout: 1500}).catch(() => {}); };
+const dismissPrompts = async page => { await page.locator('.release-splash [aria-label="Close welcome screen"]').click({timeout: 1500}).catch(() => {}); };
 let app;
 try {
   app = await launch();
@@ -75,7 +75,8 @@ try {
   const offered = await page.waitForFunction(async () => (await stykDesktop.listRecoveries()).length, null, {timeout: 20000}).then(handle => handle.jsonValue());
   check('The next start offers every project\'s copy', offered === 2);
   await page.locator('#manage-recovery').click();
-  const chooser = page.locator('dialog[open]', {has: page.locator('select')});
+  // The release notes can be open at the same start, and they hold a version list: the recovery dialog is the other one.
+  const chooser = page.locator('dialog[open]:not(.release-splash)', {has: page.locator('select')});
   await chooser.waitFor();
   // The message with its own Restore stays above the dialog, inside it: the dialog's is in its foot.
   await chooser.locator('.ui-dialog-foot').getByRole('button', {name: 'Restore', exact: true}).click();

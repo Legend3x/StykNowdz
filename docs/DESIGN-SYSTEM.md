@@ -134,7 +134,7 @@ stylesheet at runtime (JS02).
 
 `src/styles/tokens.css` is the `tokens` layer, in three tiers:
 
-- **Primitives**: the brand ramps (mist, slate, ink, blue, violet, mint,
+- **Primitives**: the brand ramps (mist, slate, ink, purple, blue, violet, mint,
   orange, gold, rose, red, lime, teal). Raw colour values appear only in this
   file, and only the semantic tier reads the primitives.
 - **Semantic tokens**: roles for `:root` (light, the default) and
@@ -150,11 +150,11 @@ stylesheet at runtime (JS02).
 | Surfaces | `--surface-field`, `--surface`, `--surface-raised`, `--surface-sunken`, `--surface-well`, `--surface-hover`, `--surface-pressed`, `--surface-selected`, `--surface-inverse`, `--surface-stage`, `--surface-backdrop` | Back to front: the window, panels, menus and dialogs, fields, tracks, states, toasts, the desk around the artboard, the modal backdrop. |
 | Text | `--text-1`, `--text-2`, `--text-3`, `--text-disabled`, `--text-inverse`, `--text-on-accent`, `--text-on-strong`, `--text-link` | `--text-3` keeps 4.5:1 on every resting surface. |
 | Lines | `--line-1` … `--line-3`, `--line-control` | The first three are decorative; `--line-control` meets 3:1 for control boundaries. |
-| Blue | `--accent`, `--accent-strong`, `--accent-line`, `--accent-text`, `--accent-soft` | One blue, four jobs: brand fills that carry an ink label, fills behind glyphs (switches, checkboxes, sliders), focus rings and thin marks, and small blue text. The brand blue `#0d99ff` is 2.99:1 on white, so never put white text or icons on `--accent`. |
+| Accent | `--accent`, `--accent-strong`, `--accent-line`, `--accent-text`, `--accent-soft` | One deep purple, four jobs: brand fills that carry an ink label, fills behind glyphs (switches, checkboxes, sliders), focus rings and thin marks, and small accent text. StykNowdz's purple replaces StykAnimate's blue; the logo is `--purple-600` (`#6d28d9`). `--accent` (`#8b5cf6`) is 4.23:1 on white, so put ink, not white text, on it; white glyphs go on `--accent-strong`. |
 | Primary | `--primary`, `--primary-hover`, `--on-primary` | The main action on a surface: an ink pill in light, a light pill in dark. |
-| Controls | `--control-soft`, `--switch-knob-on`, `--switch-knob-off`, `--slider-*`, `--swatch-ring`, `--scrollbar-thumb` | |
+| Controls | `--control-soft`, `--switch-knob-on`, `--switch-knob-off`, `--slider-*`, `--value-fill`, `--value-fill-hover`, `--value-fill-active`, `--value-edge`, `--swatch-ring`, `--scrollbar-thumb` | `--value-fill*`: the travel a value field fills (components.md, Value field): a neutral at rest and on hover, the accent's soft tint while dragged or typed. `--value-edge`: the 2px line at the fill's end, where the value is (the accent line while dragged or typed). |
 | Status | `--danger-*`, `--warning-*`, `--success-*`, `--neutral-dot` | Each has `-text` and `-soft`; danger also `-strong` with `--on-danger`. |
-| Concepts | `--tint-select`, `-time`, `-library`, `-draw`, `-fx`, `-camera`, `-export` | One meaning per hue. `-soft` is a background; `-ink` is for small text and icons. |
+| Concepts | `--tint-select`, `-time`, `-library`, `-draw`, `-fx`, `-camera`, `-export` | One meaning per hue. `-soft` is a background; `-ink` is for small text and icons. Time is blue, so it stays apart from the purple accent. |
 
 **The touch interface** ([docs/TOUCH.md](TOUCH.md)) re-states the scale under
 `:root[data-input="touch"]`: controls 36–52px (a tablet's slightly smaller),
@@ -188,7 +188,7 @@ legacy `:root` definitions in both themes.
   progress bars and toggles. Glyphs and knobs on it use `--text-on-strong` or
   `--switch-knob-on` (white in light, ink in dark). Primary buttons use
   `--primary` and `--on-primary` instead.
-- `--purple` (timeline keys and playheads) is `--accent-line`; blue text in
+- `--purple` (timeline keys and playheads) is `--accent-line`; accent text in
   the timeline uses `--accent-text`.
 - `--theme-shadow`, `--ds-shadow-*` and the `--ds-*` sizes, radii, spacing and
   motion keep their legacy values until their surface is rebuilt.
@@ -200,9 +200,9 @@ the bridged names, and delete a bridged name once nothing reads it.
 ### Colours before the stylesheets load
 
 Four places paint before the styles load and must match `--surface-field`:
-`backgroundColor` in `desktop/main.cjs` (`#0a0b0f`: the desktop window stays
+`backgroundColor` in `desktop/main.cjs` (`#0a0910`: the desktop window stays
 dark until settings load), and the `theme-color` meta in `index.html`,
-`src/theme-bootstrap.js` and `src/theme.mjs` (`#f5f6f9` light, `#0a0b0f`
+`src/theme-bootstrap.js` and `src/theme.mjs` (`#f5f6f9` light, `#0a0910`
 dark; `tests/theme.test.mjs` checks them). While the desktop app reads its
 settings, `base/document.css` hides `#app` on `--surface-prepaint`, the same
 dark colour.
@@ -223,6 +223,7 @@ dark colour.
 - **Empty states**: `.ds-empty` with `.ds-empty-icon`, a `strong` title, a short
   `p` and `.ds-empty-actions`. Explain what the area is for and offer the next
   action; avoid bare "Nothing here" messages.
+- **Value field**: `.ui-field[data-range]` (`src/inspector-kit.mjs` number rows with `range`, `default`, `angle`, `scrubAnywhere`, `trail`, `help`; `src/property-controls.mjs` drives it): a bounded number that is its own slider, with its default's tick, a non-linear scale for wide ranges (`src/ui/value-scale.mjs`), a dial for angles and a reset on a second tap. The effects panel uses it for every number; see docs/design/components.md.
 - **Switches**: `.ds-switch` wraps a checkbox and a label with an optional
   `small` explanation. Use them for behaviour settings that need a sentence of
   explanation. Give the input an explicit `aria-label` when the label has a hint.

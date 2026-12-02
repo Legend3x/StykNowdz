@@ -7,7 +7,7 @@ export function createEasingControls(container, {initial, discrete = false, onCh
   localizedMarkup(container, `<div class="styk-easing-options" role="radiogroup" aria-label="Easing mode" data-i18n-aria-label="keyframeEasingView.easingMode"></div>
     <svg class="styk-easing-curve" viewBox="0 0 280 160" aria-label="Keyframe easing" data-i18n-aria-label="keyframeEasingPopover.keyframeEasing" role="img">
       <path d="M30 10V140H260 M30 140L260 10" fill="none" stroke="#dce3eb"/>
-      <path data-curve fill="none" stroke="#0d99ff" stroke-width="3"/>
+      <path data-curve fill="none" stroke="var(--accent)" stroke-width="3"/>
       <g data-handles stroke="#8499af"><path data-guides fill="none" stroke-dasharray="3 3"/>
         <circle data-handle="0" r="6" fill="#fff"/><circle data-handle="1" r="6" fill="#fff"/></g>
       <text x="30" y="156" data-i18n="keyframeEasingView.time">Time →</text><text x="3" y="12">1</text><text x="3" y="140">0</text>

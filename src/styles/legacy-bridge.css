@@ -30,7 +30,7 @@
     --theme-muted: var(--text-3);
 
     /* Blue. Legacy rules use --theme-accent for small text, active icons and
-       focus marks, so it is the text blue: #0d99ff is only 2.99:1 on white.
+       focus marks, so it is the text colour: --purple-500 is only 4.23:1 on white.
        --theme-action fills switches, sliders, progress bars and toggles: the
        blue that carries a glyph (white in light, ink in dark, from
        --text-on-strong). Primary buttons use --primary and --on-primary

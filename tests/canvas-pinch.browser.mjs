@@ -28,7 +28,6 @@ try {
   page.on('console', (message) => { if (message.type() === 'error') problems.push(message.text()); });
   await page.goto(site.origin, { waitUntil: 'load' });
   await page.waitForFunction(() => window.styk?.ready === true, undefined, { timeout: 60000 });
-  await page.evaluate(() => document.querySelector('.styk-privacy [data-decline]')?.click());
   const cdp = await context.newCDPSession(page);
   const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
   const view = () => page.evaluate(() => ({ ...window.styk.state.view }));
@@ -43,6 +42,13 @@ try {
     await page.waitForTimeout(150);
   };
   const artworkUnder = (v, x, y) => ({ x: (x - area.left - v.x) / v.scale, y: (y - area.top - v.y) / v.scale });
+
+  // The view the app starts with is fitted to the layout it settled on: the tool rail's columns are decided before the
+  // first fit, or the fitted view follows them (it once sat 26 px off, fitted to a rail of two columns that became one).
+  const started = await view();
+  await page.evaluate(() => window.styk.fit());
+  const refitted = await view();
+  check('The view at the start is the fitted view of the settled layout', near(started.x, refitted.x, 0.5) && near(started.y, refitted.y, 0.5) && near(started.scale, refitted.scale, 1e-9));
 
   // Spreading two fingers zooms in around their midpoint.
   const before = await view();
@@ -72,7 +78,7 @@ try {
   await page.evaluate(() => window.styk.fit());
   await page.waitForTimeout(200);
   const figure = await page.evaluate(async () => {
-    const { worldToScreen } = await import('/src/renderer.mjs');
+    const { worldToScreen } = await import('/src/renderer-geometry.mjs');
     const { editor, state } = window.styk, rect = document.getElementById('overlay').getBoundingClientRect();
     editor.select(editor.frame.objects[0].unique_id, -1);
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -101,7 +107,7 @@ try {
   await page.evaluate(() => window.styk.fit());
   await page.waitForTimeout(200);
   const again = await page.evaluate(async () => {
-    const { worldToScreen } = await import('/src/renderer.mjs');
+    const { worldToScreen } = await import('/src/renderer-geometry.mjs');
     const { editor, state } = window.styk, rect = document.getElementById('overlay').getBoundingClientRect();
     const point = worldToScreen(editor.geometry.objects.get(editor.selectedSlot).root, { report: editor.report, frame: editor.frame, view: state.view, cameraEnabled: false });
     return { x: rect.left + point.x, y: rect.top + point.y };

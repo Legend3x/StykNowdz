@@ -16,6 +16,8 @@ export function sticknodesSpriteAsset(asset,obj){
  * are primitive 3 segments whose `_sticknodes.kind` selects the drawn shape. */
 export const AUTHORED_SHAPES=Object.freeze(['triangle','trapezoid','ellipse','polygon']);
 export const POLYGON_SIDES=Object.freeze({min:3,max:256,initial:5});
+/** The inspector's shape fields and the `setShapeOptions` option each one sets (one undo step when the edit ends). */
+export const SHAPE_FIELDS=Object.freeze({trapezoid_start:'start',trapezoid_end:'end',polygon_sides:'sides',shape_curve:'curve'});
 export const authoredShapeOf=seg=>seg?.primitive_code===3&&AUTHORED_SHAPES.includes(seg._sticknodes?.kind)?seg._sticknodes.kind:null;
 /** Start/end widths of a trapezoid in definition units, mirroring sticknodesDrawables:
  * a negative top ratio selects the explicit start/end fields, otherwise the end is a ratio of the width. */
@@ -90,4 +92,12 @@ export function sticknodesDrawables(s){
  else if(n.kind==='triangle')poly([[0,-T/2],[0,T/2],[L,Math.sign(n.right_triangle_direction??0)*T/2]].map(([x,y])=>point(n.triangle_upside_down?L-x:x,y)));
  else {const count=Math.max(3,Math.min(256,n.num_polygon_vertices??5)),r=(L+T)/2;poly(Array.from({length:count},(_,i)=>point(L/2+r*Math.cos(i*2*Math.PI/count),r*Math.sin(i*2*Math.PI/count))));}
  return out;
+}
+/** The value a shape field shows for a part (`SHAPE_FIELDS`), or undefined when the part has no such field. */
+export function shapeFieldValue(segment,key){
+ const authored=authoredShapeOf(segment),sn=segment?._sticknodes;
+ if(key==='trapezoid_start'||key==='trapezoid_end')return authored==='trapezoid'?trapezoidWidths(sn,segment.thickness)[key==='trapezoid_start'?'start':'end']:undefined;
+ if(key==='polygon_sides')return authored==='polygon'?sn.num_polygon_vertices??POLYGON_SIDES.initial:undefined;
+ if(key==='shape_curve'){const kind=curvableKind(segment);return kind?(sn?.kind===kind?sn.sagitta??0:0):undefined;}
+ return undefined;
 }

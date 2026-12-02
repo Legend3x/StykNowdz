@@ -1,19 +1,21 @@
 /** Verify real file input, worker decoding, editor publication and visible media.
- * node tests/piv-media.browser.mjs path/to/animation.piv [...]
+ * node tests/piv-media.browser.mjs [path/to/animation.piv ...]
+ * Without arguments it opens the Pivot media fixtures in the repository (sprites, glyphs and image backgrounds, compressed
+ * and raw). It starts its own desktop host and does not read STYK_URL. STYK_VERIFY_NATIVE_SAVE=1 also saves each as .styk and reopens it.
  */
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {chromium} from './support/playwright.mjs';
-import backendTools from '../desktop/backend.cjs';
+import backendTools from '../desktop/web-host.cjs';
 
-assert.ok(process.argv.length>2,'Supply one or more local PIV fixtures');
+const sources=process.argv.length>2?process.argv.slice(2):['modern-media.piv','modern-media-raw.piv'].map(name=>path.join(import.meta.dirname,'../engine/crates/styk-piv/tests/fixtures',name));
 const out=path.resolve('artifacts/piv-media');await mkdir(out,{recursive:true});
-const backend=await backendTools.startBackend({appRoot:process.cwd()});let browser;
+const backend=await backendTools.startDesktopHost({appRoot:process.cwd()});let browser;
 try {
   browser=await chromium.launch({channel:'chrome',headless:true});
   const results=[];
-  for(const source of process.argv.slice(2)) {
+  for(const source of sources) {
     const page=await browser.newPage({viewport:{width:1440,height:960}}),errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     await page.goto(backend.origin);await page.waitForFunction(()=>window.styk?.ready);
@@ -30,9 +32,9 @@ try {
       for(const index of [...new Set([0,Math.floor(frames.length/2),frames.length-1])]) {
         editor.selectFrame(index);styk.fit();
         await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-        await state.renderer.device.queue.onSubmittedWorkDone();
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
         if(editor.geometry.objects.size!==counts[index])throw new Error('Import dropped figures');
-        samples.push({index,objects:counts[index],rasterBytes:state.renderer.rasterCache.bytes});
+        samples.push({index,objects:counts[index],gpuBytes:state.renderer.stats.gpuBytes});
       }
       return {keys:frames.length,types:editor.report.figure_types.length,objects:counts.reduce((a,b)=>a+b,0),
         warnings:state.lastImportWarnings,missing:editor.report.piv_missing_images,
@@ -46,7 +48,7 @@ try {
         const {DocumentExporter}=await import('/src/document-export.mjs');
         const exporter=new DocumentExporter({timeoutMs:240000});
         try {
-          const blob=await exporter.export(styk.editor.report,{sourceId:styk.state.sourceId,format:'styk',name:styk.editor.name});
+          const blob=await exporter.export(styk.editor.report,{format:'styk',name:styk.editor.name});
           window.savedTestBlob=blob;
           return {bytes:blob.size,timings:exporter.lastTimings};
         } finally {exporter.dispose();}

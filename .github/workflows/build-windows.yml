@@ -64,12 +64,17 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           python -m pip install -r scripts/requirements-build.txt
+      # The Rust engine (WebAssembly) holds and draws every document: no app ships without it.
+      - name: Build the engine
+        uses: ./.github/actions/engine-build
+        with:
+          optimize: 'true'
+      - name: Require the engine build output
+        run: node scripts/engine-verify-pkg.mjs
       - name: Build the native scanner, codec and video encoder
         run: |
           npm run build:frame-scan
           npm run build:vfw
-          npm run build:sidecar
-          npm run verify:sidecar
           npm run build:video-encoder
       - name: Check the tag matches the app version
         if: startsWith(github.ref, 'refs/tags/')

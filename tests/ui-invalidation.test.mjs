@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createInvalidator, UI_REASONS} from '../src/ui/ui-invalidation.mjs';
-import {setAttr, setFlag, setHidden, setMarkup, setProp, setText, setVar} from '../src/ui/dom-write.mjs';
+import {setAttr, setCanvasSize, setFlag, setHidden, setMarkup, setProp, setStyle, setText, setVar} from '../src/ui/dom-write.mjs';
 
-function harness({playing = false, blocked = false} = {}) {
+function harness({playing = false} = {}) {
   const frames = [], timers = [], log = [];
-  const clock = {time: 0, playing, blocked, passes: 0};
+  const clock = {time: 0, playing, passes: 0};
   const ui = createInvalidator({
     schedule: callback => frames.push(callback), delay: (callback, ms) => timers.push({at: clock.time + ms, callback}),
-    now: () => clock.time, isPlaying: () => clock.playing, isBlocked: () => clock.blocked, afterPass: () => log.push('render'),
+    now: () => clock.time, isPlaying: () => clock.playing, afterPass: () => log.push('render'),
   });
   const frame = () => { const pending = frames.splice(0); clock.passes += pending.length; for (const callback of pending) callback(); };
   /** Moves the clock to `time`, firing the timers that come due on the way. */
@@ -118,23 +118,38 @@ test('hidden surfaces stay marked and update when shown', () => {
   assert.deepEqual(log, ['vfx'], 'nothing to do once clean');
 });
 
-test('a blocked pass keeps every mark, and a full refresh updates every surface', () => {
-  const {ui, log, clock, frame, surface} = harness({blocked: true});
+test('a surface that fills a panel skips its updates while the panel is hidden and is current the moment it shows', async () => {
+  const {createPanelRegistry} = await import('../src/shell/panel-registry.mjs');
+  const {ui, log, frame, surface} = harness();
+  surface('vfx', {on: ['revision'], panel: 'vfx'});
+  surface('inspector', {on: ['revision'], panel: 'properties'});
+  ui.invalidate('revision');
+  frame();
+  assert.deepEqual(log, ['vfx', 'inspector', 'render'], 'before the shell exists every surface updates');
+  const registry = createPanelRegistry();
+  ui.followPanels(registry);
+  // Properties and VFX share a dock: VFX shows, Properties is a hidden tab. An effect preview revises the document.
+  registry.setVisibility({vfx: true, properties: false});
+  log.length = 0;
+  for (let i = 0; i < 3; i++) { ui.invalidate('revision'); frame(); }
+  assert.deepEqual(log, ['vfx', 'render', 'vfx', 'render', 'vfx', 'render'], 'the hidden Properties panel is not rebuilt');
+  assert.equal(ui.isDirty('inspector'), true, 'it stays marked');
+  registry.setVisibility({vfx: false, properties: true});
+  assert.deepEqual(log.slice(6), ['inspector'], 'showing Properties brings it up to date at once, before the next frame');
+  assert.equal(ui.isDirty('inspector'), false);
+  registry.setVisibility({properties: false});
+  registry.setVisibility({properties: true});
+  assert.deepEqual(log.slice(7), [], 'a panel shown with nothing marked does no work');
+});
+
+test('a full refresh updates every surface, quiet ones included', () => {
+  const {ui, log, clock, surface} = harness();
   surface('title', {on: ['document']});
   surface('inspector', {on: ['selection'], quiet: true});
-  ui.invalidate('all');
-  frame();
-  assert.equal(ui.flushAll(), false);
-  assert.deepEqual(log, []);
-  clock.blocked = false;
   clock.playing = true;
   assert.equal(ui.flushAll(), true);
   assert.deepEqual(log, ['title', 'inspector', 'render'], 'a full refresh ignores quiet');
   assert.deepEqual(ui.stats(), {title: 1, inspector: 1});
-  clock.blocked = true;
-  clock.playing = false;
-  assert.equal(ui.update('title'), true, 'a direct update keeps its own timing while passes are blocked');
-  assert.deepEqual(ui.stats(), {title: 2, inspector: 1});
 });
 
 test('surfaces are declared once with known reasons', () => {
@@ -218,4 +233,21 @@ test('dom-write writes only what differs', () => {
   assert.equal(setMarkup(node, '<svg></svg>'), false);
   assert.equal(setText(null, 'x'), false);
   assert.deepEqual(node.writes, ['text', '@aria-pressed', '@disabled', '-@disabled', '.active', 'hidden', 'style --x', 'unstyle --x', 'html']);
+});
+
+test('setCanvasSize writes only the dimension that changed, as each write clears the canvas', () => {
+  const writes = [];
+  let width = 300, height = 150;
+  const canvas = {get width() { return width; }, set width(value) { writes.push(`width ${value}`); width = value; },
+    get height() { return height; }, set height(value) { writes.push(`height ${value}`); height = value; }};
+  assert.equal(setCanvasSize(canvas, 300, 150), false, 'the size it has');
+  assert.equal(setCanvasSize(canvas, 640, 150), true);
+  assert.equal(setCanvasSize(canvas, 640, 480), true);
+  assert.equal(setCanvasSize(canvas, 800, 600), true);
+  assert.equal(setCanvasSize(null, 1, 1), false);
+  assert.deepEqual(writes, ['width 640', 'height 480', 'width 800', 'height 600'], 'a resize along one axis leaves the other alone');
+  const node = element();
+  assert.equal(setStyle(node, 'left', '12px'), true);
+  assert.equal(setStyle(node, 'left', '12px'), false);
+  assert.equal(setVar, setStyle, 'a custom property is the same write');
 });

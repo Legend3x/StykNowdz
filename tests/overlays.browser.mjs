@@ -523,14 +523,14 @@ try {
     await settle(200);
     await page.click('.brand');
     await settle();
-    assert.equal(await page.evaluate(() => document.getElementById('menu').hasAttribute('data-more-below')), true, 'the mark menu fades while rows wait below');
     await page.getByRole('menuitem', {name: 'View', exact: true}).click();
     await settle();
     const view = await page.evaluate(() => {
       const menu = document.querySelector('.ui-menu[aria-label="View"]'), box = menu.getBoundingClientRect();
-      return {inside: box.left >= 0 && box.right <= innerWidth, cut: [...menu.querySelectorAll('.ui-menu-item > span')].filter(span => span.scrollWidth > span.clientWidth + 1).map(span => span.textContent)};
+      return {inside: box.left >= 0 && box.right <= innerWidth, cut: [...menu.querySelectorAll('.ui-menu-item > span')].filter(span => span.scrollWidth > span.clientWidth + 1).map(span => span.textContent),
+        more: menu.hasAttribute('data-more-below')};
     });
-    assert.deepEqual(view, {inside: true, cut: []});
+    assert.deepEqual(view, {inside: true, cut: [], more: true}, 'the View menu fades while rows wait below');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await page.setViewportSize({width: 1440, height: 900});
@@ -626,6 +626,21 @@ try {
     await page.click('.titlebar [data-action="export"]');
     await page.locator('#export-dialog[open] #export-start').waitFor();
     await settle(300);   // the capability refresh settles the formats
+    // A pointer-opened dialog keeps the focused field's ring off until the first key. The field draws that ring, so
+    // its transparent input must not paint a box of its own over it (the bug: a sunken box over half the ring).
+    const nameField = () => page.evaluate(() => {
+      const field = document.querySelector('#export-dialog .ui-field:has(#export-name)');
+      const input = document.getElementById('export-name');
+      for (const animation of field.getAnimations()) animation.finish();
+      return [field.matches(':focus-within'), getComputedStyle(field).boxShadow, getComputedStyle(input).backgroundColor];
+    });
+    const [focused, ringAfterPointer, inputBackground] = await nameField();
+    assert.equal(focused, true, 'the name field takes focus');
+    assert.ok(!ringAfterPointer.includes('1.5px inset'), `a pointer open keeps the field ring off (${ringAfterPointer})`);
+    assert.equal(inputBackground, 'rgba(0, 0, 0, 0)', 'the focused input stays transparent, not a box over the field ring');
+    await page.keyboard.press('ArrowLeft');
+    const [, ringAfterKey] = await nameField();
+    assert.ok(ringAfterKey.includes('1.5px inset'), `the first key shows the field ring (${ringAfterKey})`);
     const chosen = await page.evaluate(() => {
       // Record the export commands the dialog runs instead of exporting.
       window.exportRuns = [];
@@ -750,6 +765,9 @@ try {
     assert.deepEqual(await row.evaluate(item => [item.querySelector(':scope > span').textContent, item.querySelector('kbd').textContent,
       item.getAttribute('aria-keyshortcuts'), item === item.parentElement.querySelector('[data-action]')]),
     ['Search commands…', 'Ctrl+P', 'Control+P Control+Shift+P F1', true], 'the first row of the StykAnimate menu');
+    assert.deepEqual(await page.locator('#menu').evaluate(menu => [...menu.querySelectorAll('.ui-menu-item')].map(item => item.dataset.action ?? item.textContent.trim())),
+      ['command-palette', 'File', 'Edit', 'View', 'Joint', 'Animation', 'Help', 'settings'],
+      'the StykAnimate menu holds Search commands, the application menus and Settings, and repeats none of their commands');
     await row.click();
     assert.deepEqual(await page.evaluate(() => [styk.ui.palette.isOpen, document.getElementById('menu').hidden]), [true, true]);
     await page.keyboard.press('Escape');
@@ -840,29 +858,31 @@ try {
     assert.ok(coverage.listed > 150, `${coverage.listed} palette rows`);
   });
 
-  await step('app: startup prompts open one at a time, release notes first, never over a menu', async () => {
-    // A desktop bridge with just the release notes and a first-run privacy state.
+  await step('app: the release notes wait for an open menu; statistics open no window at start', async () => {
+    // A desktop bridge with just the release notes and statistics whose first-start line is not answered (it is a line
+    // on Home, tests/privacy.browser.mjs, never a startup prompt).
     const desktopPage = await browser.newPage({viewport: {width: 1280, height: 720}});
     desktopPage.on('pageerror', error => errors.push(`desktop: ${error.message}`));
     await desktopPage.addInitScript(() => {
       let resolveNotes;
       const notes = new Promise(resolve => { resolveNotes = resolve; });
-      const state = decided => ({epoch: decided ? 2 : 1, decided, consent: {analytics: false, diagnostics: false}, status: decided ? 'Saved' : 'Not decided'});
-      window.fakeDesktop = {decided: false, notes: () => resolveNotes({version: '9.9.9', title: 'A test release', groups: [{name: 'Added', notes: ['A new thing.']}]})};
+      const state = {enabled: true, counting: true, forcedOff: false, noticeSeen: false, uploads: false};
+      window.fakeDesktop = {notes: () => resolveNotes({version: '9.9.9', title: 'A test release', groups: [{name: 'Added', notes: ['A new thing.']}]})};
       window.stykDesktop = {
         platform: 'linux',
         getReleaseInfo: startup => (startup ? notes : Promise.resolve({version: '9.9.9', groups: []})),
-        getTelemetryState: async () => state(fakeDesktop.decided),
-        onTelemetryState: () => () => {},
-        setTelemetryConsent: async () => { fakeDesktop.decided = true; return state(true); },
+        getStatsState: async () => ({...state}),
+        onStatsState: () => () => {},
+        sendStatsSession: async () => true,
+        sendStatsReport: async () => true,
       };
     });
     await desktopPage.goto(`${base}/`);
     await desktopPage.waitForFunction(() => window.styk?.ready, null, {timeout: 60000});
     const open = () => desktopPage.evaluate(() => [...document.querySelectorAll('dialog[open]')].map(dialog => dialog.className));
     await desktopPage.waitForTimeout(300);
-    assert.deepEqual(await open(), [], 'the privacy choice waits for the release notes to be known');
-    assert.deepEqual(await desktopPage.evaluate(() => styk.ui.overlays.pendingPrompts()), ['release-notes', 'privacy-first-run']);
+    assert.deepEqual(await open(), [], 'the release notes wait to be known');
+    assert.deepEqual(await desktopPage.evaluate(() => styk.ui.overlays.pendingPrompts()), ['release-notes']);
 
     await desktopPage.click('.titlebar .brand');
     await desktopPage.evaluate(() => fakeDesktop.notes());
@@ -873,11 +893,10 @@ try {
     await desktopPage.waitForTimeout(200);
     assert.deepEqual(await open(), ['release-splash'], 'one prompt at a time: the release notes first');
     await desktopPage.getByRole('button', {name: 'Close welcome screen'}).click();
-    await desktopPage.locator('.styk-privacy[open]').waitFor();
-    assert.deepEqual(await open(), ['styk-privacy'], 'then the privacy choice');
-    await desktopPage.locator('[data-decline]').click();
-    await desktopPage.locator('.styk-privacy').waitFor({state: 'hidden'});
-    assert.deepEqual(await desktopPage.evaluate(() => [styk.ui.overlays.pendingPrompts(), styk.ui.overlays.activePrompt, fakeDesktop.decided]), [[], null, true]);
+    await desktopPage.locator('.release-splash').waitFor({state: 'hidden'});
+    await desktopPage.waitForTimeout(200);
+    assert.deepEqual(await open(), [], 'no privacy window follows');
+    assert.deepEqual(await desktopPage.evaluate(() => [styk.ui.overlays.pendingPrompts(), styk.ui.overlays.activePrompt]), [[], null]);
     await desktopPage.close();
   });
 

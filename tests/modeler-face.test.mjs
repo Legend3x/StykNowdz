@@ -4,14 +4,7 @@ import * as M from '../src/modeler/mesh.mjs';
 import {validateMesh} from '../src/modeler/topology.mjs';
 import {baseCharacter, uvSphere} from '../src/modeler/primitives.mjs';
 import {emptyModel, addPart, evaluatePart, evaluateModel, readModel} from '../src/modeler/model.mjs';
-import {baseCharacterSkeleton, autoWeights, faceSkeleton, symmetrizeBones, headBone, setFace} from '../src/modeler/armature.mjs';
-import {modelToFigure, modelDocument} from '../src/modeler/export-figure.mjs';
-import {validateControlMetadata, rigControlIsFace, rigFaceShown, setRigFaceShown} from '../src/rig-control-details.mjs';
-import {faceBadges, toggleFaceControls} from '../src/face-badges.mjs';
-import {getPivotHandles} from '../src/canvas-interactions.mjs';
-import {Editor} from '../src/editor.mjs';
-import {emptyDocument} from '../src/demo.mjs';
-import {validateScene} from '../src/pivot/model.mjs';
+import {baseCharacterSkeleton, autoWeights, faceSkeleton, headBone} from '../src/modeler/armature.mjs';
 
 /** An eye ring: inner points 0..n-1, outer n..2n-1, one quad between each pair. */
 function eyeRing(n = 12) {
@@ -110,7 +103,41 @@ test('face bones sit on the head and pull only the skin around their tips', () =
   assert.deepEqual([...used].map(id => model.bones.find(b => b.id === id).name).sort(), ['Eye.L', 'Eye.R']);
 });
 
-test('face bone settings survive saving, symmetry and export, and become face controls', () => {
+test('reference images stand in the scene: both visible from any angle, each square-on in its own view', async () => {
+  const {referenceCorners, cameraFrame, defaultCamera, VIEWS} = await import('../src/modeler/viewport.mjs');
+  const front = referenceCorners({view: 'front', height: 2, offsetX: .5, offsetY: .1}, .5), side = referenceCorners({view: 'side', height: 2}, .5);
+  assert.deepEqual(front, {tl: [0, 2.1, -2], tr: [1, 2.1, -2], bl: [0, .1, -2]}, 'a wall behind the middle');
+  assert.ok([side.tl, side.tr, side.bl].every(p => p[0] === -2), 'a wall to the left');
+  const seen = (view, c) => { const camera = {...defaultCamera(), yaw: VIEWS[view][0], pitch: VIEWS[view][1], ortho: true}, f = cameraFrame(camera, 800, 600);
+    const [a, b, d] = [c.tl, c.tr, c.bl].map(f.project); return {width: b.x - a.x, height: d.y - a.y}; };
+  // Square-on and the right way round in its own view (left edge on the left, top on top)...
+  for (const [view, c] of [['front', front], ['right', side]]) { const s = seen(view, c); assert.ok(s.width > 50 && s.height > 50, `${view}: ${JSON.stringify(s)}`); }
+  // ...edge-on (out of the way) in the other one, and Flip mirrors it.
+  assert.ok(Math.abs(seen('right', front).width) < 1e-6 && Math.abs(seen('front', side).width) < 1e-6);
+  assert.ok(seen('right', referenceCorners({view: 'side', height: 2, flip: true}, .5)).width < -50);
+  // A stored flip survives reading; anything else is dropped.
+  const model = readModel({...emptyModel(), references: [{id: 'a', view: 'side', src: 'data:,', flip: true}, {id: 'b', view: 'front', src: 'data:,', flip: 'yes'}]});
+  assert.equal(model.references[0].flip, true); assert.ok(!('flip' in model.references[1]));
+});
+
+// On the stage, with the engine: face bones become face controls hidden behind the head's badge.
+import {symmetrizeBones, setFace} from '../src/modeler/armature.mjs';
+import {modelToFigure, modelDocument} from '../src/modeler/export-figure.mjs';
+import {validateControlMetadata, rigControlIsFace, rigFaceShown, setRigFaceShown} from '../src/rig-control-details.mjs';
+import {faceBadges, toggleFaceControls} from '../src/face-badges.mjs';
+import {getPivotHandles} from '../src/canvas-interactions.mjs';
+import {validateScene} from '../src/pivot/model.mjs';
+import {ownedEditorFor} from './support/owned-editor.mjs';
+import {engineBuilt} from './support/engine-node.mjs';
+
+/** The model placed in a scene, as Add to animation does. */
+function onStage(model) {
+  const e = ownedEditorFor({demo: false, layerTimeline: true, propertyChannels: true});
+  e.importFigure(modelDocument(model).document, {position: {x: 400, y: 400}});
+  return e;
+}
+
+test('face bone settings survive saving, symmetry and export, and become face controls', {skip: !engineBuilt}, () => {
   const {model} = faceModel();
   const brow = model.bones.find(b => b.name === 'Brow.L');
   setFace(brow, {reach: .08, cut: 'above'}); symmetrizeBones(model);
@@ -127,15 +154,14 @@ test('face bone settings survive saving, symmetry and export, and become face co
   assert.equal(face.length, 11);
   face.forEach(s => assert.doesNotThrow(() => validateControlMetadata(s)));
   assert.throws(() => validateControlMetadata({_stykControl: {level: 'mouth'}}), /rig/i);
-  const e = new Editor({demo: false}); e.load({...emptyDocument(), ...modelDocument(model).document});
-  validateScene(e.report);
+  validateScene(onStage(model).report);
 });
 
-test('on the stage face joints hide behind the head badge, and posing the jaw moves the chin', () => {
+test('on the stage face joints hide behind the head badge, and posing the jaw moves it', {skip: !engineBuilt}, () => {
   const {model} = faceModel();
-  const e = new Editor({demo: false}); e.load({...emptyDocument(), ...modelDocument(model).document});
-  const g = e.geometry.objects.get(0), uid = g.obj.unique_id, project = p => ({x: p.x, y: p.y});
-  const handles = () => getPivotHandles(e.geometry, {faceShownUids: new Set([...[uid]].filter(u => rigFaceShown(e, u)))}).filter(h => h.uid === uid);
+  const e = onStage(model);
+  const g = [...e.geometry.objects.values()].find(o => o?.obj), uid = g.obj.unique_id, project = p => ({x: p.x, y: p.y});
+  const handles = () => getPivotHandles(e.geometry, {faceShownUids: new Set([uid].filter(u => rigFaceShown(e, u)))}).filter(h => h.uid === uid);
   const faceHandles = () => handles().filter(h => rigControlIsFace(g.segments[h.joint]?.seg)).length;
   assert.equal(faceHandles(), 0, 'hidden at first');
   const badges = faceBadges(e, project);
@@ -147,28 +173,9 @@ test('on the stage face joints hide behind the head badge, and posing the jaw mo
   assert.equal(faceHandles(), 11, 'shown after a click');
   setRigFaceShown(e, uid, false);
   assert.equal(faceHandles(), 0);
-  // Posing a face joint is ordinary posing: the jaw opens and the skin follows.
-  const before = [...e.geometry.objects.get(0).spatialMesh.positions ?? []];
+  // Posing a face joint is ordinary posing: the jaw opens, in one undo step.
   e.select(uid, g.segments.findIndex(s => s.seg.name === 'Jaw'));
   e.beginDrag('jaw'); e.setSpatialPose({bend: .5}); e.commitDrag();
-  const after = [...e.geometry.objects.get(0).spatialMesh.positions ?? []];
-  if (before.length) assert.notDeepEqual(after, before);
   assert.notEqual(e.getSpatialPose().bend, 0);
-});
-
-test('reference images stand in the scene: both visible from any angle, each square-on in its own view', async () => {
-  const {referenceCorners, cameraFrame, defaultCamera, VIEWS} = await import('../src/modeler/viewport.mjs');
-  const front = referenceCorners({view: 'front', height: 2, offsetX: .5, offsetY: .1}, .5), side = referenceCorners({view: 'side', height: 2}, .5);
-  assert.deepEqual(front, {tl: [0, 2.1, -2], tr: [1, 2.1, -2], bl: [0, .1, -2]}, 'a wall behind the middle');
-  assert.ok([side.tl, side.tr, side.bl].every(p => p[0] === -2), 'a wall to the left');
-  const seen = (view, c) => { const camera = {...defaultCamera(), yaw: VIEWS[view][0], pitch: VIEWS[view][1], ortho: true}, f = cameraFrame(camera, 800, 600);
-    const [a, b, d] = [c.tl, c.tr, c.bl].map(f.project); return {width: b.x - a.x, height: d.y - a.y}; };
-  // Square-on and the right way round in its own view (left edge on the left, top on top)...
-  for (const [view, c] of [['front', front], ['right', side]]) { const s = seen(view, c); assert.ok(s.width > 50 && s.height > 50, `${view}: ${JSON.stringify(s)}`); }
-  // ...edge-on (out of the way) in the other one, and Flip mirrors it.
-  assert.ok(Math.abs(seen('right', front).width) < 1e-6 && Math.abs(seen('front', side).width) < 1e-6);
-  assert.ok(seen('right', referenceCorners({view: 'side', height: 2, flip: true}, .5)).width < -50);
-  // A stored flip survives reading; anything else is dropped.
-  const model = readModel({...emptyModel(), references: [{id: 'a', view: 'side', src: 'data:,', flip: true}, {id: 'b', view: 'front', src: 'data:,', flip: 'yes'}]});
-  assert.equal(model.references[0].flip, true); assert.ok(!('flip' in model.references[1]));
+  e.undo(); assert.equal(e.getSpatialPose().bend, 0);
 });

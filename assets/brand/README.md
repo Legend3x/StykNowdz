@@ -9,7 +9,7 @@ They contain no embedded images, fonts, scripts or network dependencies.
 - `stacked-primary`, `stacked-black`, `stacked-white`: the mark centred above the wordmark.
 - `app-icon-blue`, `app-icon-black`, `app-icon-light`: rounded-square app icons.
 
-White variants are meant for dark surfaces. Primary colour: #0D99FF. Primary wordmark: #111418.
+White variants are meant for dark surfaces. Primary colour: #6D28D9 (StykNowdz's deep purple; StykAnimate's is #0D99FF). Primary wordmark: #111418.
 The light app icon uses #F5F7FA. Use the symbol alone at small sizes; the wordmark is not
 meant to be read at favicon scale. `preview.svg` is a specimen sheet of every variant.
 
