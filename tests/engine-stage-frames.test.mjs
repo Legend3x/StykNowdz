@@ -41,7 +41,7 @@ async function open(behaviour = {}, options = {}) {
   const engine = {handle: {frame_ticket_ready: () => true, try_document_identity: () => [1, 1, published.revision],
     draft_held: () => draft.held, set_draft: (token, figures, assignments) => { drafts.push(['set', token, JSON.parse(figures), JSON.parse(assignments)]); draft.held = true; },
     clear_draft: () => drafts.push(['clear'])}, threaded: false, progressSeen: () => 0,
-    whenProgress: () => new Promise(resolve => progress.push(resolve)), createStage: async () => stage};
+    whenProgress: () => new Promise(resolve => progress.push(resolve)), createStage: async () => { await behaviour.creating?.(); return stage; }};
   const createStage = await freshStage();
   const canvas = {width: 300, height: 150};
   const events = {invalidations: 0, errors: [], statuses: []};
@@ -511,4 +511,21 @@ test('the effect clips a limit drew reduced reach the interface when they change
   renderer.render(request());
   assert.deepEqual(heard, [['clip-a'], []], 'and when it clears');
   renderer.destroy();
+});
+
+test('a stage started with webgl2 is offered no WebGPU adapter, so the engine draws with WebGL2; others are offered it', async () => {
+  // The browser's navigator.gpu, its method on the prototype as the browser's is.
+  class GPU { requestAdapter() { return Promise.resolve({info: {description: 'card'}}); } }
+  Object.defineProperty(globalThis.navigator, 'gpu', {configurable: true, value: new GPU()});
+  try {
+    const offered = [];
+    const creating = async () => { offered.push(await globalThis.navigator.gpu.requestAdapter({powerPreference: 'high-performance'})); };
+    const steady = await open({creating, backend: 'Gl · Test GPU'}, {webgl2: true});
+    assert.equal(offered[0], null, 'no adapter: wgpu takes its GL backend');
+    assert.equal(Object.hasOwn(globalThis.navigator.gpu, 'requestAdapter'), false, 'the browser answers again afterwards');
+    steady.renderer.destroy();
+    const usual = await open({creating});
+    assert.equal(offered[1]?.info.description, 'card');
+    usual.renderer.destroy();
+  } finally { delete globalThis.navigator.gpu; }
 });

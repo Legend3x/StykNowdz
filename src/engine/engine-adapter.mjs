@@ -39,16 +39,3 @@ export function askAdapterEarly(gpu = globalThis.navigator?.gpu) {
     return {vendor, architecture, device, description};
   });
 }
-
-/**
- * Runs `start` (a stage starting) with the browser answering "no adapter" to every WebGPU request, so the stage it
- * starts draws with WebGL2 (styk-wasm `gpu::surface_and_adapter`). For a graphics device that keeps being lost:
- * WebGL2 goes through the browser's older, steadier path. The browser's own method answers again afterwards.
- */
-export async function withoutWebGpu(start, gpu = globalThis.navigator?.gpu) {
-  if (typeof gpu?.requestAdapter !== 'function') return start();
-  const own = Object.getOwnPropertyDescriptor(gpu, 'requestAdapter');
-  Object.defineProperty(gpu, 'requestAdapter', {configurable: true, writable: true, value: () => Promise.resolve(null)});
-  try { return await start(); }
-  finally { if (own) Object.defineProperty(gpu, 'requestAdapter', own); else delete gpu.requestAdapter; }
-}

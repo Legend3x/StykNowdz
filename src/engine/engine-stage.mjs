@@ -14,7 +14,6 @@
  * exposure, whose new cel the session does not hold yet. The onion skins are the session's as well.
  */
 import {loadEngine, expectedAdapterInfo} from './engine.mjs';
-import {withoutWebGpu} from './engine-adapter.mjs';
 import {traceBegin, traceComplete, traceEnd, tracing, tuned} from '../trace.mjs';
 import {holdsRevision} from './engine-open.mjs';
 import {engineTicket} from './engine-playback.mjs';
@@ -187,6 +186,20 @@ async function adapterName(stage, waitMs = ADAPTER_NAME_MS) {
     if (name) return name;
   } catch { /* the engine's own name will do */ }
   return stage.backend().split(' · ')[1] ?? '';
+}
+
+/**
+ * Runs `start` (a stage starting) with the browser answering "no adapter" to every WebGPU request, so the stage it
+ * starts draws with WebGL2 (styk-wasm `gpu::surface_and_adapter`). For a graphics device that keeps being lost:
+ * WebGL2 goes through the browser's older, steadier path. The browser's own method answers again afterwards.
+ * (Here rather than in engine-adapter.mjs, which the page loads before the stage: sharing it would split the launch bundle.)
+ */
+export async function withoutWebGpu(start, gpu = globalThis.navigator?.gpu) {
+  if (typeof gpu?.requestAdapter !== 'function') return start();
+  const own = Object.getOwnPropertyDescriptor(gpu, 'requestAdapter');
+  Object.defineProperty(gpu, 'requestAdapter', {configurable: true, writable: true, value: () => Promise.resolve(null)});
+  try { return await start(); }
+  finally { if (own) Object.defineProperty(gpu, 'requestAdapter', own); else delete gpu.requestAdapter; }
 }
 
 /**
