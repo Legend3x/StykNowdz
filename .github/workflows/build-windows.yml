@@ -1,15 +1,17 @@
-# Build the StykNowdz Windows app (Setup installer and Portable exe) on GitHub.
-# - Actions tab → Build Windows app → Run workflow: builds it and, with
-#   "Publish a GitHub Release" ticked (the default), publishes release
-#   v<package.json version> with both exe files and that version's notes from
-#   CHANGELOG.md (release-notes.md). Untick it to only build: download
-#   "StykNowdz-windows" from the run's Artifacts.
+# Build the StykNowdz desktop apps on GitHub: Windows (Setup installer and
+# Portable exe) and Linux (AppImage).
+# - Actions tab → Build Windows and Linux apps → Run workflow: builds both and,
+#   with "Publish a GitHub Release" ticked (the default), publishes release
+#   v<package.json version> with the exe files, the AppImage and that version's
+#   notes from CHANGELOG.md (release-notes.md). Untick it to only build:
+#   download "StykNowdz-windows" and "StykNowdz-linux" from the run's Artifacts.
 # - Pushing a version tag (v1.6.2) does the same build and release.
-# Publishing again for the same version replaces its exe files and notes.
+# Publishing again for the same version replaces its files and notes.
+# The Linux job waits for Windows, which creates the release, then adds the AppImage.
 # The exe files are not code-signed, so Windows SmartScreen warns on first run.
 # (desktop-release.yml is StykAnimate's own signed release workflow; StykNowdz
 # doesn't have its signing keys and doesn't use it.)
-name: Build Windows app
+name: Build Windows and Linux apps
 on:
   workflow_dispatch:
     inputs:
@@ -123,3 +125,65 @@ jobs:
             gh release create "${tag}" release/${version}/*.exe --target "${GITHUB_SHA}" --title "${title}" --notes-file release-notes.md --latest
           fi
           echo "Published ${title}: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${tag}" >> "$GITHUB_STEP_SUMMARY"
+  linux:
+    name: Package StykNowdz for Linux
+    needs: windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      # The runner has no GPU: the packaged app's boot check runs on its WebGL 2 path (desktop/gpu-switches.cjs).
+      STYK_GPU_UNSAFE: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.11.0'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.9'
+          cache: pip
+          cache-dependency-path: scripts/requirements-build.txt
+      - name: Install locked dependencies
+        run: |
+          npm ci --no-audit --no-fund
+          python -m pip install -r scripts/requirements-build.txt
+          command -v xvfb-run > /dev/null || { sudo apt-get update; sudo apt-get install -y xvfb; }
+          # Chromium's sandbox needs unprivileged user namespaces, which Ubuntu 24.04 runners restrict.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # The Rust engine (WebAssembly) holds and draws every document: no app ships without it.
+      - name: Build the engine
+        uses: ./.github/actions/engine-build
+        with:
+          optimize: 'true'
+      - name: Require the engine build output
+        run: node scripts/engine-verify-pkg.mjs
+      - name: Build the video encoder
+        run: npm run build:video-encoder
+      - name: Package the AppImage
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          version=$(node -p 'JSON.parse(require("fs").readFileSync("package.json")).version')
+          npm run release:prepare
+          npx electron-builder --linux AppImage --x64 --publish never "--config.directories.output=release/$version"
+          ls -la "release/$version"
+      - name: The packaged app starts
+        run: |
+          version=$(node -p 'JSON.parse(require("fs").readFileSync("package.json")).version')
+          STYK_PACKAGED_EXECUTABLE="$GITHUB_WORKSPACE/release/$version/StykNowdz-$version-linux-x86_64.AppImage" xvfb-run -a npm run test:boot:packaged
+      - name: Upload the app
+        uses: actions/upload-artifact@v4
+        with:
+          name: StykNowdz-linux
+          path: release/*/*.AppImage
+          retention-days: 30
+          if-no-files-found: error
+      - name: Add the AppImage to the GitHub Release
+        if: startsWith(github.ref, 'refs/tags/') || inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p 'JSON.parse(require("fs").readFileSync("package.json")).version')
+          gh release upload "v${version}" release/${version}/*.AppImage --clobber
+          echo "Added the Linux AppImage to StykNowdz ${version}: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/v${version}" >> "$GITHUB_STEP_SUMMARY"

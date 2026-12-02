@@ -36,6 +36,8 @@ The initial 0.5.5 section comes from existing release metadata, with overlapping
 
 ## Build and ship
 
+StykNowdz ships with `.github/workflows/build-windows.yml` (Build Windows and Linux apps): run it on `main` with Publish ticked and it builds the Windows Setup and Portable exe files and the Linux AppImage, then publishes release `v<version>` with the notes in `release-notes.md`. Running it again for the same version replaces the files and notes but not the tag: move the tag to the new commit first. StykNowdz has no update feed (`desktop/service-config.json` turns updates off), so the `desktop-release.yml` steps below are StykAnimate's.
+
 Use `.github/workflows/desktop-release.yml` for the current runtime pins and coordinated Windows, Linux and browser verification. `docs/UPDATES.md` covers updates and public assets; `docs/DESKTOP-RELEASE.md` covers package verification and the local launcher marker. A feature implementation request does not imply publication authorization. An explicit release request authorizes its normal shipping steps; do not ask again without a concrete new blocker.
 
 Before a release, run `npm run test:browser` on a machine with a GPU (about fifteen minutes): it is every browser test of the interface, and the workflows' runners, which have no GPU, cannot run it.

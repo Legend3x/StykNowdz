@@ -48,6 +48,7 @@ StykAnimate 1.3, textured 3D models and a deep purple look
 ### Fixed
 
 - Weight painting in 3D Nowdz reaches parts under other pieces, such as an arm under a cuff, and paints a posed model where the brush is.
+- A texture painted the same on both sides of a 3D Nowdz model, like a pair of eyes, now shows the same on both sides. Press Update figure to fix a figure already in your animation.
 - Weight colors match Blender's, erased weight goes to bones that stay still, and every bone's weight is kept where more than four bones move a point.
 - Fixed 3D Nowdz bones pulling the wrong parts of imported models, legs made in one piece that couldn't bend, and foot bones that moved nothing under boots.
 - Fixed Unwrap laying out a face with one half larger and skewed.

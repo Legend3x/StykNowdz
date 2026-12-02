@@ -22,7 +22,7 @@ test('release verification rejects wrong versions, corrupt installers and incomp
 });
 test('StykNowdz builds have no update feed: automatic updates are off and nothing private is published', async () => {
   const config = JSON.parse(await readFile('package.json', 'utf8'));
-  // StykNowdz releases are published by the Build Windows app workflow, not by
+  // StykNowdz releases are published by the Build Windows and Linux apps workflow, not by
   // electron-builder, so the packaged app carries no update feed at all.
   assert.ok(config.build.publish === undefined || config.build.publish === null || (Array.isArray(config.build.publish) && !config.build.publish.length), JSON.stringify(config.build.publish));
   const notes = JSON.parse(await readFile('desktop/release-info.json', 'utf8'));
@@ -30,6 +30,8 @@ test('StykNowdz builds have no update feed: automatic updates are off and nothin
   const { DONATE_URL } = await import('../src/support-ui.mjs');
   const links = await import('../desktop/release-links.cjs');
   assert.equal(DONATE_URL, links.default.DONATE_URL);
+  // "See releases" opens StykNowdz's own releases, where the Build Windows and Linux apps workflow publishes them.
+  assert.equal(links.default.RELEASES_URL, 'https://github.com/Legend3x/StykNowdz/releases/latest');
   assert.ok(!config.build.extraResources.some(item => item.from.startsWith('..')));
 });
 
