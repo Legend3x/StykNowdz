@@ -14022,9 +14022,9 @@
   },
   "errors.engineStage.theDrawingEngineCouldNotStart": {
     "locations": [
-      "src/engine/engine-stage.mjs:202",
-      "src/engine/engine-stage.mjs:206",
-      "src/engine/engine-stage.mjs:210"
+      "src/engine/engine-stage.mjs:215",
+      "src/engine/engine-stage.mjs:219",
+      "src/engine/engine-stage.mjs:223"
     ],
     "context": "catch (error) { throw messageError(error, 'errors.engineStage.theDrawingEngineCouldNotStart', {reason: error?.message ?? error}); }"
   },
@@ -30807,7 +30807,7 @@
   },
   "rendererStatus.deviceDisconnected": {
     "locations": [
-      "src/engine/engine-stage.mjs:288"
+      "src/engine/engine-stage.mjs:301"
     ],
     "context": "messageKey: 'rendererStatus.deviceDisconnected', messageParams: {detail: reason}}));"
   },
