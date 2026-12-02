@@ -1072,8 +1072,8 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     || activeGroup() !== null && !isGroupLocked(model, S.group));
   /** The surface point under the pointer (on the shown, smoothed shape), or null; `hitPart`
    * learns which part it is on. */
-  function surfaceAt(x, y, hitPart = null) {
-    const poly = pickPolygon(S.polys, x, y); if (!poly) return null;
+  function surfaceAt(x, y, hitPart = null, polys = S.polys) {
+    const poly = pickPolygon(polys, x, y); if (!poly) return null;
     if (hitPart) hitPart.id = poly.item.partId;
     // Posed, the brush still paints the rest shape: the same spot of the same face.
     const mesh = poly.item.restMesh ?? poly.item.mesh, f = poly.face, pts = poly.pts;
@@ -1091,11 +1091,19 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   /** The parts the brush may paint: the highlighted ones (click them in the list,
    * or Alt+click them while painting), else every shown part. */
   const paintMask = () => S.parts.size ? S.parts : null;
+  /** The shown faces the weight brush can paint, for a stroke. A part the highlight leaves out is never painted, so it
+   * neither stops the brush nor hides the points under it: with the arm highlighted, a cuff or an armour plate over it
+   * no longer keeps Seen only from painting the arm beneath (as in Blender, where other objects never hide the one
+   * being painted). */
+  function paintablePolys(stroke) {
+    const mask = paintMask();
+    return stroke.polys ??= mask ? S.polys.filter(poly => mask.has(poly.item.partId)) : S.polys;
+  }
   /** One dab of the brush at a screen point: a sphere around the surface point, as
    * Blender's brush. Mirror painting dabs the same spot on the other side too, with
    * the other side's bone (for models whose two sides are separate points). */
   function paintDab(stroke, x, y, invert, pressure = 1) {
-    const B = brush(), hit = surfaceAt(x, y); if (!hit) return false;
+    const B = brush(), hit = surfaceAt(x, y, null, paintablePolys(stroke)); if (!hit) return false;
     // A pen's pressure: Strength (Pen strength, on) and the brush's size (Pen size, off), as Blender's pressure buttons.
     const press = B.penStrength === false ? 1 : pressure, radius = B.radius * (B.penSize ? Math.max(.05, pressure) : 1);
     // Draw paints Amount with its blend; Ctrl paints the opposite (invertedBrush: Add's 1 becomes Remove's 0).
@@ -1117,7 +1125,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   function seenInView(stroke, key, at, part) {
     stroke.seen ??= new Map();
     if (stroke.seen.has(key)) return stroke.seen.get(key);
-    const q = frame.project(at), hit = q.ok ? surfaceAt(q.x, q.y) : null;
+    const q = frame.project(at), hit = q.ok ? surfaceAt(q.x, q.y, null, paintablePolys(stroke)) : null;
     let seen = Boolean(q.ok);
     if (hit) {
       // A little slack: a smoothed part's own points lie off its shown surface.

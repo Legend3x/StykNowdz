@@ -86,6 +86,7 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 ### Fixed
 
+- Weight painting a highlighted piece in 3D Nowdz now reaches the parts of it under another piece, like an arm under a cuff or armor.
 - 3D Nowdz's Pose preview now bends your model exactly as it will move in your animation.
 - Weight colours in 3D Nowdz now match Blender's and blend smoothly across faces instead of showing one flat colour per face.
 - Fixed Unwrap in 3D Nowdz laying out a face with one half larger and skewed. A symmetric face now unwraps symmetric; unwrap it again to get the even layout.
