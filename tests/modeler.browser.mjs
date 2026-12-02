@@ -250,6 +250,43 @@ try {
     assert.ok(down.fromBehind, `Smear downwards takes weight from above (${JSON.stringify(down)})`);
     await page.evaluate(() => preset('add'));
   });
+  await step('Seen only paints the highlighted piece under another piece in front of it (a cuff over an arm); unhighlighted, the piece in front is painted', async () => {
+    const setup = await page.evaluate(async () => {
+      m.setView('front'); m.state.camera.target = [0, 1.2, 0]; m.state.camera.dist = 1.6;
+      const {addPart} = await import('/src/modeler/model.mjs'), {cube} = await import('/src/modeler/primitives.mjs');
+      // A box in front of the chest, as a cuff is over an arm.
+      window.coverUndo = m.state.undo.length;
+      window.sleeve = addPart(m.model, {name: 'Sleeve', mesh: cube(.3), position: [0, 1.2, .3]});
+      m.state.cache.clear(); m.refresh(); await wait(50); preset('add'); m.state.brush.strength = 1;
+      // A brush wide enough to reach the box's corners, its only points.
+      window.radiusWas = m.state.brush.radius; m.state.brush.radius = 160;
+      const box = document.querySelector('.modeler canvas').getBoundingClientRect(), {cameraFrame} = await import('/src/modeler/viewport.mjs');
+      const f = cameraFrame(m.state.camera, box.width, box.height), at = p => { const q = f.project(p); return [box.left + q.x, box.top + q.y]; };
+      const {completeSkin} = await import('/src/modeler/armature.mjs'), chest = m.model.bones.find(b => b.name === 'Chest').id;
+      const torso = m.model.parts.find(q => q.name === 'Torso');
+      window.chestOn = part => { const skin = completeSkin(m.model, part); return part.mesh.verts.map((_, v) => skin[v]?.find(([b]) => b === chest)?.[1] ?? 0); };
+      window.coverStart = {torso: chestOn(torso), sleeve: chestOn(sleeve)};
+      window.coverChanged = () => { const now = {torso: chestOn(torso), sleeve: chestOn(sleeve)}, was = coverStart; window.coverStart = now;
+        return Object.fromEntries(['torso', 'sleeve'].map(k => [k, now[k].filter((w, i) => Math.abs(w - was[k][i]) > 1e-4).length])); };
+      // The stroke stays inside the box's outline on screen.
+      return {from: at([-.1, 1.2, .45]), to: at([.1, 1.2, .45]), torso: torso.id};
+    });
+    const stroke = async ctrl => { if (ctrl) await page.keyboard.down('Control'); await page.mouse.move(...setup.from); await page.mouse.down(); await page.mouse.move(...setup.to, {steps: 10}); await page.mouse.up(); if (ctrl) await page.keyboard.up('Control'); await page.evaluate(() => wait(50)); };
+    await page.evaluate(id => { m.state.parts.clear(); m.state.parts.add(id); m.refresh(); }, setup.torso);
+    await stroke();
+    const highlighted = await page.evaluate(() => coverChanged());
+    assert.ok(highlighted.torso > 0 && highlighted.sleeve === 0, `with the chest highlighted, the box in front neither hides it nor is painted (${JSON.stringify(highlighted)})`);
+    // (Ctrl paints the other way: the box starts all on the chest, so taking weight off shows it was painted.)
+    await page.evaluate(() => { m.state.parts.clear(); m.refresh(); });
+    await stroke(true);
+    const all = await page.evaluate(() => coverChanged());
+    assert.ok(all.sleeve > 0, `with nothing highlighted, the box in front takes the paint (${JSON.stringify(all)})`);
+    const steps = await page.evaluate(() => m.state.undo.length - coverUndo);
+    assert.equal(steps, 2, 'one undo step a stroke');
+    await page.evaluate(async () => { while (m.state.undo.length > coverUndo) { press('z', {ctrlKey: true}); await wait(30); }
+      // Undoing the first stroke brings back the highlight it was made with.
+      m.model.parts.splice(m.model.parts.indexOf(sleeve), 1); m.state.parts.clear(); m.state.brush.radius = radiusWas; m.state.cache.clear(); m.refresh(); await wait(30); });
+  });
   await step('Gradient Linear and Radial fade back to the weights already there; This piece only; the Weights tools (Invert, Clean, Quantize, Mirror)', async () => {
     const setup = await page.evaluate(async () => {
       m.setView('front'); m.state.camera.target = [0, 1.2, 0]; m.state.camera.dist = 1.6; m.refresh(); await wait(50);

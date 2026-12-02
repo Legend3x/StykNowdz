@@ -87,6 +87,7 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 ### Fixed
 
+- Weight painting a highlighted piece in 3D Nowdz now reaches the parts of it under another piece, like an arm under a cuff or armor.
 - In 3D Nowdz, E now grows a new bone from the joint you clicked, including a bone's starting joint.
 - In 3D Nowdz, Ctrl+X now dissolves, ? opens the controls, and Humanoid skeleton asks the right question before replacing a skeleton.
 - 3D Nowdz's Pose preview now bends your model exactly as it will move in your animation.
