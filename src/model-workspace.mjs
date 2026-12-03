@@ -31,6 +31,18 @@ async function picturePixels(src, width, height) {
   return g.getImageData(0, 0, width, height).data;
 }
 
+/** Fills the paint project just opened in tab `tab` with `build()`. When that fails (a picture that won't open, say),
+ * the half-made project closes, with nothing in it to keep, and `back()` returns to 3D Nowdz before the failure goes on:
+ * otherwise it stayed open without the Done and Cancel band, and the only way back was closing its tab by hand. */
+export async function buildPaintProject(projects, editor, tab, build, back) {
+  try { await build(); }
+  catch (error) {
+    try { editor.markSaved(); await projects.close(tab); } catch { /* left open for the person to close */ }
+    await back();
+    throw error;
+  }
+}
+
 /** The active drawing layer's first cel, made at the canvas's top left and given `pixels`, as one engine commit. */
 async function paintCel(editor, pixels, width, height) {
   const tiles = pictureTiles(pixels, width, height);
@@ -225,28 +237,34 @@ export function createModelWorkspace(app) {
     try {
       const {name, width, height} = job, editor = app.editor;
       if (!await app.openProject((session) => editor.load(createBlankDocument({canvas: {width, height}}), name, session))) { await reopenModel({draftKey, editing, typeId, origin}); return; }
-      const blankLayers = [...(editor.report._styk.layers?.order ?? [])], made = new Set();
-      const layer = async (picture) => {
-        const created = editor.createDrawingLayer(picture.name); made.add(created.id);
-        editor.setActiveLayer(created.id);
-        if (picture.src) await paintCel(editor, await picturePixels(picture.src, width, height), width, height);
-        return created.id;
-      };
-      if (job.below) editor.setLayerLocked(await layer(job.below), true);
-      const layers = [];
-      for (const entry of job.layers) layers.push({key: entry.key, id: await layer(entry)});
-      if (job.above) editor.setLayerLocked(await layer(job.above), true);
-      // The empty layer every new project starts with has no place here.
-      for (const id of blankLayers) if (!made.has(id)) try { editor.deleteLayer(id); } catch { /* keep it */ }
-      editor.setActiveLayer(layers.at(-1).id);
-      paintSession = {tab: app.projects.tabs.activeId, origin, name, layers, target: job.target, width, height, draftKey, editing, typeId};
-      if (previewModel) startPaintPreview(paintSession, structuredClone(previewModel));
-      editor.markSaved();
-      app.fit();
-      // A texture's symmetry line starts on the model's middle as its UVs place it.
-      if (Number.isFinite(request.texture?.middle)) app.drawingController?.setMirrorAxis({x: request.texture.middle * width});
-      document.querySelector('.workspace-switch [data-workspace-mode="draw"]')?.click();
-      notify(interfaceText(job.started), job.started, {});
+      const tab = app.projects.tabs.activeId;
+      await buildPaintProject(app.projects, editor, tab, async () => {
+        const blankLayers = [...(editor.report._styk.layers?.order ?? [])], made = new Set();
+        const layer = async (picture) => {
+          const created = editor.createDrawingLayer(picture.name); made.add(created.id);
+          editor.setActiveLayer(created.id);
+          if (picture.src) await paintCel(editor, await picturePixels(picture.src, width, height), width, height);
+          return created.id;
+        };
+        if (job.below) editor.setLayerLocked(await layer(job.below), true);
+        const layers = [];
+        for (const entry of job.layers) layers.push({key: entry.key, id: await layer(entry)});
+        if (job.above) editor.setLayerLocked(await layer(job.above), true);
+        // The empty layer every new project starts with has no place here.
+        for (const id of blankLayers) if (!made.has(id)) try { editor.deleteLayer(id); } catch { /* keep it */ }
+        editor.setActiveLayer(layers.at(-1).id);
+        paintSession = {tab, origin, name, layers, target: job.target, width, height, draftKey, editing, typeId};
+        if (previewModel) startPaintPreview(paintSession, structuredClone(previewModel));
+        editor.markSaved();
+        app.fit();
+        // A texture's symmetry line starts on the model's middle as its UVs place it.
+        if (Number.isFinite(request.texture?.middle)) app.drawingController?.setMirrorAxis({x: request.texture.middle * width});
+        document.querySelector('.workspace-switch [data-workspace-mode="draw"]')?.click();
+        notify(interfaceText(job.started), job.started, {});
+      }, () => {
+        if (paintSession?.tab === tab) { paintSession = null; stopPaintPreview(); }
+        return reopenModel({draftKey, editing, typeId, origin});
+      });
     } catch (error) { fail(error); }
     syncShell(); queueUI();
   }

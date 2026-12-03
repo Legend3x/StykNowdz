@@ -19,6 +19,7 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 - When the graphics card keeps resetting, as on some Linux computers, the canvas switches to a steadier way of drawing instead of reconnecting over and over.
 - Fixed a "Failed to fetch" error when opening a 2D face drawing or an imported texture to paint.
+- If a texture or 2D face drawing can't be opened for painting, you go back to 3D Nowdz instead of being left in an empty project.
 
 ## [1.7.0]
 

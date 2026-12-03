@@ -509,3 +509,17 @@ test('a toon-shaded, outlined model survives saving and reopening the project, a
   assert.equal(source.parts.filter(p => p.outline?.on).length, model.parts.length);
   assert.equal(source.parts.find(p => p.name === 'Head').shadows, false);
 });
+
+test('a paint project that fails to fill closes and goes back to 3D Nowdz, so nobody is stranded without Done or Cancel', async () => {
+  const {buildPaintProject} = await import('../src/model-workspace.mjs');
+  const steps = [], projects = {close: async tab => steps.push(`close ${tab}`)}, editor = {markSaved: () => steps.push('saved')};
+  const back = async () => steps.push('back');
+  await assert.rejects(buildPaintProject(projects, editor, 7, async () => { throw new Error('Failed to fetch'); }, back), /Failed to fetch/);
+  assert.deepEqual(steps, ['saved', 'close 7', 'back'], 'marked saved first, so closing asks nothing');
+  steps.length = 0;
+  await buildPaintProject(projects, editor, 7, async () => steps.push('filled'), back);
+  assert.deepEqual(steps, ['filled'], 'a project that fills stays open');
+  steps.length = 0;
+  await assert.rejects(buildPaintProject({close: async () => { throw new Error('busy'); }}, editor, 7, async () => { throw new Error('bad picture'); }, back), /bad picture/);
+  assert.deepEqual(steps, ['saved', 'back'], 'a tab that will not close still goes back, and the first failure is the one reported');
+});
