@@ -401,6 +401,7 @@ src/modeler/paint-stroke.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (doc
 src/modeler/pose.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md)
 src/modeler/primitives.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md)
 src/modeler/skeleton-file.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md)
+src/modeler/texture-picture.mjs	ui	-	stays	StykNowdz: pictures from a model's textures and UVs (colour bake, overlay, UV layout, clear sheet)
 src/modeler/toon.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md)
 src/modeler/topology.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md)
 src/modeler/unwrap.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md)

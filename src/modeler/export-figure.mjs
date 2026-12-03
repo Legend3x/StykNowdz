@@ -114,7 +114,7 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null} = {}) 
   // UVs and which image it shows (-1: its colour). Stored only when some face is textured.
   const uvs = [], textureIndex = [], meshTextures = [], textureSlot = new Map();
   const slotOf = id => {
-    if (!textureSlot.has(id)) { const tex = model.textures?.find(t => t.id === id); textureSlot.set(id, tex ? meshTextures.push({src: tex.src, width: tex.width, height: tex.height}) - 1 : -1); }
+    if (!textureSlot.has(id)) { const tex = model.textures?.find(t => t.id === id); textureSlot.set(id, tex ? meshTextures.push({src: tex.src, width: tex.width, height: tex.height, ...(tex.overlay ? {overlay: true} : {})}) - 1 : -1); }
     return textureSlot.get(id);
   };
   let customNormals = false;

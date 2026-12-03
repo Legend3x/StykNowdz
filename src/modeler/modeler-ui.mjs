@@ -4,7 +4,8 @@
  * on a plain model document (model.mjs); `onDone(model)` hands it back. */
 import {skeletonFile, readSkeletonFile, applySkeleton} from './skeleton-file.mjs';
 import {t} from '../localization.mjs';
-import {faceCopy, reversedFace, adoptTextures, remapFaceTextures, addTexture, textureFromBytes, TEXTURE_LIMIT, withStageTextures, textureMiddle} from './uv.mjs';
+import {faceCopy, reversedFace, adoptTextures, remapFaceTextures, addTexture, textureFromBytes, dataUrlBytes, TEXTURE_LIMIT, withStageTextures, textureMiddle} from './uv.mjs';
+import {bakeColours as bakeFaceColours, blankTexture, overlayPicture, overlayKey, layoutPicture} from './texture-picture.mjs';
 import {unwrapParts} from './unwrap.mjs';
 import {createUVEditor} from './uv-editor.mjs';
 import * as M from './mesh.mjs';
@@ -1674,6 +1675,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   // Unwrap (U) lays the chosen faces flat; the UV editor shows them over their texture.
   const uvPick = el('select', {class: 'modeler-uv-select', 'aria-label': t("modeler.uv.texture"), title: t("modeler.uv.textureHint"), onchange: e => useTexture(Number(e.target.value))});
   const uvFile = el('input', {type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true, onchange: e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) openTextureFile(file); }});
+  const uvReplaceFile = el('input', {type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true, onchange: e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) replaceTextureFile(file); }});
   const uvEditor = createUVEditor({t, source: uvSource,
     begin: () => { S.uvBefore = snapshot(); S.lastOp = null; },
     changed: () => { S.cache.delete(S.active); draw(); },
@@ -1681,10 +1683,11 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     header: [uvPick,
       el('button', {type: 'button', class: 'modeler-button modeler-quiet', title: t("modeler.uv.newHint"), onclick: () => newTexture()}, t("modeler.uv.new")),
       el('button', {type: 'button', class: 'modeler-button modeler-quiet', title: t("modeler.uv.openHint"), onclick: () => uvFile.click()}, t("modeler.uv.open")),
+      el('button', {type: 'button', class: 'modeler-button modeler-quiet', title: t("modeler.uv.moreHint"), 'aria-label': t("modeler.uv.moreHint"), 'aria-haspopup': 'menu', onclick: e => textureMenu(e.currentTarget)}, t("modeler.uv.more")),
       el('button', {type: 'button', class: 'modeler-button modeler-quiet', title: t("modeler.uv.unwrapHint"), onclick: e => unwrapMenu(e.currentTarget)}, t("modeler.uv.unwrap")),
       onPaintTexture ? el('button', {type: 'button', class: 'modeler-button modeler-quiet', title: t("modeler.paint.hint"), onclick: () => paintTexture()}, t("modeler.paint.short")) : null,
       el('span', {class: 'modeler-spacer'}),
-      el('button', {type: 'button', class: 'modeler-button modeler-quiet', title: t("modeler.close"), 'aria-label': t("modeler.close"), onclick: () => toggleUVEditor(false)}, '×'), uvFile].filter(Boolean)});
+      el('button', {type: 'button', class: 'modeler-button modeler-quiet', title: t("modeler.close"), 'aria-label': t("modeler.close"), onclick: () => toggleUVEditor(false)}, '×'), uvFile, uvReplaceFile].filter(Boolean)});
   stage.append(uvEditor.root);
   /** Faces of a part the UV tools work on: the selected faces in Edit mode, else all of them. */
   /** The faces UV tools work on: in Edit mode the selected faces, else (points or edges picked)
@@ -1751,34 +1754,72 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     toggleUVEditor(true);
   }
   /** A texture painted with each face's colour at its UVs (edges grown a little so no gaps show). */
-  function bakeColours(targets, size = 1024) {
-    const c = document.createElement('canvas'); c.width = c.height = size;
-    const g = c.getContext('2d'); g.fillStyle = hex(model.palette[0] ?? [200, 200, 200]); g.fillRect(0, 0, size, size);
-    g.lineJoin = 'round'; g.lineWidth = 3;
-    for (const {mesh, faces, p} of targets) for (const fi of faces) {
-      const f = mesh.faces[fi]; if (!f.uv) continue;
-      g.fillStyle = g.strokeStyle = hex(model.palette[f.c] ?? model.palette[0] ?? [200, 200, 200]);
-      // A Mirror U part's mirrored half has its own place: colour it too.
-      for (const flip of p?.mirror && p.mirrorU ? [false, true] : [false]) {
-        g.beginPath(); f.uv.forEach(([u, v], i) => { const x = (flip ? 1 - u : u) * size, y = (1 - v) * size; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); g.fill(); g.stroke();
-      }
-    }
-    return {src: c.toDataURL('image/png'), width: size, height: size};
-  }
+  /** A new texture with the faces' colours baked in at their UVs (texture-picture.mjs). */
+  const bakeColours = (targets, size = 1024) => bakeFaceColours(model.palette, targets, size);
   /** Picking a texture in the UV editor shows it and puts it on the faces shown. */
   function useTexture(id) {
     const p = activePart(); S.uvTexture = id || undefined;
     if (!p || !id) { refresh(); return; }
     commit(() => { for (const fi of uvFacesOf(p)) p.mesh.faces[fi].t = id; S.cache.delete(p.id); });
   }
-  function newTexture() {
+  /** New: a texture keeping every face's colour; `{blank: true}`: a clear sheet, as an overlay, so the faces keep their
+   * colours and only what is painted on it shows over them. */
+  function newTexture({blank = false} = {}) {
     const targets = uvTargets().filter(x => [...x.faces].some(fi => x.mesh.faces[fi].uv));
     commit(() => {
       if ((model.textures?.length ?? 0) >= TEXTURE_LIMIT) throw Object.assign(new RangeError(t("modeler.uv.tooMany", {limit: TEXTURE_LIMIT})), {modelerMessage: true});
-      const tex = addTexture(model, {name: t("modeler.uv.textureName", {n: (model.textures?.length ?? 0) + 1}), ...bakeColours(targets)});
+      const tex = addTexture(model, {name: t("modeler.uv.textureName", {n: (model.textures?.length ?? 0) + 1}), ...(blank ? {...blankTexture(), overlay: true} : bakeColours(targets))});
       for (const {mesh, faces, p} of targets) { for (const fi of faces) if (mesh.faces[fi].uv) mesh.faces[fi].t = tex.id; S.cache.delete(p.id); }
       S.uvTexture = tex.id;
     });
+  }
+  /** The texture the UV editor shows, or null. */
+  const currentTexture = () => model.textures?.find(x => x.id === shownTexture(activePart())) ?? null;
+  /** Replace image: a PNG, JPEG or WebP (painted in another program) in place of the shown texture's picture; its faces,
+   * name and Overlay setting stay. One undo step. */
+  async function replaceTextureFile(file) {
+    const tex = currentTexture(); if (!tex) return;
+    const entry = textureFromBytes(new Uint8Array(await file.arrayBuffer()), tex.name);
+    if (!entry) { toast(t("modeler.uv.badImage")); return; }
+    commit(() => { Object.assign(tex, {src: entry.src, width: entry.width, height: entry.height}); });
+    toast(t("modeler.uv.replaced", {name: tex.name}));
+  }
+  /** Bytes to a file the person picks (desktop) or downloads (browser). */
+  async function saveBytes(name, bytes, type, ext) {
+    try {
+      if (desktop()?.saveFile) { const saved = await desktop().saveFile({data: bytes, defaultPath: name, filters: [{name: t("modeler.uv.imageFileType"), extensions: [ext]}]}); if (saved?.saved) toast(t("modeler.uv.saved")); }
+      else download(name, bytes, type);
+    } catch (error) { toast(error.message); }
+  }
+  const fileName = text => (text || 'texture').replace(/[^\w-]+/g, '_');
+  /** Save image: the shown texture's picture as it is (PNG, JPEG or WebP), to paint in another program. */
+  function saveTextureFile() {
+    const tex = currentTexture(), data = tex && dataUrlBytes(tex.src);
+    if (!data) { toast(t("modeler.uv.noTextureShown")); return; }
+    const ext = {'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp'}[data.mime] ?? 'png';
+    saveBytes(`${fileName(tex.name)}.${ext}`, data.bytes, data.mime, ext);
+  }
+  /** Save UV layout: the faces' outlines on a clear PNG the texture's size, a guide to paint over in another program. */
+  function saveLayoutFile() {
+    const tex = currentTexture();
+    if (!tex) { toast(t("modeler.uv.noTextureShown")); return; }
+    saveBytes(`${fileName(tex.name)}-uv-layout.png`, dataUrlBytes(uvGuide(tex)).bytes, 'image/png', 'png');
+  }
+  /** Overlay: the texture's clear parts show the faces' colours (on), or cut holes in them (off, Blender's alpha clip). */
+  function setOverlay(on) {
+    const tex = currentTexture(); if (!tex) return;
+    commit(() => { if (on) tex.overlay = true; else delete tex.overlay; });
+  }
+  function textureMenu(anchor) {
+    const tex = currentTexture();
+    const item = (label, hint, action, extra = {}) => el('button', {type: 'button', class: 'modeler-menu-item', title: hint, ...extra, onclick: () => { closePopover(); action(); }}, label);
+    popover(anchor, [
+      item(t("modeler.uv.newBlank"), t("modeler.uv.newBlankHint"), () => newTexture({blank: true})),
+      item(t("modeler.uv.replace"), t("modeler.uv.replaceHint"), () => uvReplaceFile.click(), {disabled: !tex}),
+      item(t("modeler.uv.saveImage"), t("modeler.uv.saveImageHint"), saveTextureFile, {disabled: !tex}),
+      item(t("modeler.uv.saveLayout"), t("modeler.uv.saveLayoutHint"), saveLayoutFile, {disabled: !tex}),
+      item(t("modeler.uv.overlay"), t("modeler.uv.overlayHint"), () => setOverlay(!tex?.overlay), {disabled: !tex, role: 'menuitemcheckbox', 'aria-checked': String(Boolean(tex?.overlay))}),
+    ]);
   }
   async function openTextureFile(file) {
     const entry = textureFromBytes(new Uint8Array(await file.arrayBuffer()), file.name.replace(/\.[^.]+$/, '') || t("modeler.uv.textureName", {n: 1}));
@@ -1791,23 +1832,8 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     });
   }
 
-  /** The UV layout of every face using a texture, as a picture the size of the
-   * texture: thin dark lines with a light edge, readable over any colour. */
-  function uvGuide(tex) {
-    const c = document.createElement('canvas'); c.width = tex.width; c.height = tex.height;
-    const g = c.getContext('2d'), w = Math.max(1, Math.round(Math.max(tex.width, tex.height) / 1024));
-    g.lineJoin = 'round';
-    const paths = [];
-    for (const q of model.parts) for (const f of q.mesh.faces) if (f.t === tex.id && f.uv) {
-      paths.push(f.uv.map(([u, v]) => [u * tex.width, (1 - v) * tex.height]));
-      if (q.mirror && q.mirrorU) paths.push(f.uv.map(([u, v]) => [(1 - u) * tex.width, (1 - v) * tex.height]));
-    }
-    for (const [width, colour] of [[w * 3, 'rgba(255,255,255,.55)'], [w, 'rgba(20,20,20,.85)']]) {
-      g.lineWidth = width; g.strokeStyle = colour;
-      for (const pts of paths) { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.stroke(); }
-    }
-    return c.toDataURL('image/png');
-  }
+  /** The UV layout of every face using a texture, as lines on a clear picture the texture's size (texture-picture.mjs). */
+  const uvGuide = tex => layoutPicture(model, tex);
   /** Paint texture: the texture opens in the Draw tab with its UV layout over it; 3D Nowdz comes back when done. */
   function paintTexture(id = shownTexture(activePart())) {
     const tex = model.textures?.find(x => x.id === id);
@@ -3406,6 +3432,13 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       if (entry.img.complete && entry.img.naturalWidth) ready.set(tex.id, entry.img);
     }
     for (const id of S.texImages.keys()) if (!(model.textures ?? []).some(tex => tex.id === id)) S.texImages.delete(id);
+    // An overlay texture shows over its faces' colours, as on the stage (texture-picture.mjs); remade when they change.
+    for (const tex of model.textures ?? []) {
+      if (!tex.overlay || !ready.has(tex.id)) continue;
+      const entry = S.texImages.get(tex.id), key = overlayKey(model, tex);
+      if (entry.overlayKey !== key) { entry.overlay = overlayPicture(model, tex, ready.get(tex.id)); entry.overlayKey = key; }
+      ready.set(tex.id, entry.overlay);
+    }
     // The 2D face's texture shows the face drawn on it.
     const id = model.face?.texture; if (id !== undefined && ready.has(id)) { const face = composedFace(ready.get(id)); if (face) ready.set(id, face); }
     return ready;

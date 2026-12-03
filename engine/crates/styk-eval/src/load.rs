@@ -672,6 +672,8 @@ impl Loader {
                 if !mesh.texture_slots.is_empty() {
                     let textures: Vec<Value> = source.get("textures").and_then(Value::elements).map(|t| t.into_iter().collect()).unwrap_or_default();
                     mesh.texture_images = textures.iter().map(|texture| self.image(texture, &["src"]).unwrap_or(crate::spatial::NO_IMAGE)).collect();
+                    // An overlay texture shows over the faces' colours instead of cutting them out (StykNowdz `overlay`).
+                    mesh.texture_overlays = textures.iter().map(|texture| texture.get("overlay").and_then(Value::as_bool) == Some(true)).collect();
                     // A 2D face (StykNowdz): its drawings are images of the document too, laid over the head as decals.
                     if let Some(face) = source.get("face") {
                         mesh.face = crate::face::FacePlan::compile(face, &textures, &mut |value, keys| self.image(value, keys)).map(Arc::new);

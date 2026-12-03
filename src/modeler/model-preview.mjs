@@ -8,6 +8,7 @@
  * - ModelPreview: the window. update(pixels) swaps in the painted texture; drag turns it, the wheel zooms,
  *   a double-click faces it front on again; Hide folds it to its title bar, which drags it about. */
 import {cameraFrame, paint} from './viewport.mjs';
+import {overlayPicture} from './texture-picture.mjs';
 import {evaluatePart} from './model.mjs';
 import {hiddenBySwap} from './layers.mjs';
 
@@ -96,7 +97,23 @@ export class ModelPreview {
     const {width, height} = this.live;
     this.live.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, width * height * 4), width, height), 0, 0);
     this.textures.set(this.textureId, this.live);
+    this.version = (this.version ?? 0) + 1;
     this.draw();
+  }
+  /** The textures as drawn: an overlay one over its faces' colours (texture-picture.mjs), as 3D Nowdz and the stage show
+   * it; the painted one is remade with each update, the others once. */
+  shownTextures() {
+    const shown = new Map(this.textures);
+    this.overlays ??= new Map();
+    for (const tex of this.model.textures ?? []) {
+      const image = this.textures.get(tex.id);
+      if (!tex.overlay || !image) continue;
+      const made = this.overlays.get(tex.id);
+      const picture = made?.image === image && made.version === this.version ? made.picture : overlayPicture(this.model, tex, image);
+      this.overlays.set(tex.id, {image, version: this.version, picture});
+      shown.set(tex.id, picture);
+    }
+    return shown;
   }
   show(on) { this.root.hidden = !on; if (on) this.draw(); }
   draw() {
@@ -108,7 +125,7 @@ export class ModelPreview {
     const box = this.canvas.getBoundingClientRect(), dpr = devicePixelRatio || 1, w = Math.max(10, box.width), h = Math.max(10, box.height);
     if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(h * dpr)) { this.canvas.width = Math.round(w * dpr); this.canvas.height = Math.round(h * dpr); }
     const ctx = this.canvas.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
-    paint(ctx, cameraFrame(this.camera, w, h), this.items, {showGrid: false, references: [], refImages: new Map(), textures: this.textures});
+    paint(ctx, cameraFrame(this.camera, w, h), this.items, {showGrid: false, references: [], refImages: new Map(), textures: this.shownTextures()});
     this.drawn = (this.drawn ?? 0) + 1;
   }
   destroy() { cancelAnimationFrame(this.frameRequest); this.root.remove(); }

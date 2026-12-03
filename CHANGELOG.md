@@ -6,6 +6,11 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 ## [Unreleased]
 
+### Added
+
+- Paint 3D Nowdz textures in any painting program: the UV editor's Texture menu saves a texture or its UV layout as an image, and Replace image brings your painting back.
+- Overlay textures show the model's own colours through their clear parts, so a few painted marks sit on top of the colours instead of cutting holes. New clear texture starts one.
+
 ## [1.7.0]
 
 StykAnimate 1.3, textured 3D models and a deep purple look

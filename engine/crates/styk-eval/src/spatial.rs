@@ -281,6 +281,9 @@ pub struct MeshGeometry {
     /// (1 without a camera). Empty for a mesh without textures.
     pub uvs: Vec<f32>,
     pub images: Vec<u32>,
+    /// Those of [`MeshGeometry::images`] that are overlays (StykNowdz texture `overlay`): a texel shows over the face's
+    /// colour by its opacity instead of cutting the face out under half opacity (styk-draw `F_TEXTURE` mode 2).
+    pub overlays: Vec<u32>,
     /// A toon mesh's (StykNowdz): the first shadow colour (faces at or past it are in shadow) and the shadow strength,
     /// which darkens a textured face in shadow as the shadow of white.
     pub shadow: Option<(u16, f32)>,
@@ -464,6 +467,7 @@ impl Faces {
             z: self.z,
             colors,
             shadow: None,
+            overlays: Vec::new(),
             face: None,
             bounds: visible.then_some(self.bounds),
             z_min: self.range[0],
@@ -553,6 +557,8 @@ pub struct MeshPlan {
     /// The document image each texture slot shows ([`NO_IMAGE`] for one that is no picture), set where the document is
     /// loaded ([`crate::load`]).
     pub texture_images: Vec<u32>,
+    /// Which texture slots are overlays (StykNowdz texture `overlay: true`), set with [`MeshPlan::texture_images`].
+    pub texture_overlays: Vec<bool>,
     /// `skinning: 'linear'` (StykNowdz, Preserve Volume off): points between bones average where each bone puts them.
     pub linear: bool,
     /// Toon (cel) shading (StykNowdz `toon`): faces turned from a view-space light take their colour's shadow.
@@ -708,6 +714,7 @@ impl MeshPlan {
             uvs,
             texture_slots,
             texture_images: Vec::new(),
+            texture_overlays: Vec::new(),
             vertices,
             triangles,
             positions,
@@ -1189,6 +1196,7 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
     }
     let mut geometry = faces.finish(colors);
     geometry.shadow = toon.map(|toon| (shadow_at, toon.strength as f32));
+    geometry.overlays = plan.texture_images.iter().zip(&plan.texture_overlays).filter(|&(&image, &overlay)| overlay && image != NO_IMAGE).map(|(&image, _)| image).collect();
     // A 2D face: its drawings for this pose, laid over the faces that show its texture.
     geometry.face = plan.face.as_ref().and_then(|plan_face| {
         let image = plan.texture_images.get(plan_face.slot).copied().filter(|&i| i != NO_IMAGE)?;

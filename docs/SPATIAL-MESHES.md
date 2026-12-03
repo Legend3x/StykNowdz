@@ -20,7 +20,7 @@ whatever the density of its surface.
 | `groups` | Optional named, ordered triangle ranges, such as "Mask" or "Left boot". |
 | `normals` | Optional bind-space XYZ shading normal per vertex for toon shadows; all zero = the smooth normal of its faces. Each is turned by its vertex's (blended) bone rotation and the figure's rotation or reflection, and replaces the smooth normal in the lit/shadow test. |
 | `skinning` | Optional `'linear'`: vertices between bones take a linear blend (3D Nowdz with Preserve Volume off). Absent: dual quaternion. |
-| `textures`, `uvs`, `textureIndex` | Optional, together (3D Nowdz textures): up to 16 images (`{src, width, height}`, a PNG, JPEG or WebP data URL up to 4096 px a side), each triangle corner's UV (two numbers per index, v up, repeating outside 0..1) and each triangle's image (-1 keeps its colour). |
+| `textures`, `uvs`, `textureIndex` | Optional, together (3D Nowdz textures): up to 16 images (`{src, width, height, overlay?}`, a PNG, JPEG or WebP data URL up to 4096 px a side; `overlay: true` shows the picture over the faces' colours by its opacity instead of cutting them out), each triangle corner's UV (two numbers per index, v up, repeating outside 0..1) and each triangle's image (-1 keeps its colour). |
 
 Validation bounds vertices (200,000), triangles (400,000), palette size and
 coordinates, requires every binding to name an articulated spatial bone and
@@ -53,7 +53,9 @@ draw list marks a textured face `F_TEXTURE`, with its UVs, divisors and picture
 place in four paint rows (`styk-draw`); the GPU (`prim.wgsl`, `shade_texture`)
 and the software renderer (`styk-raster/src/frame.rs`) sample the picture with
 perspective: it repeats, v points up, a texel under half opacity is cut out and
-the rest draws opaque. A picture not loaded yet, an onion skin and SVG export
+the rest draws opaque. An overlay texture (mode 2 in the paint rows) cuts nothing
+out: each texel is blended over the face's own colour, its toon shadow colour
+included, by its opacity, so a clear texture leaves the model as it was. A picture not loaded yet, an onion skin and SVG export
 show the faces' colours. The stage shows PNG and JPEG textures; 3D Nowdz turns
 WebP ones into PNG when it adds or updates a model (`withStageTextures`).
 Attached movieclip meshes don't carry textures yet and show colours.

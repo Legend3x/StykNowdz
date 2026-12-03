@@ -1480,11 +1480,13 @@ fn shade_image(in: VsOut, p: Prim, base: vec4<f32>) -> vec4<f32> {
 
 // A textured mesh face (styk-draw `F_TEXTURE`), as StykNowdz draws it: the picture repeats, v points up, a texel under half
 // opacity is cut out, and the rest is opaque, darkened in a toon shadow by the shadow of white. A picture not in yet shows the face's colour.
+// Mode 2 (an overlay texture) cuts nothing out: the picture shows over the face's colour by its opacity.
 fn shade_texture(in: VsOut, p: Prim, base: vec4<f32>) -> vec4<f32> {
     let row = bitcast<u32>(p.c.w);
     let page = paint_row(row + 2u);
     let rect = paint_row(row + 3u);
-    if (page.w > 0.5) {
+    let overlay = page.w > 1.5;
+    if (page.w > 0.5 && !overlay) {
         return shade_decal(in, row, page, rect);
     }
     let size = vec2<f32>(textureDimensions(sprites).xy);
@@ -1501,12 +1503,16 @@ fn shade_texture(in: VsOut, p: Prim, base: vec4<f32>) -> vec4<f32> {
         let q = clamp(raw, rect.xy + texel * 0.5, rect.zw - texel * 0.5);
         tex = textureSampleLevel(sprites, linear_sampler, q, layer, 0.0);
     }
-    if (tex.a < 0.5) {
-        discard;
-    }
     // A toon face in shadow: the shadow of white for its strength (styk-draw `toon_shade`).
     let s = clamp(page.z, 0.0, 1.0);
     let shade = floor(255.0 * vec3<f32>(1.0 - s, 1.0 - s * 0.92, 1.0 - s * 0.6) + 0.5) / 255.0;
+    if (overlay) {
+        // Premultiplied over the face's colour (its toon shadow colour already in it).
+        return vec4<f32>(clamp(base.rgb * (1.0 - tex.a) + tex.rgb * shade, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
+    }
+    if (tex.a < 0.5) {
+        discard;
+    }
     return vec4<f32>(clamp(tex.rgb / tex.a * shade, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }
 

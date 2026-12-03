@@ -74,7 +74,9 @@ pub const F_DEPTH: u32 = 1 << 13;
 /// under half coverage are cut out, the rest draw opaque, multiplied by the toon shadow of white for strength `shadow`
 /// (0: lit, unshaded; [`toon_shade`]).
 ///
-/// The row's last number is its mode. 1 is a *decal* (StykNowdz 2D faces): a drawing laid over a face at its depth and
+/// The row's last number is its mode. 0 cuts the face out where a texel is under half opacity and draws the rest opaque.
+/// 2 is an *overlay* (StykNowdz texture `overlay`): nothing is cut out, and the picture shows over the face's own colour
+/// (its `color`, toon shadow colour included) by its opacity. 1 is a *decal* (StykNowdz 2D faces): a drawing laid over a face at its depth and
 /// blended over it. Its corners' coordinates are in the drawing's box (s, t: 0..1 across, top to bottom; outside it the
 /// decal draws nothing), and three more rows follow: `[A, B, C, D]`, which takes the box to the picture (`(s·A + B,
 /// t·C + D)`, outside 0..1 nothing), `[mask layer, opacity, 0, 0]` and the mask's atlas uv rectangle. A mask layer of 0 or

@@ -430,7 +430,9 @@ fn nowdz_mesh(mesh: V, count: usize, triangles: usize) -> Result<(), EditError> 
         let image = |t: &Value| {
             let t = Some(t);
             is_record(t)
-                && entries(t).iter().all(|(key, _)| ["src", "width", "height"].contains(&&**key))
+                && entries(t).iter().all(|(key, _)| ["src", "width", "height", "overlay"].contains(&&**key))
+                // An overlay texture (StykNowdz) shows over the faces' colours; `overlay: true` or absent.
+                && (missing(get(t, "overlay")) || get(t, "overlay").and_then(Value::as_bool) == Some(true))
                 && text(get(t, "src")).is_some_and(texture_url)
                 && integer_in(get(t, "width"), 1.0, 4096.0)
                 && integer_in(get(t, "height"), 1.0, 4096.0)

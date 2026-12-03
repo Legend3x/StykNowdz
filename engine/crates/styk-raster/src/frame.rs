@@ -469,7 +469,7 @@ impl<'a> Frame<'a> {
             let samples = t.samples(positions);
             // A textured face (styk-draw `F_TEXTURE`): its corners' texture coordinates and divisors in the triangle's order,
             // and its picture, as prim.wgsl's `shade_texture` reads them.
-            let texture = self.face_texture(face).map(|(uv, w, rect, picture, shade, decal)| (t.order.map(|k| uv[k]), t.order.map(|k| w[k]), rect, picture, shade, decal));
+            let texture = self.face_texture(face).map(|(uv, w, rect, picture, shade, decal, overlay)| (t.order.map(|k| uv[k]), t.order.map(|k| w[k]), rect, picture, shade, decal, overlay));
             // The pixel centre's offset from its corner in edge values: the mean of the samples' offsets.
             let centre: [f64; 3] = std::array::from_fn(|e| (0..n).map(|k| samples.offsets[e][k] as f64).sum::<f64>() / n as f64);
             // A sample's depth is linear in its edge values: the pixel corner's, plus each sample's offset.
@@ -479,7 +479,7 @@ impl<'a> Frame<'a> {
                 // A textured face's colour here; a cut-out texel leaves the pixel and its depth as they were. A 2D face decal is
                 // blended over what is there, and draws nothing outside its drawing.
                 let mut textured: Option<[f32; 4]> = None;
-                if let Some((uv, w, rect, picture, shade, decal)) = &texture {
+                if let Some((uv, w, rect, picture, shade, decal, overlay)) = &texture {
                     // Perspective-correct: the barycentric weights over each corner's divisor.
                     let b: [f64; 3] = std::array::from_fn(|e| (v[e] as f64 + centre[e]) / area / w[e].max(1e-6) as f64);
                     let sum = b[0] + b[1] + b[2];
@@ -491,6 +491,11 @@ impl<'a> Frame<'a> {
                             textured = Some([texel[0] * shade[0], texel[1] * shade[1], texel[2] * shade[2], texel[3]]);
                         } else {
                             match picture.as_ref().map(|picture| texture_texel(picture, *rect, at)) {
+                                // An overlay texture (mode 2): the picture over the face's colour by its opacity, as prim.wgsl.
+                                Some(texel) if *overlay => {
+                                    let base = unpack(face.color);
+                                    textured = Some([0, 1, 2, 3].map(|c| if c == 3 { 1.0 } else { (base[c] * (1.0 - texel[3]) + texel[c] * shade[c]).clamp(0.0, 1.0) }));
+                                }
                                 Some(texel) if texel[3] < 0.5 => return,
                                 Some(texel) => textured = Some([0, 1, 2, 3].map(|c| if c == 3 { 1.0 } else { (texel[c] / texel[3] * shade[c]).clamp(0.0, 1.0) })),
                                 None => {}
@@ -525,7 +530,8 @@ impl<'a> Frame<'a> {
 
     /// A textured depth face's corner texture coordinates and divisors, its picture's atlas rectangle, and the picture when this
     /// frame holds it (styk-draw `F_TEXTURE`; one not in yet draws the face's colour).
-    fn face_texture(&self, face: &Prim) -> Option<([[f32; 2]; 3], [f32; 3], [f32; 4], Option<crate::shade::Texture<'_>>, [f32; 3], Option<Decal<'_>>)> {
+    /// The last value: whether it is an overlay texture (mode 2), shown over the face's colour by opacity.
+    fn face_texture(&self, face: &Prim) -> Option<([[f32; 2]; 3], [f32; 3], [f32; 4], Option<crate::shade::Texture<'_>>, [f32; 3], Option<Decal<'_>>, bool)> {
         let row = texture_row(face)?;
         let rows = self.list.paints.get(row..row + 4)?;
         let uv = [[rows[0][0], rows[0][1]], [rows[0][2], rows[0][3]], [rows[1][0], rows[1][1]]];
@@ -537,7 +543,7 @@ impl<'a> Frame<'a> {
             mask: (more[1][0] >= 0.0).then(|| (more[2], self.images.sprite(crate::atlas_key(more[1][0], more[2])))),
             opacity: more[1][1],
         });
-        Some((uv, w, rect, self.images.sprite(crate::atlas_key(rows[2][1], rect)), styk_draw::toon_shade(rows[2][2]), decal))
+        Some((uv, w, rect, self.images.sprite(crate::atlas_key(rows[2][1], rect)), styk_draw::toon_shade(rows[2][2]), decal, rows[2][3] == 2.0))
     }
 
     /// A sprite or a drawing cel tile over its world quad.

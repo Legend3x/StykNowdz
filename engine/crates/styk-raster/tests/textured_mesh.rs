@@ -36,13 +36,23 @@ fn frame(texture: Option<[u8; 4]>, hold_pictures: bool) -> (Vec<u8>, styk_draw::
 
 /// [`frame`], the mesh also carrying a 2D face (`spatialMesh.face` JSON, on texture slot 0).
 fn frame_with_face(texture: Option<[u8; 4]>, face: Option<&str>, hold_pictures: bool) -> (Vec<u8>, styk_draw::DrawList) {
+    frame_of(texture, face, false, hold_pictures)
+}
+
+/// [`frame`] with an overlay texture (StykNowdz `overlay: true`): the picture over the faces' colours.
+fn frame_overlay(texture: [u8; 4]) -> (Vec<u8>, styk_draw::DrawList) {
+    frame_of(Some(texture), None, true, true)
+}
+
+fn frame_of(texture: Option<[u8; 4]>, face: Option<&str>, overlay: bool, hold_pictures: bool) -> (Vec<u8>, styk_draw::DrawList) {
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../styk-eval/tests/fixtures/picking-construction/spatial-weighted.json");
     let mut text = std::fs::read_to_string(file).unwrap();
     if let Some(rgba) = texture {
         let uvs = vec!["0.25"; 20 * 6].join(",");
         let index = vec!["0"; 20].join(",");
         let face = face.map_or(String::new(), |face| format!("\"face\":{face},"));
-        let fields = format!("\"spatialMesh\":{{\"textures\":[{{\"src\":\"{}\",\"width\":2,\"height\":2}}],\"uvs\":[{uvs}],\"textureIndex\":[{index}],{face}", picture(rgba));
+        let overlay = if overlay { ",\"overlay\":true" } else { "" };
+        let fields = format!("\"spatialMesh\":{{\"textures\":[{{\"src\":\"{}\",\"width\":2,\"height\":2{overlay}}}],\"uvs\":[{uvs}],\"textureIndex\":[{index}],{face}", picture(rgba));
         assert_eq!(text.matches("\"spatialMesh\":{").count(), 1);
         text = text.replace("\"spatialMesh\":{", &fields);
     }
@@ -145,4 +155,25 @@ fn a_2d_face_draws_its_drawings_over_the_head_and_hides_an_extra_at_rest() {
     let (waiting, _) = frame_with_face(Some(MAGENTA), Some(&feature("mouth")), false);
     let (waiting_plain, _) = frame(Some(MAGENTA), false);
     assert_eq!(waiting, waiting_plain);
+}
+
+#[test]
+fn an_overlay_texture_shows_over_the_faces_colours_by_its_opacity() {
+    let (plain, _) = frame(None, true);
+    // Clear: the faces show their own colours, exactly as without a texture (nothing is cut out).
+    let (clear, list) = frame_overlay([0, 0, 0, 0]);
+    assert!(list.prims.iter().any(|p| styk_draw::texture_row(p).is_some_and(|row| list.paints[row + 2][3] == 2.0)), "the faces are overlay-textured (mode 2)");
+    assert_eq!(clear, plain, "a clear overlay leaves the model as it was");
+    // Opaque: the picture covers the faces, as an ordinary texture does.
+    let (opaque, _) = frame_overlay(MAGENTA);
+    let (textured, _) = frame(Some(MAGENTA), true);
+    assert_eq!(opaque, textured);
+    // Faint (under half opacity, which an ordinary texture cuts out): a mix of the face's colour and the picture.
+    let (faint, _) = frame_overlay([255, 0, 255, 100]);
+    let mixed = pixels(&plain).zip(pixels(&faint)).filter(|&(before, _)| is_face(before)).filter(|&(before, after)| {
+        let expect = |c: usize, ink: f32| (before[c] as f32 * (1.0 - 100.0 / 255.0) + ink * 100.0 / 255.0).round();
+        after[3] == 255 && [0, 1, 2].iter().all(|&c| (after[c] as f32 - expect(c, [255.0, 0.0, 255.0][c])).abs() <= 2.0)
+    });
+    let faces = pixels(&plain).filter(|&p| is_face(p)).count();
+    assert!(mixed.count() * 10 >= faces * 9, "nearly every face pixel is the colour with the picture over it");
 }

@@ -161,7 +161,7 @@ export function readTextures(model) {
     if (textures.length >= TEXTURE_LIMIT || !t || !Number.isInteger(t.id) || t.id <= 0 || seen.has(t.id) || typeof t.src !== 'string' || !DATA_URL.test(t.src)) continue;
     const w = Math.round(Number(t.width)), h = Math.round(Number(t.height));
     if (!(w >= 1 && h >= 1 && w <= TEXTURE_MAX_SIDE && h <= TEXTURE_MAX_SIDE)) continue;
-    seen.add(t.id); textures.push({id: t.id, name: String(t.name ?? 'Texture').slice(0, 120) || 'Texture', src: t.src, width: w, height: h});
+    seen.add(t.id); textures.push({id: t.id, name: String(t.name ?? 'Texture').slice(0, 120) || 'Texture', src: t.src, width: w, height: h, ...(t.overlay === true ? {overlay: true} : {})});
   }
   if (textures.length) model.textures = textures; else delete model.textures;
   for (const part of model.parts ?? []) for (const f of part.mesh?.faces ?? []) {
@@ -172,10 +172,11 @@ export function readTextures(model) {
 }
 /** The next free texture id. */
 export const nextTextureId = model => Math.max(0, ...(model.textures ?? []).map(t => t.id)) + 1;
-/** Add a texture ({name, src, width, height}); returns it. */
-export function addTexture(model, {name = 'Texture', src, width, height}) {
+/** Add a texture ({name, src, width, height, overlay}); returns it. `overlay`: its clear parts show the faces' colours
+ * instead of cutting holes in them (texture-picture.mjs). */
+export function addTexture(model, {name = 'Texture', src, width, height, overlay = false}) {
   if ((model.textures?.length ?? 0) >= TEXTURE_LIMIT) throw Object.assign(new RangeError(`A model can hold ${TEXTURE_LIMIT} textures.`), {modelerMessage: true});
-  const texture = {id: nextTextureId(model), name, src, width, height};
+  const texture = {id: nextTextureId(model), name, src, width, height, ...(overlay ? {overlay: true} : {})};
   (model.textures ??= []).push(texture);
   return texture;
 }

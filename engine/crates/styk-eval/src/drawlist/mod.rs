@@ -638,17 +638,18 @@ impl Ctx<'_> {
         }
         let (z_min, range) = (z0 as f32, (z1 - z0).max(1e-8) as f32);
         out.push(prim(K_DEPTH_RESET, 0, NO_PAINT, [x0, y0, x1, y1], [0.0; 4], [0.0; 4]), [x0, y0, x1, y1]);
-        // `texture`: a textured face's corner texture coordinates and perspective divisors, and its picture's atlas place
-        // (StykNowdz, styk-draw `F_TEXTURE`). An onion skin's tint draws faces in their colour.
-        let face = |out: &mut Out, color: [u8; 3], p: [[f32; 2]; 3], d: [f32; 3], texture: Option<([f32; 6], [f32; 3], &crate::assets::AtlasEntry, f32)>| {
+        // `texture`: a textured face's corner texture coordinates and perspective divisors, its picture's atlas place, its
+        // toon shadow and its mode (StykNowdz, styk-draw `F_TEXTURE`: 0 cuts out under half opacity, 2 shows over the face's
+        // colour by opacity). An onion skin's tint draws faces in their colour.
+        let face = |out: &mut Out, color: [u8; 3], p: [[f32; 2]; 3], d: [f32; 3], texture: Option<([f32; 6], [f32; 3], &crate::assets::AtlasEntry, f32, f32)>| {
             let bounds = [p[0][0].min(p[1][0]).min(p[2][0]) as f64, p[0][1].min(p[1][1]).min(p[2][1]) as f64, p[0][0].max(p[1][0]).max(p[2][0]) as f64, p[0][1].max(p[1][1]).max(p[2][1]) as f64];
             out.grow(bounds[0], bounds[1], bounds[2], bounds[3]);
             let (mut kind, mut rows) = (K_TRI | F_DEPTH, 0.0f32);
-            if let Some((uv, w, entry, shadow)) = texture.filter(|_| self.tint.is_none()) {
+            if let Some((uv, w, entry, shadow, mode)) = texture.filter(|_| self.tint.is_none()) {
                 let row = out.paints.len() as u32;
                 out.paints.push([uv[0], uv[1], uv[2], uv[3]]);
                 out.paints.push([uv[4], uv[5], w[0], w[1]]);
-                out.paints.push([w[2], entry.layer as f32, shadow, 0.0]);
+                out.paints.push([w[2], entry.layer as f32, shadow, mode]);
                 out.paints.push(entry.uv());
                 kind |= F_TEXTURE;
                 rows = f32::from_bits(row);
@@ -673,14 +674,15 @@ impl Ctx<'_> {
                         .images
                         .get(t)
                         .filter(|&&image| image != crate::spatial::NO_IMAGE)
-                        .and_then(|&image| self.assets.image(image).filter(|entry| entry.valid))
-                        .map(|entry| {
+                        .and_then(|&image| self.assets.image(image).filter(|entry| entry.valid).map(|entry| (image, entry)))
+                        .map(|(image, entry)| {
                             // A toon face in shadow darkens its picture as the shadow of white (its strength; 0 when lit).
                             let shadow = mesh.shadow.filter(|&(at, _)| mesh.materials[t] >= at).map_or(0.0, |(_, strength)| strength);
-                            (<[f32; 6]>::try_from(&mesh.uvs[t * 6..t * 6 + 6]).unwrap(), v.map(|v| mesh.w.get(v).copied().unwrap_or(1.0)), entry, shadow)
+                            let mode = if mesh.overlays.contains(&image) { 2.0 } else { 0.0 };
+                            (<[f32; 6]>::try_from(&mesh.uvs[t * 6..t * 6 + 6]).unwrap(), v.map(|v| mesh.w.get(v).copied().unwrap_or(1.0)), entry, shadow, mode)
                         });
                     let drawn = texture.is_some() && self.tint.is_none();
-                    let shadow = texture.map_or(0.0, |(_, _, _, shadow)| shadow);
+                    let shadow = texture.map_or(0.0, |(_, _, _, shadow, _)| shadow);
                     face(out, color, v.map(|v| [mesh.positions[v * 2], mesh.positions[v * 2 + 1]]), v.map(|v| mesh.depth[v]), texture);
                     // A 2D face (StykNowdz): its drawings over the faces that show its texture, at their depth, blended.
                     if let Some(drawing) = mesh.face.as_ref().filter(|f| drawn && mesh.images.get(t) == Some(&f.image)) {

@@ -94,7 +94,7 @@ function validateNowdzMesh(m,count,triangles,fail){
   if(m.textures!==undefined||m.uvs!==undefined||m.textureIndex!==undefined){
     const {textures,uvs,textureIndex}=m;
     const ok=Array.isArray(textures)&&textures.length>=1&&textures.length<=MESH_TEXTURES&&
-      textures.every(t=>t&&typeof t==='object'&&!Array.isArray(t)&&Object.keys(t).every(k=>['src','width','height'].includes(k))&&typeof t.src==='string'&&TEXTURE_URL.test(t.src)&&
+      textures.every(t=>t&&typeof t==='object'&&!Array.isArray(t)&&Object.keys(t).every(k=>['src','width','height','overlay'].includes(k))&&(t.overlay===undefined||t.overlay===true)&&typeof t.src==='string'&&TEXTURE_URL.test(t.src)&&
         Number.isInteger(t.width)&&Number.isInteger(t.height)&&t.width>=1&&t.height>=1&&t.width<=MESH_TEXTURE_SIDE&&t.height<=MESH_TEXTURE_SIDE)&&
       Array.isArray(uvs)&&uvs.length===triangles*6&&uvs.every(v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=1e4)&&
       Array.isArray(textureIndex)&&textureIndex.length===triangles&&textureIndex.every(i=>Number.isInteger(i)&&i>=-1&&i<textures.length);

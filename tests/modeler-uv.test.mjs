@@ -97,6 +97,10 @@ test('saved models keep valid textures and UVs and drop broken ones', () => {
   assert.ok(textured(faces[0]));
   assert.equal(faces[1].uv, undefined); assert.equal(faces[2].t, undefined); assert.equal(faces[3].uv, undefined);
   const plain = readModel(JSON.parse(JSON.stringify(emptyModel()))); assert.equal(plain.textures, undefined);
+  // Overlay (clear parts show the faces' colours) is kept as true, and only true.
+  const marks = emptyModel(); addTexture(marks, {name: 'Marks', src: PNG, width: 1, height: 1, overlay: true}); addTexture(marks, {name: 'Plain', src: PNG, width: 1, height: 1});
+  marks.textures[1].overlay = 'yes';
+  assert.deepEqual(readModel(JSON.parse(JSON.stringify(marks))).textures.map(t => t.overlay), [true, undefined]);
   const full = emptyModel(); for (let i = 0; i < TEXTURE_LIMIT; i++) addTexture(full, {src: PNG, width: 1, height: 1});
   assert.deepEqual(full.textures.map(t => t.id), Array.from({length: TEXTURE_LIMIT}, (_, i) => i + 1));
   assert.throws(() => addTexture(full, {src: PNG, width: 1, height: 1}), /16 textures/);
@@ -258,6 +262,24 @@ test('added to an animation, a textured model keeps its images and UVs in the fi
   const other = ownedEditorFor({demo: false, layerTimeline: true, propertyChannels: true});
   assert.throws(() => other.importFigure({...fresh, figure_types: [wrong]}), error => error.messageKey === 'errors.spatialMesh.invalid3dMeshTextures', 'the engine refuses it too');
   const bare = emptyModel(); addPart(bare, {name: 'Plain', mesh: M.cloneMesh(cube(1))}); assert.equal(modelToFigure(bare).figure._styk.spatialMesh.textures, undefined);
+});
+
+test('an overlay texture reaches the stage marked as one, and both checks take only overlay: true', {skip: !engineBuilt}, () => {
+  const model = emptyModel(), tex = addTexture(model, {...textureFromBytes(png(4, 4), 'Marks'), overlay: true});
+  const mesh = texturedCube(); for (const f of mesh.faces) f.t = tex.id;
+  addPart(model, {name: 'Box', mesh});
+  const document = modelDocument(model).document, figure = document.figure_types[0];
+  assert.deepEqual(figure._styk.spatialMesh.textures, [{src: tex.src, width: 4, height: 4, overlay: true}]);
+  assert.doesNotThrow(() => validateSpatialMesh(figure));
+  const e = ownedEditorFor({demo: false, layerTimeline: true, propertyChannels: true});
+  e.importFigure(document, {position: {x: 400, y: 400}});
+  assert.equal(e.figure._styk.spatialMesh.textures[0].overlay, true, 'the engine keeps it');
+  for (const overlay of [false, 1, 'true']) {
+    const wrong = structuredClone(figure); wrong._styk.spatialMesh.textures[0].overlay = overlay;
+    assert.throws(() => validateSpatialMesh(wrong), error => error.messageKey === 'errors.spatialMesh.invalid3dMeshTextures', `overlay: ${JSON.stringify(overlay)}`);
+    const other = ownedEditorFor({demo: false, layerTimeline: true, propertyChannels: true});
+    assert.throws(() => other.importFigure({...document, figure_types: [wrong]}), error => error.messageKey === 'errors.spatialMesh.invalid3dMeshTextures', 'the engine refuses it too');
+  }
 });
 
 test('a saved animation keeps the model\'s textures and UVs, and opens again', {skip: !engineBuilt}, async () => {
