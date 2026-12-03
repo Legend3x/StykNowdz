@@ -22,9 +22,12 @@ async function picturePixels(src, width, height) {
       if (decoded.width === width && decoded.height === height) return decoded.pixels;
     } catch { /* drawn below */ }
   }
-  const bitmap = await createImageBitmap(await (await fetch(src)).blob());
+  // Decoded through an <img>: fetch() may not read data URLs here (index.html's connect-src), images may (img-src).
+  const image = new Image();
+  image.src = src;
+  await image.decode();
   const canvas = new OffscreenCanvas(width, height), g = canvas.getContext("2d");
-  g.drawImage(bitmap, 0, 0, width, height); bitmap.close?.();
+  g.drawImage(image, 0, 0, width, height);
   return g.getImageData(0, 0, width, height).data;
 }
 

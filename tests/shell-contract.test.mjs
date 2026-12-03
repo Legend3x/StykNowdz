@@ -356,3 +356,13 @@ test('Every local stylesheet, script and image resolves inside the served web ro
     assert.ok(existsSync(new URL(`../${relative}`, import.meta.url)), `${reference} exists`);
   }
 });
+
+test('pictures stored as data URLs are never loaded with fetch(): connect-src does not allow it', async () => {
+  // connect-src 'self' leaves data: and blob: out, so fetch(dataUrl) fails with "Failed to fetch" in the app (it did
+  // when 3D Nowdz opened a 2D face drawing to paint). Pictures are decoded as images (img-src allows data: and blob:).
+  const {readdirSync} = await import('node:fs');
+  const files = readdirSync(new URL('../src/', import.meta.url), {recursive: true}).filter(f => /\.m?js$/.test(f) && !String(f).includes('pkg'));
+  const offenders = files.filter(f => /\bfetch\(\s*(src|[\w.]*\.src|picture|image|texture)\b/.test(readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8')));
+  assert.ok(SHELL_CONTRACT.csp.includes("connect-src 'self';"), 'the policy this test is about');
+  assert.deepEqual(offenders.filter(f => !String(f).endsWith('face-compose.mjs')), []);
+});
