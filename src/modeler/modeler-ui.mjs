@@ -1684,6 +1684,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       el('button', {type: 'button', class: 'modeler-button modeler-quiet', title: t("modeler.uv.newHint"), onclick: () => newTexture()}, t("modeler.uv.new")),
       el('button', {type: 'button', class: 'modeler-button modeler-quiet', title: t("modeler.uv.openHint"), onclick: () => uvFile.click()}, t("modeler.uv.open")),
       el('button', {type: 'button', class: 'modeler-button modeler-quiet', title: t("modeler.uv.moreHint"), 'aria-label': t("modeler.uv.moreHint"), 'aria-haspopup': 'menu', onclick: e => textureMenu(e.currentTarget)}, t("modeler.uv.more")),
+      el('button', {type: 'button', class: 'modeler-button modeler-quiet', title: t("modeler.uv.layoutHint"), 'aria-label': t("modeler.uv.layoutHint"), 'aria-haspopup': 'menu', onclick: e => layoutMenu(e.currentTarget)}, t("modeler.uv.layout")),
       el('button', {type: 'button', class: 'modeler-button modeler-quiet', title: t("modeler.uv.unwrapHint"), onclick: e => unwrapMenu(e.currentTarget)}, t("modeler.uv.unwrap")),
       onPaintTexture ? el('button', {type: 'button', class: 'modeler-button modeler-quiet', title: t("modeler.paint.hint"), onclick: () => paintTexture()}, t("modeler.paint.short")) : null,
       el('span', {class: 'modeler-spacer'}),
@@ -1728,7 +1729,19 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       menuItem(t("modeler.uv.smart"), () => unwrap('smart'), {title: t("modeler.uv.smartHint")}),
       menuItem(t("modeler.uv.cube"), () => unwrap('cube'), {title: t("modeler.uv.cubeHint")}),
       menuItem(t("modeler.uv.view"), () => unwrap('view'), {title: t("modeler.uv.viewHint")}),
-      menuItem(t("modeler.uv.reset"), () => unwrap('reset'), {title: t("modeler.uv.resetHint")})]);
+      menuItem(t("modeler.uv.reset"), () => unwrap('reset'), {title: t("modeler.uv.resetHint")}),
+      menuItem(t("modeler.uv.quads"), () => unwrap('quads'), {title: t("modeler.uv.quadsHint")}),
+      menuItem(t("modeler.uv.markSeam"), () => setSeam(true), {title: t("modeler.uv.markSeamHint")}),
+      menuItem(t("modeler.uv.clearSeam"), () => setSeam(false), {title: t("modeler.uv.clearSeamHint")})]);
+  }
+  /** Mark Seam / Clear Seam (Blender's, in the U menu): the selected edges between faces become, or stop being, where
+   * Unwrap cuts the surface open (unwrap.mjs `cutAtSeams`). Drawn red in Edit mode. */
+  function setSeam(on) {
+    const p = S.mode === 'edit' ? editPart() : null;
+    const edges = p ? M.edgesFromVerts(p.mesh, S.verts).filter(([a, b]) => p.mesh.faces.some(f => f.v.includes(a) && f.v.includes(b))) : [];
+    if (!edges.length) { toast(t("modeler.uv.selectEdgesForSeam")); return; }
+    commit(() => { M.setVData(p.mesh, 'seam', edges.map(([a, b]) => M.edgeKey(a, b)), on ? 1 : null); });
+    toast(t(on ? "modeler.uv.seamsMarked" : "modeler.uv.seamsCleared", {count: edges.length}));
   }
   /** Unwrap with a method. Faces without a texture get the one picked in the UV
    * editor, or the one their part already uses, or a new texture that keeps
@@ -1737,7 +1750,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     const targets = uvTargets();
     if (!targets.length) { toast(t("modeler.selectAPartToEdit")); return; }
     const ok = commit(() => {
-      if (kind !== 'reset') mirrorUFor(kind, targets).forEach((on, i) => { targets[i].mirrorU = on; if (on) targets[i].p.mirrorU = true; else delete targets[i].p.mirrorU; });
+      if (kind !== 'reset' && kind !== 'quads') mirrorUFor(kind, targets).forEach((on, i) => { targets[i].mirrorU = on; if (on) targets[i].p.mirrorU = true; else delete targets[i].p.mirrorU; });
       unwrapParts(kind, targets, {project: q => { const s = frame.project(q); return [s.x, s.y]; }});
       const used = targets.flatMap(({mesh, faces}) => [...faces].map(fi => mesh.faces[fi].t)).find(id => id !== undefined && model.textures?.some(tex => tex.id === id));
       let id = S.uvTexture ?? used;
@@ -1750,10 +1763,9 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       return true;
     });
     if (!ok) return;
-    toast(t("modeler.uv.unwrapped", {faces: targets.reduce((s, x) => s + x.faces.size, 0)}));
+    toast(t(kind === 'quads' ? "modeler.uv.straightened" : "modeler.uv.unwrapped", {faces: targets.reduce((s, x) => s + x.faces.size, 0)}));
     toggleUVEditor(true);
   }
-  /** A texture painted with each face's colour at its UVs (edges grown a little so no gaps show). */
   /** A new texture with the faces' colours baked in at their UVs (texture-picture.mjs). */
   const bakeColours = (targets, size = 1024) => bakeFaceColours(model.palette, targets, size);
   /** Picking a texture in the UV editor shows it and puts it on the faces shown. */
@@ -1809,6 +1821,16 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   function setOverlay(on) {
     const tex = currentTexture(); if (!tex) return;
     commit(() => { if (on) tex.overlay = true; else delete tex.overlay; });
+  }
+  /** UV ▾: line up the layout (Align X / Y on the selected UV points, Straighten as Follow Active Quads). */
+  function layoutMenu(anchor) {
+    const item = (label, hint, action) => el('button', {type: 'button', class: 'modeler-menu-item', title: hint, onclick: () => { closePopover(); action(); }}, label);
+    const nothing = () => toast(t("modeler.uv.selectUVPoints"));
+    popover(anchor, [
+      item(t("modeler.uv.alignX"), t("modeler.uv.alignXHint"), () => uvEditor.align(0) || nothing()),
+      item(t("modeler.uv.alignY"), t("modeler.uv.alignYHint"), () => uvEditor.align(1) || nothing()),
+      item(t("modeler.uv.straighten"), t("modeler.uv.straightenHint"), () => uvEditor.straighten() || toast(t("modeler.uv.noQuads"))),
+    ]);
   }
   function textureMenu(anchor) {
     const tex = currentTexture();
@@ -2079,8 +2101,8 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     }
     for (const [key, fs] of M.edgeFaces(p.mesh)) {
       const [a, b] = M.keyVerts(key); if (!pts[a].ok || !pts[b].ok || (!S.xray && !fs.some(fi => front[fi]))) continue;
-      const selected = S.verts.has(a) && S.verts.has(b);
-      ctx.strokeStyle = selected ? VIEW_COLORS.selected : VIEW_COLORS.cage; ctx.lineWidth = selected ? 2 : 1;
+      const selected = S.verts.has(a) && S.verts.has(b), seam = p.mesh.vdata?.seam?.[key];
+      ctx.strokeStyle = selected ? VIEW_COLORS.selected : seam ? VIEW_COLORS.seam : VIEW_COLORS.cage; ctx.lineWidth = selected || seam ? 2 : 1;
       if (S.hover?.edge && M.edgeKey(...S.hover.edge) === key) { ctx.strokeStyle = VIEW_COLORS.hover; ctx.lineWidth = 2.5; }
       ctx.beginPath(); ctx.moveTo(pts[a].x, pts[a].y); ctx.lineTo(pts[b].x, pts[b].y); ctx.stroke();
     }

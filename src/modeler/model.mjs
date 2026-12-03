@@ -74,6 +74,10 @@ export function readModel(value, {repaired = []} = {}) {
         for (const [k, c] of Object.entries(raw.crease ?? {})) { const [a, b] = k.split(',').map(Number); if (Number.isInteger(a) && Number.isInteger(b) && a !== b && a >= 0 && b >= 0 && a < n && b < n && Number.isFinite(c) && c > 0) crease[a < b ? `${a},${b}` : `${b},${a}`] = Math.min(1, c); }
         if (Object.keys(hide).length) clean.hide = hide;
         if (Object.keys(crease).length) clean.crease = crease;
+        // Seams (Mark Seam): edges Unwrap cuts along, kept as 1.
+        const seam = {};
+        for (const k of Object.keys(raw.seam ?? {})) { const [a, b] = k.split(',').map(Number); if (Number.isInteger(a) && Number.isInteger(b) && a !== b && a >= 0 && b >= 0 && a < n && b < n) seam[a < b ? `${a},${b}` : `${b},${a}`] = 1; }
+        if (Object.keys(seam).length) clean.seam = seam;
         if (Object.keys(line).length) clean.line = line;
         if (Object.keys(normal).length) clean.normal = normal;
       }
@@ -216,6 +220,7 @@ export function catmullClark(mesh) {
     };
     for (const key of VDATA_KEYS) {
       if (!mesh.vdata[key]) continue;
+      if (key === 'seam') continue; // only the editable mesh is unwrapped
       if (key === 'crease') {
         // Each creased edge's two halves keep its crease.
         const data = {};
@@ -251,7 +256,7 @@ export function solidify(mesh, thickness) {
     out.vdata = {};
     for (const key of VDATA_KEYS) {
       const src = mesh.vdata[key]; if (!src) continue;
-      if (key === 'crease') { out.vdata.crease = {...src}; continue; }
+      if (key === 'crease' || key === 'seam') { out.vdata[key] = {...src}; continue; }
       const data = {...src};
       for (const [i, value] of Object.entries(src)) data[Number(i) + n] = key === 'normal' ? value.map(v => -v) : value;
       out.vdata[key] = data;

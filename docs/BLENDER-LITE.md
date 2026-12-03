@@ -692,6 +692,23 @@ them back. Figures made by older versions keep theirs in `modelSource`.
   points at most), Project from View (the faces as the camera sees them, as one
   picture) and Reset (each face fills the square). Islands are measured in world
   space and packed in shelves, all scaled alike, so texture detail is even.
+- **Mark seam / Clear seam** (U menu, Edit mode, selected edges between faces;
+  `vdata.seam`, edge-keyed like crease, drawn red on the cage): Unwrap cuts
+  the surface open along seams (`cutAtSeams`: each seam point gets one copy per
+  side, the corners around it joined across the edges that aren't seams), so a
+  sleeve, leg or hair strand cut along its length lies flat as one strip. The
+  other methods ignore seams, as Blender's Smart UV Project does. Seams travel
+  to Blender as Mark Seam edges and come back.
+- **Follow Active Quads** (U menu, and **Straighten** in the UV editor's
+  **UV ▾** menu or Shift+W; `followQuads`, Blender's with Length Average): the
+  quads become a straight grid. It starts from the quad whose UVs are closest
+  to a rectangle (the largest when none has UVs), squares it in place (sides
+  as long as the model's, its UV area and facing kept), then lays each quad
+  across an edge as the next cell of that grid, rows as long as the model's
+  edges. Seams stop it, other faces keep their UVs, and a grid reaching past
+  the square is shrunk into it. In the UV editor it takes the faces with every
+  corner selected, or all shown. **Align X / Align Y** (UV ▾) put the selected
+  UV points in one column or row, at their middle.
 - **Mirror parts and Mirror U.** A part's `mirrorU` (Blender's Mirror U on the
   Mirror modifier) makes its mirrored copy read the texture at 1 − u. Unwrap
   turns it on for a single Mirror part when it lays out the whole part (or

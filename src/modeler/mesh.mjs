@@ -80,10 +80,11 @@ export const surfaceOf = mesh => ({verts: mesh.verts.map(v => v.slice()), faces:
 //           or picked there, and the points can't be selected
 //   crease: {['a,b']: c} edge crease 0..1 for Smooth (Shift+E): 1 keeps the edge
 //           sharp, as Blender's Edge Crease; keyed by edge, not by point
+//   seam:   {['a,b']: 1} Mark Seam: Unwrap cuts the surface open along the edge (unwrap.mjs)
 // Points without an entry use the default. Edits that renumber points remap it
 // (cleanup); edits that only add points leave the new points at the default.
-export const VDATA_KEYS = Object.freeze(['line', 'normal', 'skin', 'hide', 'crease']);
-const EDGE_KEYED = new Set(['crease']);
+export const VDATA_KEYS = Object.freeze(['line', 'normal', 'skin', 'hide', 'crease', 'seam']);
+export const EDGE_KEYED = new Set(['crease', 'seam']);
 /** Renumber an edge key ('a,b'), or undefined when either end is gone. */
 const remapKey = (key, f) => { const [a, b] = keyVerts(key), x = f(a), y = f(b); return x === undefined || y === undefined || x === y ? undefined : edgeKey(x, y); };
 const hasVData = mesh => Boolean(mesh.vdata && VDATA_KEYS.some(k => mesh.vdata[k] && Object.keys(mesh.vdata[k]).length));
@@ -1951,7 +1952,7 @@ function bisectKeepPositive(mesh, tolerance) {
     if (v.length >= 3) { const out = faceCopy(f, v); if (uv) out.uv = uv; else delete out.uv; faces.push(out); }
   }
   mesh.faces = faces;
-  if (mesh.vdata?.crease) for (const k of Object.keys(mesh.vdata.crease)) if (cuts.has(k)) delete mesh.vdata.crease[k];
+  for (const key of EDGE_KEYED) if (mesh.vdata?.[key]) for (const k of Object.keys(mesh.vdata[key])) if (cuts.has(k)) delete mesh.vdata[key][k];
 }
 
 /** Axis-aligned bounds {min, max}. */

@@ -24144,7 +24144,7 @@
   },
   "modeler.addAPartFirst": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3830"
+      "src/modeler/modeler-ui.mjs:3852"
     ],
     "context": "if (!model.parts.some(p => p.visible !== false && p.mesh.faces.length)) { toast(t(\"modeler.addAPartFirst\")); return; }"
   },
@@ -24164,7 +24164,7 @@
   },
   "modeler.addShape": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2636"
+      "src/modeler/modeler-ui.mjs:2658"
     ],
     "context": "const name = g.kind.startsWith('add-') ? t(\"modeler.addShape\", {shape: p.name}) : t(LAST_OP_NAMES[g.kind]);"
   },
@@ -24220,13 +24220,13 @@
     "locations": [
       "src/modeler/modeler-ui.mjs:413",
       "src/modeler/modeler-ui.mjs:1456",
-      "src/modeler/modeler-ui.mjs:2987"
+      "src/modeler/modeler-ui.mjs:3009"
     ],
     "context": "const shapes = [['baseCharacter', t(\"modeler.baseCharacter\")], ['cube', t(\"modeler.cube\")], ['sphere', t(\"modeler.sphere\")], ['capsule', t(\"modeler.capsule\")], "
   },
   "modeler.baseCharacterAdded": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2984"
+      "src/modeler/modeler-ui.mjs:3006"
     ],
     "context": "toast(t(\"modeler.baseCharacterAdded\"));"
   },
@@ -24245,13 +24245,13 @@
   "modeler.bevel": {
     "locations": [
       "src/modeler/modeler-ui.mjs:1467",
-      "src/modeler/modeler-ui.mjs:2633"
+      "src/modeler/modeler-ui.mjs:2655"
     ],
     "context": "actions([[t(\"modeler.extrude\"), extrude, 'E'], [t(\"modeler.inset\"), startInset, 'I'], [t(\"modeler.bevel\"), () => startBevel(S.selectMode === 'vert' && !M.edgesF"
   },
   "modeler.bevelSegments": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2623"
+      "src/modeler/modeler-ui.mjs:2645"
     ],
     "context": "bevel: () => [['width', t(\"modeler.bevelWidth\"), {step: .005, min: .0001, max: 100}], ['segments', t(\"modeler.bevelSegments\"), {step: 1, min: 1, max: 12, whole:"
   },
@@ -24263,8 +24263,8 @@
   },
   "modeler.bevelWidth": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2623",
-      "src/modeler/modeler-ui.mjs:2624"
+      "src/modeler/modeler-ui.mjs:2645",
+      "src/modeler/modeler-ui.mjs:2646"
     ],
     "context": "bevel: () => [['width', t(\"modeler.bevelWidth\"), {step: .005, min: .0001, max: 100}], ['segments', t(\"modeler.bevelSegments\"), {step: 1, min: 1, max: 12, whole:"
   },
@@ -24282,38 +24282,38 @@
   },
   "modeler.blenderClosed": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3297"
+      "src/modeler/modeler-ui.mjs:3319"
     ],
     "context": "function blenderClosed() { toast(t(\"modeler.blenderClosed\")); }"
   },
   "modeler.blenderLinked": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3270"
+      "src/modeler/modeler-ui.mjs:3292"
     ],
     "context": "toast(t(\"modeler.blenderLinked\"));"
   },
   "modeler.blenderMerged": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3289"
+      "src/modeler/modeler-ui.mjs:3311"
     ],
     "context": "const said = touched ? t(\"modeler.blenderMerged\", {changed: report.changed, added: report.added, removed: report.removed, bones: report.bones.changed + report.b"
   },
   "modeler.blenderNoChanges": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3290"
+      "src/modeler/modeler-ui.mjs:3312"
     ],
     "context": ": t(\"modeler.blenderNoChanges\");"
   },
   "modeler.blenderOtherModel": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3283"
+      "src/modeler/modeler-ui.mjs:3305"
     ],
     "context": "if (model.parts.length && link.session.parts.size && ![...link.session.parts.values()].some(entry => ids.has(entry.id))) { toast(t(\"modeler.blenderOtherModel\"))"
   },
   "modeler.blenderTooDetailed": {
     "locations": [
       "src/modeler/modeler-ui.mjs:747",
-      "src/modeler/modeler-ui.mjs:3293"
+      "src/modeler/modeler-ui.mjs:3315"
     ],
     "context": "toast(points > MESH_LIMITS.vertices ? `${done} ${t(\"modeler.blenderTooDetailed\", {points: points.toLocaleString(), limit: MESH_LIMITS.vertices.toLocaleString()}"
   },
@@ -24423,7 +24423,7 @@
   },
   "modeler.boneToSelectionEmpty": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3075"
+      "src/modeler/modeler-ui.mjs:3097"
     ],
     "context": "if (!points.length) { toast(t(\"modeler.boneToSelectionEmpty\")); return; }"
   },
@@ -24489,7 +24489,7 @@
   },
   "modeler.bridged": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2677"
+      "src/modeler/modeler-ui.mjs:2699"
     ],
     "context": "commit(() => { const made = M.bridge(p.mesh, S.verts, {color: paintColor(p), facing: localFacing(p)}); S.cache.delete(p.id); toast(t(\"modeler.bridged\", {count: "
   },
@@ -24580,14 +24580,14 @@
   "modeler.capsule": {
     "locations": [
       "src/modeler/modeler-ui.mjs:413",
-      "src/modeler/modeler-ui.mjs:2946",
-      "src/modeler/modeler-ui.mjs:2987"
+      "src/modeler/modeler-ui.mjs:2968",
+      "src/modeler/modeler-ui.mjs:3009"
     ],
     "context": "const shapes = [['baseCharacter', t(\"modeler.baseCharacter\")], ['cube', t(\"modeler.cube\")], ['sphere', t(\"modeler.sphere\")], ['capsule', t(\"modeler.capsule\")], "
   },
   "modeler.chooseAnObjFile": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3308"
+      "src/modeler/modeler-ui.mjs:3330"
     ],
     "context": "if (!objFile) { toast(t(\"modeler.chooseAnObjFile\")); return; }"
   },
@@ -24600,8 +24600,8 @@
   "modeler.circle": {
     "locations": [
       "src/modeler/modeler-ui.mjs:414",
-      "src/modeler/modeler-ui.mjs:2946",
-      "src/modeler/modeler-ui.mjs:2988"
+      "src/modeler/modeler-ui.mjs:2968",
+      "src/modeler/modeler-ui.mjs:3010"
     ],
     "context": "['cone', t(\"modeler.cone\")], ['torus', t(\"modeler.torus\")], ['plane', t(\"modeler.plane\")], ['circle', t(\"modeler.circle\")], ['point', t(\"modeler.singlePoint\")]]"
   },
@@ -24628,8 +24628,8 @@
   "modeler.close": {
     "locations": [
       "src/modeler/modeler-ui.mjs:250",
-      "src/modeler/modeler-ui.mjs:1690",
-      "src/modeler/modeler-ui.mjs:3500"
+      "src/modeler/modeler-ui.mjs:1691",
+      "src/modeler/modeler-ui.mjs:3522"
     ],
     "context": "button(t(\"modeler.close\"), requestClose),"
   },
@@ -24654,15 +24654,15 @@
   "modeler.cone": {
     "locations": [
       "src/modeler/modeler-ui.mjs:414",
-      "src/modeler/modeler-ui.mjs:2946",
-      "src/modeler/modeler-ui.mjs:2988"
+      "src/modeler/modeler-ui.mjs:2968",
+      "src/modeler/modeler-ui.mjs:3010"
     ],
     "context": "['cone', t(\"modeler.cone\")], ['torus', t(\"modeler.torus\")], ['plane', t(\"modeler.plane\")], ['circle', t(\"modeler.circle\")], ['point', t(\"modeler.singlePoint\")]]"
   },
   "modeler.connectCancelled": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3594",
-      "src/modeler/modeler-ui.mjs:3744"
+      "src/modeler/modeler-ui.mjs:3616",
+      "src/modeler/modeler-ui.mjs:3766"
     ],
     "context": "if (v !== null && v !== from) joinPoints(q, from, v); else { toast(t(\"modeler.connectCancelled\")); draw(); }"
   },
@@ -24699,56 +24699,56 @@
   },
   "modeler.controlsBones": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3508"
+      "src/modeler/modeler-ui.mjs:3530"
     ],
     "context": "group(t(\"modeler.controlsBones\"), [[t(\"modeler.keysDragKeys\"), t(\"modeler.keysDrag\")], [t(\"modeler.keysStretchKeys\"), t(\"modeler.keysStretch\")], ['E', t(\"modele"
   },
   "modeler.controlsHide": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3509"
+      "src/modeler/modeler-ui.mjs:3531"
     ],
     "context": "el('div', {class: 'modeler-controls-foot'}, [el('label', {class: 'modeler-check'}, [hide, t(\"modeler.controlsHide\")]), ok])]);"
   },
   "modeler.controlsLede": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3503"
+      "src/modeler/modeler-ui.mjs:3525"
     ],
     "context": "el('p', {class: 'modeler-controls-lede', text: t(\"modeler.controlsLede\")}),"
   },
   "modeler.controlsLook": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3505"
+      "src/modeler/modeler-ui.mjs:3527"
     ],
     "context": "group(t(\"modeler.controlsLook\"), [[t(\"modeler.keysOrbitKeys\"), t(\"modeler.keysOrbit\")], [t(\"modeler.keysPanKeys\"), t(\"modeler.keysPan\")], [t(\"modeler.keysWheel\""
   },
   "modeler.controlsOk": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3499"
+      "src/modeler/modeler-ui.mjs:3521"
     ],
     "context": "const ok = el('button', {type: 'button', class: 'modeler-button modeler-primary', onclick: closeControls}, t(\"modeler.controlsOk\"));"
   },
   "modeler.controlsSelect": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3506"
+      "src/modeler/modeler-ui.mjs:3528"
     ],
     "context": "group(t(\"modeler.controlsSelect\"), [[t(\"modeler.keysClickKeys\"), t(\"modeler.keysClick\")], ['Alt+click', t(\"modeler.keysLoopSelect\")], ['A', t(\"modeler.selectAll"
   },
   "modeler.controlsShape": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3507"
+      "src/modeler/modeler-ui.mjs:3529"
     ],
     "context": "group(t(\"modeler.controlsShape\"), [['G / R / S', t(\"modeler.keysTransform\")], ['G G', t(\"modeler.keysEdgeSlide\")], ['X Y Z', t(\"modeler.keysAxis\")], ['E', t(\"mo"
   },
   "modeler.controlsTitle": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3501",
-      "src/modeler/modeler-ui.mjs:3502"
+      "src/modeler/modeler-ui.mjs:3523",
+      "src/modeler/modeler-ui.mjs:3524"
     ],
     "context": "const card = el('div', {class: 'modeler-controls-card', role: 'dialog', 'aria-label': t(\"modeler.controlsTitle\")}, ["
   },
   "modeler.couldNotAdd": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3835"
+      "src/modeler/modeler-ui.mjs:3857"
     ],
     "context": "catch (error) { toast(error.modelerMessage ? error.message : (error.message || t(\"modeler.couldNotAdd\"))); }"
   },
@@ -24760,7 +24760,7 @@
   },
   "modeler.ctrlClickFromOnePoint": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2581"
+      "src/modeler/modeler-ui.mjs:2603"
     ],
     "context": "if (S.verts.size > 1) { toast(t(\"modeler.ctrlClickFromOnePoint\")); return; }"
   },
@@ -24768,16 +24768,16 @@
     "locations": [
       "src/modeler/modeler-ui.mjs:413",
       "src/modeler/modeler-ui.mjs:1456",
-      "src/modeler/modeler-ui.mjs:2946",
-      "src/modeler/modeler-ui.mjs:2987"
+      "src/modeler/modeler-ui.mjs:2968",
+      "src/modeler/modeler-ui.mjs:3009"
     ],
     "context": "const shapes = [['baseCharacter', t(\"modeler.baseCharacter\")], ['cube', t(\"modeler.cube\")], ['sphere', t(\"modeler.sphere\")], ['capsule', t(\"modeler.capsule\")], "
   },
   "modeler.cylinder": {
     "locations": [
       "src/modeler/modeler-ui.mjs:413",
-      "src/modeler/modeler-ui.mjs:2946",
-      "src/modeler/modeler-ui.mjs:2987"
+      "src/modeler/modeler-ui.mjs:2968",
+      "src/modeler/modeler-ui.mjs:3009"
     ],
     "context": "const shapes = [['baseCharacter', t(\"modeler.baseCharacter\")], ['cube', t(\"modeler.cube\")], ['sphere', t(\"modeler.sphere\")], ['capsule', t(\"modeler.capsule\")], "
   },
@@ -24842,7 +24842,7 @@
   "modeler.deleteSelected": {
     "locations": [
       "src/modeler/modeler-ui.mjs:1471",
-      "src/modeler/modeler-ui.mjs:3507"
+      "src/modeler/modeler-ui.mjs:3529"
     ],
     "context": "[t(\"modeler.deleteSelected\"), deleteSelection, 'X'], [t(\"modeler.dissolve\"), dissolve, 'Ctrl+X'], [t(\"modeler.duplicateSelected\"), duplicateSelected, 'Shift+D']"
   },
@@ -24866,19 +24866,19 @@
   },
   "modeler.draftCouldNotOpen": {
     "locations": [
-      "src/model-workspace.mjs:180"
+      "src/model-workspace.mjs:183"
     ],
     "context": "notify(interfaceText(\"modeler.draftCouldNotOpen\"), \"modeler.draftCouldNotOpen\", {});"
   },
   "modeler.draftKept": {
     "locations": [
-      "src/model-workspace.mjs:136"
+      "src/model-workspace.mjs:139"
     ],
     "context": "else if (unfinished) notify(interfaceText(\"modeler.draftKept\"), \"modeler.draftKept\", {});"
   },
   "modeler.draftResumed": {
     "locations": [
-      "src/model-workspace.mjs:185"
+      "src/model-workspace.mjs:188"
     ],
     "context": "if (draft && !quiet) notify(interfaceText(\"modeler.draftResumed\"), \"modeler.draftResumed\", {});"
   },
@@ -24958,7 +24958,7 @@
   "modeler.editModel": {
     "locations": [
       "src/application-menu.mjs:31",
-      "src/model-workspace.mjs:335",
+      "src/model-workspace.mjs:338",
       "src/ui/command-catalog.mjs:224"
     ],
     "context": "messageTuple(['model-edit', 'depth', interfaceText(\"modeler.editModel\"), '', !editor.figure?._styk?.modelSource], {2: {key: \"modeler.editModel\", params: {}}}),"
@@ -25057,7 +25057,7 @@
   },
   "modeler.exampleOpened": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2973"
+      "src/modeler/modeler-ui.mjs:2995"
     ],
     "context": "refresh(); toast(t(\"modeler.exampleOpened\", {name: loaded.name}));"
   },
@@ -25082,32 +25082,32 @@
   "modeler.extrude": {
     "locations": [
       "src/modeler/modeler-ui.mjs:1467",
-      "src/modeler/modeler-ui.mjs:3507"
+      "src/modeler/modeler-ui.mjs:3529"
     ],
     "context": "actions([[t(\"modeler.extrude\"), extrude, 'E'], [t(\"modeler.inset\"), startInset, 'I'], [t(\"modeler.bevel\"), () => startBevel(S.selectMode === 'vert' && !M.edgesF"
   },
   "modeler.extrudeBone": {
     "locations": [
       "src/modeler/modeler-ui.mjs:501",
-      "src/modeler/modeler-ui.mjs:3508"
+      "src/modeler/modeler-ui.mjs:3530"
     ],
     "context": "menuLine(), menuItem(t(\"modeler.extrudeBone\"), () => { S.bones = new Set([b.id]); if (S.mode !== 'bones') setMode('bones'); extrudeBone(); }, {title: 'E'}),"
   },
   "modeler.extrudeKept": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2520"
+      "src/modeler/modeler-ui.mjs:2542"
     ],
     "context": "if (m.keep && m.target) { resetTarget(m.target); confirmModal(); toast(t(\"modeler.extrudeKept\")); return; }"
   },
   "modeler.extrudeTowardYou": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2562"
+      "src/modeler/modeler-ui.mjs:2584"
     ],
     "context": "if (world && Math.abs(M.dot(world, frame.back)) > .97) toast(t(\"modeler.extrudeTowardYou\"));"
   },
   "modeler.face2d.across": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1996"
+      "src/modeler/modeler-ui.mjs:2018"
     ],
     "context": "liveSlider(t(\"modeler.face2d.across\"), f.x, 0, 1, .002, {preview: x => { f.x = x; S.faceCanvas = null; }}),"
   },
@@ -25120,7 +25120,7 @@
   },
   "modeler.face2d.added": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1893"
+      "src/modeler/modeler-ui.mjs:1915"
     ],
     "context": "lookAtFace(); toast(t(\"modeler.face2d.added\"));"
   },
@@ -25133,43 +25133,43 @@
   },
   "modeler.face2d.addState": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1988"
+      "src/modeler/modeler-ui.mjs:2010"
     ],
     "context": "button(t(\"modeler.face2d.addState\"), () => { if (states.length >= FACE_STATES) return; editFace(() => { src.states.splice(v.s + 1, 0, {...structuredClone(states"
   },
   "modeler.face2d.addStateHint": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1988"
+      "src/modeler/modeler-ui.mjs:2010"
     ],
     "context": "button(t(\"modeler.face2d.addState\"), () => { if (states.length >= FACE_STATES) return; editFace(() => { src.states.splice(v.s + 1, 0, {...structuredClone(states"
   },
   "modeler.face2d.angle": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1999"
+      "src/modeler/modeler-ui.mjs:2021"
     ],
     "context": "liveSlider(t(\"modeler.face2d.angle\"), f.angle, -45, 45, 1, {format: x => `${Math.round(x)}°`, preview: a => { f.angle = a; S.faceCanvas = null; }}));"
   },
   "modeler.face2d.aroundLayer": {
     "locations": [
-      "src/model-workspace.mjs:212"
+      "src/model-workspace.mjs:215"
     ],
     "context": "below: paint.reference ? {name: interfaceText(\"modeler.face2d.aroundLayer\"), src: paint.reference} : null, target, started: \"modeler.face2d.paintStarted\"};"
   },
   "modeler.face2d.blush": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1853"
+      "src/modeler/modeler-ui.mjs:1875"
     ],
     "context": "mouth: t(\"modeler.face2d.mouth\"), blush: t(\"modeler.face2d.blush\"), sweat: t(\"modeler.face2d.sweat\")});"
   },
   "modeler.face2d.browL": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1852"
+      "src/modeler/modeler-ui.mjs:1874"
     ],
     "context": "const FACE_NAMES = () => ({eyeL: t(\"modeler.face2d.eyeL\"), eyeR: t(\"modeler.face2d.eyeR\"), browL: t(\"modeler.face2d.browL\"), browR: t(\"modeler.face2d.browR\"),"
   },
   "modeler.face2d.browR": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1852"
+      "src/modeler/modeler-ui.mjs:1874"
     ],
     "context": "const FACE_NAMES = () => ({eyeL: t(\"modeler.face2d.eyeL\"), eyeR: t(\"modeler.face2d.eyeR\"), browL: t(\"modeler.face2d.browL\"), browR: t(\"modeler.face2d.browR\"),"
   },
@@ -25182,225 +25182,225 @@
   },
   "modeler.face2d.eyeL": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1852"
+      "src/modeler/modeler-ui.mjs:1874"
     ],
     "context": "const FACE_NAMES = () => ({eyeL: t(\"modeler.face2d.eyeL\"), eyeR: t(\"modeler.face2d.eyeR\"), browL: t(\"modeler.face2d.browL\"), browR: t(\"modeler.face2d.browR\"),"
   },
   "modeler.face2d.eyeR": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1852"
+      "src/modeler/modeler-ui.mjs:1874"
     ],
     "context": "const FACE_NAMES = () => ({eyeL: t(\"modeler.face2d.eyeL\"), eyeR: t(\"modeler.face2d.eyeR\"), browL: t(\"modeler.face2d.browL\"), browR: t(\"modeler.face2d.browR\"),"
   },
   "modeler.face2d.eyeWhite": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1925"
+      "src/modeler/modeler-ui.mjs:1947"
     ],
     "context": "? [{key: 'under', name: t(\"modeler.face2d.eyeWhite\"), src: state.under}, {key: 'over', name: t(\"modeler.face2d.lids\"), src: state.over}]"
   },
   "modeler.face2d.hint": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1979"
+      "src/modeler/modeler-ui.mjs:2001"
     ],
     "context": "const out = [el('p', {class: 'modeler-hint', text: t(\"modeler.face2d.hint\")}), el('div', {class: 'modeler-face-list'}, rows),"
   },
   "modeler.face2d.lids": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1925"
+      "src/modeler/modeler-ui.mjs:1947"
     ],
     "context": "? [{key: 'under', name: t(\"modeler.face2d.eyeWhite\"), src: state.under}, {key: 'over', name: t(\"modeler.face2d.lids\"), src: state.over}]"
   },
   "modeler.face2d.lookX": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1991"
+      "src/modeler/modeler-ui.mjs:2013"
     ],
     "context": "if (f.kind === 'eye') out.push(liveSlider(t(\"modeler.face2d.lookX\"), v.x, -1, 1, .05, {preview: x => previewFace(f.id, {x})}), liveSlider(t(\"modeler.face2d.look"
   },
   "modeler.face2d.lookY": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1991"
+      "src/modeler/modeler-ui.mjs:2013"
     ],
     "context": "if (f.kind === 'eye') out.push(liveSlider(t(\"modeler.face2d.lookX\"), v.x, -1, 1, .05, {preview: x => previewFace(f.id, {x})}), liveSlider(t(\"modeler.face2d.look"
   },
   "modeler.face2d.mirrorOf": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2006"
+      "src/modeler/modeler-ui.mjs:2028"
     ],
     "context": "...pair.slice(0, 2).map(g => button(t(\"modeler.face2d.mirrorOf\", {name: g.name}), () => editFace(() => { f.mirrorOf = g.id; }), {title: t(\"modeler.face2d.mirror"
   },
   "modeler.face2d.mirrorOfHint": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2006"
+      "src/modeler/modeler-ui.mjs:2028"
     ],
     "context": "...pair.slice(0, 2).map(g => button(t(\"modeler.face2d.mirrorOf\", {name: g.name}), () => editFace(() => { f.mirrorOf = g.id; }), {title: t(\"modeler.face2d.mirror"
   },
   "modeler.face2d.mirrors": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1978"
+      "src/modeler/modeler-ui.mjs:2000"
     ],
     "context": "[el('span', {text: g.name}), el('small', {text: g.mirrorOf ? t(\"modeler.face2d.mirrors\", {name: faceFeatureOf(g.mirrorOf)?.name ?? ''}) : t(`modeler.face2d.kind"
   },
   "modeler.face2d.mouth": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1853"
+      "src/modeler/modeler-ui.mjs:1875"
     ],
     "context": "mouth: t(\"modeler.face2d.mouth\"), blush: t(\"modeler.face2d.blush\"), sweat: t(\"modeler.face2d.sweat\")});"
   },
   "modeler.face2d.newState": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1988"
+      "src/modeler/modeler-ui.mjs:2010"
     ],
     "context": "button(t(\"modeler.face2d.addState\"), () => { if (states.length >= FACE_STATES) return; editFace(() => { src.states.splice(v.s + 1, 0, {...structuredClone(states"
   },
   "modeler.face2d.noFront": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1880",
-      "src/modeler/modeler-ui.mjs:1885"
+      "src/modeler/modeler-ui.mjs:1902",
+      "src/modeler/modeler-ui.mjs:1907"
     ],
     "context": "if (!faceUnwrap(target)) throw Object.assign(new RangeError(t(\"modeler.face2d.noFront\")), {modelerMessage: true});"
   },
   "modeler.face2d.noHead": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1868",
-      "src/modeler/modeler-ui.mjs:1874"
+      "src/modeler/modeler-ui.mjs:1890",
+      "src/modeler/modeler-ui.mjs:1896"
     ],
     "context": "if (!p || !p.mesh.faces.length) { toast(t(\"modeler.face2d.noHead\")); return; }"
   },
   "modeler.face2d.ownDrawings": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2005"
+      "src/modeler/modeler-ui.mjs:2027"
     ],
     "context": "f.mirrorOf ? button(t(\"modeler.face2d.ownDrawings\"), () => editFace(() => { f.states = structuredClone(src.states); if (src.pupil) f.pupil = structuredClone(src"
   },
   "modeler.face2d.ownDrawingsHint": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2005"
+      "src/modeler/modeler-ui.mjs:2027"
     ],
     "context": "f.mirrorOf ? button(t(\"modeler.face2d.ownDrawings\"), () => editFace(() => { f.states = structuredClone(src.states); if (src.pupil) f.pupil = structuredClone(src"
   },
   "modeler.face2d.paintPupil": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2002"
+      "src/modeler/modeler-ui.mjs:2024"
     ],
     "context": "onPaintTexture ? actions([[t(\"modeler.face2d.paintPupil\"), () => paintPupil(f)]]) : null);"
   },
   "modeler.face2d.paintSaved": {
     "locations": [
-      "src/model-workspace.mjs:317"
+      "src/model-workspace.mjs:320"
     ],
     "context": "if (keep) notify(interfaceText(session.target.kind === \"texture\" ? \"modeler.paint.saved\" : \"modeler.face2d.paintSaved\"), session.target.kind === \"texture\" ? \"mo"
   },
   "modeler.face2d.paintStarted": {
     "locations": [
-      "src/model-workspace.mjs:212"
+      "src/model-workspace.mjs:215"
     ],
     "context": "below: paint.reference ? {name: interfaceText(\"modeler.face2d.aroundLayer\"), src: paint.reference} : null, target, started: \"modeler.face2d.paintStarted\"};"
   },
   "modeler.face2d.paintState": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1987"
+      "src/modeler/modeler-ui.mjs:2009"
     ],
     "context": "onPaintTexture ? button(t(\"modeler.face2d.paintState\"), () => paintFaceState(f, v.s), {title: t(\"modeler.face2d.paintStateHint\")}) : null,"
   },
   "modeler.face2d.paintStateHint": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1987"
+      "src/modeler/modeler-ui.mjs:2009"
     ],
     "context": "onPaintTexture ? button(t(\"modeler.face2d.paintState\"), () => paintFaceState(f, v.s), {title: t(\"modeler.face2d.paintStateHint\")}) : null,"
   },
   "modeler.face2d.place": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1995"
+      "src/modeler/modeler-ui.mjs:2017"
     ],
     "context": "out.push(el('h4', {class: 'modeler-subhead', text: t(\"modeler.face2d.place\")}),"
   },
   "modeler.face2d.pupil": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1935"
+      "src/modeler/modeler-ui.mjs:1957"
     ],
     "context": "onPaintTexture({paint: {name: `${f.name} · ${t(\"modeler.face2d.pupil\")}`, width: 256, height: 256, layers: [{key: 'src', name: t(\"modeler.face2d.pupil\"), src: f"
   },
   "modeler.face2d.pupilSize": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2001"
+      "src/modeler/modeler-ui.mjs:2023"
     ],
     "context": "liveSlider(t(\"modeler.face2d.pupilSize\"), src.pupil.size, .1, 1, .01, {preview: x => { src.pupil.size = x; S.faceCanvas = null; }}),"
   },
   "modeler.face2d.raise": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1992"
+      "src/modeler/modeler-ui.mjs:2014"
     ],
     "context": "if (f.kind === 'brow') out.push(liveSlider(t(\"modeler.face2d.raise\"), v.r, -1, 1, .05, {preview: r => previewFace(f.id, {r})}), liveSlider(t(\"modeler.face2d.til"
   },
   "modeler.face2d.removeFace": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2009"
+      "src/modeler/modeler-ui.mjs:2031"
     ],
     "context": "button(t(\"modeler.face2d.removeFace\"), () => { editFace(() => { delete model.face; }); S.faceFeature = undefined; })]));"
   },
   "modeler.face2d.removeFeature": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2007"
+      "src/modeler/modeler-ui.mjs:2029"
     ],
     "context": "button(t(\"modeler.face2d.removeFeature\"), () => removeFaceFeature(f))].filter(Boolean)));"
   },
   "modeler.face2d.removeState": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1989"
+      "src/modeler/modeler-ui.mjs:2011"
     ],
     "context": "states.length > 1 ? button(t(\"modeler.face2d.removeState\"), () => { editFace(() => { src.states.splice(v.s, 1); }); previewFace(f.id, {s: Math.max(0, v.s - 1)})"
   },
   "modeler.face2d.renameState": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2014"
+      "src/modeler/modeler-ui.mjs:2036"
     ],
     "context": "const input = el('input', {type: 'text', class: 'modeler-rename', value: f.states[i].name, maxlength: '40', 'aria-label': t(\"modeler.face2d.renameState\")});"
   },
   "modeler.face2d.resetPreview": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2008"
+      "src/modeler/modeler-ui.mjs:2030"
     ],
     "context": "out.push(el('div', {class: 'modeler-actions'}, [button(t(\"modeler.face2d.resetPreview\"), () => { S.facePreview = {}; renderProps(); draw(); }),"
   },
   "modeler.face2d.show": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1993"
+      "src/modeler/modeler-ui.mjs:2015"
     ],
     "context": "if (f.kind === 'extra') out.push(liveSlider(t(\"modeler.face2d.show\"), v.o, 0, 1, .05, {format: x => `${Math.round(x * 100)}%`, preview: o => previewFace(f.id, {"
   },
   "modeler.face2d.size": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1998"
+      "src/modeler/modeler-ui.mjs:2020"
     ],
     "context": "liveSlider(t(\"modeler.face2d.size\"), 1, .25, 2.5, .01, {format: x => `${Math.round(x * 100)}%`, preview: (() => { const w0 = f.w, h0 = f.h; return k => { f.w = "
   },
   "modeler.face2d.stateHint": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1984"
+      "src/modeler/modeler-ui.mjs:2006"
     ],
     "context": "el('div', {class: 'modeler-face-states'}, states.map((st, i) => el('button', {type: 'button', class: 'modeler-chip', 'aria-pressed': String(i === v.s), title: t"
   },
   "modeler.face2d.states": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1983"
+      "src/modeler/modeler-ui.mjs:2005"
     ],
     "context": "out.push(el('h4', {class: 'modeler-subhead', text: t(\"modeler.face2d.states\")}),"
   },
   "modeler.face2d.sweat": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1853"
+      "src/modeler/modeler-ui.mjs:1875"
     ],
     "context": "mouth: t(\"modeler.face2d.mouth\"), blush: t(\"modeler.face2d.blush\"), sweat: t(\"modeler.face2d.sweat\")});"
   },
   "modeler.face2d.textureName": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1881"
+      "src/modeler/modeler-ui.mjs:1903"
     ],
     "context": "id = addTexture(model, {name: t(\"modeler.face2d.textureName\", {name: p.name}), ...bakeColours([target])}).id;"
   },
   "modeler.face2d.tilt": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1992"
+      "src/modeler/modeler-ui.mjs:2014"
     ],
     "context": "if (f.kind === 'brow') out.push(liveSlider(t(\"modeler.face2d.raise\"), v.r, -1, 1, .05, {preview: r => previewFace(f.id, {r})}), liveSlider(t(\"modeler.face2d.til"
   },
@@ -25412,13 +25412,13 @@
   },
   "modeler.face2d.tooMany": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1950"
+      "src/modeler/modeler-ui.mjs:1972"
     ],
     "context": "if (count >= FACE_FEATURES) { toast(t(\"modeler.face2d.tooMany\", {limit: FACE_FEATURES})); return; }"
   },
   "modeler.face2d.upDown": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1997"
+      "src/modeler/modeler-ui.mjs:2019"
     ],
     "context": "liveSlider(t(\"modeler.face2d.upDown\"), f.y, 0, 1, .002, {preview: y => { f.y = y; S.faceCanvas = null; }}),"
   },
@@ -25443,7 +25443,7 @@
   },
   "modeler.faceBonesAdded": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3060"
+      "src/modeler/modeler-ui.mjs:3082"
     ],
     "context": "const run = () => commit(() => { const meshes = evaluateModel(model, {smooth: false}).map(x => x.mesh); const added = newBones(() => faceSkeleton(model, meshes)"
   },
@@ -25493,20 +25493,20 @@
   "modeler.fill": {
     "locations": [
       "src/modeler/modeler-ui.mjs:1468",
-      "src/modeler/modeler-ui.mjs:3507"
+      "src/modeler/modeler-ui.mjs:3529"
     ],
     "context": "[t(\"modeler.subdivide\"), subdivide, t(\"modeler.subdivideHint\")], [t(\"modeler.merge\") + ' ▾', e => merge(e?.currentTarget), 'M'], [t(\"modeler.fill\"), fill, 'F'],"
   },
   "modeler.fillFan": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2628"
+      "src/modeler/modeler-ui.mjs:2650"
     ],
     "context": "const FILL_CHOICES = () => [['ngon', t(\"modeler.fillNgon\")], ['fan', t(\"modeler.fillFan\")], ['none', t(\"modeler.fillNothing\")]];"
   },
   "modeler.fillHoles": {
     "locations": [
       "src/modeler/modeler-ui.mjs:1468",
-      "src/modeler/modeler-ui.mjs:2633"
+      "src/modeler/modeler-ui.mjs:2655"
     ],
     "context": "[t(\"modeler.subdivide\"), subdivide, t(\"modeler.subdivideHint\")], [t(\"modeler.merge\") + ' ▾', e => merge(e?.currentTarget), 'M'], [t(\"modeler.fill\"), fill, 'F'],"
   },
@@ -25518,13 +25518,13 @@
   },
   "modeler.fillNgon": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2628"
+      "src/modeler/modeler-ui.mjs:2650"
     ],
     "context": "const FILL_CHOICES = () => [['ngon', t(\"modeler.fillNgon\")], ['fan', t(\"modeler.fillFan\")], ['none', t(\"modeler.fillNothing\")]];"
   },
   "modeler.fillNothing": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2628"
+      "src/modeler/modeler-ui.mjs:2650"
     ],
     "context": "const FILL_CHOICES = () => [['ngon', t(\"modeler.fillNgon\")], ['fan', t(\"modeler.fillFan\")], ['none', t(\"modeler.fillNothing\")]];"
   },
@@ -25544,8 +25544,8 @@
   },
   "modeler.finishBuildFirst": {
     "locations": [
-      "src/model-workspace.mjs:48",
-      "src/model-workspace.mjs:100"
+      "src/model-workspace.mjs:51",
+      "src/model-workspace.mjs:103"
     ],
     "context": "if (app.builderMode?.active) { toast(interfaceText(\"modeler.finishBuildFirst\"), \"modeler.finishBuildFirst\", {}); return; }"
   },
@@ -25557,7 +25557,7 @@
   },
   "modeler.flipImageHint": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3394"
+      "src/modeler/modeler-ui.mjs:3416"
     ],
     "context": "menuItem(ref.flip ? t(\"modeler.ref.unflip\") : t(\"modeler.ref.flip\"), () => flipRef(ref), {title: t(\"modeler.flipImageHint\")}),"
   },
@@ -25594,7 +25594,7 @@
   },
   "modeler.frameSelected": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3505"
+      "src/modeler/modeler-ui.mjs:3527"
     ],
     "context": "group(t(\"modeler.controlsLook\"), [[t(\"modeler.keysOrbitKeys\"), t(\"modeler.keysOrbit\")], [t(\"modeler.keysPanKeys\"), t(\"modeler.keysPan\")], [t(\"modeler.keysWheel\""
   },
@@ -25649,7 +25649,7 @@
   "modeler.gridFill": {
     "locations": [
       "src/modeler/modeler-ui.mjs:1468",
-      "src/modeler/modeler-ui.mjs:2633"
+      "src/modeler/modeler-ui.mjs:2655"
     ],
     "context": "[t(\"modeler.subdivide\"), subdivide, t(\"modeler.subdivideHint\")], [t(\"modeler.merge\") + ' ▾', e => merge(e?.currentTarget), 'M'], [t(\"modeler.fill\"), fill, 'F'],"
   },
@@ -25661,13 +25661,13 @@
   },
   "modeler.gridOffset": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2618"
+      "src/modeler/modeler-ui.mjs:2640"
     ],
     "context": "grid: g => [['span', t(\"modeler.gridSpan\"), {step: 1, min: 1, max: Math.max(1, g.sel.length / 2 - 1), whole: true}], ['offset', t(\"modeler.gridOffset\"), {step: "
   },
   "modeler.gridSpan": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2618"
+      "src/modeler/modeler-ui.mjs:2640"
     ],
     "context": "grid: g => [['span', t(\"modeler.gridSpan\"), {step: 1, min: 1, max: Math.max(1, g.sel.length / 2 - 1), whole: true}], ['offset', t(\"modeler.gridOffset\"), {step: "
   },
@@ -25807,7 +25807,7 @@
   "modeler.hide": {
     "locations": [
       "src/modeler/modeler-ui.mjs:283",
-      "src/modeler/modeler-ui.mjs:3397"
+      "src/modeler/modeler-ui.mjs:3419"
     ],
     "context": "const eyeOf = (shown, toggle) => el('button', {type: 'button', class: 'modeler-eye', title: shown ? t(\"modeler.hide\") : t(\"modeler.show\"), 'aria-pressed': Strin"
   },
@@ -25819,7 +25819,7 @@
   },
   "modeler.holeSides": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2620"
+      "src/modeler/modeler-ui.mjs:2642"
     ],
     "context": "holes: () => [['sides', t(\"modeler.holeSides\"), {step: 1, min: 0, max: 1000, whole: true}]],"
   },
@@ -25841,19 +25841,19 @@
   },
   "modeler.importedGltf": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3253"
+      "src/modeler/modeler-ui.mjs:3275"
     ],
     "context": "toast(t(\"modeler.importedGltf\", {parts: result.parts.length, bones: result.bones.length}));"
   },
   "modeler.importedObj": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3317"
+      "src/modeler/modeler-ui.mjs:3339"
     ],
     "context": "if (added) { frameSelected(); toast(uncolored ? t(\"modeler.importedObjNoMtl\", {count: uncolored}) : t(\"modeler.importedObj\")); }"
   },
   "modeler.importedObjNoMtl": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3317"
+      "src/modeler/modeler-ui.mjs:3339"
     ],
     "context": "if (added) { frameSelected(); toast(uncolored ? t(\"modeler.importedObjNoMtl\", {count: uncolored}) : t(\"modeler.importedObj\")); }"
   },
@@ -25866,13 +25866,13 @@
   "modeler.inset": {
     "locations": [
       "src/modeler/modeler-ui.mjs:1467",
-      "src/modeler/modeler-ui.mjs:2633"
+      "src/modeler/modeler-ui.mjs:2655"
     ],
     "context": "actions([[t(\"modeler.extrude\"), extrude, 'E'], [t(\"modeler.inset\"), startInset, 'I'], [t(\"modeler.bevel\"), () => startBevel(S.selectMode === 'vert' && !M.edgesF"
   },
   "modeler.insetAmount": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2622"
+      "src/modeler/modeler-ui.mjs:2644"
     ],
     "context": "inset: () => [['amount', t(\"modeler.insetAmount\"), {step: .02, min: .01, max: .99}]],"
   },
@@ -25884,37 +25884,37 @@
   },
   "modeler.joinedMirrored": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3029"
+      "src/modeler/modeler-ui.mjs:3051"
     ],
     "context": "toast(t(target.mirror ? \"modeler.joinedMirrored\" : \"modeler.joinedParts\", {name: target.name}));"
   },
   "modeler.joinedParts": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3029"
+      "src/modeler/modeler-ui.mjs:3051"
     ],
     "context": "toast(t(target.mirror ? \"modeler.joinedMirrored\" : \"modeler.joinedParts\", {name: target.name}));"
   },
   "modeler.joinedToMiddle": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3121"
+      "src/modeler/modeler-ui.mjs:3143"
     ],
     "context": "toast(t(\"modeler.joinedToMiddle\", {count: S.verts.size}));"
   },
   "modeler.joinMirrorApply": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3009"
+      "src/modeler/modeler-ui.mjs:3031"
     ],
     "context": "{yesLabel: t(\"modeler.joinMirrorKeep\"), noLabel: t(\"modeler.joinMirrorApply\"), no: () => joinParts({mirrorChoice: 'apply'})});"
   },
   "modeler.joinMirrorAsk": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3008"
+      "src/modeler/modeler-ui.mjs:3030"
     ],
     "context": "askConfirm(t(\"modeler.joinMirrorAsk\", {name: target.name}), () => joinParts({mirrorChoice: 'keep'}),"
   },
   "modeler.joinMirrorKeep": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3009"
+      "src/modeler/modeler-ui.mjs:3031"
     ],
     "context": "{yesLabel: t(\"modeler.joinMirrorKeep\"), noLabel: t(\"modeler.joinMirrorApply\"), no: () => joinParts({mirrorChoice: 'apply'})});"
   },
@@ -25944,20 +25944,20 @@
   },
   "modeler.joinToMiddleSelect": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3115"
+      "src/modeler/modeler-ui.mjs:3137"
     ],
     "context": "if (!p || !S.verts.size) { toast(t(\"modeler.joinToMiddleSelect\")); return; }"
   },
   "modeler.keep": {
     "locations": [
       "src/modeler/modeler-ui.mjs:481",
-      "src/modeler/modeler-ui.mjs:3467"
+      "src/modeler/modeler-ui.mjs:3489"
     ],
     "context": "{yesLabel: t(\"modeler.delete\"), noLabel: t(\"modeler.keep\")}), {danger: true})]);"
   },
   "modeler.keepBothHalves": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3093"
+      "src/modeler/modeler-ui.mjs:3115"
     ],
     "context": "askConfirm(t(\"modeler.mirrorOffAsk\"), () => applyMirror(p), {yesLabel: t(\"modeler.keepBothHalves\"), noLabel: t(\"modeler.removeMirroredHalf\"),"
   },
@@ -25975,135 +25975,135 @@
   },
   "modeler.keepModeling": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3212",
-      "src/modeler/modeler-ui.mjs:3235",
-      "src/modeler/modeler-ui.mjs:3485"
+      "src/modeler/modeler-ui.mjs:3234",
+      "src/modeler/modeler-ui.mjs:3257",
+      "src/modeler/modeler-ui.mjs:3507"
     ],
     "context": "if (model.bones.length) askConfirm(t(\"modeler.replaceSkeleton\"), load, {yesLabel: t(\"modeler.loadSkeleton\"), noLabel: t(\"modeler.keepModeling\")}); else load();"
   },
   "modeler.keysAddPoint": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3507"
+      "src/modeler/modeler-ui.mjs:3529"
     ],
     "context": "group(t(\"modeler.controlsShape\"), [['G / R / S', t(\"modeler.keysTransform\")], ['G G', t(\"modeler.keysEdgeSlide\")], ['X Y Z', t(\"modeler.keysAxis\")], ['E', t(\"mo"
   },
   "modeler.keysAxis": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3507"
+      "src/modeler/modeler-ui.mjs:3529"
     ],
     "context": "group(t(\"modeler.controlsShape\"), [['G / R / S', t(\"modeler.keysTransform\")], ['G G', t(\"modeler.keysEdgeSlide\")], ['X Y Z', t(\"modeler.keysAxis\")], ['E', t(\"mo"
   },
   "modeler.keysClick": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3506"
+      "src/modeler/modeler-ui.mjs:3528"
     ],
     "context": "group(t(\"modeler.controlsSelect\"), [[t(\"modeler.keysClickKeys\"), t(\"modeler.keysClick\")], ['Alt+click', t(\"modeler.keysLoopSelect\")], ['A', t(\"modeler.selectAll"
   },
   "modeler.keysClickKeys": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3506"
+      "src/modeler/modeler-ui.mjs:3528"
     ],
     "context": "group(t(\"modeler.controlsSelect\"), [[t(\"modeler.keysClickKeys\"), t(\"modeler.keysClick\")], ['Alt+click', t(\"modeler.keysLoopSelect\")], ['A', t(\"modeler.selectAll"
   },
   "modeler.keysDrag": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3508"
+      "src/modeler/modeler-ui.mjs:3530"
     ],
     "context": "group(t(\"modeler.controlsBones\"), [[t(\"modeler.keysDragKeys\"), t(\"modeler.keysDrag\")], [t(\"modeler.keysStretchKeys\"), t(\"modeler.keysStretch\")], ['E', t(\"modele"
   },
   "modeler.keysDragKeys": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3508"
+      "src/modeler/modeler-ui.mjs:3530"
     ],
     "context": "group(t(\"modeler.controlsBones\"), [[t(\"modeler.keysDragKeys\"), t(\"modeler.keysDrag\")], [t(\"modeler.keysStretchKeys\"), t(\"modeler.keysStretch\")], ['E', t(\"modele"
   },
   "modeler.keysEdgeSlide": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3507"
+      "src/modeler/modeler-ui.mjs:3529"
     ],
     "context": "group(t(\"modeler.controlsShape\"), [['G / R / S', t(\"modeler.keysTransform\")], ['G G', t(\"modeler.keysEdgeSlide\")], ['X Y Z', t(\"modeler.keysAxis\")], ['E', t(\"mo"
   },
   "modeler.keysLoopCut": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3507"
+      "src/modeler/modeler-ui.mjs:3529"
     ],
     "context": "group(t(\"modeler.controlsShape\"), [['G / R / S', t(\"modeler.keysTransform\")], ['G G', t(\"modeler.keysEdgeSlide\")], ['X Y Z', t(\"modeler.keysAxis\")], ['E', t(\"mo"
   },
   "modeler.keysLoopSelect": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3506"
+      "src/modeler/modeler-ui.mjs:3528"
     ],
     "context": "group(t(\"modeler.controlsSelect\"), [[t(\"modeler.keysClickKeys\"), t(\"modeler.keysClick\")], ['Alt+click', t(\"modeler.keysLoopSelect\")], ['A', t(\"modeler.selectAll"
   },
   "modeler.keysOrbit": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3505"
+      "src/modeler/modeler-ui.mjs:3527"
     ],
     "context": "group(t(\"modeler.controlsLook\"), [[t(\"modeler.keysOrbitKeys\"), t(\"modeler.keysOrbit\")], [t(\"modeler.keysPanKeys\"), t(\"modeler.keysPan\")], [t(\"modeler.keysWheel\""
   },
   "modeler.keysOrbitKeys": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3505"
+      "src/modeler/modeler-ui.mjs:3527"
     ],
     "context": "group(t(\"modeler.controlsLook\"), [[t(\"modeler.keysOrbitKeys\"), t(\"modeler.keysOrbit\")], [t(\"modeler.keysPanKeys\"), t(\"modeler.keysPan\")], [t(\"modeler.keysWheel\""
   },
   "modeler.keysPan": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3505"
+      "src/modeler/modeler-ui.mjs:3527"
     ],
     "context": "group(t(\"modeler.controlsLook\"), [[t(\"modeler.keysOrbitKeys\"), t(\"modeler.keysOrbit\")], [t(\"modeler.keysPanKeys\"), t(\"modeler.keysPan\")], [t(\"modeler.keysWheel\""
   },
   "modeler.keysPanKeys": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3505"
+      "src/modeler/modeler-ui.mjs:3527"
     ],
     "context": "group(t(\"modeler.controlsLook\"), [[t(\"modeler.keysOrbitKeys\"), t(\"modeler.keysOrbit\")], [t(\"modeler.keysPanKeys\"), t(\"modeler.keysPan\")], [t(\"modeler.keysWheel\""
   },
   "modeler.keysSelectMode": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3506"
+      "src/modeler/modeler-ui.mjs:3528"
     ],
     "context": "group(t(\"modeler.controlsSelect\"), [[t(\"modeler.keysClickKeys\"), t(\"modeler.keysClick\")], ['Alt+click', t(\"modeler.keysLoopSelect\")], ['A', t(\"modeler.selectAll"
   },
   "modeler.keysStretch": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3508"
+      "src/modeler/modeler-ui.mjs:3530"
     ],
     "context": "group(t(\"modeler.controlsBones\"), [[t(\"modeler.keysDragKeys\"), t(\"modeler.keysDrag\")], [t(\"modeler.keysStretchKeys\"), t(\"modeler.keysStretch\")], ['E', t(\"modele"
   },
   "modeler.keysStretchKeys": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3508"
+      "src/modeler/modeler-ui.mjs:3530"
     ],
     "context": "group(t(\"modeler.controlsBones\"), [[t(\"modeler.keysDragKeys\"), t(\"modeler.keysDrag\")], [t(\"modeler.keysStretchKeys\"), t(\"modeler.keysStretch\")], ['E', t(\"modele"
   },
   "modeler.keysTab": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3506"
+      "src/modeler/modeler-ui.mjs:3528"
     ],
     "context": "group(t(\"modeler.controlsSelect\"), [[t(\"modeler.keysClickKeys\"), t(\"modeler.keysClick\")], ['Alt+click', t(\"modeler.keysLoopSelect\")], ['A', t(\"modeler.selectAll"
   },
   "modeler.keysTransform": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3507"
+      "src/modeler/modeler-ui.mjs:3529"
     ],
     "context": "group(t(\"modeler.controlsShape\"), [['G / R / S', t(\"modeler.keysTransform\")], ['G G', t(\"modeler.keysEdgeSlide\")], ['X Y Z', t(\"modeler.keysAxis\")], ['E', t(\"mo"
   },
   "modeler.keysViews": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3505"
+      "src/modeler/modeler-ui.mjs:3527"
     ],
     "context": "group(t(\"modeler.controlsLook\"), [[t(\"modeler.keysOrbitKeys\"), t(\"modeler.keysOrbit\")], [t(\"modeler.keysPanKeys\"), t(\"modeler.keysPan\")], [t(\"modeler.keysWheel\""
   },
   "modeler.keysWheel": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3505"
+      "src/modeler/modeler-ui.mjs:3527"
     ],
     "context": "group(t(\"modeler.controlsLook\"), [[t(\"modeler.keysOrbitKeys\"), t(\"modeler.keysOrbit\")], [t(\"modeler.keysPanKeys\"), t(\"modeler.keysPan\")], [t(\"modeler.keysWheel\""
   },
   "modeler.keysZoom": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3505"
+      "src/modeler/modeler-ui.mjs:3527"
     ],
     "context": "group(t(\"modeler.controlsLook\"), [[t(\"modeler.keysOrbitKeys\"), t(\"modeler.keysOrbit\")], [t(\"modeler.keysPanKeys\"), t(\"modeler.keysPan\")], [t(\"modeler.keysWheel\""
   },
@@ -26115,19 +26115,19 @@
   },
   "modeler.knifeClickEdge": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3575"
+      "src/modeler/modeler-ui.mjs:3597"
     ],
     "context": "if (hit) { S.modal.path.push(hit); setStatus(); draw(); } else toast(t(\"modeler.knifeClickEdge\"));"
   },
   "modeler.knifeNeedsFaces": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2725"
+      "src/modeler/modeler-ui.mjs:2747"
     ],
     "context": "if (!p.mesh.faces.length) { toast(t(\"modeler.knifeNeedsFaces\")); return; }"
   },
   "modeler.knifeNeedsTwo": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2764"
+      "src/modeler/modeler-ui.mjs:2786"
     ],
     "context": "if (m.path.length < 2) { restore(m.before); toast(t(\"modeler.knifeNeedsTwo\")); return; }"
   },
@@ -26206,7 +26206,7 @@
   "modeler.loadSkeleton": {
     "locations": [
       "src/modeler/modeler-ui.mjs:242",
-      "src/modeler/modeler-ui.mjs:3212"
+      "src/modeler/modeler-ui.mjs:3234"
     ],
     "context": "el('button', {type: 'button', class: 'modeler-menu-item', title: t(\"modeler.loadSkeletonHint\"), onclick: () => { closePopover(); loadSkeletonFile(); }}, t(\"mode"
   },
@@ -26329,50 +26329,50 @@
   "modeler.merge": {
     "locations": [
       "src/modeler/modeler-ui.mjs:1468",
-      "src/modeler/modeler-ui.mjs:3507"
+      "src/modeler/modeler-ui.mjs:3529"
     ],
     "context": "[t(\"modeler.subdivide\"), subdivide, t(\"modeler.subdivideHint\")], [t(\"modeler.merge\") + ' ▾', e => merge(e?.currentTarget), 'M'], [t(\"modeler.fill\"), fill, 'F'],"
   },
   "modeler.mergeAtCenter": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2849"
+      "src/modeler/modeler-ui.mjs:2871"
     ],
     "context": "item(t(\"modeler.mergeAtCenter\"), () => mergeAt('center')), item(t(\"modeler.mergeAtFirst\"), () => mergeAt('first')), item(t(\"modeler.mergeAtLast\"), () => mergeAt"
   },
   "modeler.mergeAtFirst": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2849"
+      "src/modeler/modeler-ui.mjs:2871"
     ],
     "context": "item(t(\"modeler.mergeAtCenter\"), () => mergeAt('center')), item(t(\"modeler.mergeAtFirst\"), () => mergeAt('first')), item(t(\"modeler.mergeAtLast\"), () => mergeAt"
   },
   "modeler.mergeAtLast": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2849"
+      "src/modeler/modeler-ui.mjs:2871"
     ],
     "context": "item(t(\"modeler.mergeAtCenter\"), () => mergeAt('center')), item(t(\"modeler.mergeAtFirst\"), () => mergeAt('first')), item(t(\"modeler.mergeAtLast\"), () => mergeAt"
   },
   "modeler.mergeByDistance": {
     "locations": [
       "src/modeler/modeler-ui.mjs:1486",
-      "src/modeler/modeler-ui.mjs:2850"
+      "src/modeler/modeler-ui.mjs:2872"
     ],
     "context": "[t(\"modeler.mergeByDistance\"), () => mergeAt('distance')]]),"
   },
   "modeler.mergeClosedPieces": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2861"
+      "src/modeler/modeler-ui.mjs:2883"
     ],
     "context": "if (error instanceof TopologyError && error.result.errors.some(e => e.rule === 'H5')) throw Object.assign(new RangeError(t(\"modeler.mergeClosedPieces\")), {model"
   },
   "modeler.mergeCollapse": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2850"
+      "src/modeler/modeler-ui.mjs:2872"
     ],
     "context": "item(t(\"modeler.mergeCollapse\"), () => mergeAt('collapse')), item(t(\"modeler.mergeByDistance\"), () => mergeAt('distance'))]);"
   },
   "modeler.mergedCount": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2854"
+      "src/modeler/modeler-ui.mjs:2876"
     ],
     "context": "if (how === 'distance') { commit(() => { const n = M.mergeByDistance(p.mesh, .001, S.verts.size > 1 ? S.verts : null); S.verts = new Set(); S.cache.delete(p.id)"
   },
@@ -26408,13 +26408,13 @@
   },
   "modeler.mirrorAllMiddle": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3101"
+      "src/modeler/modeler-ui.mjs:3123"
     ],
     "context": "else if (!plus && !minus && p.mesh.verts.length) toast(t(\"modeler.mirrorAllMiddle\"));"
   },
   "modeler.mirrorApplied": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3109"
+      "src/modeler/modeler-ui.mjs:3131"
     ],
     "context": "toast(t(\"modeler.mirrorApplied\"));"
   },
@@ -26432,7 +26432,7 @@
   },
   "modeler.mirrorBothSides": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3100"
+      "src/modeler/modeler-ui.mjs:3122"
     ],
     "context": "if (plus && minus) toast(t(\"modeler.mirrorBothSides\"));"
   },
@@ -26445,13 +26445,13 @@
   },
   "modeler.mirrorNotJoined": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3102"
+      "src/modeler/modeler-ui.mjs:3124"
     ],
     "context": "else if (p.mesh.verts.length && sidesOf(p).plus + sidesOf(p).minus === p.mesh.verts.length) toast(t(\"modeler.mirrorNotJoined\"));"
   },
   "modeler.mirrorOffAsk": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3093"
+      "src/modeler/modeler-ui.mjs:3115"
     ],
     "context": "askConfirm(t(\"modeler.mirrorOffAsk\"), () => applyMirror(p), {yesLabel: t(\"modeler.keepBothHalves\"), noLabel: t(\"modeler.removeMirroredHalf\"),"
   },
@@ -26483,31 +26483,31 @@
   },
   "modeler.modelAdded": {
     "locations": [
-      "src/model-workspace.mjs:170"
+      "src/model-workspace.mjs:173"
     ],
     "context": "notify(interfaceText(\"modeler.modelAdded\", params), \"modeler.modelAdded\", params);"
   },
   "modeler.modelFileOpened": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3233"
+      "src/modeler/modeler-ui.mjs:3255"
     ],
     "context": "refresh(); frameSelected(); toast(repaired.length ? t(\"modeler.partsRepaired\", {parts: repaired.join(', ')}) : t(\"modeler.modelFileOpened\", {name}));"
   },
   "modeler.modelFileSaved": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3184"
+      "src/modeler/modeler-ui.mjs:3206"
     ],
     "context": "if (desktop()?.saveFile) { const saved = await desktop().saveFile({data: text, encoding: 'utf8', defaultPath: `${name}.nowdz`, filters: [{name: t(\"modeler.model"
   },
   "modeler.modelFileType": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3184"
+      "src/modeler/modeler-ui.mjs:3206"
     ],
     "context": "if (desktop()?.saveFile) { const saved = await desktop().saveFile({data: text, encoding: 'utf8', defaultPath: `${name}.nowdz`, filters: [{name: t(\"modeler.model"
   },
   "modeler.modelUpdated": {
     "locations": [
-      "src/model-workspace.mjs:163"
+      "src/model-workspace.mjs:166"
     ],
     "context": "notify(interfaceText(\"modeler.modelUpdated\", {name: figure.name}), \"modeler.modelUpdated\", {name: figure.name});"
   },
@@ -26557,7 +26557,7 @@
   },
   "modeler.newBonesLoose": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3051"
+      "src/modeler/modeler-ui.mjs:3073"
     ],
     "context": "const noteLoose = () => { if (S.looseNote && !S.looseNoted) { S.looseNoted = true; toast(t(\"modeler.newBonesLoose\")); } };"
   },
@@ -26612,7 +26612,7 @@
   },
   "modeler.normal": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2554"
+      "src/modeler/modeler-ui.mjs:2576"
     ],
     "context": "startTransform('grab', {axis: world, axisName: world ? t(\"modeler.normal\") : ''});"
   },
@@ -26708,47 +26708,47 @@
   },
   "modeler.noSkeleton": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3190"
+      "src/modeler/modeler-ui.mjs:3212"
     ],
     "context": "if (!model.bones.length) { toast(t(\"modeler.noSkeleton\")); return; }"
   },
   "modeler.notAModel": {
     "locations": [
-      "src/model-workspace.mjs:113"
+      "src/model-workspace.mjs:116"
     ],
     "context": "if (editing && !canEditModel()) { toast(interfaceText(\"modeler.notAModel\"), \"modeler.notAModel\", {}); return; }"
   },
   "modeler.notAModelFile": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3225",
-      "src/modeler/modeler-ui.mjs:3227"
+      "src/modeler/modeler-ui.mjs:3247",
+      "src/modeler/modeler-ui.mjs:3249"
     ],
     "context": "if (data?.format !== MODEL_FILE_FORMAT || !data.model) throw new Error(t(\"modeler.notAModelFile\"));"
   },
   "modeler.notASkeletonFile": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3205"
+      "src/modeler/modeler-ui.mjs:3227"
     ],
     "context": "try { loaded = readSkeletonFile(JSON.parse(text)); } catch { toast(t(\"modeler.notASkeletonFile\")); return; }"
   },
   "modeler.nothingToExport": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3168",
-      "src/modeler/modeler-ui.mjs:3174",
-      "src/modeler/modeler-ui.mjs:3259"
+      "src/modeler/modeler-ui.mjs:3190",
+      "src/modeler/modeler-ui.mjs:3196",
+      "src/modeler/modeler-ui.mjs:3281"
     ],
     "context": "if (!model.parts.length) { toast(t(\"modeler.nothingToExport\")); return; }"
   },
   "modeler.nothingToSave": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3181",
-      "src/modeler/modeler-ui.mjs:3816"
+      "src/modeler/modeler-ui.mjs:3203",
+      "src/modeler/modeler-ui.mjs:3838"
     ],
     "context": "if (!hasWork()) { toast(t(\"modeler.nothingToSave\")); return; }"
   },
   "modeler.nothingToSlideAlong": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2809"
+      "src/modeler/modeler-ui.mjs:2831"
     ],
     "context": "if (![...neighbours.values()].some(list => list.length)) { toast(t(\"modeler.nothingToSlideAlong\")); applyTransform(); return; }"
   },
@@ -26774,8 +26774,8 @@
     "locations": [
       "src/modeler/modeler-ui.mjs:347",
       "src/modeler/modeler-ui.mjs:348",
-      "src/modeler/modeler-ui.mjs:3387",
-      "src/modeler/modeler-ui.mjs:3388"
+      "src/modeler/modeler-ui.mjs:3409",
+      "src/modeler/modeler-ui.mjs:3410"
     ],
     "context": "if (S.ref === ref.id) rows.push(el('label', {class: 'modeler-ref-opacity', title: t(\"modeler.opacity\")}, [el('span', {text: t(\"modeler.opacity\")}),"
   },
@@ -26793,14 +26793,14 @@
   },
   "modeler.openingBlender": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3263"
+      "src/modeler/modeler-ui.mjs:3285"
     ],
     "context": "toast(t(\"modeler.openingBlender\"));"
   },
   "modeler.openModelFile": {
     "locations": [
       "src/modeler/modeler-ui.mjs:240",
-      "src/modeler/modeler-ui.mjs:3235"
+      "src/modeler/modeler-ui.mjs:3257"
     ],
     "context": "el('button', {type: 'button', class: 'modeler-menu-item', title: t(\"modeler.openModelFileHint\"), onclick: () => { closePopover(); openModelFile(); }}, t(\"modele"
   },
@@ -26932,21 +26932,21 @@
   },
   "modeler.paint.finishFirst": {
     "locations": [
-      "src/model-workspace.mjs:49",
-      "src/model-workspace.mjs:101"
+      "src/model-workspace.mjs:52",
+      "src/model-workspace.mjs:104"
     ],
     "context": "if (bandSession() === \"paint\") { toast(interfaceText(\"modeler.paint.finishFirst\"), \"modeler.paint.finishFirst\", {}); return; }"
   },
   "modeler.paint.guideLayer": {
     "locations": [
-      "src/model-workspace.mjs:207"
+      "src/model-workspace.mjs:210"
     ],
     "context": "layers: [{key: \"src\", name: interfaceText(\"modeler.paint.textureLayer\"), src: texture.src}], above: guide ? {name: interfaceText(\"modeler.paint.guideLayer\"), sr"
   },
   "modeler.paint.hint": {
     "locations": [
       "src/modeler/modeler-ui.mjs:452",
-      "src/modeler/modeler-ui.mjs:1688"
+      "src/modeler/modeler-ui.mjs:1689"
     ],
     "context": "onPaintTexture && q.mesh.faces.some(f => f.t !== undefined && f.uv) ? menuItem(t(\"modeler.paint.button\"), () => { S.active = q.id; paintTexture(q.mesh.faces.fin"
   },
@@ -26978,38 +26978,38 @@
   },
   "modeler.paint.projectName": {
     "locations": [
-      "src/model-workspace.mjs:206",
-      "src/model-workspace.mjs:211"
+      "src/model-workspace.mjs:209",
+      "src/model-workspace.mjs:214"
     ],
     "context": "return {name: interfaceText(\"modeler.paint.projectName\", {name: texture.name}), width: texture.width, height: texture.height,"
   },
   "modeler.paint.saved": {
     "locations": [
-      "src/model-workspace.mjs:317"
+      "src/model-workspace.mjs:320"
     ],
     "context": "if (keep) notify(interfaceText(session.target.kind === \"texture\" ? \"modeler.paint.saved\" : \"modeler.face2d.paintSaved\"), session.target.kind === \"texture\" ? \"mo"
   },
   "modeler.paint.short": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1688"
+      "src/modeler/modeler-ui.mjs:1689"
     ],
     "context": "onPaintTexture ? el('button', {type: 'button', class: 'modeler-button modeler-quiet', title: t(\"modeler.paint.hint\"), onclick: () => paintTexture()}, t(\"modeler"
   },
   "modeler.paint.started": {
     "locations": [
-      "src/model-workspace.mjs:208"
+      "src/model-workspace.mjs:211"
     ],
     "context": "target: {kind: \"texture\", id: texture.id}, started: \"modeler.paint.started\"};"
   },
   "modeler.paint.textureLayer": {
     "locations": [
-      "src/model-workspace.mjs:207"
+      "src/model-workspace.mjs:210"
     ],
     "context": "layers: [{key: \"src\", name: interfaceText(\"modeler.paint.textureLayer\"), src: texture.src}], above: guide ? {name: interfaceText(\"modeler.paint.guideLayer\"), sr"
   },
   "modeler.paint.unwrapFirst": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1840"
+      "src/modeler/modeler-ui.mjs:1862"
     ],
     "context": "if (!tex) { toast(t(\"modeler.paint.unwrapFirst\")); return; }"
   },
@@ -27129,7 +27129,7 @@
   },
   "modeler.partLocked": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2330"
+      "src/modeler/modeler-ui.mjs:2352"
     ],
     "context": "const parts = [...S.parts].map(part).filter(q => q && !q.locked); if (!parts.length) { if (S.parts.size) toast(t(\"modeler.partLocked\")); return null; }"
   },
@@ -27159,8 +27159,8 @@
   },
   "modeler.partsRepaired": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3233",
-      "src/modeler/modeler-ui.mjs:3864"
+      "src/modeler/modeler-ui.mjs:3255",
+      "src/modeler/modeler-ui.mjs:3886"
     ],
     "context": "refresh(); frameSelected(); toast(repaired.length ? t(\"modeler.partsRepaired\", {parts: repaired.join(', ')}) : t(\"modeler.modelFileOpened\", {name}));"
   },
@@ -27215,8 +27215,8 @@
   "modeler.plane": {
     "locations": [
       "src/modeler/modeler-ui.mjs:414",
-      "src/modeler/modeler-ui.mjs:2946",
-      "src/modeler/modeler-ui.mjs:2988"
+      "src/modeler/modeler-ui.mjs:2968",
+      "src/modeler/modeler-ui.mjs:3010"
     ],
     "context": "['cone', t(\"modeler.cone\")], ['torus', t(\"modeler.torus\")], ['plane', t(\"modeler.plane\")], ['circle', t(\"modeler.circle\")], ['point', t(\"modeler.singlePoint\")]]"
   },
@@ -27247,7 +27247,7 @@
   },
   "modeler.poseLeaveToEdit": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2362"
+      "src/modeler/modeler-ui.mjs:2384"
     ],
     "context": "if (S.mode === 'bones' && S.posing) { toast(t(\"modeler.poseLeaveToEdit\")); return; }"
   },
@@ -27296,7 +27296,7 @@
   },
   "modeler.progressSaved": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3818"
+      "src/modeler/modeler-ui.mjs:3840"
     ],
     "context": "Promise.resolve(onSave?.(draftNow())).then(saved => { if (saved && !finished) toast(t(\"modeler.progressSaved\")); });"
   },
@@ -27314,13 +27314,13 @@
   },
   "modeler.quadFaceAngle": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2621"
+      "src/modeler/modeler-ui.mjs:2643"
     ],
     "context": "quads: () => [['faceAngle', t(\"modeler.quadFaceAngle\"), {step: 5, min: 0, max: 180}], ['shapeAngle', t(\"modeler.quadShapeAngle\"), {step: 5, min: 0, max: 180}]],"
   },
   "modeler.quadShapeAngle": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2621"
+      "src/modeler/modeler-ui.mjs:2643"
     ],
     "context": "quads: () => [['faceAngle', t(\"modeler.quadFaceAngle\"), {step: 5, min: 0, max: 180}], ['shapeAngle', t(\"modeler.quadShapeAngle\"), {step: 5, min: 0, max: 180}]],"
   },
@@ -27332,7 +27332,7 @@
   },
   "modeler.ref.axisNot": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3374"
+      "src/modeler/modeler-ui.mjs:3396"
     ],
     "context": "if (axis !== 'Y' && axis !== across) { toast(t(\"modeler.ref.axisNot\", {axis, axes: `${across}, Y`})); return; }"
   },
@@ -27344,59 +27344,59 @@
   },
   "modeler.ref.flip": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3394"
+      "src/modeler/modeler-ui.mjs:3416"
     ],
     "context": "menuItem(ref.flip ? t(\"modeler.ref.unflip\") : t(\"modeler.ref.flip\"), () => flipRef(ref), {title: t(\"modeler.flipImageHint\")}),"
   },
   "modeler.ref.front": {
     "locations": [
       "src/modeler/modeler-ui.mjs:1545",
-      "src/modeler/modeler-ui.mjs:3326",
-      "src/modeler/modeler-ui.mjs:3404"
+      "src/modeler/modeler-ui.mjs:3348",
+      "src/modeler/modeler-ui.mjs:3426"
     ],
     "context": "el('div', {class: 'modeler-actions'}, ['front', 'side'].map(view => button(model.references.some(r => r.view === view) ? t(\"modeler.ref.replaceView\", {view: vie"
   },
   "modeler.ref.loaded": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3420"
+      "src/modeler/modeler-ui.mjs:3442"
     ],
     "context": "setView(view === 'front' ? 'front' : 'right'); refresh(); toast(t(\"modeler.ref.loaded\"));"
   },
   "modeler.ref.loadView": {
     "locations": [
       "src/modeler/modeler-ui.mjs:1545",
-      "src/modeler/modeler-ui.mjs:3404"
+      "src/modeler/modeler-ui.mjs:3426"
     ],
     "context": "el('div', {class: 'modeler-actions'}, ['front', 'side'].map(view => button(model.references.some(r => r.view === view) ? t(\"modeler.ref.replaceView\", {view: vie"
   },
   "modeler.ref.lock": {
     "locations": [
       "src/modeler/modeler-ui.mjs:344",
-      "src/modeler/modeler-ui.mjs:3396"
+      "src/modeler/modeler-ui.mjs:3418"
     ],
     "context": "lock: el('button', {type: 'button', class: `modeler-lock${ref.locked ? ' modeler-lock-on' : ''}`, title: ref.locked ? t(\"modeler.ref.unlock\") : t(\"modeler.ref.l"
   },
   "modeler.ref.lockedHint": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3339"
+      "src/modeler/modeler-ui.mjs:3361"
     ],
     "context": "if (ref.locked) { toast(t(\"modeler.ref.lockedHint\")); return false; }"
   },
   "modeler.ref.lookAt": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3398"
+      "src/modeler/modeler-ui.mjs:3420"
     ],
     "context": "menuItem(t(\"modeler.ref.lookAt\"), () => setView(ref.view === 'side' ? 'right' : 'front')),"
   },
   "modeler.ref.move": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3392"
+      "src/modeler/modeler-ui.mjs:3414"
     ],
     "context": "menuItem(t(\"modeler.ref.move\"), () => startRefModal('move'), {title: t(\"modeler.ref.moveHint\")}),"
   },
   "modeler.ref.moveHint": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3392"
+      "src/modeler/modeler-ui.mjs:3414"
     ],
     "context": "menuItem(t(\"modeler.ref.move\"), () => startRefModal('move'), {title: t(\"modeler.ref.moveHint\")}),"
   },
@@ -27409,31 +27409,31 @@
   "modeler.ref.replaceView": {
     "locations": [
       "src/modeler/modeler-ui.mjs:1545",
-      "src/modeler/modeler-ui.mjs:3404"
+      "src/modeler/modeler-ui.mjs:3426"
     ],
     "context": "el('div', {class: 'modeler-actions'}, ['front', 'side'].map(view => button(model.references.some(r => r.view === view) ? t(\"modeler.ref.replaceView\", {view: vie"
   },
   "modeler.ref.reset": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3399"
+      "src/modeler/modeler-ui.mjs:3421"
     ],
     "context": "menuItem(t(\"modeler.ref.reset\"), () => resetRef(ref), {title: t(\"modeler.ref.resetHint\")}),"
   },
   "modeler.ref.resetHint": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3399"
+      "src/modeler/modeler-ui.mjs:3421"
     ],
     "context": "menuItem(t(\"modeler.ref.reset\"), () => resetRef(ref), {title: t(\"modeler.ref.resetHint\")}),"
   },
   "modeler.ref.scale": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3393"
+      "src/modeler/modeler-ui.mjs:3415"
     ],
     "context": "menuItem(t(\"modeler.ref.scale\"), () => startRefModal('scale'), {title: t(\"modeler.ref.scaleHint\")}),"
   },
   "modeler.ref.scaleHint": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3393"
+      "src/modeler/modeler-ui.mjs:3415"
     ],
     "context": "menuItem(t(\"modeler.ref.scale\"), () => startRefModal('scale'), {title: t(\"modeler.ref.scaleHint\")}),"
   },
@@ -27445,34 +27445,34 @@
   },
   "modeler.ref.selected": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3328"
+      "src/modeler/modeler-ui.mjs:3350"
     ],
     "context": "function selectRef(id) { S.ref = id; if (S.mode === 'object') { S.parts = new Set(); } refresh(); toast(t(\"modeler.ref.selected\")); }"
   },
   "modeler.ref.selectFirst": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3338"
+      "src/modeler/modeler-ui.mjs:3360"
     ],
     "context": "if (!ref) { toast(t(\"modeler.ref.selectFirst\")); return false; }"
   },
   "modeler.ref.side": {
     "locations": [
       "src/modeler/modeler-ui.mjs:1545",
-      "src/modeler/modeler-ui.mjs:3326",
-      "src/modeler/modeler-ui.mjs:3404"
+      "src/modeler/modeler-ui.mjs:3348",
+      "src/modeler/modeler-ui.mjs:3426"
     ],
     "context": "el('div', {class: 'modeler-actions'}, ['front', 'side'].map(view => button(model.references.some(r => r.view === view) ? t(\"modeler.ref.replaceView\", {view: vie"
   },
   "modeler.ref.unflip": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3394"
+      "src/modeler/modeler-ui.mjs:3416"
     ],
     "context": "menuItem(ref.flip ? t(\"modeler.ref.unflip\") : t(\"modeler.ref.flip\"), () => flipRef(ref), {title: t(\"modeler.flipImageHint\")}),"
   },
   "modeler.ref.unlock": {
     "locations": [
       "src/modeler/modeler-ui.mjs:344",
-      "src/modeler/modeler-ui.mjs:3396"
+      "src/modeler/modeler-ui.mjs:3418"
     ],
     "context": "lock: el('button', {type: 'button', class: `modeler-lock${ref.locked ? ' modeler-lock-on' : ''}`, title: ref.locked ? t(\"modeler.ref.unlock\") : t(\"modeler.ref.l"
   },
@@ -27508,13 +27508,13 @@
   },
   "modeler.remove": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3401"
+      "src/modeler/modeler-ui.mjs:3423"
     ],
     "context": "menuItem(t(\"modeler.remove\"), () => removeRef(ref), {danger: true})]);"
   },
   "modeler.removeMirroredHalf": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3093"
+      "src/modeler/modeler-ui.mjs:3115"
     ],
     "context": "askConfirm(t(\"modeler.mirrorOffAsk\"), () => applyMirror(p), {yesLabel: t(\"modeler.keepBothHalves\"), noLabel: t(\"modeler.removeMirroredHalf\"),"
   },
@@ -27534,38 +27534,38 @@
   },
   "modeler.replace": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3400",
-      "src/modeler/modeler-ui.mjs:3467"
+      "src/modeler/modeler-ui.mjs:3422",
+      "src/modeler/modeler-ui.mjs:3489"
     ],
     "context": "menuItem(t(\"modeler.replace\"), () => loadReference(ref.view)), menuLine(),"
   },
   "modeler.replaceFaceBones": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3061"
+      "src/modeler/modeler-ui.mjs:3083"
     ],
     "context": "if (model.bones.some(b => b.face)) { askConfirm(t(\"modeler.replaceFaceBones\"), run); return; }"
   },
   "modeler.replaceSkeleton": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3212"
+      "src/modeler/modeler-ui.mjs:3234"
     ],
     "context": "if (model.bones.length) askConfirm(t(\"modeler.replaceSkeleton\"), load, {yesLabel: t(\"modeler.loadSkeleton\"), noLabel: t(\"modeler.keepModeling\")}); else load();"
   },
   "modeler.replaceWithExample": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2975"
+      "src/modeler/modeler-ui.mjs:2997"
     ],
     "context": "if (model.parts.length) askConfirm(t(\"modeler.replaceWithExample\"), open); else open();"
   },
   "modeler.replaceWithFile": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3235"
+      "src/modeler/modeler-ui.mjs:3257"
     ],
     "context": "if (hasWork()) askConfirm(t(\"modeler.replaceWithFile\"), open, {yesLabel: t(\"modeler.openModelFile\"), noLabel: t(\"modeler.keepModeling\")}); else open();"
   },
   "modeler.replaceWithHumanoid": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3055"
+      "src/modeler/modeler-ui.mjs:3077"
     ],
     "context": "if (model.bones.length) { askConfirm(t(\"modeler.replaceWithHumanoid\"), run); return; }"
   },
@@ -27589,7 +27589,7 @@
   },
   "modeler.ripHint": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2901"
+      "src/modeler/modeler-ui.mjs:2923"
     ],
     "context": "if (!edges.length) { toast(t(\"modeler.ripHint\")); return; }"
   },
@@ -27709,39 +27709,39 @@
   },
   "modeler.selectABoneFirst": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2366",
-      "src/modeler/modeler-ui.mjs:3069",
-      "src/modeler/modeler-ui.mjs:3141"
+      "src/modeler/modeler-ui.mjs:2388",
+      "src/modeler/modeler-ui.mjs:3091",
+      "src/modeler/modeler-ui.mjs:3163"
     ],
     "context": "if (!target) { if (S.refused) return; toast(S.mode === 'edit' ? t(\"modeler.selectSomethingFirst\") : S.mode === 'bones' ? t(\"modeler.selectABoneFirst\") : t(\"mode"
   },
   "modeler.selectAll": {
     "locations": [
       "src/modeler/modeler-ui.mjs:1481",
-      "src/modeler/modeler-ui.mjs:3506"
+      "src/modeler/modeler-ui.mjs:3528"
     ],
     "context": "actions([[t(\"modeler.selectAll\"), selectAll, 'A'], [t(\"modeler.selectLinked\"), () => { S.verts = M.linkedVerts(mesh, S.verts); refresh(); }, 'Ctrl+L'],"
   },
   "modeler.selectAPartFirst": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2366",
-      "src/modeler/modeler-ui.mjs:2936",
-      "src/modeler/modeler-ui.mjs:2993"
+      "src/modeler/modeler-ui.mjs:2388",
+      "src/modeler/modeler-ui.mjs:2958",
+      "src/modeler/modeler-ui.mjs:3015"
     ],
     "context": "if (!target) { if (S.refused) return; toast(S.mode === 'edit' ? t(\"modeler.selectSomethingFirst\") : S.mode === 'bones' ? t(\"modeler.selectABoneFirst\") : t(\"mode"
   },
   "modeler.selectAPartToEdit": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1738",
-      "src/modeler/modeler-ui.mjs:2209",
-      "src/modeler/modeler-ui.mjs:2529"
+      "src/modeler/modeler-ui.mjs:1751",
+      "src/modeler/modeler-ui.mjs:2231",
+      "src/modeler/modeler-ui.mjs:2551"
     ],
     "context": "if (!targets.length) { toast(t(\"modeler.selectAPartToEdit\")); return; }"
   },
   "modeler.selectEdgesToBevel": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2700",
-      "src/modeler/modeler-ui.mjs:2702"
+      "src/modeler/modeler-ui.mjs:2722",
+      "src/modeler/modeler-ui.mjs:2724"
     ],
     "context": "if (!S.verts.size) { toast(t(points ? \"modeler.selectPointsToBevel\" : \"modeler.selectEdgesToBevel\")); return; }"
   },
@@ -27753,22 +27753,22 @@
   },
   "modeler.selectFacesFirst": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2681",
-      "src/modeler/modeler-ui.mjs:2841",
-      "src/modeler/modeler-ui.mjs:2892",
-      "src/modeler/modeler-ui.mjs:2913"
+      "src/modeler/modeler-ui.mjs:2703",
+      "src/modeler/modeler-ui.mjs:2863",
+      "src/modeler/modeler-ui.mjs:2914",
+      "src/modeler/modeler-ui.mjs:2935"
     ],
     "context": "const faces = selectedFaces(p); if (!faces.size) { toast(t(\"modeler.selectFacesFirst\")); return; }"
   },
   "modeler.selectFacesOrEdgesToExtrude": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2549"
+      "src/modeler/modeler-ui.mjs:2571"
     ],
     "context": "} else { toast(t(\"modeler.selectFacesOrEdgesToExtrude\")); return; }"
   },
   "modeler.selectFacesToColor": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2933"
+      "src/modeler/modeler-ui.mjs:2955"
     ],
     "context": "if (!faces.size) { toast(t(\"modeler.selectFacesToColor\")); return; }"
   },
@@ -27794,25 +27794,25 @@
   "modeler.selectLinked": {
     "locations": [
       "src/modeler/modeler-ui.mjs:1481",
-      "src/modeler/modeler-ui.mjs:3506"
+      "src/modeler/modeler-ui.mjs:3528"
     ],
     "context": "actions([[t(\"modeler.selectAll\"), selectAll, 'A'], [t(\"modeler.selectLinked\"), () => { S.verts = M.linkedVerts(mesh, S.verts); refresh(); }, 'Ctrl+L'],"
   },
   "modeler.selectPointsToBevel": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2700"
+      "src/modeler/modeler-ui.mjs:2722"
     ],
     "context": "if (!S.verts.size) { toast(t(points ? \"modeler.selectPointsToBevel\" : \"modeler.selectEdgesToBevel\")); return; }"
   },
   "modeler.selectSomethingFirst": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2366"
+      "src/modeler/modeler-ui.mjs:2388"
     ],
     "context": "if (!target) { if (S.refused) return; toast(S.mode === 'edit' ? t(\"modeler.selectSomethingFirst\") : S.mode === 'bones' ? t(\"modeler.selectABoneFirst\") : t(\"mode"
   },
   "modeler.selectSomethingToDissolve": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2875"
+      "src/modeler/modeler-ui.mjs:2897"
     ],
     "context": "if (!S.verts.size) { toast(t(\"modeler.selectSomethingToDissolve\")); return; }"
   },
@@ -27824,13 +27824,13 @@
   },
   "modeler.selectTwoOrMorePoints": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2886"
+      "src/modeler/modeler-ui.mjs:2908"
     ],
     "context": "if (S.verts.size < 2) { toast(t(\"modeler.selectTwoOrMorePoints\")); return; }"
   },
   "modeler.selectTwoOrMoreVertices": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2855"
+      "src/modeler/modeler-ui.mjs:2877"
     ],
     "context": "if (S.verts.size < 2) { toast(t(\"modeler.selectTwoOrMoreVertices\")); return; }"
   },
@@ -27842,7 +27842,7 @@
   },
   "modeler.separatedInto": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2918"
+      "src/modeler/modeler-ui.mjs:2940"
     ],
     "context": "S.verts = new Set(); S.cache.clear(); toast(t(\"modeler.separatedInto\", {name: created.name}));"
   },
@@ -27884,7 +27884,7 @@
   },
   "modeler.shearEditOnly": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2373"
+      "src/modeler/modeler-ui.mjs:2395"
     ],
     "context": "if (S.mode !== 'edit') { toast(t(\"modeler.shearEditOnly\")); return; }"
   },
@@ -27903,7 +27903,7 @@
   "modeler.show": {
     "locations": [
       "src/modeler/modeler-ui.mjs:283",
-      "src/modeler/modeler-ui.mjs:3397"
+      "src/modeler/modeler-ui.mjs:3419"
     ],
     "context": "const eyeOf = (shown, toggle) => el('button', {type: 'button', class: 'modeler-eye', title: shown ? t(\"modeler.hide\") : t(\"modeler.show\"), 'aria-pressed': Strin"
   },
@@ -27948,7 +27948,7 @@
   "modeler.shrinkwrap": {
     "locations": [
       "src/modeler/modeler-ui.mjs:1470",
-      "src/modeler/modeler-ui.mjs:2633"
+      "src/modeler/modeler-ui.mjs:2655"
     ],
     "context": "[t(\"modeler.poke\"), pokeSelected, t(\"modeler.pokeHint\")], [t(\"modeler.shrinkwrap\"), shrinkwrapSelected, t(\"modeler.shrinkwrapHint\")],"
   },
@@ -27979,14 +27979,14 @@
   "modeler.singlePoint": {
     "locations": [
       "src/modeler/modeler-ui.mjs:414",
-      "src/modeler/modeler-ui.mjs:2946",
-      "src/modeler/modeler-ui.mjs:2988"
+      "src/modeler/modeler-ui.mjs:2968",
+      "src/modeler/modeler-ui.mjs:3010"
     ],
     "context": "['cone', t(\"modeler.cone\")], ['torus', t(\"modeler.torus\")], ['plane', t(\"modeler.plane\")], ['circle', t(\"modeler.circle\")], ['point', t(\"modeler.singlePoint\")]]"
   },
   "modeler.singlePointAdded": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2953"
+      "src/modeler/modeler-ui.mjs:2975"
     ],
     "context": "if (kind === 'point') toast(t(\"modeler.singlePointAdded\"));"
   },
@@ -28004,7 +28004,7 @@
   },
   "modeler.skeletonFileType": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3193"
+      "src/modeler/modeler-ui.mjs:3215"
     ],
     "context": "if (desktop()?.saveFile) { const saved = await desktop().saveFile({data: text, encoding: 'utf8', defaultPath: `${name}.nowdzskel`, filters: [{name: t(\"modeler.s"
   },
@@ -28016,13 +28016,13 @@
   },
   "modeler.skeletonLoaded": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3210"
+      "src/modeler/modeler-ui.mjs:3232"
     ],
     "context": "toast(t(\"modeler.skeletonLoaded\", {count: model.bones.length, kept: result.kept.length}));"
   },
   "modeler.skeletonSaved": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3193"
+      "src/modeler/modeler-ui.mjs:3215"
     ],
     "context": "if (desktop()?.saveFile) { const saved = await desktop().saveFile({data: text, encoding: 'utf8', defaultPath: `${name}.nowdzskel`, filters: [{name: t(\"modeler.s"
   },
@@ -28041,7 +28041,7 @@
   },
   "modeler.smoothFactor": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2619"
+      "src/modeler/modeler-ui.mjs:2641"
     ],
     "context": "smooth: () => [['factor', t(\"modeler.smoothFactor\"), {step: .05, min: -1, max: 1}], ['repeat', t(\"modeler.smoothRepeat\"), {step: 1, min: 1, max: 100, whole: tru"
   },
@@ -28054,7 +28054,7 @@
   "modeler.smoothRepeat": {
     "locations": [
       "src/modeler/modeler-ui.mjs:780",
-      "src/modeler/modeler-ui.mjs:2619"
+      "src/modeler/modeler-ui.mjs:2641"
     ],
     "context": ": [slider(t(\"modeler.smoothStrength\"), E.factor, 0, 1, .05, v => { E.factor = v; }), field(t(\"modeler.smoothRepeat\"), E.iterations, v => { E.iterations = Math.m"
   },
@@ -28067,7 +28067,7 @@
   "modeler.smoothVerts": {
     "locations": [
       "src/modeler/modeler-ui.mjs:1469",
-      "src/modeler/modeler-ui.mjs:2633"
+      "src/modeler/modeler-ui.mjs:2655"
     ],
     "context": "[t(\"modeler.smoothVerts\"), smoothSelected, t(\"modeler.smoothVertsHint\")], [t(\"modeler.triangulate\"), triangulateSelected, 'Ctrl+T'], [t(\"modeler.trisToQuads\"), "
   },
@@ -28091,13 +28091,13 @@
   },
   "modeler.softConnectedOff": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3765"
+      "src/modeler/modeler-ui.mjs:3787"
     ],
     "context": "else if ((key === 'o' || e.code === 'KeyO') && e.altKey && S.mode === 'edit') { S.soft = true; S.softConnected = !S.softConnected; toast(t(S.softConnected ? \"mo"
   },
   "modeler.softConnectedOn": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3765"
+      "src/modeler/modeler-ui.mjs:3787"
     ],
     "context": "else if ((key === 'o' || e.code === 'KeyO') && e.altKey && S.mode === 'edit') { S.soft = true; S.softConnected = !S.softConnected; toast(t(S.softConnected ? \"mo"
   },
@@ -28121,13 +28121,13 @@
   },
   "modeler.softOff": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3766"
+      "src/modeler/modeler-ui.mjs:3788"
     ],
     "context": "else if (key === 'o' && S.mode === 'edit') { S.soft = !S.soft; toast(t(S.soft ? \"modeler.softOn\" : \"modeler.softOff\")); renderProps(); }"
   },
   "modeler.softOn": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3766"
+      "src/modeler/modeler-ui.mjs:3788"
     ],
     "context": "else if (key === 'o' && S.mode === 'edit') { S.soft = !S.soft; toast(t(S.soft ? \"modeler.softOn\" : \"modeler.softOff\")); renderProps(); }"
   },
@@ -28140,7 +28140,7 @@
   "modeler.softSelect": {
     "locations": [
       "src/modeler/modeler-ui.mjs:1476",
-      "src/modeler/modeler-ui.mjs:3507"
+      "src/modeler/modeler-ui.mjs:3529"
     ],
     "context": "el('label', {class: 'modeler-check', title: t(\"modeler.softHint\")}, [el('input', {type: 'checkbox', checked: S.soft, onchange: e => { S.soft = e.target.checked;"
   },
@@ -28166,8 +28166,8 @@
     "locations": [
       "src/modeler/modeler-ui.mjs:413",
       "src/modeler/modeler-ui.mjs:1456",
-      "src/modeler/modeler-ui.mjs:2946",
-      "src/modeler/modeler-ui.mjs:2987"
+      "src/modeler/modeler-ui.mjs:2968",
+      "src/modeler/modeler-ui.mjs:3009"
     ],
     "context": "const shapes = [['baseCharacter', t(\"modeler.baseCharacter\")], ['cube', t(\"modeler.cube\")], ['sphere', t(\"modeler.sphere\")], ['capsule', t(\"modeler.capsule\")], "
   },
@@ -28222,13 +28222,13 @@
   "modeler.startOver": {
     "locations": [
       "src/modeler/modeler-ui.mjs:244",
-      "src/modeler/modeler-ui.mjs:3485"
+      "src/modeler/modeler-ui.mjs:3507"
     ],
     "context": "editing ? null : el('button', {type: 'button', class: 'modeler-menu-item', onclick: () => { closePopover(); startOver(); }}, t(\"modeler.startOver\")),"
   },
   "modeler.startOverAsk": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3484"
+      "src/modeler/modeler-ui.mjs:3506"
     ],
     "context": "askConfirm(t(\"modeler.startOverAsk\"), () => { setMode('object'); commit(() => { model.parts = []; model.bones = []; model.references = []; S.parts = new Set(); "
   },
@@ -28302,13 +28302,13 @@
   },
   "modeler.symmetrizedFromNegative": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3130"
+      "src/modeler/modeler-ui.mjs:3152"
     ],
     "context": "toast(t(keepPositive ? \"modeler.symmetrizedFromPositive\" : \"modeler.symmetrizedFromNegative\"));"
   },
   "modeler.symmetrizedFromPositive": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3130"
+      "src/modeler/modeler-ui.mjs:3152"
     ],
     "context": "toast(t(keepPositive ? \"modeler.symmetrizedFromPositive\" : \"modeler.symmetrizedFromNegative\"));"
   },
@@ -28320,7 +28320,7 @@
   },
   "modeler.symmetrizeNothing": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3127"
+      "src/modeler/modeler-ui.mjs:3149"
     ],
     "context": "if (!chosen.plus && !chosen.minus) { toast(t(\"modeler.symmetrizeNothing\")); return; }"
   },
@@ -28449,8 +28449,8 @@
   "modeler.torus": {
     "locations": [
       "src/modeler/modeler-ui.mjs:414",
-      "src/modeler/modeler-ui.mjs:2946",
-      "src/modeler/modeler-ui.mjs:2988"
+      "src/modeler/modeler-ui.mjs:2968",
+      "src/modeler/modeler-ui.mjs:3010"
     ],
     "context": "['cone', t(\"modeler.cone\")], ['torus', t(\"modeler.torus\")], ['plane', t(\"modeler.plane\")], ['circle', t(\"modeler.circle\")], ['point', t(\"modeler.singlePoint\")]]"
   },
@@ -28475,7 +28475,7 @@
   "modeler.trisToQuads": {
     "locations": [
       "src/modeler/modeler-ui.mjs:1469",
-      "src/modeler/modeler-ui.mjs:2633"
+      "src/modeler/modeler-ui.mjs:2655"
     ],
     "context": "[t(\"modeler.smoothVerts\"), smoothSelected, t(\"modeler.smoothVertsHint\")], [t(\"modeler.triangulate\"), triangulateSelected, 'Ctrl+T'], [t(\"modeler.trisToQuads\"), "
   },
@@ -28518,7 +28518,7 @@
   "modeler.undo": {
     "locations": [
       "src/modeler/modeler-ui.mjs:228",
-      "src/modeler/modeler-ui.mjs:3508"
+      "src/modeler/modeler-ui.mjs:3530"
     ],
     "context": "iconButton('undo', `${t(\"modeler.undo\")} (Ctrl+Z)`, undo), iconButton('redo', `${t(\"modeler.redo\")} (Ctrl+Shift+Z)`, redo),"
   },
@@ -28560,22 +28560,58 @@
     ],
     "context": "el('button', {type: 'button', class: 'modeler-button modeler-primary', onclick: done}, editing ? t(\"modeler.updateFigure\") : t(\"modeler.addToAnimation\"))].filte"
   },
+  "modeler.uv.alignX": {
+    "locations": [
+      "src/modeler/modeler-ui.mjs:1830"
+    ],
+    "context": "item(t(\"modeler.uv.alignX\"), t(\"modeler.uv.alignXHint\"), () => uvEditor.align(0) || nothing()),"
+  },
+  "modeler.uv.alignXHint": {
+    "locations": [
+      "src/modeler/modeler-ui.mjs:1830"
+    ],
+    "context": "item(t(\"modeler.uv.alignX\"), t(\"modeler.uv.alignXHint\"), () => uvEditor.align(0) || nothing()),"
+  },
+  "modeler.uv.alignY": {
+    "locations": [
+      "src/modeler/modeler-ui.mjs:1831"
+    ],
+    "context": "item(t(\"modeler.uv.alignY\"), t(\"modeler.uv.alignYHint\"), () => uvEditor.align(1) || nothing()),"
+  },
+  "modeler.uv.alignYHint": {
+    "locations": [
+      "src/modeler/modeler-ui.mjs:1831"
+    ],
+    "context": "item(t(\"modeler.uv.alignY\"), t(\"modeler.uv.alignYHint\"), () => uvEditor.align(1) || nothing()),"
+  },
   "modeler.uv.badImage": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1783",
-      "src/modeler/modeler-ui.mjs:1826"
+      "src/modeler/modeler-ui.mjs:1795",
+      "src/modeler/modeler-ui.mjs:1848"
     ],
     "context": "if (!entry) { toast(t(\"modeler.uv.badImage\")); return; }"
   },
+  "modeler.uv.clearSeam": {
+    "locations": [
+      "src/modeler/modeler-ui.mjs:1735"
+    ],
+    "context": "menuItem(t(\"modeler.uv.clearSeam\"), () => setSeam(false), {title: t(\"modeler.uv.clearSeamHint\")})]);"
+  },
+  "modeler.uv.clearSeamHint": {
+    "locations": [
+      "src/modeler/modeler-ui.mjs:1735"
+    ],
+    "context": "menuItem(t(\"modeler.uv.clearSeam\"), () => setSeam(false), {title: t(\"modeler.uv.clearSeamHint\")})]);"
+  },
   "modeler.uv.cube": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1729"
+      "src/modeler/modeler-ui.mjs:1730"
     ],
     "context": "menuItem(t(\"modeler.uv.cube\"), () => unwrap('cube'), {title: t(\"modeler.uv.cubeHint\")}),"
   },
   "modeler.uv.cubeHint": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1729"
+      "src/modeler/modeler-ui.mjs:1730"
     ],
     "context": "menuItem(t(\"modeler.uv.cube\"), () => unwrap('cube'), {title: t(\"modeler.uv.cubeHint\")}),"
   },
@@ -28593,9 +28629,33 @@
   },
   "modeler.uv.imageFileType": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1790"
+      "src/modeler/modeler-ui.mjs:1802"
     ],
     "context": "if (desktop()?.saveFile) { const saved = await desktop().saveFile({data: bytes, defaultPath: name, filters: [{name: t(\"modeler.uv.imageFileType\"), extensions: ["
+  },
+  "modeler.uv.layout": {
+    "locations": [
+      "src/modeler/modeler-ui.mjs:1687"
+    ],
+    "context": "el('button', {type: 'button', class: 'modeler-button modeler-quiet', title: t(\"modeler.uv.layoutHint\"), 'aria-label': t(\"modeler.uv.layoutHint\"), 'aria-haspopup"
+  },
+  "modeler.uv.layoutHint": {
+    "locations": [
+      "src/modeler/modeler-ui.mjs:1687"
+    ],
+    "context": "el('button', {type: 'button', class: 'modeler-button modeler-quiet', title: t(\"modeler.uv.layoutHint\"), 'aria-label': t(\"modeler.uv.layoutHint\"), 'aria-haspopup"
+  },
+  "modeler.uv.markSeam": {
+    "locations": [
+      "src/modeler/modeler-ui.mjs:1734"
+    ],
+    "context": "menuItem(t(\"modeler.uv.markSeam\"), () => setSeam(true), {title: t(\"modeler.uv.markSeamHint\")}),"
+  },
+  "modeler.uv.markSeamHint": {
+    "locations": [
+      "src/modeler/modeler-ui.mjs:1734"
+    ],
+    "context": "menuItem(t(\"modeler.uv.markSeam\"), () => setSeam(true), {title: t(\"modeler.uv.markSeamHint\")}),"
   },
   "modeler.uv.more": {
     "locations": [
@@ -28617,13 +28677,13 @@
   },
   "modeler.uv.newBlank": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1817"
+      "src/modeler/modeler-ui.mjs:1839"
     ],
     "context": "item(t(\"modeler.uv.newBlank\"), t(\"modeler.uv.newBlankHint\"), () => newTexture({blank: true})),"
   },
   "modeler.uv.newBlankHint": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1817"
+      "src/modeler/modeler-ui.mjs:1839"
     ],
     "context": "item(t(\"modeler.uv.newBlank\"), t(\"modeler.uv.newBlankHint\"), () => newTexture({blank: true})),"
   },
@@ -28633,16 +28693,22 @@
     ],
     "context": "el('button', {type: 'button', class: 'modeler-button modeler-quiet', title: t(\"modeler.uv.newHint\"), onclick: () => newTexture()}, t(\"modeler.uv.new\")),"
   },
+  "modeler.uv.noQuads": {
+    "locations": [
+      "src/modeler/modeler-ui.mjs:1832"
+    ],
+    "context": "item(t(\"modeler.uv.straighten\"), t(\"modeler.uv.straightenHint\"), () => uvEditor.straighten() || toast(t(\"modeler.uv.noQuads\"))),"
+  },
   "modeler.uv.noTexture": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1706"
+      "src/modeler/modeler-ui.mjs:1707"
     ],
     "context": "uvPick.replaceChildren(el('option', {value: '0'}, t(\"modeler.uv.noTexture\")), ...(model.textures ?? []).map(tex => el('option', {value: String(tex.id)}, tex.nam"
   },
   "modeler.uv.noTextureShown": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1798",
-      "src/modeler/modeler-ui.mjs:1805"
+      "src/modeler/modeler-ui.mjs:1810",
+      "src/modeler/modeler-ui.mjs:1817"
     ],
     "context": "if (!data) { toast(t(\"modeler.uv.noTextureShown\")); return; }"
   },
@@ -28660,87 +28726,141 @@
   },
   "modeler.uv.overlay": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1821"
+      "src/modeler/modeler-ui.mjs:1843"
     ],
     "context": "item(t(\"modeler.uv.overlay\"), t(\"modeler.uv.overlayHint\"), () => setOverlay(!tex?.overlay), {disabled: !tex, role: 'menuitemcheckbox', 'aria-checked': String(Bo"
   },
   "modeler.uv.overlayHint": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1821"
+      "src/modeler/modeler-ui.mjs:1843"
     ],
     "context": "item(t(\"modeler.uv.overlay\"), t(\"modeler.uv.overlayHint\"), () => setOverlay(!tex?.overlay), {disabled: !tex, role: 'menuitemcheckbox', 'aria-checked': String(Bo"
   },
+  "modeler.uv.quads": {
+    "locations": [
+      "src/modeler/modeler-ui.mjs:1733"
+    ],
+    "context": "menuItem(t(\"modeler.uv.quads\"), () => unwrap('quads'), {title: t(\"modeler.uv.quadsHint\")}),"
+  },
+  "modeler.uv.quadsHint": {
+    "locations": [
+      "src/modeler/modeler-ui.mjs:1733"
+    ],
+    "context": "menuItem(t(\"modeler.uv.quads\"), () => unwrap('quads'), {title: t(\"modeler.uv.quadsHint\")}),"
+  },
   "modeler.uv.replace": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1818"
+      "src/modeler/modeler-ui.mjs:1840"
     ],
     "context": "item(t(\"modeler.uv.replace\"), t(\"modeler.uv.replaceHint\"), () => uvReplaceFile.click(), {disabled: !tex}),"
   },
   "modeler.uv.replaced": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1785"
+      "src/modeler/modeler-ui.mjs:1797"
     ],
     "context": "toast(t(\"modeler.uv.replaced\", {name: tex.name}));"
   },
   "modeler.uv.replaceHint": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1818"
+      "src/modeler/modeler-ui.mjs:1840"
     ],
     "context": "item(t(\"modeler.uv.replace\"), t(\"modeler.uv.replaceHint\"), () => uvReplaceFile.click(), {disabled: !tex}),"
   },
   "modeler.uv.reset": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1731"
+      "src/modeler/modeler-ui.mjs:1732"
     ],
-    "context": "menuItem(t(\"modeler.uv.reset\"), () => unwrap('reset'), {title: t(\"modeler.uv.resetHint\")})]);"
+    "context": "menuItem(t(\"modeler.uv.reset\"), () => unwrap('reset'), {title: t(\"modeler.uv.resetHint\")}),"
   },
   "modeler.uv.resetHint": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1731"
+      "src/modeler/modeler-ui.mjs:1732"
     ],
-    "context": "menuItem(t(\"modeler.uv.reset\"), () => unwrap('reset'), {title: t(\"modeler.uv.resetHint\")})]);"
+    "context": "menuItem(t(\"modeler.uv.reset\"), () => unwrap('reset'), {title: t(\"modeler.uv.resetHint\")}),"
   },
   "modeler.uv.saved": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1790"
+      "src/modeler/modeler-ui.mjs:1802"
     ],
     "context": "if (desktop()?.saveFile) { const saved = await desktop().saveFile({data: bytes, defaultPath: name, filters: [{name: t(\"modeler.uv.imageFileType\"), extensions: ["
   },
   "modeler.uv.saveImage": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1819"
+      "src/modeler/modeler-ui.mjs:1841"
     ],
     "context": "item(t(\"modeler.uv.saveImage\"), t(\"modeler.uv.saveImageHint\"), saveTextureFile, {disabled: !tex}),"
   },
   "modeler.uv.saveImageHint": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1819"
+      "src/modeler/modeler-ui.mjs:1841"
     ],
     "context": "item(t(\"modeler.uv.saveImage\"), t(\"modeler.uv.saveImageHint\"), saveTextureFile, {disabled: !tex}),"
   },
   "modeler.uv.saveLayout": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1820"
+      "src/modeler/modeler-ui.mjs:1842"
     ],
     "context": "item(t(\"modeler.uv.saveLayout\"), t(\"modeler.uv.saveLayoutHint\"), saveLayoutFile, {disabled: !tex}),"
   },
   "modeler.uv.saveLayoutHint": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1820"
+      "src/modeler/modeler-ui.mjs:1842"
     ],
     "context": "item(t(\"modeler.uv.saveLayout\"), t(\"modeler.uv.saveLayoutHint\"), saveLayoutFile, {disabled: !tex}),"
   },
+  "modeler.uv.seamsCleared": {
+    "locations": [
+      "src/modeler/modeler-ui.mjs:1744"
+    ],
+    "context": "toast(t(on ? \"modeler.uv.seamsMarked\" : \"modeler.uv.seamsCleared\", {count: edges.length}));"
+  },
+  "modeler.uv.seamsMarked": {
+    "locations": [
+      "src/modeler/modeler-ui.mjs:1744"
+    ],
+    "context": "toast(t(on ? \"modeler.uv.seamsMarked\" : \"modeler.uv.seamsCleared\", {count: edges.length}));"
+  },
+  "modeler.uv.selectEdgesForSeam": {
+    "locations": [
+      "src/modeler/modeler-ui.mjs:1742"
+    ],
+    "context": "if (!edges.length) { toast(t(\"modeler.uv.selectEdgesForSeam\")); return; }"
+  },
+  "modeler.uv.selectUVPoints": {
+    "locations": [
+      "src/modeler/modeler-ui.mjs:1828"
+    ],
+    "context": "const nothing = () => toast(t(\"modeler.uv.selectUVPoints\"));"
+  },
   "modeler.uv.smart": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1728"
+      "src/modeler/modeler-ui.mjs:1729"
     ],
     "context": "menuItem(t(\"modeler.uv.smart\"), () => unwrap('smart'), {title: t(\"modeler.uv.smartHint\")}),"
   },
   "modeler.uv.smartHint": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1728"
+      "src/modeler/modeler-ui.mjs:1729"
     ],
     "context": "menuItem(t(\"modeler.uv.smart\"), () => unwrap('smart'), {title: t(\"modeler.uv.smartHint\")}),"
+  },
+  "modeler.uv.straighten": {
+    "locations": [
+      "src/modeler/modeler-ui.mjs:1832"
+    ],
+    "context": "item(t(\"modeler.uv.straighten\"), t(\"modeler.uv.straightenHint\"), () => uvEditor.straighten() || toast(t(\"modeler.uv.noQuads\"))),"
+  },
+  "modeler.uv.straightened": {
+    "locations": [
+      "src/modeler/modeler-ui.mjs:1766"
+    ],
+    "context": "toast(t(kind === 'quads' ? \"modeler.uv.straightened\" : \"modeler.uv.unwrapped\", {faces: targets.reduce((s, x) => s + x.faces.size, 0)}));"
+  },
+  "modeler.uv.straightenHint": {
+    "locations": [
+      "src/modeler/modeler-ui.mjs:1832"
+    ],
+    "context": "item(t(\"modeler.uv.straighten\"), t(\"modeler.uv.straightenHint\"), () => uvEditor.straighten() || toast(t(\"modeler.uv.noQuads\"))),"
   },
   "modeler.uv.texture": {
     "locations": [
@@ -28756,52 +28876,52 @@
   },
   "modeler.uv.textureName": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1746",
-      "src/modeler/modeler-ui.mjs:1771",
-      "src/modeler/modeler-ui.mjs:1825"
+      "src/modeler/modeler-ui.mjs:1759",
+      "src/modeler/modeler-ui.mjs:1783",
+      "src/modeler/modeler-ui.mjs:1847"
     ],
     "context": "id = addTexture(model, {name: t(\"modeler.uv.textureName\", {n: (model.textures?.length ?? 0) + 1}), ...bakeColours(targets)}).id;"
   },
   "modeler.uv.tooMany": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1745",
-      "src/modeler/modeler-ui.mjs:1770",
-      "src/modeler/modeler-ui.mjs:1829",
-      "src/modeler/modeler-ui.mjs:1879"
+      "src/modeler/modeler-ui.mjs:1758",
+      "src/modeler/modeler-ui.mjs:1782",
+      "src/modeler/modeler-ui.mjs:1851",
+      "src/modeler/modeler-ui.mjs:1901"
     ],
     "context": "if ((model.textures?.length ?? 0) >= TEXTURE_LIMIT) throw Object.assign(new RangeError(t(\"modeler.uv.tooMany\", {limit: TEXTURE_LIMIT})), {modelerMessage: true})"
   },
   "modeler.uv.unwrap": {
     "locations": [
       "src/modeler/modeler-ui.mjs:453",
-      "src/modeler/modeler-ui.mjs:1687",
-      "src/modeler/modeler-ui.mjs:1727"
+      "src/modeler/modeler-ui.mjs:1688",
+      "src/modeler/modeler-ui.mjs:1728"
     ],
     "context": "menuItem(t(\"modeler.uv.unwrap\"), () => { S.parts = new Set(ids); S.active = q.id; unwrapMenu(pointAnchor(e)); }, {title: t(\"modeler.uv.unwrapHint\")}),"
   },
   "modeler.uv.unwrapHint": {
     "locations": [
       "src/modeler/modeler-ui.mjs:453",
-      "src/modeler/modeler-ui.mjs:1687",
-      "src/modeler/modeler-ui.mjs:1727"
+      "src/modeler/modeler-ui.mjs:1688",
+      "src/modeler/modeler-ui.mjs:1728"
     ],
     "context": "menuItem(t(\"modeler.uv.unwrap\"), () => { S.parts = new Set(ids); S.active = q.id; unwrapMenu(pointAnchor(e)); }, {title: t(\"modeler.uv.unwrapHint\")}),"
   },
   "modeler.uv.unwrapped": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1753"
+      "src/modeler/modeler-ui.mjs:1766"
     ],
-    "context": "toast(t(\"modeler.uv.unwrapped\", {faces: targets.reduce((s, x) => s + x.faces.size, 0)}));"
+    "context": "toast(t(kind === 'quads' ? \"modeler.uv.straightened\" : \"modeler.uv.unwrapped\", {faces: targets.reduce((s, x) => s + x.faces.size, 0)}));"
   },
   "modeler.uv.view": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1730"
+      "src/modeler/modeler-ui.mjs:1731"
     ],
     "context": "menuItem(t(\"modeler.uv.view\"), () => unwrap('view'), {title: t(\"modeler.uv.viewHint\")}),"
   },
   "modeler.uv.viewHint": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1730"
+      "src/modeler/modeler-ui.mjs:1731"
     ],
     "context": "menuItem(t(\"modeler.uv.view\"), () => unwrap('view'), {title: t(\"modeler.uv.viewHint\")}),"
   },
@@ -29021,25 +29141,25 @@
   },
   "modeler.wrapMode": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2625"
+      "src/modeler/modeler-ui.mjs:2647"
     ],
     "context": "wrap: () => [['offset', t(\"modeler.wrapOffset\"), {step: .005, min: -1, max: 1}], ['project', t(\"modeler.wrapMode\"), {choices: [['nearest', t(\"modeler.wrapNeares"
   },
   "modeler.wrapNearest": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2625"
+      "src/modeler/modeler-ui.mjs:2647"
     ],
     "context": "wrap: () => [['offset', t(\"modeler.wrapOffset\"), {step: .005, min: -1, max: 1}], ['project', t(\"modeler.wrapMode\"), {choices: [['nearest', t(\"modeler.wrapNeares"
   },
   "modeler.wrapOffset": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2625"
+      "src/modeler/modeler-ui.mjs:2647"
     ],
     "context": "wrap: () => [['offset', t(\"modeler.wrapOffset\"), {step: .005, min: -1, max: 1}], ['project', t(\"modeler.wrapMode\"), {choices: [['nearest', t(\"modeler.wrapNeares"
   },
   "modeler.wrapView": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:2625"
+      "src/modeler/modeler-ui.mjs:2647"
     ],
     "context": "wrap: () => [['offset', t(\"modeler.wrapOffset\"), {step: .005, min: -1, max: 1}], ['project', t(\"modeler.wrapMode\"), {choices: [['nearest', t(\"modeler.wrapNeares"
   },
@@ -29057,13 +29177,13 @@
   },
   "modeler.xrayOff": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3741"
+      "src/modeler/modeler-ui.mjs:3763"
     ],
     "context": "else if (e.altKey && !ctrl && (key === 'z' || e.code === 'KeyZ')) { S.xray = !S.xray; toast(t(S.xray ? \"modeler.xrayOn\" : \"modeler.xrayOff\")); refresh(); }"
   },
   "modeler.xrayOn": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3741"
+      "src/modeler/modeler-ui.mjs:3763"
     ],
     "context": "else if (e.altKey && !ctrl && (key === 'z' || e.code === 'KeyZ')) { S.xray = !S.xray; toast(t(S.xray ? \"modeler.xrayOn\" : \"modeler.xrayOff\")); refresh(); }"
   },

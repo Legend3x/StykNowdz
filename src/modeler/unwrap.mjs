@@ -240,6 +240,116 @@ function unwrapIslands(mesh, faces, points, mirror, tolerance = 1e-4) {
   return out;
 }
 
+/** Mark Seam (Blender's): Unwrap cuts the surface open along seam edges (`mesh.vdata.seam`), so a tube such as a
+ * sleeve, a leg or a hair strand cut along its length lies flat in one strip. Each point on a seam gets one copy per
+ * side: the corners around it are joined across the edges that are not seams, and every group past the first takes a
+ * new point at the same place. Returns a stand-in {mesh, points} (the same face indices, `faces` renumbered onto the
+ * copies) for unwrapIslands, or null when no seam touches `faces`. */
+export function cutAtSeams(mesh, faces, points = mesh.verts) {
+  const seam = mesh.vdata?.seam;
+  if (!seam || !Object.keys(seam).length) return null;
+  const key = (a, b) => a < b ? `${a},${b}` : `${b},${a}`, up = new Map();
+  const find = x => { while (up.get(x) !== x) { up.set(x, up.get(up.get(x))); x = up.get(x); } return x; };
+  const join = (x, y) => { const a = find(x), b = find(y); if (a !== b) up.set(b, a); };
+  const byEdge = new Map();
+  let cut = false;
+  for (const fi of faces) mesh.faces[fi].v.forEach((a, k, v) => {
+    up.set(`${fi}:${k}`, `${fi}:${k}`);
+    const b = v[(k + 1) % v.length], e = key(a, b);
+    if (seam[e]) { cut = true; return; }
+    if (!byEdge.has(e)) byEdge.set(e, []);
+    byEdge.get(e).push({fi, at: {[a]: k, [b]: (k + 1) % v.length}});
+  });
+  if (!cut) return null;
+  for (const [e, list] of byEdge) for (const point of e.split(',')) for (const other of list.slice(1)) join(`${list[0].fi}:${list[0].at[point]}`, `${other.fi}:${other.at[point]}`);
+  const verts = points.slice(), idOf = new Map(), first = new Map(), out = mesh.faces.slice();
+  for (const fi of faces) {
+    const f = mesh.faces[fi];
+    out[fi] = {...f, v: f.v.map((a, k) => {
+      const group = find(`${fi}:${k}`);
+      if (!idOf.has(group)) { if (!first.has(a)) { first.set(a, group); idOf.set(group, a); } else { idOf.set(group, verts.length); verts.push(points[a]); } }
+      return idOf.get(group);
+    })};
+  }
+  return {mesh: {...mesh, verts, faces: out}, points: verts};
+}
+
+/** Follow Active Quads (Blender's, Length Average): the quads of `faces` laid out as a straight grid, so a strip of
+ * quads (a sleeve or a hair strand cut open with a seam) becomes neat rows and columns. It starts from the quad whose
+ * UVs are closest to a rectangle (the largest when none has UVs yet) and squares it, keeping its place, size and which
+ * way it faces; each quad across an edge from a laid one continues that grid, its rows as long as the model's edges
+ * are. Seams stop it, and faces that are not quads keep their UVs. A grid reaching past the texture's square is
+ * shrunk into it. `points`: world positions, for the edges' lengths. Returns the number of quads laid. */
+export function followQuads(mesh, faces, points = mesh.verts) {
+  const quads = [...faces].filter(fi => mesh.faces[fi].v.length === 4);
+  if (!quads.length) return 0;
+  const seam = mesh.vdata?.seam ?? {}, key = (a, b) => a < b ? `${a},${b}` : `${b},${a}`, dist = (a, b) => len(sub(points[a], points[b]));
+  const square = fi => {
+    const u = mesh.faces[fi].uv; if (!u) return -2;
+    let worst = 0;
+    for (let k = 0; k < 4; k++) { const p = u[k], q = u[(k + 1) % 4], r = u[(k + 3) % 4], e1 = [q[0] - p[0], q[1] - p[1]], e2 = [r[0] - p[0], r[1] - p[1]], l = Math.hypot(...e1) * Math.hypot(...e2); worst = Math.max(worst, l > 1e-12 ? Math.abs(e1[0] * e2[0] + e1[1] * e2[1]) / l : 1); }
+    return -worst;
+  };
+  const size = fi => { const v = mesh.faces[fi].v; return len(cross(sub(points[v[2]], points[v[0]]), sub(points[v[3]], points[v[1]]))); };
+  const start = quads.reduce((best, fi) => { const a = square(fi), b = square(best); return a > b + 1e-9 || (Math.abs(a - b) <= 1e-9 && size(fi) > size(best)) ? fi : best; });
+  // The start square: sides as long as the model's (averaged), as large in the texture as it was, facing as it did.
+  const v = mesh.faces[start].v, width = (dist(v[0], v[1]) + dist(v[2], v[3])) / 2 || 1e-6, height = (dist(v[1], v[2]) + dist(v[3], v[0])) / 2 || 1e-6;
+  const old = mesh.faces[start].uv;
+  let centre = [.5, .5], k = .25 / Math.max(width, height), e1 = [1, 0], e2 = [0, 1];
+  if (old) {
+    centre = old.reduce((c, p) => [c[0] + p[0] / 4, c[1] + p[1] / 4], [0, 0]);
+    const laid = Math.abs((old[2][0] - old[0][0]) * (old[3][1] - old[1][1]) - (old[2][1] - old[0][1]) * (old[3][0] - old[1][0])) / 2;
+    if (laid > 1e-12) k = Math.sqrt(laid / (width * height));
+    const d = [old[1][0] - old[0][0], old[1][1] - old[0][1]];
+    e1 = Math.abs(d[0]) >= Math.abs(d[1]) ? [Math.sign(d[0]) || 1, 0] : [0, Math.sign(d[1]) || 1];
+    const across = [old[3][0] - old[0][0], old[3][1] - old[0][1]], turn = [-e1[1], e1[0]];
+    e2 = across[0] * turn[0] + across[1] * turn[1] >= 0 ? turn : [-turn[0], -turn[1]];
+  }
+  const W = width * k, H = height * k, p0 = [centre[0] - e1[0] * W / 2 - e2[0] * H / 2, centre[1] - e1[1] * W / 2 - e2[1] * H / 2];
+  const at = (p, a, b) => [p[0] + e1[0] * a + e2[0] * b, p[1] + e1[1] * a + e2[1] * b];
+  const uv = new Map([[start, [p0, at(p0, W, 0), at(p0, W, H), at(p0, 0, H)]]]);
+  const byEdge = new Map();
+  for (const fi of quads) mesh.faces[fi].v.forEach((a, i, w) => { const e = key(a, w[(i + 1) % 4]); if (!byEdge.has(e)) byEdge.set(e, []); byEdge.get(e).push(fi); });
+  for (const queue = [start], seen = new Set([start]); queue.length;) {
+    const fi = queue.shift(), w = mesh.faces[fi].v, laid = uv.get(fi);
+    for (let i = 0; i < 4; i++) {
+      const a = w[i], b = w[(i + 1) % 4], e = key(a, b); if (seam[e]) continue;
+      for (const next of byEdge.get(e) ?? []) {
+        if (seen.has(next)) continue;
+        const n = mesh.faces[next].v, ia = n.indexOf(a), ib = n.indexOf(b);
+        // a and b's other neighbours: back in the laid quad, ahead in the next one.
+        const backA = w[(i + 3) % 4], backB = w[(i + 2) % 4], aheadA = n[(ia + 4 - (ib === (ia + 1) % 4 ? 1 : -1)) % 4], aheadB = n[(ib + 4 + (ib === (ia + 1) % 4 ? 1 : -1)) % 4];
+        const ua = laid[i], ub = laid[(i + 1) % 4], sa = sub2(ua, laid[(i + 3) % 4]), sb = sub2(ub, laid[(i + 2) % 4]);
+        const back = dist(a, backA) + dist(b, backB), ahead = dist(a, aheadA) + dist(b, aheadB), ratio = back > 1e-12 ? ahead / back : 1;
+        const place = new Map([[a, ua.slice()], [b, ub.slice()], [aheadA, [ua[0] + sa[0] * ratio, ua[1] + sa[1] * ratio]], [aheadB, [ub[0] + sb[0] * ratio, ub[1] + sb[1] * ratio]]]);
+        if (place.size !== 4) continue;
+        uv.set(next, n.map(x => place.get(x))); seen.add(next); queue.push(next);
+      }
+    }
+  }
+  // Keep it on the texture: shrink a grid reaching past the square into it.
+  let lo = [Infinity, Infinity], hi = [-Infinity, -Infinity];
+  for (const list of uv.values()) for (const p of list) { lo = [Math.min(lo[0], p[0]), Math.min(lo[1], p[1])]; hi = [Math.max(hi[0], p[0]), Math.max(hi[1], p[1])]; }
+  if (lo[0] < 0 || lo[1] < 0 || hi[0] > 1 || hi[1] > 1) {
+    const s = Math.min(1, .98 / Math.max(hi[0] - lo[0], hi[1] - lo[1], 1e-9)), o = [.01 + Math.max(0, (.98 - (hi[0] - lo[0]) * s) / 2), .01 + Math.max(0, (.98 - (hi[1] - lo[1]) * s) / 2)];
+    for (const list of uv.values()) for (const p of list) { p[0] = o[0] + (p[0] - lo[0]) * s; p[1] = o[1] + (p[1] - lo[1]) * s; }
+  }
+  for (const [fi, list] of uv) mesh.faces[fi].uv = list.map(p => [p[0], p[1]]);
+  return uv.size;
+}
+const sub2 = (p, q) => [p[0] - q[0], p[1] - q[1]];
+
+/** Align (Blender's UV Align X / Align Y): the corners (`ids`, "face:corner") take one u (`axis` 0, a column) or
+ * one v (`axis` 1, a row), their middle. */
+export function alignCorners(mesh, ids, axis) {
+  const list = cornerList(mesh, ids); if (list.length < 2) return false;
+  let lo = Infinity, hi = -Infinity;
+  for (const [, , p] of list) { lo = Math.min(lo, p[axis]); hi = Math.max(hi, p[axis]); }
+  const middle = (lo + hi) / 2;
+  for (const [fi, k, p] of list) { const q = p.slice(); q[axis] = middle; mesh.faces[fi].uv[k] = q; }
+  return true;
+}
+
 /** Shared corner arrays are fine while packing; each face then gets its own copies. */
 function detach(mesh, faces) { for (const fi of faces) { const f = mesh.faces[fi]; if (f.uv) f.uv = f.uv.map(p => [p[0], p[1]]); } }
 
@@ -277,8 +387,15 @@ export function unwrapParts(kind, targets, {angle = 66, margin = .02, project} =
   if (kind === 'reset') { for (const t of targets) resetUVs(t.mesh, t.faces); return; }
   const half = targets.length === 1 && targets[0].mirrorU;
   let islands, pinned = new Set(), flipped = [];
+  if (kind === 'quads') { for (const t of targets) followQuads(t.mesh, t.faces, t.points ?? t.mesh.verts); return; }
   if (kind === 'unwrap') {
-    const laid = targets.flatMap(t => unwrapIslands(t.mesh, t.faces, t.points ?? t.mesh.verts, Boolean(t.mirror)));
+    // Seams cut the surface open first (cutAtSeams); the laid UVs go back on the model's own faces.
+    const laid = targets.flatMap(t => {
+      const cut = cutAtSeams(t.mesh, t.faces, t.points ?? t.mesh.verts);
+      const out = unwrapIslands(cut?.mesh ?? t.mesh, t.faces, cut?.points ?? t.points ?? t.mesh.verts, Boolean(t.mirror));
+      if (cut) for (const fi of t.faces) t.mesh.faces[fi].uv = cut.mesh.faces[fi].uv;
+      return out;
+    });
     islands = laid.map(([corners]) => corners);
     if (half) for (const [corners, {middle, side}] of laid) {
       if (!middle) continue;

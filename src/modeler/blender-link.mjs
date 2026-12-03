@@ -69,7 +69,7 @@ function partData(model, part, names) {
     ...(mesh.faces.some(textured) ? {uvs: mesh.faces.map(f => textured(f) ? f.uv.map(p => p.slice()) : null), textures: mesh.faces.map(f => textured(f) ? `tex-${f.t}` : null)} : {}),
     edges: (mesh.edges ?? []).map(e => e.slice()), loose: (mesh.loose ?? []).slice(),
     mirror: Boolean(part.mirror), mirrorU: Boolean(part.mirror && part.mirrorU), clip: part.clip !== false, smooth: part.smooth ?? 0, solidify: part.solidify ?? 0, visible: part.visible !== false,
-    crease: {...(vdata.crease ?? {})}, line: {...(vdata.line ?? {})}, normal: Object.fromEntries(Object.entries(vdata.normal ?? {}).map(([i, n]) => [i, n.slice()])),
+    crease: {...(vdata.crease ?? {})}, seam: Object.keys(vdata.seam ?? {}), line: {...(vdata.line ?? {})}, normal: Object.fromEntries(Object.entries(vdata.normal ?? {}).map(([i, n]) => [i, n.slice()])),
     // Blender gets the weights the animation uses, so posing there matches posing here.
     weights: model.bones.length && follows === 'skin' ? weightsByName(model, mesh, part, names) : {},
   };
@@ -135,7 +135,8 @@ function sameAsLast(back, last, rgbOf) {
     if ((a === null) !== (b === null) || (a && (a.length !== b.length || a.some((p, k) => !closeList(p, b[k], 1e-5))))) return false;
   }
   const sameMap = (x = {}, y = {}, same) => { const kx = Object.keys(x); return kx.length === Object.keys(y).length && kx.every(k => k in y && same(x[k], y[k])); };
-  return sameMap(back.crease, last.crease, (p, q) => close(p, q, 1e-3)) && sameMap(back.line, last.line, (p, q) => close(p, q, 1e-3))
+  const seams = list => [...new Set((list ?? []).map(k => k.split(',').map(Number).sort((a, b) => a - b).join(',')))].sort().join(' ');
+  return sameMap(back.crease, last.crease, (p, q) => close(p, q, 1e-3)) && sameMap(back.line, last.line, (p, q) => close(p, q, 1e-3)) && seams(back.seam) === seams(last.seam)
     && sameMap(back.normal, last.normal, (p, q) => closeList(p, q, 1e-3))
     && (back.edges?.length ?? 0) === (last.edges?.length ?? 0) && (back.loose?.length ?? 0) === (last.loose?.length ?? 0);
 }
@@ -152,8 +153,9 @@ function meshFrom(back, colorOf, boneId, textureOf = () => undefined) {
   if (edges.length) mesh.edges = edges.map(e => e.slice());
   const loose = (back.loose ?? []).filter(inRange);
   if (loose.length) mesh.loose = [...new Set(loose)];
-  const vdata = {}, crease = {}, line = {}, normal = {}, skin = {};
+  const vdata = {}, crease = {}, seam = {}, line = {}, normal = {}, skin = {};
   for (const [k, c] of Object.entries(back.crease ?? {})) { const [a, b] = k.split(',').map(Number); if (inRange(a) && inRange(b) && a !== b && Number.isFinite(c) && c > 0) crease[a < b ? `${a},${b}` : `${b},${a}`] = Math.min(1, c); }
+  for (const k of Array.isArray(back.seam) ? back.seam : []) { const [a, b] = String(k).split(',').map(Number); if (inRange(a) && inRange(b) && a !== b) seam[a < b ? `${a},${b}` : `${b},${a}`] = 1; }
   for (const [i, w] of Object.entries(back.line ?? {})) if (inRange(i) && Number.isFinite(w)) line[i] = Math.max(0, Math.min(4, w));
   for (const [i, v] of Object.entries(back.normal ?? {})) if (inRange(i) && finite3(v) && Math.hypot(...v) > 1e-9) normal[i] = normalize(v);
   for (const [i, pairs] of Object.entries(back.weights ?? {})) {
@@ -163,6 +165,7 @@ function meshFrom(back, colorOf, boneId, textureOf = () => undefined) {
     if (kept.length) skin[i] = kept;
   }
   if (Object.keys(crease).length) vdata.crease = crease;
+  if (Object.keys(seam).length) vdata.seam = seam;
   if (Object.keys(line).length) vdata.line = line;
   if (Object.keys(normal).length) vdata.normal = normal;
   if (Object.keys(skin).length) vdata.skin = skin;

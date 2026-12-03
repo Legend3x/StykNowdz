@@ -12,7 +12,7 @@ function untouched(doc) {
   return {format: doc.format, version: doc.version, name: doc.name, materials,
     parts: doc.parts.map(p => ({key: p.key, name: p.name, follows: p.follows, matrix: p.matrix.slice(), verts: p.verts.map(v => v.slice()), faces: p.faces.map(f => f.slice()), colors: p.colors.map(colorOf),
       edges: p.edges, loose: p.loose, mirror: p.mirror, clip: p.clip, smooth: p.smooth, solidify: p.solidify, visible: p.visible, baked: false,
-      crease: p.crease, line: p.line, normal: p.normal, weights: p.weights})),
+      crease: p.crease, seam: p.seam, line: p.line, normal: p.normal, weights: p.weights})),
     bones: doc.bones.map(b => ({...b}))};
 }
 function hero() { const model = emptyModel(); model.name = 'Hero'; for (const p of baseCharacter()) addPart(model, p); baseCharacterSkeleton(model); return model; }
@@ -130,4 +130,25 @@ test('Preserve Volume travels to Blender and comes back when switched there', ()
   assert.equal(model.preserveVolume, false);
   applyBlenderLink(model, {...JSON.parse(JSON.stringify(untouched(doc))), preserveVolume: true}, session);
   assert.equal(model.preserveVolume, undefined, 'turned back on in Blender');
+});
+
+test('seams travel to Blender as Mark Seam edges and come back, added or cleared there', () => {
+  const model = hero(), torso = model.parts.find(p => p.name === 'Torso');
+  const [a, b] = torso.mesh.faces[0].v;
+  torso.mesh.vdata = {...torso.mesh.vdata, seam: {[a < b ? `${a},${b}` : `${b},${a}`]: 1}};
+  const before = JSON.stringify(model), {doc, session} = startBlenderLink(model);
+  const sent = doc.parts.find(p => p.key === `part-${torso.id}`);
+  assert.deepEqual(sent.seam, [a < b ? `${a},${b}` : `${b},${a}`]);
+  applyBlenderLink(model, JSON.parse(JSON.stringify(untouched(doc))), session);
+  assert.equal(JSON.stringify(model), before, 'untouched: the same seams');
+  // In Blender: the first seam cleared and another marked, written as Blender lists an edge's points.
+  const again = startBlenderLink(model), reply = untouched(again.doc), [c, d] = torso.mesh.faces[1].v.slice(1, 3);
+  reply.parts.find(p => p.key === `part-${torso.id}`).seam = [`${Math.max(c, d)},${Math.min(c, d)}`];
+  const ends = [c, d].map(i => torso.mesh.verts[i].join()).sort();
+  const report = applyBlenderLink(model, JSON.parse(JSON.stringify(reply)), again.session);
+  assert.equal(report.changed, 1);
+  // The same edge, wherever tidying the mesh renumbered its points.
+  const back = model.parts.find(p => p.name === 'Torso').mesh, keys = Object.keys(back.vdata.seam);
+  assert.equal(keys.length, 1);
+  assert.deepEqual(keys[0].split(',').map(i => back.verts[Number(i)].join()).sort(), ends);
 });

@@ -12,7 +12,7 @@
  * `changed()` (UVs moved: redraw the model) and `end(keep)` (keep or put back)
  * wrap every change. Keys reach the editor through `key(event)` while the
  * pointer is over it. */
-import {cornersAt, linkedCorners, cornerCentre, transformCorners} from './unwrap.mjs';
+import {cornersAt, linkedCorners, cornerCentre, transformCorners, alignCorners, followQuads} from './unwrap.mjs';
 
 const POINT_HIT = 8;
 
@@ -193,12 +193,31 @@ export function createUVEditor({source, begin, changed, end, header = [], t = ke
     else if (k === 'l') { const hit = S.pointer && nearest(...S.pointer); if (hit && src) S.sel = new Set([...S.sel, ...linkedCorners(src.mesh, src.faces, hit)]); }
     else if (k === 'g' || k === 's' || k === 'r') startMove({g: 'grab', s: 'scale', r: 'rotate'}[k]);
     else if (k === 'Home') { S.zoom = 1; S.pan = [0, 0]; }
+    else if (k === 'w' && e.shiftKey) { straighten(); return true; }
     else return false;
     draw(); return true;
   }
 
+  /** One change through the host's hooks (undo, redraw); `edit(src)` returns whether anything changed. */
+  function change(edit) {
+    const src = current(); if (!src) return false;
+    begin();
+    const done = Boolean(edit(src));
+    if (done) changed();
+    end(done); draw();
+    return done;
+  }
+  /** Align X (`axis` 0) or Y (1): the selected UV points in one column or row (Blender's UV › Align). */
+  const align = axis => change(src => alignCorners(src.mesh, S.sel, axis));
+  /** Straighten (Follow Active Quads): the quads with every corner selected, or all shown faces when none are,
+   * laid out as a straight grid. */
+  const straighten = () => change(src => {
+    const picked = new Set([...S.sel].map(id => Number(id.split(':')[0])).filter(fi => src.mesh.faces[fi].v.every((_, k) => S.sel.has(`${fi}:${k}`))));
+    return followQuads(src.mesh, picked.size ? picked : src.faces);
+  });
+
   return {
-    root, canvas, draw, key,
+    root, canvas, draw, key, align, straighten,
     get open() { return !root.hidden; },
     show(on) { root.hidden = !on; if (on) requestAnimationFrame(draw); else if (S.modal) finishMove(false); },
     /** Selected corners ("face:corner"), e.g. for tests and the host's status line. */

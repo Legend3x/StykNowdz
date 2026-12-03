@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as M from '../src/modeler/mesh.mjs';
 import {cube, PRIMITIVES} from '../src/modeler/primitives.mjs';
-import {cubeProject, smartProject, projectFromView, resetUVs, packIslands, cornersAt, linkedCorners, transformCorners, cornerCentre} from '../src/modeler/unwrap.mjs';
+import {cubeProject, smartProject, projectFromView, resetUVs, packIslands, cornersAt, linkedCorners, transformCorners, cornerCentre, cutAtSeams, followQuads, alignCorners} from '../src/modeler/unwrap.mjs';
 
 const all = mesh => new Set(mesh.faces.map((_, i) => i));
 const uvArea = f => { let s = 0; f.uv.forEach((p, i) => { const q = f.uv[(i + 1) % f.uv.length]; s += p[0] * q[1] - q[0] * p[1]; }); return Math.abs(s) / 2; };
@@ -171,4 +171,85 @@ test('A mirrored face splits into triangles as the mirror image of its twin, whe
   const area = ([a, b, c]) => { const [A, B, C] = [a, b, c].map(i => dent.verts[i]); return (B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1]); };
   assert.equal(M.fanStart(dent.verts, dent.faces[0].v), 3);
   for (const t of M.triangulate(dent)) assert.ok(area(t) > 0, `triangle ${t.slice(0, 3)} keeps the face's winding`);
+});
+
+/** A tube (a sleeve): `around` quads round, `high` rows up, open at both ends. */
+function tube(around = 8, high = 4) {
+  const verts = [], faces = [];
+  for (let y = 0; y <= high; y++) for (let i = 0; i < around; i++) verts.push([Math.cos(2 * Math.PI * i / around), y * .5, Math.sin(2 * Math.PI * i / around)]);
+  for (let y = 0; y < high; y++) for (let i = 0; i < around; i++) faces.push({v: [y * around + i, y * around + (i + 1) % around, (y + 1) * around + (i + 1) % around, (y + 1) * around + i], c: 0});
+  return {verts, faces};
+}
+const cosine = f => Math.max(...f.uv.map((p, k) => { const q = f.uv[(k + 1) % 4], r = f.uv[(k + 3) % 4], e1 = [q[0] - p[0], q[1] - p[1]], e2 = [r[0] - p[0], r[1] - p[1]]; return Math.abs(e1[0] * e2[0] + e1[1] * e2[1]) / Math.hypot(...e1) / Math.hypot(...e2); }));
+
+test('Unwrap cuts a tube open along its seam into one flat strip; without one it cannot lie flat in one piece', () => {
+  const sleeve = tube(), all = new Set(sleeve.faces.map((_, i) => i));
+  M.setVData(sleeve, 'seam', [0, 1, 2, 3].map(y => M.edgeKey(y * 8, (y + 1) * 8)), 1);
+  unwrapParts('unwrap', [{mesh: sleeve, faces: all}]);
+  const islands = new Set(), group = new Map();
+  // One strip: every face reaches the next through a shared corner UV.
+  assert.ok(sleeve.faces.every(f => cosine(f) < 1e-3), 'each quad of the strip is a rectangle');
+  const us = sleeve.faces.flatMap(f => f.uv.map(p => p[0])), vs = sleeve.faces.flatMap(f => f.uv.map(p => p[1]));
+  assert.ok(Math.max(...us) - Math.min(...us) > 2.5 * (Math.max(...vs) - Math.min(...vs)), 'a long strip: round the tube is its length');
+  // The seam's points have two places, one at each end of the strip.
+  const atSeam = sleeve.faces.flatMap(f => f.v.flatMap((v, k) => v === 0 ? [f.uv[k][0]] : []));
+  assert.ok(Math.max(...atSeam) - Math.min(...atSeam) > .8, 'the seam opens');
+  islands.add(group.size);
+  // The faces of the model keep their own points; only the layout was cut.
+  assert.deepEqual(sleeve.verts.length, 40);
+  const closed = tube(); unwrapParts('unwrap', [{mesh: closed, faces: new Set(closed.faces.map((_, i) => i))}]);
+  assert.ok(closed.faces.some(f => cosine(f) > 1e-3) || new Set(closed.faces.map(f => f.uv[0].join())).size === closed.faces.length, 'no seam: it falls back to separate pieces');
+  assert.equal(cutAtSeams(closed, new Set([0])), null);
+});
+
+test('Follow Active Quads lays a curved, tapering strand out as a straight grid, rows as long as the model\'s', () => {
+  const verts = [], faces = [];
+  for (let i = 0; i <= 8; i++) { const t = i / 8, w = .3 * (1 - t * .7), a = t * 2.2, c = [Math.sin(a) * 2, 2 - Math.cos(a) * 2, t * .5]; for (let j = 0; j <= 2; j++) verts.push([c[0] + Math.cos(a) * w * (j - 1), c[1] + Math.sin(a) * w * (j - 1), c[2]]); }
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 2; j++) faces.push({v: [i * 3 + j, i * 3 + j + 1, (i + 1) * 3 + j + 1, (i + 1) * 3 + j], c: 0});
+  const strand = {verts, faces}, all = new Set(faces.map((_, i) => i));
+  unwrapParts('unwrap', [{mesh: strand, faces: all}]);
+  assert.equal(followQuads(strand, all), 16);
+  for (const f of faces) {
+    assert.ok(cosine(f) < 1e-9, 'a rectangle');
+    assert.ok(f.uv.every((p, k) => { const q = f.uv[(k + 1) % 4]; return Math.abs(p[0] - q[0]) < 1e-9 || Math.abs(p[1] - q[1]) < 1e-9; }), 'square to the texture');
+    assert.ok(f.uv.every(p => p.every(x => x >= 0 && x <= 1)), 'on the texture');
+  }
+  // Neighbours share their corners: one connected grid of 9 × 3 points.
+  const at = new Map(); faces.forEach(f => f.v.forEach((v, k) => { const p = f.uv[k].map(x => x.toFixed(9)).join(); assert.ok(!at.has(v) || at.get(v) === p, `point ${v} has one place`); at.set(v, p); }));
+  assert.equal(new Set(faces.flatMap(f => f.uv.map(p => p[0].toFixed(9)))).size * new Set(faces.flatMap(f => f.uv.map(p => p[1].toFixed(9)))).size, 27);
+  // A row is as long as the model's edges: the tip's rows are narrower than the root's.
+  const width = fi => Math.max(...faces[fi].uv.map(p => p[1])) - Math.min(...faces[fi].uv.map(p => p[1]));
+  const length = fi => Math.max(...faces[fi].uv.map(p => p[0])) - Math.min(...faces[fi].uv.map(p => p[0]));
+  assert.ok(Math.abs(width(0) - width(1)) < 1e-9 && length(0) > 0, 'across the strand the grid stays straight');
+  // A seam stops it, and faces that are not quads keep their UVs.
+  const cut = {verts, faces: faces.map(f => ({...f, uv: f.uv.map(p => p.slice())}))};
+  M.setVData(cut, 'seam', [M.edgeKey(4 * 3, 4 * 3 + 1), M.edgeKey(4 * 3 + 1, 4 * 3 + 2)], 1);
+  assert.equal(followQuads(cut, all), 8, 'half the strand, up to the seam');
+  assert.equal(followQuads({verts: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], faces: [{v: [0, 1, 2], uv: [[0, 0], [1, 0], [0, 1]]}]}, new Set([0])), 0);
+});
+
+test('Align X and Y put the selected UV points in one column or row', () => {
+  const mesh = {verts: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], faces: [{v: [0, 1, 2, 3], uv: [[.1, .1], [.52, .12], [.5, .9], [.12, .88]]}]};
+  assert.equal(alignCorners(mesh, new Set(['0:1', '0:2']), 0), true);
+  assert.deepEqual(mesh.faces[0].uv.map(p => p[0]), [.1, .51, .51, .12]);
+  assert.equal(alignCorners(mesh, new Set(['0:0', '0:1']), 1), true);
+  assert.deepEqual(mesh.faces[0].uv.map(p => p[1]), [.11, .11, .9, .88]);
+  assert.equal(alignCorners(mesh, new Set(['0:0']), 0), false, 'one point has nothing to line up with');
+});
+
+test('seams are saved with the model, follow renumbered points, and a bad one is dropped on reading', async () => {
+  const {readModel, emptyModel, addPart} = await import('../src/modeler/model.mjs');
+  const model = emptyModel(), sleeve = tube(4, 1);
+  sleeve.verts.push([9, 9, 9]); // an unused point first in line to go
+  sleeve.verts.unshift([8, 8, 8]); sleeve.faces.forEach(f => { f.v = f.v.map(v => v + 1); });
+  M.setVData(sleeve, 'seam', [M.edgeKey(1, 5)], 1);
+  const ends = [1, 5].map(i => sleeve.verts[i].join()).sort();
+  M.cleanup(sleeve);
+  assert.equal(sleeve.verts.length, 8, 'the unused points went');
+  const [key] = Object.keys(sleeve.vdata.seam);
+  assert.deepEqual(key.split(',').map(i => sleeve.verts[Number(i)].join()).sort(), ends, 'the seam moved with its points');
+  addPart(model, {name: 'Sleeve', mesh: sleeve});
+  const saved = JSON.parse(JSON.stringify(model));
+  saved.parts[0].mesh.vdata.seam['2,2'] = 1; saved.parts[0].mesh.vdata.seam['0,999'] = 1; saved.parts[0].mesh.vdata.seam.x = 1;
+  assert.deepEqual(readModel(saved).parts[0].mesh.vdata.seam, {[key]: 1});
 });

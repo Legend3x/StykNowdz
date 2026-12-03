@@ -277,6 +277,14 @@ def build(doc, folder):
                     layer.data[i].value = value
                 else:
                     mesh.edges[i].crease = value
+        if p.get("seam"):
+            # Mark Seam edges (3D Nowdz unwraps along them, as Blender does).
+            index = {tuple(sorted(e.vertices)): e.index for e in mesh.edges}
+            for key in p["seam"]:
+                a, b = (int(x) for x in key.split(","))
+                i = index.get((min(a, b), max(a, b)))
+                if i is not None:
+                    mesh.edges[i].use_seam = True
         if p.get("line"):
             layer = mesh.attributes.new("styk_line", "FLOAT", "POINT")
             for i, w in p["line"].items():
@@ -443,6 +451,7 @@ def mesh_data(mesh, obj, bone_names):
         if value > 1e-4:
             a, b = sorted(e.vertices)
             crease["%d,%d" % (a, b)] = round(value, 4)
+    seam = ["%d,%d" % tuple(sorted(e.vertices)) for e in mesh.edges if e.use_seam]
     line, normal = {}, {}
     lw = mesh.attributes.get("styk_line")
     if lw is not None and lw.domain == "POINT":
@@ -471,7 +480,7 @@ def mesh_data(mesh, obj, bone_names):
         flat = np.round(flat, 6).tolist()
         uvs = [[[flat[2 * l], flat[2 * l + 1]] for l in range(s, s + t)] for s, t in zip(starts.tolist(), totals.tolist())]
     return {"verts": verts, "faces": faces, "mats": mats.tolist(), "edges": edges, "loose": loose,
-            "crease": crease, "line": line, "normal": normal, "weights": weights, "uvs": uvs}
+            "crease": crease, "seam": seam, "line": line, "normal": normal, "weights": weights, "uvs": uvs}
 
 
 def material_image(mat):

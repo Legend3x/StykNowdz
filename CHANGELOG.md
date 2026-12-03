@@ -11,10 +11,12 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 - Paint 3D Nowdz textures in any painting program: the UV editor's Texture menu saves a texture or its UV layout as an image, and Replace image brings your painting back.
 - Overlay textures show the model's own colours through their clear parts, so a few painted marks sit on top of the colours instead of cutting holes. New clear texture starts one.
 - 3D Nowdz models come into your animation with IK on their arms and legs, so dragging a hand or foot moves the whole limb. For figures added before, use IK on arms and legs in the 3D rig panel.
+- Mark seams in 3D Nowdz so Unwrap cuts sleeves, legs and hair strands open into flat strips, and Follow Active Quads straightens them into neat grids. The UV editor can also align points in a row or column.
 
 ### Fixed
 
 - When the graphics card keeps resetting, as on some Linux computers, the canvas switches to a steadier way of drawing instead of reconnecting over and over.
+- Fixed a "Failed to fetch" error when opening a 2D face drawing or an imported texture to paint.
 
 ## [1.7.0]
 
