@@ -36,14 +36,15 @@ test('drawing layer inspector: name, visibility, lock and parallax keep their ho
   assertParity(today, kit, {'data-parallax-field': 'enabled'}, ['type', 'aria-label', 'checked', 'disabled']);
   assertParity(today, kit, {'data-parallax-field': 'preset'}, ['aria-label', 'disabled']);
   assertOptions(today, kit, {'data-parallax-field': 'preset'});
-  assertParity(today, kit, {'data-parallax-field': 'movement'}, ['type', 'min', 'max', 'value', 'aria-label']);
+  assertParity(today, kit, {'data-parallax-field': 'distance'}, ['type', 'min', 'aria-label']);
+  assertParity(today, kit, {'data-parallax-field': 'distanceSlider'}, ['type', 'min', 'max', 'value', 'aria-label']);
   for (const key of ['parallax_x', 'parallax_y'])
     assertNumberParity(today, kit, key, ['type', 'data-property', 'data-property-value', 'data-property-step', 'data-property-precision', 'data-parallax-field', 'min', 'max', 'aria-label']);
-  // Parallax is a titled section with its switch after the title; closed while parallax is off.
+  // Distance from camera is a titled section with its switch after the title; closed while it is off.
   const section = tag(kit, {'data-section': 'parallax'});
   assert.ok('data-collapsible' in section.attrs && !('data-open' in section.attrs));
   assert.match(kit, /<div class="ui-section-head" data-switch>/);
-  assert.equal(tag(kit, {'data-parallax-field': 'enabled'}).attrs['aria-label'], 'Enable parallax', 'the title switch has no visible label of its own');
+  assert.equal(tag(kit, {'data-parallax-field': 'enabled'}).attrs['aria-label'], 'Give this layer a distance from the camera', 'the title switch has no visible label of its own');
   assertBudget(descriptor, {headerControls: 4});
 });
 

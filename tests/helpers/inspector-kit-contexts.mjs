@@ -17,6 +17,7 @@ import {paintCSS} from '../../src/paint.mjs';
 import {cameraValues} from '../../src/pivot/model.mjs';
 import {builderDrawables} from '../../src/editor-builder-style.mjs';
 import {resolveInstanceFigure} from '../../src/animation-style.mjs';
+import {distanceOf, sliderOf, NEAREST, SLIDER_MAX} from '../../src/layer-distance.mjs';
 import {BRUSH_BLEND_LABELS} from '../../src/drawing-view.mjs';
 import {sheetKeyAt} from '../../src/layer-sheet.mjs';
 import {isStatic} from '../../src/pivot/read-view.mjs';
@@ -297,10 +298,11 @@ export function frameInspector(editor) {
   ]};
 }
 
-/** A layer (a drawing layer in the tests): name, Visible and Locked, and Parallax as a titled section with its switch. */
+/** A layer (a drawing layer in the tests): name, Visible and Locked, and Distance from camera (stored as parallax) as a
+ * titled section with its switch. */
 export function layerInspector(editor) {
   const layer = editor.getLayer(editor.activeLayerId), parallax = layer.parallax ?? {enabled: false, linked: true, x: 1, y: 1};
-  const presets = [[0.15, 'Distant'], [0.45, 'Background'], [1, 'Normal'], [1.4, 'Foreground']];
+  const presets = [[0, 'Sky (never moves)'], [0.15, 'Distant'], [0.45, 'Background'], [1, 'Normal'], [1.4, 'Foreground']];
   const custom = !parallax.linked || !presets.some(([value]) => value === parallax.x);
   const data = {'layer-id': layer.id};
   return {
@@ -311,12 +313,14 @@ export function layerInspector(editor) {
         {kind: 'checkbox', id: 'inspector-layer-visible', label: 'Visible', checked: layer.visible, data},
         {kind: 'checkbox', id: 'inspector-layer-locked', label: 'Locked', checked: layer.locked, data},
       ]},
-      {id: 'parallax', title: 'Parallax', place: 'titled', open: () => parallax.enabled, data: {'parallax-layer': layer.id},
-        switch: {label: 'Enable parallax', checked: parallax.enabled, disabled: layer.locked, data: {'parallax-field': 'enabled'}},
+      {id: 'parallax', title: 'Distance from camera', place: 'titled', open: () => parallax.enabled, data: {'parallax-layer': layer.id},
+        switch: {label: 'Give this layer a distance from the camera', checked: parallax.enabled, disabled: layer.locked, data: {'parallax-field': 'enabled'}},
         rows: [
           {kind: 'select', label: 'Preset', description: 'Parallax preset', data: {'parallax-field': 'preset'}, disabled: layer.locked,
             options: [...(custom ? [{value: 'custom', label: 'Custom', selected: true}] : []), ...presets.map(([value, label]) => ({value, label, selected: !custom && parallax.x === value}))]},
-          {kind: 'slider', label: 'Movement', description: 'Parallax movement', min: 0, max: 400, value: parallax.x * 100, unit: '%', disabled: layer.locked, data: {'parallax-field': 'movement'}},
+          {kind: 'number', key: 'parallax_distance', field: false, label: 'Distance', description: 'Distance from camera', unit: '×', min: NEAREST,
+            value: Math.round(distanceOf(parallax.x) * 100) / 100, disabled: layer.locked, data: {'parallax-field': 'distance'}},
+          {kind: 'slider', label: 'Distance', description: 'Distance from camera', min: 0, max: SLIDER_MAX, value: sliderOf(distanceOf(parallax.x)), disabled: layer.locked, data: {'parallax-field': 'distanceSlider'}},
           {kind: 'grid', rows: ['x', 'y'].map(axis => ({kind: 'number', key: `parallax_${axis}`, field: false, label: axis.toUpperCase(), description: `Parallax ${axis.toUpperCase()}`,
             scrubLabel: `Scrub ${axis.toUpperCase()}`, unit: '%', value: parallax[axis] * 100, min: 0, max: 400, disabled: layer.locked, data: {'parallax-field': axis}}))},
         ]},
