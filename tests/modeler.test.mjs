@@ -151,6 +151,29 @@ test('a model\'s arms and legs get IK in one step, unpinned: nothing moves, and 
   assert.equal(e.setSpatialLimbsIK(false), false, 'none on: nothing to switch off');
 });
 
+test('a model\'s arm with Stretch follows a hand dragged past its reach, and springs back to its length', {skip: !engineBuilt}, () => {
+  const e = importModel(characterModel());
+  e.setSpatialLimbsIK(true);
+  const segments = () => e.geometry.objects.get(e.selectedSlot).segments;
+  const arm = boneIndex(e, 'LowerArm.L'), upper = boneIndex(e, 'UpperArm.L');
+  const shoulder = segments()[upper].start, wrist = segments()[arm].end, saved = e.serialize();
+  // Three times as far from the shoulder as the wrist is, straight out along the arm.
+  const far = {x: shoulder.x + (wrist.x - shoulder.x) * 3, y: shoulder.y + (wrist.y - shoulder.y) * 3};
+  const off = () => Math.hypot(segments()[arm].end.x - far.x, segments()[arm].end.y - far.y);
+  e.select(e.selectedUid, arm);
+  e.beginDrag(); e.poseJoint(far.x, far.y);
+  assert.ok(off() > 20, `without Stretch the arm stops at its length (${off().toFixed(1)} short)`);
+  e.cancelDrag();
+  e.setNodeIK({allowStretch: true});
+  e.beginDrag(); e.poseJoint(far.x, far.y);
+  assert.ok(off() < 3, `with Stretch the wrist reaches the pointer (${off().toFixed(1)} off)`);
+  for (const i of [upper, arm]) assert.ok(segments()[i].spatialFrame.stretch > 2, `bone ${segments()[i].seg.name} stretched (${segments()[i].spatialFrame.stretch})`);
+  e.poseJoint(wrist.x, wrist.y);
+  for (const i of [upper, arm]) assert.ok(Math.abs(segments()[i].spatialFrame.stretch - 1) < 1e-6, `bone ${segments()[i].seg.name} back to its length (${segments()[i].spatialFrame.stretch})`);
+  e.commitDrag();
+  e.undo(); e.undo(); assert.deepEqual(e.serialize(), saved);
+});
+
 test('toon look: ink outlines are inverted hulls on the part skin, and shadows follow a light fixed to the viewer', {skip: !engineBuilt}, async () => {
   const {outlineHull, vertexNormals} = await import('../src/modeler/toon.mjs');
   const {toonLight, shadowColor} = await import('../src/toon-shading.mjs');
