@@ -326,6 +326,7 @@ src/gif-options.mjs	engine	styk-export	js
 src/gif-quantize.mjs	engine	styk-export	js	
 src/gpu-startup.mjs	engine	styk-render	removed	deleted with the JavaScript renderer: the engine stage and playback draw and prepare every frame
 src/gpu-timing.mjs	engine	styk-render	removed	deleted with the JavaScript renderer: the engine stage and playback draw and prepare every frame
+src/graphics-fallback.mjs	ui	-	stays	StykNowdz: switches the canvas to WebGL2 when the WebGPU device keeps being lost
 src/home/home-model.mjs	ui	-	stays	
 src/home/home-view.mjs	ui	-	stays	
 src/home/home.mjs	ui	-	stays	

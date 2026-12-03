@@ -12,6 +12,10 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 - Overlay textures show the model's own colours through their clear parts, so a few painted marks sit on top of the colours instead of cutting holes. New clear texture starts one.
 - 3D Nowdz models come into your animation with IK on their arms and legs, so dragging a hand or foot moves the whole limb. For figures added before, use IK on arms and legs in the 3D rig panel.
 
+### Fixed
+
+- When the graphics card keeps resetting, as on some Linux computers, the canvas switches to a steadier way of drawing instead of reconnecting over and over.
+
 ## [1.7.0]
 
 StykAnimate 1.3, textured 3D models and a deep purple look

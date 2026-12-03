@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {askAdapterEarly} from '../src/engine/engine-adapter.mjs';
+import {graphicsFallback} from '../src/graphics-fallback.mjs';
 
 /** A stand-in for `navigator.gpu`: its method lives on the prototype, as the browser's does; `answer` is what a request resolves to. */
 function standInGpu(answer) {
@@ -49,4 +50,19 @@ test('no adapter, a refused request and no WebGPU at all are told apart from an 
   // The method the object had of its own is put back.
   assert.equal(typeof rejecting.requestAdapter, 'function');
   await assert.rejects(rejecting.requestAdapter({powerPreference: 'high-performance'}), /lost/);
+});
+
+test('the canvas switches to WebGL2 when the WebGPU device is lost again soon after reconnecting, or a reconnect fails', () => {
+  let clock = 0;
+  const fallback = graphicsFallback({within: 60_000, now: () => clock});
+  // One loss: reconnect on WebGPU (a driver reset now and then is not a reason to give it up).
+  assert.equal(fallback.lost(), false); assert.equal(fallback.webgl2, false);
+  clock += 120_000;
+  assert.equal(fallback.lost(), false, 'a loss long after the last one is another one-off');
+  clock += 5_000;
+  assert.equal(fallback.lost(), true, 'lost again within a minute: switch'); assert.equal(fallback.webgl2, true);
+  assert.equal(fallback.takeNotice(), true); assert.equal(fallback.takeNotice(), false, 'told once');
+  assert.equal(fallback.lost(), false, 'already switched');
+  const failing = graphicsFallback({now: () => 0});
+  assert.equal(failing.failed(), true); assert.equal(failing.webgl2, true); assert.equal(failing.failed(), false);
 });

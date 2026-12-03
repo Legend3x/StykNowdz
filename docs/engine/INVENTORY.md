@@ -537,6 +537,7 @@ Interface: stays in JS.
 | `src/face-starter-art.mjs` |  | stays | StykNowdz: starter drawings for a new face |
 | `src/figure-join-action.mjs` |  | stays |  |
 | `src/figure-types.mjs` |  | stays | what the interface asks of a document's figure types, through the read view |
+| `src/graphics-fallback.mjs` |  | stays | StykNowdz: switches the canvas to WebGL2 when the WebGPU device keeps being lost |
 | `src/home/home-model.mjs` |  | stays |  |
 | `src/home/home-view.mjs` |  | stays |  |
 | `src/home/home.mjs` |  | stays |  |

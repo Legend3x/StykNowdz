@@ -189,6 +189,20 @@ async function adapterName(stage, waitMs = ADAPTER_NAME_MS) {
 }
 
 /**
+ * Runs `start` (a stage starting) with the browser answering "no adapter" to every WebGPU request, so the stage it
+ * starts draws with WebGL2 (styk-wasm `gpu::surface_and_adapter`). For a graphics device that keeps being lost:
+ * WebGL2 goes through the browser's older, steadier path. The browser's own method answers again afterwards.
+ * (Here rather than in engine-adapter.mjs, which the page loads before the stage: sharing it would split the launch bundle.)
+ */
+export async function withoutWebGpu(start, gpu = globalThis.navigator?.gpu) {
+  if (typeof gpu?.requestAdapter !== 'function') return start();
+  const own = Object.getOwnPropertyDescriptor(gpu, 'requestAdapter');
+  Object.defineProperty(gpu, 'requestAdapter', {configurable: true, writable: true, value: () => Promise.resolve(null)});
+  try { return await start(); }
+  finally { if (own) Object.defineProperty(gpu, 'requestAdapter', own); else delete gpu.requestAdapter; }
+}
+
+/**
  * The stage over `canvas`, the page's scene canvas: the engine's surface for as long as the stage lives.
  * Rejects with a localized error when the engine or its graphics device cannot start.
  * @param {HTMLCanvasElement} canvas the scene canvas (a canvas keeps one context type: a stage replaced after a lost device gets a new canvas)
@@ -200,7 +214,8 @@ export async function createStage(canvas, options = {}, load = loadEngine) {
   try { side = await engineSide(load); }
   catch (error) { throw messageError(error, 'errors.engineStage.theDrawingEngineCouldNotStart', {reason: error?.message ?? error}); }
   let stage;
-  try { stage = await side.engine.createStage(canvas); }
+  // `webgl2`: the page's WebGPU device kept being lost (src/graphics-fallback.mjs), so this stage is not offered it.
+  try { stage = await (options.webgl2 ? withoutWebGpu(() => side.engine.createStage(canvas)) : side.engine.createStage(canvas)); }
   catch (error) { throw messageError(error, 'errors.engineStage.theDrawingEngineCouldNotStart', {reason: error?.message ?? error}); }
   // A start that was given up on (startStage) finishes late: the page has another canvas and stage by now, which stay the engine's.
   if (canvas.isConnected === false) {
