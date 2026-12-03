@@ -147,6 +147,7 @@ export default Object.freeze({
   "errors.cameraMotionUi.theFollowedFiguresAreNotInThisFrame": "The followed figures are not in this frame.",
   "errors.cameraMotionUi.enterAValueWithinTheAllowedRange": "Enter a value within the allowed range.",
   "errors.cameraMotionUi.enterAValidParallaxResponse": "Enter a valid parallax response.",
+  "errors.cameraMotionUi.enterADistance": "Enter a distance of {nearest} or more.",
   "errors.cameraMotion.chooseACameraMotionPreset": "Choose a camera motion preset.",
   "errors.cameraMotion.invalidCameraMotionTableMaximum256Clips": "Invalid camera motion table (maximum 256 clips).",
   "errors.cameraMotion.invalidCameraMotionClip": "Invalid camera motion clip.",

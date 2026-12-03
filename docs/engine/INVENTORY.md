@@ -557,6 +557,7 @@ Interface: stays in JS.
 | `src/inspector-view.mjs` |  | stays |  |
 | `src/keyframe-easing-popover.mjs` |  | stays |  |
 | `src/keyframe-easing-view.mjs` |  | stays |  |
+| `src/layer-distance.mjs` |  | stays | Distance from camera as a parallax response (StykNowdz) |
 | `src/layer-timeline.mjs` |  | stays |  |
 | `src/lazy-payload.mjs` |  | stays | the editor view's picture fields: a getter that asks the engine for the text on first read (styk_doc::payload names it), and the copies that keep it unread |
 | `src/lazy-table.mjs` |  | stays | the read view's tables, whose records the interface fetches from the engine's session when it reads them |

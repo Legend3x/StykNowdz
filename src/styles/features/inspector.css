@@ -45,6 +45,13 @@
      rig controls) keeps its edge-to-edge sections until it moves to descriptors. */
   .inspector-bare { margin-inline: calc(-1 * var(--island-pad)); }
   .inspector-bare[hidden] { display: none; }
+  /* A layer's Distance from camera (src/camera-motion-ui.mjs parallaxView): the distance field beside its slider, and a
+     quiet line saying what the numbers mean. */
+  .parallax-distance { display: flex; align-items: center; gap: var(--space-2); }
+  .parallax-distance > .field { display: flex; flex: none; align-items: center; gap: var(--space-1); inline-size: 7.5em; }
+  .parallax-distance > .field > input { min-inline-size: 0; }
+  .parallax-distance > .motion-slider { flex: 1 1 auto; min-inline-size: 0; }
+  .parallax-note { margin: 0 0 var(--space-2); color: var(--text-3); font: var(--type-small); }
   /* Inside a kit section, a sub-module's section wrapper draws no second frame. */
   .ui-section-body > :is(.inspector-section, .spatial-rig) { padding: 0; border: 0; }
   .ui-section-body > .inspector-section > :where(.inspector-title:first-child) { display: none; }

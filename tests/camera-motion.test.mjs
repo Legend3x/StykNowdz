@@ -92,6 +92,29 @@ test('parallax reference holds composition, disabled camera bypasses depth, and 
   // A hidden camera track bypasses depth everywhere.
   e.setLayerVisible('camera',false);near(rootX(child),authored);near(rootX(uid),authored);
 });
+import {distanceOf,responseOf,sliderOf,distanceAtSlider,distanceText,NEAREST,FARTHEST,SLIDER_MAX} from '../src/layer-distance.mjs';
+test('a layer\'s Distance from camera is the inverse of its parallax response: twice as far moves half as much, the sky never',()=>{
+  assert.equal(distanceOf(1),1,'Normal is on the stage');assert.equal(distanceOf(0),Infinity,'0% never moves: the sky');
+  assert.equal(distanceOf(4),NEAREST,'the largest response is the nearest a layer gets');
+  for(const [response,distance] of [[.15,'6.67'],[.45,'2.22'],[1,'1'],[1.4,'0.71'],[0,'∞']])assert.equal(distanceText(distanceOf(response)),distance,'the presets read as distances');
+  assert.equal(responseOf(2),.5);assert.equal(responseOf(Infinity),0);assert.equal(responseOf(3),.333333,'six decimals');
+  assert.equal(responseOf(.1),4,'no nearer than a quarter of the way');
+  for(const bad of [0,-1,NaN])assert.throws(()=>responseOf(bad),RangeError);
+  // Every stored response survives a trip through the distance it shows (to the six decimals stored).
+  for(const response of [.05,.15,.333333,.45,1,1.4,2.5,4])near(responseOf(distanceOf(response)),response,1e-6);
+  // The slider doubles the distance every 100 steps, from NEAREST to FARTHEST; the sky sits at its end.
+  assert.deepEqual([sliderOf(NEAREST),sliderOf(1),sliderOf(FARTHEST),sliderOf(Infinity)],[0,200,SLIDER_MAX,SLIDER_MAX]);
+  assert.deepEqual([distanceAtSlider(0),distanceAtSlider(200),distanceAtSlider(300),distanceAtSlider(SLIDER_MAX)],[NEAREST,1,2,FARTHEST]);
+});
+test('a layer twice as far as the stage moves half as much as the camera on screen, and one in the sky stays put',()=>{
+  const e=fixture(),uid=e.selectedUid,layer=e.activeLayerId,rootX=()=>pivotDocument(e).keyframes[0].objects.find(o=>o.unique_id===uid).root_x;
+  const authored=rootX();
+  // The camera pans 100 to the right: a layer on the stage stays where it is in the world, so it moves 100 left on screen.
+  for(const [distance,onScreen] of [[1,-100],[2,-50],[4,-25],[.5,-200],[Infinity,0]]){
+    e.setLayerParallax(layer,{enabled:true,x:responseOf(distance),y:responseOf(distance),reference:{x:0,y:0}});e.setCameraValues({x:100});
+    near(rootX()-authored-100,onScreen);e.setCameraValues({x:0});
+  }
+});
 test('Pivot materialization bakes motion and parallax once without changing editable project',()=>{
   const e=fixture();e.setLayerParallax(e.activeLayerId,{enabled:true,x:.5});e.setCameraValues({x:60});e.addCameraMotion('impact',{start:0,duration:12});
   const before=e.serialize(),frame=at(e,0),out=pivotDocument(e.report);near(out.keyframes[0].objects[0].root_x,frame.objects[0].root_x+30);

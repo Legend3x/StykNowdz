@@ -96,7 +96,7 @@ try{
   await page.evaluate(()=>{styk.editor.setLayerLocked('camera',false);styk.editor.setLayerParallax('layer-1',{enabled:true,x:.45});styk.editor.setCameraValues({x:80});styk.timeline._selectLayer('layer-1');});
   await field('parallax_x').waitFor();
   before=await snapshot();p=await begin('parallax_x');await page.mouse.move(p.x+20,p.y,{steps:10});live=await snapshot();
-  check('Linked parallax previews both axes and readouts during drag',near(live.parallax.x,.65)&&near(live.parallax.y,.65)&&Number(await field('parallax_y').inputValue())===65&&Number(await page.locator('[data-parallax-field="movement"]').inputValue())===65&&live.undo===before.undo);
+  check('Linked parallax previews both axes, readouts and the distance (1 / 65%) during drag',near(live.parallax.x,.65)&&near(live.parallax.y,.65)&&Number(await field('parallax_y').inputValue())===65&&await page.locator('[data-parallax-field="distance"]').inputValue()==='1.54'&&live.undo===before.undo);
   await page.mouse.up();after=await snapshot();
   check('Linked parallax commits once',after.undo===before.undo+1&&!after.active);
   await page.evaluate(()=>styk.editor.undo());

@@ -361,6 +361,7 @@ src/inspector-view.mjs	ui	-	stays
 src/keyframe-easing-popover.mjs	ui	-	stays	
 src/keyframe-easing-view.mjs	ui	-	stays	
 src/keyframe-easing.mjs	engine	styk-eval	partial	Rust: easing curves (linear, eased, bezier, constant, Auto); validation still JS
+src/layer-distance.mjs	ui	-	stays	Distance from camera as a parallax response (StykNowdz)
 src/layer-folders.mjs	engine	styk-eval	js	
 src/layer-parallax.mjs	engine	styk-eval::parallax	partial	Rust: per-slot offsets against camera travel (styk_eval::parallax); validation still JS
 src/layer-sheet.mjs	engine	styk-eval	partial	Rust: sampling and editing the sheet (styk_eval, styk-edit sheet.rs); the JavaScript keeps sheetKeyAt, sheetKeyTimes and the validation open, save and paste run
