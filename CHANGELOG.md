@@ -13,6 +13,7 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 - 3D Nowdz models come into your animation with IK on their arms and legs, so dragging a hand or foot moves the whole limb. For figures added before, use IK on arms and legs in the 3D rig panel.
 - Turn on Stretchy arms and legs in the 3D rig panel, and an arm or leg stretches to follow a hand or foot dragged past its reach, then springs back.
 - Layer parallax is now Distance from camera: set how far a layer is from the stage, from Sky to right in front of the camera, and camera pans move it to match. Existing projects look the same.
+- 3D Nowdz textures can be 1K, 2K or 4K: pick a Resolution in the Texture menu for sharper painted lines up close.
 - Mark seams in 3D Nowdz so Unwrap cuts sleeves, legs and hair strands open into flat strips, and Follow Active Quads straightens them into neat grids. The UV editor can also align points in a row or column.
 - Report a bug from the Help menu or Settings: it opens a bug report on the StykNowdz GitHub page with your version, computer and recent error messages already filled in.
 

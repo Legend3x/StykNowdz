@@ -368,6 +368,12 @@
   .modeler-ref-opacity, .modeler-menu-slider { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--space-2); font: var(--type-small); color: var(--text-2); }
   .modeler-ref-opacity { padding: 2px var(--space-2) var(--space-1) 26px; }
   .modeler-menu-slider { padding: var(--space-1) var(--space-3); }
+  /* Texture ▾ › Resolution: the shown texture's size as three small toggles (1K, 2K, 4K), the current one pressed. */
+  .modeler-menu-sizes { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-3); font: var(--type-small); color: var(--text-2); }
+  .modeler-menu-sizes > span { margin-inline-end: auto; padding-inline-end: var(--space-2); }
+  .modeler-menu-size { min-inline-size: 2.75em; padding: var(--space-0-5) var(--space-1-5); border: 1px solid var(--line-control); border-radius: var(--radius-sm); background: none; color: var(--text-2); font: var(--type-small-strong); cursor: pointer; }
+  .modeler-menu-size:hover { background: var(--surface-hover); color: var(--text-1); }
+  .modeler-menu-size[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
   .modeler-ref-opacity input, .modeler-menu-slider input { inline-size: 100%; accent-color: var(--accent); }
   .modeler-menu-item kbd { float: inline-end; margin-inline-start: var(--space-4); color: var(--text-3); font: var(--type-small); }
 

@@ -734,12 +734,20 @@ them back. Figures made by older versions keep theirs in `modelSource`.
 - Its header picks the texture shown (which also puts it on the faces shown),
   makes a New one (colours baked in), opens a PNG, JPEG or WebP, and unwraps.
   **Texture ▾** holds the rest (src/modeler/texture-picture.mjs draws the
-  pictures): **New clear texture** (a clear 1024 px sheet, Overlay on, so the
+  pictures): **New clear texture** (a clear sheet, Overlay on, so the
   faces keep their colours and only what is painted shows), **Replace image…**
   (a file in place of the shown texture's picture; faces, name and Overlay
   stay; one undo step), **Save image…** (the picture as it is stored: PNG, JPEG
   or WebP), **Save UV layout…** (the faces' outlines on a clear PNG the
-  texture's size, the same lines Paint texture lays over it) and **Overlay**.
+  texture's size, the same lines Paint texture lays over it), **Overlay**, and
+  **Resolution 1K · 2K · 4K** (`TEXTURE_SIZES`: the shown texture redrawn with
+  that many pixels along its longer side, shape kept, as a PNG, one undo step;
+  lines already painted keep their sharpness, new ones get the finer pixels).
+  New and New clear texture make a texture as big as the one shown
+  (`newTextureSide`: 1K when none is, or when it is another size). A face seen
+  close up needs the pixels: a 1K texture spread over a whole model gives an
+  eye a few hundred, so its lines show stairs when zoomed in. 4K is 64 MB to
+  paint and the stage's 4096 px atlas page keeps it at 4094.
   Together they let a texture be painted in Krita, Photoshop or any other
   program: save the layout, paint over it, Replace image.
 - **Overlay** (a texture's `overlay: true`, saved only when on): its clear and

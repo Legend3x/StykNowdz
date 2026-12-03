@@ -292,3 +292,17 @@ test('a saved animation keeps the model\'s textures and UVs, and opens again', {
   const again = ownedEditorFor({demo: false, layerTimeline: true, propertyChannels: true}, back);
   assert.ok(again.report.figure_types.some(f => f._styk?.spatialMesh?.textures?.length), 'the engine opens it');
 });
+
+test('texture Resolution: 1K, 2K or 4K along the longer side, shape kept, and new textures as big as the one shown', async () => {
+  const {TEXTURE_SIZES, newTextureSide, resizedSize} = await import('../src/modeler/texture-picture.mjs');
+  const {TEXTURE_MAX_SIDE} = await import('../src/modeler/uv.mjs');
+  assert.deepEqual(TEXTURE_SIZES, [1024, 2048, 4096]);
+  assert.ok(TEXTURE_SIZES.every(side => side <= TEXTURE_MAX_SIDE), 'every size is one a model may hold');
+  assert.deepEqual(resizedSize({width: 1024, height: 1024}, 2048), {width: 2048, height: 2048});
+  assert.deepEqual(resizedSize({width: 1200, height: 600}, 4096), {width: 4096, height: 2048}, 'a wide picture stays wide');
+  assert.deepEqual(resizedSize({width: 4096, height: 4096}, 1024), {width: 1024, height: 1024});
+  assert.equal(newTextureSide(null), 1024, 'nothing shown: 1K');
+  assert.equal(newTextureSide({width: 2048, height: 2048}), 2048);
+  assert.equal(newTextureSide({width: 4096, height: 2048}), 4096);
+  assert.equal(newTextureSide({width: 1500, height: 900}), 1024, 'an imported picture of another size: 1K');
+});

@@ -38,6 +38,32 @@ export function bakeColours(palette, targets, size = 1024) {
   return {src: canvas.toDataURL('image/png'), width: size, height: size};
 }
 
+/** The sides a texture can be made or resized to (Texture ▾ › Resolution): 1K, 2K and 4K. More pixels keep painted lines
+ * sharp when the model is seen close up, at the cost of a bigger file and more memory (a 4K texture is 64 MB to paint). */
+export const TEXTURE_SIZES = Object.freeze([1024, 2048, 4096]);
+/** The side a new texture gets: the longer side of `shown` (the texture the UV editor shows) when it is one of
+ * TEXTURE_SIZES, so new textures follow the one being worked on; 1K otherwise. */
+export function newTextureSide(shown) {
+  const side = Math.max(shown?.width ?? 0, shown?.height ?? 0);
+  return TEXTURE_SIZES.includes(side) ? side : TEXTURE_SIZES[0];
+}
+/** The size of `tex` ({width, height}) resized so its longer side is `side`, its shape kept. */
+export function resizedSize(tex, side) {
+  const k = side / Math.max(tex.width, tex.height);
+  return {width: Math.max(1, Math.round(tex.width * k)), height: Math.max(1, Math.round(tex.height * k))};
+}
+/** `tex` ({src, width, height}) redrawn at `resizedSize(tex, side)` with the browser's best smoothing: {src (a PNG, so
+ * clear parts stay clear), width, height}. */
+export async function resizedTexture(tex, side) {
+  const image = new Image();
+  image.src = tex.src;
+  await image.decode();
+  const {width, height} = resizedSize(tex, side), canvas = canvasOf(width, height), g = canvas.getContext('2d');
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.drawImage(image, 0, 0, width, height);
+  return {src: canvas.toDataURL('image/png'), width, height};
+}
+
 /** An empty, clear texture ({src, width, height}, a square PNG): a sheet to paint marks on, as an overlay. */
 export function blankTexture(size = 1024) {
   return {src: canvasOf(size, size).toDataURL('image/png'), width: size, height: size};

@@ -5,7 +5,7 @@
 import {skeletonFile, readSkeletonFile, applySkeleton} from './skeleton-file.mjs';
 import {t} from '../localization.mjs';
 import {faceCopy, reversedFace, adoptTextures, remapFaceTextures, addTexture, textureFromBytes, dataUrlBytes, TEXTURE_LIMIT, withStageTextures, textureMiddle} from './uv.mjs';
-import {bakeColours as bakeFaceColours, blankTexture, overlayPicture, overlayKey, layoutPicture} from './texture-picture.mjs';
+import {bakeColours as bakeFaceColours, blankTexture, overlayPicture, overlayKey, layoutPicture, TEXTURE_SIZES, newTextureSide, resizedTexture} from './texture-picture.mjs';
 import {unwrapParts} from './unwrap.mjs';
 import {createUVEditor} from './uv-editor.mjs';
 import * as M from './mesh.mjs';
@@ -1775,12 +1775,12 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     commit(() => { for (const fi of uvFacesOf(p)) p.mesh.faces[fi].t = id; S.cache.delete(p.id); });
   }
   /** New: a texture keeping every face's colour; `{blank: true}`: a clear sheet, as an overlay, so the faces keep their
-   * colours and only what is painted on it shows over them. */
+   * colours and only what is painted on it shows over them. As big as the texture shown (newTextureSide), 1K at first. */
   function newTexture({blank = false} = {}) {
-    const targets = uvTargets().filter(x => [...x.faces].some(fi => x.mesh.faces[fi].uv));
+    const targets = uvTargets().filter(x => [...x.faces].some(fi => x.mesh.faces[fi].uv)), side = newTextureSide(currentTexture());
     commit(() => {
       if ((model.textures?.length ?? 0) >= TEXTURE_LIMIT) throw Object.assign(new RangeError(t("modeler.uv.tooMany", {limit: TEXTURE_LIMIT})), {modelerMessage: true});
-      const tex = addTexture(model, {name: t("modeler.uv.textureName", {n: (model.textures?.length ?? 0) + 1}), ...(blank ? {...blankTexture(), overlay: true} : bakeColours(targets))});
+      const tex = addTexture(model, {name: t("modeler.uv.textureName", {n: (model.textures?.length ?? 0) + 1}), ...(blank ? {...blankTexture(side), overlay: true} : bakeColours(targets, side))});
       for (const {mesh, faces, p} of targets) { for (const fi of faces) if (mesh.faces[fi].uv) mesh.faces[fi].t = tex.id; S.cache.delete(p.id); }
       S.uvTexture = tex.id;
     });
@@ -1817,6 +1817,16 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     if (!tex) { toast(t("modeler.uv.noTextureShown")); return; }
     saveBytes(`${fileName(tex.name)}-uv-layout.png`, dataUrlBytes(uvGuide(tex)).bytes, 'image/png', 'png');
   }
+  /** Resolution: the shown texture redrawn with `side` pixels along its longer side (resizedTexture), one undo step.
+   * Lines already painted keep their sharpness; new ones get the finer pixels. */
+  async function resizeTexture(side) {
+    const tex = currentTexture(); if (!tex || Math.max(tex.width, tex.height) === side) return;
+    let made;
+    try { made = await resizedTexture(tex, side); } catch { toast(t("modeler.uv.badImage")); return; }
+    if (!model.textures?.includes(tex)) return;
+    commit(() => { Object.assign(tex, made); });
+    toast(t("modeler.uv.resized", {name: tex.name, width: made.width, height: made.height}));
+  }
   /** Overlay: the texture's clear parts show the faces' colours (on), or cut holes in them (off, Blender's alpha clip). */
   function setOverlay(on) {
     const tex = currentTexture(); if (!tex) return;
@@ -1841,7 +1851,13 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       item(t("modeler.uv.saveImage"), t("modeler.uv.saveImageHint"), saveTextureFile, {disabled: !tex}),
       item(t("modeler.uv.saveLayout"), t("modeler.uv.saveLayoutHint"), saveLayoutFile, {disabled: !tex}),
       item(t("modeler.uv.overlay"), t("modeler.uv.overlayHint"), () => setOverlay(!tex?.overlay), {disabled: !tex, role: 'menuitemcheckbox', 'aria-checked': String(Boolean(tex?.overlay))}),
-    ]);
+      tex ? menuLine() : null,
+      tex ? el('div', {class: 'modeler-menu-sizes', role: 'group', 'aria-label': t("modeler.uv.resolution"), title: t("modeler.uv.resolutionHint")}, [
+        el('span', {text: t("modeler.uv.resolution")}),
+        ...TEXTURE_SIZES.map(side => el('button', {type: 'button', class: 'modeler-menu-size', 'aria-pressed': String(Math.max(tex.width, tex.height) === side),
+          title: t("modeler.uv.resolutionSize", {size: side}), onclick: () => { closePopover(); resizeTexture(side); }}, `${side / 1024}K`)),
+      ]) : null,
+    ].filter(Boolean));
   }
   async function openTextureFile(file) {
     const entry = textureFromBytes(new Uint8Array(await file.arrayBuffer()), file.name.replace(/\.[^.]+$/, '') || t("modeler.uv.textureName", {n: 1}));
