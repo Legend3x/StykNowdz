@@ -505,6 +505,57 @@ impl Editor {
         Ok(Some((capture, branches)))
     }
 
+    /// `setSpatialLimbsIK(enabled)` (StykNowdz): IK on (unpinned, so nothing moves) or off for every arm and leg of the
+    /// selected 3D figure ([`limb_handles`]) whose IK is not that already, in one gesture. A limb whose chain the engine
+    /// refuses (it shares bones with another) is left as it was; false when no limb changed.
+    pub(crate) fn set_spatial_limbs_ik(&mut self, enabled: &Value) -> Result<bool, EditError> {
+        let Some((_, object)) = self.object()? else { return Ok(false) };
+        let definition = self.figure_value(&object);
+        if definition.is_null() {
+            return Ok(false);
+        }
+        let segments: Vec<Value> = definition.get("segments").and_then(Value::elements).map(|e| e.iter().collect()).unwrap_or_default();
+        let on = enabled.truthy();
+        let targets: Vec<usize> = limb_handles(&segments)
+            .into_iter()
+            .filter(|&i| {
+                let handle = segments[i].get("segment_id").and_then(Value::as_f64).unwrap_or(f64::NAN) as u32;
+                object.path(&["_stykIK", &handle.to_string(), "enabled"]).is_some_and(Value::truthy) != on
+            })
+            .collect();
+        if targets.is_empty() {
+            return Ok(false);
+        }
+        let selected = self.selection.joint;
+        if !self.begin_drag(if on { "Use IK on limbs" } else { "Stop IK on limbs" }, false)? {
+            return Ok(false);
+        }
+        let mut patch = Obj::new();
+        patch.set("enabled", Value::Bool(on));
+        if on {
+            patch.set("pinned", Value::Bool(false));
+        }
+        let patch = Value::object(patch);
+        let (mut changed, mut refused) = (0usize, None);
+        for i in targets {
+            self.selection.joint = i as i64;
+            match self.set_node_ik(&patch) {
+                Ok(true) => changed += 1,
+                Ok(false) => {}
+                Err(error) => {
+                    refused.get_or_insert(error);
+                }
+            }
+        }
+        self.selection.joint = selected;
+        if changed > 0 {
+            self.commit_drag()?;
+            return Ok(true);
+        }
+        self.cancel_drag()?;
+        refused.map_or(Ok(false), Err)
+    }
+
     /// `setSpatialFeetPinned(pinned)`: every foot or ankle of the selected 3D figure with a
     /// controller is planted or released, in one gesture.
     pub(crate) fn set_spatial_feet_pinned(&mut self, pinned: &Value) -> Result<bool, EditError> {
@@ -552,5 +603,70 @@ impl Editor {
                 Err(error)
             }
         }
+    }
+}
+
+/// The limbs IK can drive on a 3D figure (StykNowdz; src/spatial-limbs.mjs `limbHandles` reads them the same way): the
+/// index of each 3D bone whose child 3D bone is named for a hand, wrist, foot or ankle, that is named for none of them
+/// itself (so finger and toe bones are left out) and hangs from another 3D bone: a forearm under an upper arm, a shin
+/// under a thigh. Its controller is keyed by that bone and drives it and its parent.
+pub(crate) fn limb_handles(segments: &[Value]) -> Vec<usize> {
+    let id = |s: &Value| s.get("segment_id").and_then(Value::as_f64);
+    let bone = |s: &Value| s.path(&["_stykRig", "spatial", "origin"]).is_some_and(Value::truthy);
+    let parent = |s: &Value| s.path(&["_stykRig", "spatial", "parent"]).and_then(Value::as_f64);
+    let end = |s: &Value| {
+        s.get("name").and_then(Value::as_str).is_some_and(|name| {
+            let name = name.to_lowercase();
+            ["hand", "wrist", "foot", "ankle"].iter().any(|word| name.contains(word))
+        })
+    };
+    segments
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| {
+            bone(s)
+                && !end(s)
+                && id(s).is_some_and(|handle| segments.iter().any(|child| bone(child) && parent(child) == Some(handle) && end(child)))
+                && parent(s).is_some_and(|up| segments.iter().any(|upper| bone(upper) && id(upper) == Some(up)))
+        })
+        .map(|(i, _)| i)
+        .collect()
+}
+
+
+#[cfg(test)]
+mod limb_tests {
+    use super::limb_handles;
+    use styk_doc::Value;
+
+    /// A 3D bone segment: `[id, parent, name]`.
+    fn bones(list: &[(u32, u32, &str)]) -> Vec<Value> {
+        let text = list
+            .iter()
+            .map(|(id, parent, name)| format!(r#"{{"segment_id":{id},"name":"{name}","_stykRig":{{"spatial":{{"parent":{parent},"origin":[0,0,0],"tip":[0,10,0]}}}}}}"#))
+            .collect::<Vec<_>>()
+            .join(",");
+        styk_doc::json::parse(format!("[{text}]").as_bytes()).unwrap().elements().unwrap().iter().collect()
+    }
+
+    #[test]
+    fn arms_and_legs_are_the_bones_above_a_hand_or_foot_and_fingers_are_not() {
+        let segments = bones(&[
+            (1, 0, "Hips"),
+            (2, 1, "UpperArm.L"),
+            (3, 2, "LowerArm.L"),
+            (4, 3, "Hand.L"),
+            (5, 4, "HandIndex1.L"),
+            (6, 1, "Thigh.R"),
+            (7, 6, "mixamorig:RightLeg"),
+            (8, 7, "RightFoot"),
+            (9, 8, "RightToeBase"),
+            (10, 0, "Wrist"),
+            (11, 0, "Lonely"),
+            (12, 11, "Ankle"),
+        ]);
+        let names: Vec<&str> = limb_handles(&segments).into_iter().map(|i| segments[i].get("name").and_then(Value::as_str).unwrap()).collect();
+        // "Lonely" hangs from no 3D bone, so its ankle has no two-bone limb.
+        assert_eq!(names, ["LowerArm.L", "mixamorig:RightLeg"]);
     }
 }

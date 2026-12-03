@@ -563,6 +563,7 @@ src/skinning.mjs	engine	styk-eval	js	StykNowdz: skinning (DQS, Preserve Volume, 
 src/source-record.mjs	engine	styk-formats::container	removed	Deleted: a Pivot project carries its original in its document (1440 bytes)
 src/spatial-controls.mjs	ui	-	stays	
 src/spatial-gizmo.mjs	ui	-	stays	
+src/spatial-limbs.mjs	ui	-	stays	StykNowdz: which bones of a 3D figure are arms and legs for IK (mirrors styk-edit limb_handles)
 src/spatial-mesh-legacy.mjs	engine	styk-eval::rig	js	Kept: the converter behind scripts/convert-spatial-meshes.mjs (docs/SPATIAL-MESHES.md); the app does not run it on open
 src/spatial-mesh.mjs	engine	styk-eval::spatial	partial	Rust: figure meshes, skinning, view targets and painter-order splitting (styk_eval::spatial); the JavaScript validates what a figure stores of a mesh (validateSpatialMesh)
 src/spatial-projection.mjs	engine	styk-eval::spatial	partial	Rust: perspective projection with near-plane clipping (styk_eval::spatial); unprojection for editing still JS

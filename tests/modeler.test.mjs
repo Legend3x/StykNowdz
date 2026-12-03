@@ -126,6 +126,31 @@ test('a model becomes a valid, posable 3D figure that faces the camera', {skip: 
   assert.ok(armMoved > 50, `the arm moves (${armMoved} points)`); assert.equal(torsoMoved, 0);
 });
 
+test('a model\'s arms and legs get IK in one step, unpinned: nothing moves, and dragging a wrist bends the elbow', {skip: !engineBuilt}, async () => {
+  const {limbHandles, limbsWithoutIK} = await import('../src/spatial-limbs.mjs');
+  const e = importModel(characterModel());
+  assert.deepEqual(limbHandles(e.figure).map(i => e.figure.segments[i].name).sort(), ['LowerArm.L', 'LowerArm.R', 'Shin.L', 'Shin.R']);
+  const segments = () => e.geometry.objects.get(e.selectedSlot).segments, ends = () => segments().map(s => [s.end.x, s.end.y]);
+  const undo = e._undo.length, saved = e.serialize(), drawn = ends();
+  assert.equal(e.setSpatialLimbsIK(true), true);
+  assert.equal(e._undo.length, undo + 1, 'one undo step');
+  for (const i of limbHandles(e.figure)) {
+    const c = e.object._stykIK[e.figure.segments[i].segment_id];
+    assert.equal(c.enabled, true); assert.equal(c.pinned, false); assert.equal(c.chainLength, 2); assert.ok(c.spatialTarget, 'solved in 3D');
+  }
+  ends().forEach(([x, y], i) => assert.ok(Math.hypot(x - drawn[i][0], y - drawn[i][1]) < 1e-6, `joint ${i} stays where it was`));
+  assert.deepEqual(limbsWithoutIK(e.figure, e.object), []);
+  assert.equal(e.setSpatialLimbsIK(true), false, 'nothing left to switch on');
+  // Dragging the left wrist: the forearm's end follows the pointer and the elbow bends.
+  const arm = boneIndex(e, 'LowerArm.L'), upper = boneIndex(e, 'UpperArm.L'), wrist = segments()[arm].end, elbow = segments()[upper].end;
+  e.select(e.selectedUid, arm); e.poseJoint(wrist.x + 15, wrist.y - 25);
+  const now = segments()[arm].end;
+  assert.ok(Math.hypot(now.x - wrist.x - 15, now.y - wrist.y + 25) < 3, `the wrist goes where it is dragged (${now.x - wrist.x}, ${now.y - wrist.y})`);
+  assert.ok(Math.hypot(segments()[upper].end.x - elbow.x, segments()[upper].end.y - elbow.y) > 1, 'the elbow bends');
+  e.undo(); e.undo(); assert.deepEqual(e.serialize(), saved);
+  assert.equal(e.setSpatialLimbsIK(false), false, 'none on: nothing to switch off');
+});
+
 test('toon look: ink outlines are inverted hulls on the part skin, and shadows follow a light fixed to the viewer', {skip: !engineBuilt}, async () => {
   const {outlineHull, vertexNormals} = await import('../src/modeler/toon.mjs');
   const {toonLight, shadowColor} = await import('../src/toon-shading.mjs');

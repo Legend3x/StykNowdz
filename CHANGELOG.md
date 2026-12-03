@@ -10,6 +10,7 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 - Paint 3D Nowdz textures in any painting program: the UV editor's Texture menu saves a texture or its UV layout as an image, and Replace image brings your painting back.
 - Overlay textures show the model's own colours through their clear parts, so a few painted marks sit on top of the colours instead of cutting holes. New clear texture starts one.
+- 3D Nowdz models come into your animation with IK on their arms and legs, so dragging a hand or foot moves the whole limb. For figures added before, use IK on arms and legs in the 3D rig panel.
 
 ## [1.7.0]
 

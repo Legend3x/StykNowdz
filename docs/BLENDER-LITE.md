@@ -868,6 +868,10 @@ purity, rollback and a run of random edits validated after every step.
   fanned from its first corner, and mirrored twins could split along opposite
   diagonals, bending one side of a texture differently.)
 - Without a skeleton, the whole model follows one Body bone.
+- A new figure's arms and legs start with IK on, unpinned (`setSpatialLimbsIK`,
+  docs/RIG-CONSTRAINTS.md): bones named like Hand, Wrist, Foot or Ankle mark
+  them, as the Humanoid skeleton and most imported rigs name them. Update
+  figure keeps each placed figure's IK, which belongs to its poses.
 - The model rides along as `_styk.modelSource`. **Edit 3D model** reopens it;
   **Update figure** rebuilds the definition reusing each joint's ID by name, so
   `Editor.replaceFigureDefinition` keeps the figure's poses in every frame, as

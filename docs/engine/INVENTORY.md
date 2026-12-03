@@ -644,6 +644,7 @@ Interface: stays in JS.
 | `src/simple-timeline.mjs` |  | removed | deleted: an alias of sheet-filmstrip.mjs that only tests imported (149 bytes) |
 | `src/spatial-controls.mjs` |  | stays |  |
 | `src/spatial-gizmo.mjs` |  | stays |  |
+| `src/spatial-limbs.mjs` |  | stays | StykNowdz: which bones of a 3D figure are arms and legs for IK (mirrors styk-edit limb_handles) |
 | `src/sprite-placement-dialog.mjs` |  | stays |  |
 | `src/studio-shell.mjs` |  | stays |  |
 | `src/text-dialog.mjs` |  | stays |  |

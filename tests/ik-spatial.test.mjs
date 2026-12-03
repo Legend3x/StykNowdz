@@ -291,3 +291,14 @@ test('after a depth push, a plain foot drag continues from the foot instead of j
  e.poseJoint(start.x+15,start.y+30,{pixel:1});near(leg(e,upper,lower).ankle.x,pushed.ankle.x+15,1e-3);near(leg(e,upper,lower).ankle.y,pushed.ankle.y-10,1e-3);
  e.cancelDrag();
 });
+
+import {limbHandles,limbsWithoutIK} from '../src/spatial-limbs.mjs';
+test('arms and legs are the 3D bones above a hand or foot, as the engine reads them; fingers and toes are not',()=>{
+ const bone=(segment_id,parent,name)=>({segment_id,name,_stykRig:{spatial:{parent,origin:[0,0,0],tip:[0,10,0]}}});
+ // The same bones as styk-edit ik_settings.rs `arms_and_legs_are_the_bones_above_a_hand_or_foot_and_fingers_are_not`.
+ const figure={segments:[bone(1,0,'Hips'),bone(2,1,'UpperArm.L'),bone(3,2,'LowerArm.L'),bone(4,3,'Hand.L'),bone(5,4,'HandIndex1.L'),bone(6,1,'Thigh.R'),
+  bone(7,6,'mixamorig:RightLeg'),bone(8,7,'RightFoot'),bone(9,8,'RightToeBase'),bone(10,0,'Wrist'),bone(11,0,'Lonely'),bone(12,11,'Ankle'),{segment_id:13,parent_id:3,name:'Hand.L turn'}]};
+ assert.deepEqual(limbHandles(figure).map(i=>figure.segments[i].name),['LowerArm.L','mixamorig:RightLeg']);
+ assert.deepEqual(limbsWithoutIK(figure,{_stykIK:{3:{enabled:true}}}).map(i=>figure.segments[i].name),['mixamorig:RightLeg']);
+ assert.deepEqual(limbHandles({segments:[]}),[]);
+});

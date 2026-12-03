@@ -7,6 +7,7 @@ import {messageTuple} from './localization-bindings.mjs';
 import {encodeDrawingPNG, decodeDrawingPNGBytes} from './drawing-png.mjs';
 import {pictureTiles} from './drawing-tiles.mjs';
 import {createBlankDocument} from './startup-document.mjs';
+import {limbHandles} from './spatial-limbs.mjs';
 
 /** `app`: the editor and state, the project tabs, the live builder mode and drawing controller (getters), and the
  * app's own actions (status, notify, toast, fail, pause, finishCurrentEdit, syncShell, requestRender, queueUI,
@@ -163,6 +164,8 @@ export function createModelWorkspace(app) {
         } else {
           const {document: incoming, stats} = modelDocument(model);
           app.editor.importFigure({...incoming, figure_types: incoming.figure_types.map(withReferences)});
+          // Its arms and legs start with IK on (unpinned, so nothing moves): drag a hand or foot and the limb follows.
+          if (limbHandles(app.editor.figure).length) app.editor.setSpatialLimbsIK(true);
           const params = {name: incoming.figure_types[0].name, bones: stats.bones, triangles: stats.triangles};
           notify(interfaceText("modeler.modelAdded", params), "modeler.modelAdded", params);
         }

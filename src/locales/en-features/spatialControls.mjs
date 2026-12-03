@@ -105,6 +105,8 @@ export default Object.freeze({
   "spatialControls.rotateALimbToReleaseItsPinIts": "Rotate a limb to release its pin; its hand or foot follows. Torso turns keep planted targets; Rotate figure carries the whole pose.",
   "spatialControls.releaseFeet": "Release feet",
   "spatialControls.plantBothFeet": "Plant both feet",
+  "spatialControls.limbsIk": "IK on arms and legs",
+  "spatialControls.limbsIkHint": "Switch on IK for every arm and leg, so dragging a hand or foot moves the whole limb. Nothing moves until you drag.",
   "spatialControls.joint": "Joint",
   "spatialControls.shape": "Shape",
   "spatialControls.assignHoldToPose3dPartsInDepth": "Assign “Hold to pose 3D parts in depth” in Keyboard shortcuts to move parts toward or away from you.",

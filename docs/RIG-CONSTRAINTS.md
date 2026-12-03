@@ -149,6 +149,15 @@ trackball and an outer view ring; Shift gives finer movement. Whole body, limb,
 torso and belt-tie shortcuts select native joints. Each drag is one undo step;
 Escape cancels it.
 
+**IK on arms and legs** (Body section, shown while a limb has IK off; engine
+`setSpatialLimbsIK`) switches IK on, unpinned, for every arm and leg in one
+undo step, so nothing moves until a hand or foot is dragged. A limb is a 3D bone
+whose child bone is named for a hand, wrist, foot or ankle, that is named for
+none of them itself and hangs from another 3D bone (styk-edit `limb_handles`,
+src/spatial-limbs.mjs `limbHandles`): the forearm under the upper arm, the shin
+under the thigh, chain length 2. Finger and toe bones are left out. A 3D Nowdz
+model added to an animation gets it at once (src/model-workspace.mjs).
+
 Each hand and foot has an **IK** switch in the rig panel. With IK off the limb
 is posed joint by joint: dragging the hand or foot turns only the forearm or
 shin, flat on screen. Switching IK back on captures the current pose without pinning it.
