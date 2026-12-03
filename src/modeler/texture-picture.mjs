@@ -69,7 +69,8 @@ export function overlayKey(model, tex) {
 }
 
 /** An overlay texture as the stage shows it: its faces' colours at their UVs, the picture (`image`, any drawable the size
- * of the texture or scaled to it) over them by its opacity. A canvas the texture's size. */
+ * of the texture or scaled to it) over them, its clear and see-through pixels letting them show. A canvas the texture's
+ * size. */
 export function overlayPicture(model, tex, image) {
   const canvas = canvasOf(tex.width, tex.height), g = canvas.getContext('2d');
   paintFaceColours(g, tex.width, tex.height, model.palette ?? [], facesWearing(model, tex.id));
