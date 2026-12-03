@@ -49,7 +49,7 @@ export const SESSION_COMMANDS = Object.freeze([
   'setConnectorPosition', 'setFPS', 'setFaceValues', 'setFigureColor', 'setFrameDuration', 'setLayerColor', 'setLayerLocked', 'setLayerParallax',
   'setLayerVisible', 'setMotionPathFalloff', 'setMovieclipDrawing', 'setMovieclipPlayback', 'setNodeIK', 'setOrigin', 'setPartSquash',
   'setPolygonOpacity', 'setPoseChoice', 'setPoseProperty', 'setRigBehavior', 'setSceneBackground', 'setSceneColor', 'setSecondaryAngleReference',
-  'setSegmentValues', 'setShapeOptions', 'setSpatialCamera', 'setSpatialFeetPinned', 'setSpatialIKTarget', 'setSpatialLimbsIK', 'setSpatialMotion', 'setSpatialPose',
+  'setSegmentValues', 'setShapeOptions', 'setSpatialCamera', 'setSpatialFeetPinned', 'setSpatialIKTarget', 'setSpatialLimbsIK', 'setSpatialLimbsStretch', 'setSpatialMotion', 'setSpatialPose',
   'setSpatialProportions', 'setSquash', 'setTrapezoidRounding', 'setVfxClip', 'setVfxClipEasing', 'setVfxClipParameter', 'setVfxClipParameters',
   'setVfxParameter', 'setVfxScope', 'sheetAppendFrame', 'sheetClearFrames', 'sheetClearKeys', 'sheetCopyFrames', 'sheetDuplicateFrameAfter',
   'sheetInsertFrames', 'sheetInsertKey', 'sheetMoveFrames', 'sheetPasteFrames', 'sheetRemoveFrames', 'sheetSetDuration', 'sheetSetEasing',

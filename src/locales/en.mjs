@@ -5962,6 +5962,8 @@ const messages = {
   "spatialControls.plantBothFeet": "Plant both feet",
   "spatialControls.limbsIk": "IK on arms and legs",
   "spatialControls.limbsIkHint": "Switch on IK for every arm and leg, so dragging a hand or foot moves the whole limb. Nothing moves until you drag.",
+  "spatialControls.limbsStretch": "Stretchy arms and legs",
+  "spatialControls.limbsStretchHint": "Drag a hand or foot past its reach and the arm or leg stretches to follow, then springs back to its length.",
   "spatialControls.joint": "Joint",
   "spatialControls.shape": "Shape",
   "spatialControls.assignHoldToPose3dPartsInDepth": "Assign “Hold to pose 3D parts in depth” in Keyboard shortcuts to move parts toward or away from you.",

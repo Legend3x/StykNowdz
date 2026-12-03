@@ -292,7 +292,7 @@ test('after a depth push, a plain foot drag continues from the foot instead of j
  e.cancelDrag();
 });
 
-import {limbHandles,limbsWithoutIK} from '../src/spatial-limbs.mjs';
+import {limbHandles,limbsWithoutIK,limbsStretchy} from '../src/spatial-limbs.mjs';
 test('arms and legs are the 3D bones above a hand or foot, as the engine reads them; fingers and toes are not',()=>{
  const bone=(segment_id,parent,name)=>({segment_id,name,_stykRig:{spatial:{parent,origin:[0,0,0],tip:[0,10,0]}}});
  // The same bones as styk-edit ik_settings.rs `arms_and_legs_are_the_bones_above_a_hand_or_foot_and_fingers_are_not`.
@@ -301,4 +301,8 @@ test('arms and legs are the 3D bones above a hand or foot, as the engine reads t
  assert.deepEqual(limbHandles(figure).map(i=>figure.segments[i].name),['LowerArm.L','mixamorig:RightLeg']);
  assert.deepEqual(limbsWithoutIK(figure,{_stykIK:{3:{enabled:true}}}).map(i=>figure.segments[i].name),['mixamorig:RightLeg']);
  assert.deepEqual(limbHandles({segments:[]}),[]);
+ assert.equal(limbsStretchy(figure,{_stykIK:{3:{enabled:true,allowStretch:true},7:{enabled:true,allowStretch:true}}}),true);
+ assert.equal(limbsStretchy(figure,{_stykIK:{3:{enabled:true,allowStretch:true},7:{enabled:false,allowStretch:true}}}),false,'stretching is IK\'s');
+ assert.equal(limbsStretchy(figure,{_stykIK:{3:{enabled:true,allowStretch:true}}}),false,'every limb');
+ assert.equal(limbsStretchy({segments:[]},{}),false,'a figure without limbs');
 });

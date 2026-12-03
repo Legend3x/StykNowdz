@@ -33046,6 +33046,18 @@
     ],
     "context": "rig(`${shortcuts}${trunk?`<div class=\"spatial-trunk\" role=\"group\" aria-label=\"Torso controls\" data-i18n-aria-label=\"spatialControls.torsoControls\">${trunk}</div"
   },
+  "spatialControls.limbsStretch": {
+    "locations": [
+      "src/spatial-controls.mjs:91"
+    ],
+    "context": "rig(`${shortcuts}${trunk?`<div class=\"spatial-trunk\" role=\"group\" aria-label=\"Torso controls\" data-i18n-aria-label=\"spatialControls.torsoControls\">${trunk}</div"
+  },
+  "spatialControls.limbsStretchHint": {
+    "locations": [
+      "src/spatial-controls.mjs:91"
+    ],
+    "context": "rig(`${shortcuts}${trunk?`<div class=\"spatial-trunk\" role=\"group\" aria-label=\"Torso controls\" data-i18n-aria-label=\"spatialControls.torsoControls\">${trunk}</div"
+  },
   "spatialControls.mechanism": {
     "locations": [
       "src/spatial-controls.mjs:97"

@@ -1106,6 +1106,7 @@ impl Editor {
             "rotateIKTarget" => self.rotate_ik_target(number(0)).map(Value::Bool),
             "setSpatialFeetPinned" => self.set_spatial_feet_pinned(&arg(0)).map(Value::Bool),
             "setSpatialLimbsIK" => self.set_spatial_limbs_ik(&arg(0)).map(Value::Bool),
+            "setSpatialLimbsStretch" => self.set_spatial_limbs_stretch(&arg(0)).map(Value::Bool),
             "setNodeIK" => self.set_node_ik(&arg(0)).map(Value::Bool),
             "setPoseChoice" => self.set_pose_choice(&arg(0), number(1)).map(Value::Bool),
             "resetSpatialPose" => self.reset_spatial_pose(arg(0).truthy()).map(Value::Bool),

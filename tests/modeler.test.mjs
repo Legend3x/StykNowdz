@@ -151,26 +151,41 @@ test('a model\'s arms and legs get IK in one step, unpinned: nothing moves, and 
   assert.equal(e.setSpatialLimbsIK(false), false, 'none on: nothing to switch off');
 });
 
-test('a model\'s arm with Stretch follows a hand dragged past its reach, and springs back to its length', {skip: !engineBuilt}, () => {
+test('Stretchy arms and legs: a model\'s arm follows a hand dragged past its reach and springs back, in one undo step', {skip: !engineBuilt}, async () => {
+  const {limbHandles, limbsStretchy} = await import('../src/spatial-limbs.mjs');
   const e = importModel(characterModel());
-  e.setSpatialLimbsIK(true);
-  const segments = () => e.geometry.objects.get(e.selectedSlot).segments;
+  const segments = () => e.geometry.objects.get(e.selectedSlot).segments, ends = () => segments().map(s => [s.end.x, s.end.y]);
+  const controllers = () => limbHandles(e.figure).map(i => e.object._stykIK?.[e.figure.segments[i].segment_id]);
   const arm = boneIndex(e, 'LowerArm.L'), upper = boneIndex(e, 'UpperArm.L');
-  const shoulder = segments()[upper].start, wrist = segments()[arm].end, saved = e.serialize();
+  const shoulder = segments()[upper].start, wrist = segments()[arm].end, saved = e.serialize(), drawn = ends(), undo = e._undo.length;
   // Three times as far from the shoulder as the wrist is, straight out along the arm.
   const far = {x: shoulder.x + (wrist.x - shoulder.x) * 3, y: shoulder.y + (wrist.y - shoulder.y) * 3};
   const off = () => Math.hypot(segments()[arm].end.x - far.x, segments()[arm].end.y - far.y);
-  e.select(e.selectedUid, arm);
-  e.beginDrag(); e.poseJoint(far.x, far.y);
-  assert.ok(off() > 20, `without Stretch the arm stops at its length (${off().toFixed(1)} short)`);
-  e.cancelDrag();
-  e.setNodeIK({allowStretch: true});
-  e.beginDrag(); e.poseJoint(far.x, far.y);
-  assert.ok(off() < 3, `with Stretch the wrist reaches the pointer (${off().toFixed(1)} off)`);
-  for (const i of [upper, arm]) assert.ok(segments()[i].spatialFrame.stretch > 2, `bone ${segments()[i].seg.name} stretched (${segments()[i].spatialFrame.stretch})`);
+  const drag = () => { e.select(e.selectedUid, arm); e.beginDrag(); e.poseJoint(far.x, far.y); };
+  // Switched on from no IK at all: the limbs get IK, unpinned, and nothing moves.
+  assert.equal(limbsStretchy(e.figure, e.object), false);
+  assert.equal(e.setSpatialLimbsStretch(true), true);
+  assert.equal(e._undo.length, undo + 1, 'one undo step');
+  for (const c of controllers()) { assert.equal(c.enabled, true); assert.equal(c.pinned, false); assert.equal(c.allowStretch, true); }
+  assert.equal(limbsStretchy(e.figure, e.object), true);
+  ends().forEach(([x, y], i) => assert.ok(Math.hypot(x - drawn[i][0], y - drawn[i][1]) < 1e-6, `joint ${i} stays where it was`));
+  assert.equal(e.setSpatialLimbsStretch(true), false, 'every limb stretches already');
+  drag();
+  assert.ok(off() < 3, `the wrist reaches the pointer (${off().toFixed(1)} off)`);
+  for (const i of [upper, arm]) assert.ok(segments()[i].spatialFrame.stretch > 2, `${segments()[i].seg.name} stretched (${segments()[i].spatialFrame.stretch})`);
   e.poseJoint(wrist.x, wrist.y);
-  for (const i of [upper, arm]) assert.ok(Math.abs(segments()[i].spatialFrame.stretch - 1) < 1e-6, `bone ${segments()[i].seg.name} back to its length (${segments()[i].spatialFrame.stretch})`);
-  e.commitDrag();
+  for (const i of [upper, arm]) assert.ok(Math.abs(segments()[i].spatialFrame.stretch - 1) < 1e-6, `${segments()[i].seg.name} back to its length (${segments()[i].spatialFrame.stretch})`);
+  e.cancelDrag();
+  // Switched off: IK stays on, and the arm stops at its length.
+  e.select(e.selectedUid, -1);
+  assert.equal(e.setSpatialLimbsStretch(false), true);
+  for (const c of controllers()) { assert.equal(c.enabled, true); assert.equal(c.allowStretch, false); }
+  assert.equal(limbsStretchy(e.figure, e.object), false);
+  drag();
+  assert.ok(off() > 20, `without stretch the arm stops at its length (${off().toFixed(1)} short)`);
+  e.cancelDrag();
+  e.undo(); assert.equal(limbsStretchy(e.figure, e.object), true, 'undo brings stretch back');
+  e.redo(); assert.equal(limbsStretchy(e.figure, e.object), false, 'redo takes it away');
   e.undo(); e.undo(); assert.deepEqual(e.serialize(), saved);
 });
 

@@ -158,6 +158,15 @@ src/spatial-limbs.mjs `limbHandles`): the forearm under the upper arm, the shin
 under the thigh, chain length 2. Finger and toe bones are left out. A 3D Nowdz
 model added to an animation gets it at once (src/model-workspace.mjs).
 
+**Stretchy arms and legs** (Body section switch, shown for a figure with limbs;
+engine `setSpatialLimbsStretch`) turns each limb's **Stretch** on or off in one
+undo step, giving IK (unpinned) to a limb without it, since stretching is
+IK's. A hand or foot dragged past the limb's reach then pulls both bones
+longer to follow, and the limb springs back to its length as it comes back
+within reach: the stretch is worked out from the target each time, and the
+figure's stored lengths never change. Switching it off leaves IK on. The switch
+is on when every limb has IK and Stretch (src/spatial-limbs.mjs `limbsStretchy`).
+
 Each hand and foot has an **IK** switch in the rig panel. With IK off the limb
 is posed joint by joint: dragging the hand or foot turns only the forearm or
 shin, flat on screen. Switching IK back on captures the current pose without pinning it.

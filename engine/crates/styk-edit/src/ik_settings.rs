@@ -509,35 +509,67 @@ impl Editor {
     /// selected 3D figure ([`limb_handles`]) whose IK is not that already, in one gesture. A limb whose chain the engine
     /// refuses (it shares bones with another) is left as it was; false when no limb changed.
     pub(crate) fn set_spatial_limbs_ik(&mut self, enabled: &Value) -> Result<bool, EditError> {
+        let on = enabled.truthy();
+        self.patch_limbs(if on { "Use IK on limbs" } else { "Stop IK on limbs" }, |controller| {
+            if truthy(controller, "enabled") == on {
+                return None;
+            }
+            let mut patch = Obj::new();
+            patch.set("enabled", Value::Bool(on));
+            if on {
+                patch.set("pinned", Value::Bool(false));
+            }
+            Some(Value::object(patch))
+        })
+    }
+
+    /// `setSpatialLimbsStretch(stretch)` (StykNowdz): every arm and leg of the selected 3D figure stretches to follow a
+    /// hand or foot dragged past its reach, and springs back to its length after, or stops doing so, in one gesture. A
+    /// limb without IK gets it (unpinned, so nothing moves): stretching is IK's. False when no limb changed.
+    pub(crate) fn set_spatial_limbs_stretch(&mut self, stretch: &Value) -> Result<bool, EditError> {
+        let on = stretch.truthy();
+        self.patch_limbs(if on { "Stretchy limbs" } else { "Stop stretchy limbs" }, |controller| {
+            let ik = truthy(controller, "enabled");
+            if truthy(controller, "allowStretch") == on && (ik || !on) {
+                return None;
+            }
+            let mut patch = Obj::new();
+            patch.set("allowStretch", Value::Bool(on));
+            if on && !ik {
+                patch.set("enabled", Value::Bool(true));
+                patch.set("pinned", Value::Bool(false));
+            }
+            Some(Value::object(patch))
+        })
+    }
+
+    /// `patch` (its controller record, Null without one, to the `setNodeIK` patch it takes, or `None`) over every arm and
+    /// leg of the selected 3D figure ([`limb_handles`]), in one gesture called `label`. A limb whose chain the engine
+    /// refuses (it shares bones with another) is left as it was; false when no limb changed.
+    fn patch_limbs(&mut self, label: &str, patch: impl Fn(&Value) -> Option<Value>) -> Result<bool, EditError> {
         let Some((_, object)) = self.object()? else { return Ok(false) };
         let definition = self.figure_value(&object);
         if definition.is_null() {
             return Ok(false);
         }
         let segments: Vec<Value> = definition.get("segments").and_then(Value::elements).map(|e| e.iter().collect()).unwrap_or_default();
-        let on = enabled.truthy();
-        let targets: Vec<usize> = limb_handles(&segments)
+        let targets: Vec<(usize, Value)> = limb_handles(&segments)
             .into_iter()
-            .filter(|&i| {
+            .filter_map(|i| {
                 let handle = segments[i].get("segment_id").and_then(Value::as_f64).unwrap_or(f64::NAN) as u32;
-                object.path(&["_stykIK", &handle.to_string(), "enabled"]).is_some_and(Value::truthy) != on
+                let controller = object.path(&["_stykIK", &handle.to_string()]).cloned().unwrap_or(Value::Null);
+                patch(&controller).map(|patch| (i, patch))
             })
             .collect();
         if targets.is_empty() {
             return Ok(false);
         }
         let selected = self.selection.joint;
-        if !self.begin_drag(if on { "Use IK on limbs" } else { "Stop IK on limbs" }, false)? {
+        if !self.begin_drag(label, false)? {
             return Ok(false);
         }
-        let mut patch = Obj::new();
-        patch.set("enabled", Value::Bool(on));
-        if on {
-            patch.set("pinned", Value::Bool(false));
-        }
-        let patch = Value::object(patch);
         let (mut changed, mut refused) = (0usize, None);
-        for i in targets {
+        for (i, patch) in targets {
             self.selection.joint = i as i64;
             match self.set_node_ik(&patch) {
                 Ok(true) => changed += 1,
