@@ -30,16 +30,18 @@ try{
  await page.locator('[data-setting="outlineHandles"]').uncheck();await page.locator('[data-setting="showCamera"]').check();await page.locator('[data-setting="handleSize"]').fill('8');
  check('Canvas controls update settings and preview',await page.evaluate(()=>!styk.state.settings.outlineHandles&&styk.state.settings.showCamera&&styk.state.settings.handleSize===8)&&await page.locator('[data-handle-value]').textContent()==='8px');
  await screenshot('canvas');
- await page.getByRole('tab',{name:'Feedback',exact:true}).click();check('Feedback offers a tile per report type and the private inbox',await page.locator('.settings-feedback-tile[data-settings-feedback]').count()===3&&await page.locator('[data-settings-feedback="inbox"]').isVisible());
+ await page.getByRole('tab',{name:'Feedback',exact:true}).click();check('Feedback offers a tile per report type and My reports',await page.locator('.settings-feedback-tile[data-settings-feedback]').count()===3&&await page.locator('[data-settings-feedback="inbox"]').isVisible());
  await screenshot('feedback');
- for(const category of ['bug','idea','other']){
+ // Reports open GitHub pages: the test keeps them from reaching a browser.
+ await page.evaluate(()=>{window.openedUrls=[];window.open=url=>{openedUrls.push(url);return null;};});
+ for(const category of ['bug','other']){
   await page.locator(`[data-settings-feedback="${category}"]`).click();
-  check(`Feedback opens ${category} category`,await page.locator('.styk-feedback select[name="category"]').inputValue()===category);
-  await page.getByRole('button',{name:'Close feedback',exact:true}).click();await page.evaluate(()=>styk.settingsUI.open('feedback'));
+  check(`${category} opens Report a bug with the details filled in`,await page.locator('.bug-report[open] .bug-report-details').textContent().then(text=>/^Version: /.test(text)));
+  await page.locator('.bug-report[open] [data-open]').click();await page.evaluate(()=>styk.settingsUI.open('feedback'));
  }
- await page.locator('[data-settings-feedback="inbox"]').click();
- check('My reports opens the private inbox list',await page.locator('.styk-feedback[open] .support-center[data-view="inbox"]').isVisible());
- await page.getByRole('button',{name:'Close feedback',exact:true}).click();await page.evaluate(()=>styk.settingsUI.open('feedback'));
+ await page.locator('[data-settings-feedback="idea"]').click();await page.evaluate(()=>styk.settingsUI.open('feedback'));
+ await page.locator('[data-settings-feedback="inbox"]').click();await page.evaluate(()=>styk.settingsUI.open('feedback'));
+ check('Reports open the bug form, ideas the feature form, My reports your issues',await page.evaluate(()=>openedUrls.map(url=>new URL(url).searchParams.get('template')??new URL(url).searchParams.get('q')).join('|')==='bug_report.yml|bug_report.yml|feature_request.yml|is:issue author:@me'));
  check('Donate action is available outside the tablist',await page.locator('.styk-settings-actions [data-settings-donate]').isVisible()&&await page.locator('[role="tablist"] [data-settings-donate]').count()===0);
  await page.evaluate(()=>{window.donationCalls=0;styk.settingsUI.onDonate=()=>{donationCalls++};});await page.locator('[data-settings-donate]').click();check('Donate invokes its callback once',await page.evaluate(()=>donationCalls===1));
  await page.evaluate(()=>{styk.settingsUI.commit({theme:'dark',uiScale:150});});

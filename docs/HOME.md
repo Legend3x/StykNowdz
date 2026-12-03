@@ -93,7 +93,7 @@ Open a file.
 ## Learn and Help
 
 Learn shows the tutorials (`docs/TUTORIALS.md`) with what is done (`tutorialsDone`) and the next one to take.
-Help links Keyboard shortcuts, Search commands and, on the desktop, What's new and Send feedback.
+Help links Keyboard shortcuts, Search commands and, on the desktop, What's new and Send feedback (a StykNowdz GitHub issue, `src/bug-report.mjs`).
 
 ## Checks
 

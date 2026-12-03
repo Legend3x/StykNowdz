@@ -45,6 +45,19 @@
   .styk-feedback-body { min-inline-size: 0; overflow: auto; overscroll-behavior: contain; padding: var(--space-6) var(--space-8) var(--space-8); scrollbar-gutter: stable; }
   .styk-feedback-loading { margin: 0; padding: var(--space-10) 0; text-align: center; color: var(--text-3); }
 
+  /* ---- Report a bug (src/bug-report.mjs): the shell, sized to its content ---- */
+  .styk-feedback.bug-report { inline-size: min(560px, calc(100vw - 32px)); block-size: auto; max-block-size: calc(100dvh - 32px); }
+  .bug-report .styk-feedback-body { display: grid; gap: var(--space-3); padding: var(--space-5); }
+  .bug-report h3 { margin: 0; font: var(--type-small-strong); color: var(--text-3); }
+  .bug-report-details {
+    margin: 0; padding: var(--space-3); max-block-size: 180px; overflow: auto;
+    border-radius: var(--radius-lg); background: var(--surface-sunken); color: var(--text-2);
+    font: var(--type-small); font-family: var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  .bug-report-clips { display: grid; gap: var(--space-1); padding: var(--space-3); border: 1px solid var(--line-1); border-radius: var(--radius-lg); }
+  .bug-report-clips p { margin: 0; font: var(--type-small); color: var(--text-2); }
+  .bug-report-actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
+
   /* ---- The shared center, on the editor's tokens ---- */
   .styk-feedback .support-center {
     --sc-bg: var(--surface); --sc-panel: var(--surface-raised); --sc-input: var(--surface-sunken);

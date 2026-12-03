@@ -30,6 +30,17 @@ import {kitText} from './ui-strings.mjs';
 
 export const MESSAGE_PRIORITY = Object.freeze({hint: 0, toast: 1, update: 2, mode: 3, recovery: 4, error: 5});
 
+/** The last errors and warnings any message slot showed, oldest first, for a bug report (src/bug-report.mjs). */
+const problems = [];
+export const RECENT_PROBLEMS = 5;
+export const recentProblems = () => problems.map(problem => ({...problem}));
+export function noteProblem(tone, text) {
+  const line = String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  if (!line || problems.at(-1)?.text === line) return;
+  problems.push({tone, text: line});
+  if (problems.length > RECENT_PROBLEMS) problems.shift();
+}
+
 /**
  * The slot's queue. push(message) returns {show, displaced, duplicate,
  * dropped}; next() moves the best waiting message into the slot. Messages are
@@ -366,6 +377,7 @@ export function createToasts({host = null, overlays = null, icon = null, area = 
       progress: null, timer: 0, remaining: null,
     };
     record.key = key ?? `${tone}|${titleKey ?? record.title}|${messageKey ?? record.message}|${JSON.stringify(messageParams)}`;
+    if (tone === 'error' || tone === 'warning') noteProblem(tone, [record.title, record.message].filter(Boolean).join(': '));
     record.dismissible = dismissible ?? (record.timeout === 0 && !task);
     record.persistent = record.timeout === 0;
     const outcome = queue.push(record);

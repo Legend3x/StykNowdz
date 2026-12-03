@@ -143,17 +143,11 @@ const STATES = [
   {name: 'settings', touch: true, enter: steps(page => page.evaluate(() => window.styk.settingsUI.open('interface')), waitFor('.styk-settings[open]'))},
   {name: 'export-dialog', enter: steps(click('.titlebar [data-action="export"]'), waitFor('#export-dialog[open]'))},
   {name: 'text-dialog', enter: steps(page => page.evaluate(() => { void window.styk.actions['add-text'](); }), waitFor('dialog[open]'))},
-  // The desktop feedback shell and its lazily loaded support styles, through a
-  // mock bridge whose empty private inbox shows the new report form.
+  // Report a bug, through a mock bridge.
   {name: 'feedback', enter: steps(page => page.evaluate(async () => {
     const {FeedbackUI} = await import('/src/feedback-ui.mjs');
-    const ok = value => ({ok: true, value});
-    await new FeedbackUI({
-      getSupportContext: async () => ({inboxId: 'snapshot', source: 'desktop', version: '1.0.0', platform: 'win32', drafts: {}, lastThread: ''}),
-      supportRequest: async ({path}) => ok(path === '/config' ? {attachments: true, paused: false} : path.startsWith('/threads?') ? {threads: [], nextCursor: null} : {}),
-      saveSupportState: async () => {},
-    }).open();
-  }), waitFor('.styk-feedback[open] form'))},
+    await new FeedbackUI({getSupportContext: async () => ({version: '1.0.0', platform: 'win32'})}, {openUrl: () => {}}).open();
+  }), waitFor('.bug-report[open]'))},
 ];
 
 const report = {label, url, commit: git('rev-parse', 'HEAD'), uncommittedFiles: git('status', '--porcelain', '--', 'index.html', 'src').split('\n').filter(Boolean).length,

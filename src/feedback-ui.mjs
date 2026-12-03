@@ -1,2 +1,2 @@
-// All feedback entry points use the shared private support center.
-export { SupportDesktopUI as FeedbackUI } from './support-desktop-ui.mjs';
+// Every feedback entry point (Help menu, Settings → Feedback, the home screen) opens a StykNowdz GitHub issue.
+export { BugReportUI as FeedbackUI } from './bug-report.mjs';

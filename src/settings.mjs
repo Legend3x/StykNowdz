@@ -682,7 +682,7 @@ export class EditorSettings {
         ['idea', 'lightbulb', 'time'],
         ['other', 'message', 'select'],
       ].map(([category, symbol, tint]) => `<button type="button" class="settings-feedback-tile" data-settings-feedback="${category}" data-tint="${tint}"><span class="settings-feedback-art"><span class="settings-feedback-icon">${icon(symbol)}</span></span><span class="settings-feedback-body"><strong ${messageAttributes('settings.feedback.' + category, {})}>${escape(say('settings.feedback.' + category))}</strong><small ${messageAttributes(interfaceText("settings.settingsFeedbackNote", {category: category}), {})}>${escape(say(interfaceText("settings.settingsFeedbackNote", {category: category})))}</small><span class="settings-feedback-go">${escape(say("settings.feedback.start"))}${icon('chevronRight')}</span></span></button>`).join('')}</div>`
-        + `<div class="styk-settings-card settings-feedback-private"><span class="settings-feedback-lock">${icon('lock')}</span>${this.text(say("settings.feedback.private"), say("settings.feedback.privateNote"))}<button type="button" class="ui-button" data-size="sm" data-settings-feedback="inbox" ${messageAttributes("settings.feedback.myReports", {})}>${escape(say("settings.feedback.myReports"))}</button></div>`;
+        + `<div class="styk-settings-card settings-feedback-private"><span class="settings-feedback-lock">${icon('globe')}</span>${this.text(say("settings.feedback.private"), say("settings.feedback.privateNote"))}<button type="button" class="ui-button" data-size="sm" data-settings-feedback="inbox" ${messageAttributes("settings.feedback.myReports", {})}>${escape(say("settings.feedback.myReports"))}</button></div>`;
     return "";
   }
   /**

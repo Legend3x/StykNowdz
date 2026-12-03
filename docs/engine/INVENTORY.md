@@ -727,6 +727,7 @@ Telemetry, support, updates: stays in JS.
 
 | Module | Rust owner | Status | Notes |
 | --- | --- | --- | --- |
+| `src/bug-report.mjs` |  | stays | support, updates |
 | `src/feedback-ui.mjs` |  | stays | support, updates |
 | `src/privacy-settings.mjs` |  | stays | statistics |
 | `src/release-notes.mjs` |  | stays | support, updates |

@@ -101,6 +101,7 @@ src/audio-worker.mjs	platform	styk-export::audio	js	Web Audio preview
 src/background-dialog.mjs	ui	-	stays	
 src/base64.mjs	engine	styk-formats::container	ported	Rust: styk-doc JSON base64
 src/browser-recovery.mjs	platform	-	stays	file, storage and network services
+src/bug-report.mjs	app	-	stays	support, updates
 src/builder-aids.mjs	ui	-	stays	
 src/builder-appearance.mjs	engine	styk-edit	partial	Rust: pasting runs updateBuilderSegmentStyle (styk-edit/src/builder.rs); copying reads the figure on show (a view)
 src/builder-construction.mjs	engine	styk-eval::picking	partial	Rust: native gesture-local ConstructionIndex, segment picking and exact snap priority/latch; app query preparation, actual-shown order and overlay still JS

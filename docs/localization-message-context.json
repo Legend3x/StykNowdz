@@ -2919,6 +2919,61 @@
     ],
     "context": "localizedMarkup(this.$(\"background-library\"), `<option value=\"0\" data-i18n=\"backgroundDialog.white\">${messageHTML(\"backgroundDialog.white\", {})}</option>` +"
   },
+  "bugReport.cancel": {
+    "locations": [
+      "src/bug-report.mjs:69"
+    ],
+    "context": "+ `<footer class=\"bug-report-actions\"><button type=\"button\" class=\"ui-button\" data-close data-i18n=\"bugReport.cancel\">${messageHTML(\"bugReport.cancel\", {})}</bu"
+  },
+  "bugReport.clips": {
+    "locations": [
+      "src/bug-report.mjs:68"
+    ],
+    "context": "+ `<aside class=\"bug-report-clips\"><strong data-i18n=\"bugReport.clipsTitle\">${messageHTML(\"bugReport.clipsTitle\", {})}</strong><p data-i18n=\"bugReport.clips\">${"
+  },
+  "bugReport.clipsTitle": {
+    "locations": [
+      "src/bug-report.mjs:68"
+    ],
+    "context": "+ `<aside class=\"bug-report-clips\"><strong data-i18n=\"bugReport.clipsTitle\">${messageHTML(\"bugReport.clipsTitle\", {})}</strong><p data-i18n=\"bugReport.clips\">${"
+  },
+  "bugReport.close": {
+    "locations": [
+      "src/bug-report.mjs:66"
+    ],
+    "context": "localizedMarkup(dialog, `<header class=\"styk-feedback-head\"><span class=\"styk-feedback-badge\">${icon('bug')}</span><div><h2 data-i18n=\"bugReport.title\">${messag"
+  },
+  "bugReport.details": {
+    "locations": [
+      "src/bug-report.mjs:67"
+    ],
+    "context": "+ `<div class=\"styk-feedback-body\"><h3 data-i18n=\"bugReport.details\">${messageHTML(\"bugReport.details\", {})}</h3><pre class=\"bug-report-details\"></pre>`"
+  },
+  "bugReport.lede": {
+    "locations": [
+      "src/bug-report.mjs:66"
+    ],
+    "context": "localizedMarkup(dialog, `<header class=\"styk-feedback-head\"><span class=\"styk-feedback-badge\">${icon('bug')}</span><div><h2 data-i18n=\"bugReport.title\">${messag"
+  },
+  "bugReport.open": {
+    "locations": [
+      "src/bug-report.mjs:69"
+    ],
+    "context": "+ `<footer class=\"bug-report-actions\"><button type=\"button\" class=\"ui-button\" data-close data-i18n=\"bugReport.cancel\">${messageHTML(\"bugReport.cancel\", {})}</bu"
+  },
+  "bugReport.public": {
+    "locations": [
+      "src/bug-report.mjs:68"
+    ],
+    "context": "+ `<aside class=\"bug-report-clips\"><strong data-i18n=\"bugReport.clipsTitle\">${messageHTML(\"bugReport.clipsTitle\", {})}</strong><p data-i18n=\"bugReport.clips\">${"
+  },
+  "bugReport.title": {
+    "locations": [
+      "src/bug-report.mjs:65",
+      "src/bug-report.mjs:66"
+    ],
+    "context": "localizedAttribute(dialog, 'aria-label', \"bugReport.title\", {});"
+  },
   "builderConstruction.links": {
     "locations": [
       "src/builder-construction.mjs:78"
@@ -7326,7 +7381,7 @@
       "src/ui/ui-dialog.mjs:265",
       "src/ui/ui-dialog.mjs:299",
       "src/ui/ui-dialog.mjs:340",
-      "src/ui/ui-toast.mjs:441",
+      "src/ui/ui-toast.mjs:453",
       "src/user-library.mjs:596",
       "src/user-library.mjs:608",
       "src/user-library.mjs:634"
@@ -16967,7 +17022,7 @@
   "errors.supportMedia.cancelled": {
     "locations": [
       "src/support-media.mjs:66",
-      "src/ui/ui-toast.mjs:432"
+      "src/ui/ui-toast.mjs:444"
     ],
     "context": "const abort = () => fail(messageError(new DOMException('', 'AbortError'), \"errors.supportMedia.cancelled\", {}));"
   },
@@ -30309,8 +30364,8 @@
   },
   "overlays.dismiss": {
     "locations": [
-      "src/ui/ui-toast.mjs:360",
-      "src/ui/ui-toast.mjs:361"
+      "src/ui/ui-toast.mjs:371",
+      "src/ui/ui-toast.mjs:372"
     ],
     "context": "id: `toast-${++toastCount}`, messageKey, messageParams, titleKey, titleParams, dismissLabelKey: dismissLabel === null ? 'overlays.dismiss' : null, message: Stri"
   },
@@ -32018,19 +32073,19 @@
     "locations": [
       "src/settings.mjs:685"
     ],
-    "context": "+ `<div class=\"styk-settings-card settings-feedback-private\"><span class=\"settings-feedback-lock\">${icon('lock')}</span>${this.text(say(\"settings.feedback.priva"
+    "context": "+ `<div class=\"styk-settings-card settings-feedback-private\"><span class=\"settings-feedback-lock\">${icon('globe')}</span>${this.text(say(\"settings.feedback.priv"
   },
   "settings.feedback.private": {
     "locations": [
       "src/settings.mjs:685"
     ],
-    "context": "+ `<div class=\"styk-settings-card settings-feedback-private\"><span class=\"settings-feedback-lock\">${icon('lock')}</span>${this.text(say(\"settings.feedback.priva"
+    "context": "+ `<div class=\"styk-settings-card settings-feedback-private\"><span class=\"settings-feedback-lock\">${icon('globe')}</span>${this.text(say(\"settings.feedback.priv"
   },
   "settings.feedback.privateNote": {
     "locations": [
       "src/settings.mjs:685"
     ],
-    "context": "+ `<div class=\"styk-settings-card settings-feedback-private\"><span class=\"settings-feedback-lock\">${icon('lock')}</span>${this.text(say(\"settings.feedback.priva"
+    "context": "+ `<div class=\"styk-settings-card settings-feedback-private\"><span class=\"settings-feedback-lock\">${icon('globe')}</span>${this.text(say(\"settings.feedback.priv"
   },
   "settings.feedback.start": {
     "locations": [

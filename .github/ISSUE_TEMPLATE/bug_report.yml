@@ -1,35 +1,36 @@
+# Help → Report a bug in the app (src/bug-report.mjs) opens this form with `version`, `system` and `errors` filled in:
+# GitHub fills a form's text fields from query parameters named by their ids, so keep those ids.
 name: Bug report
-description: Something in StykAnimate doesn't work as expected.
+description: Something in StykNowdz doesn't work as expected.
 labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: Thanks for the report! Please check that the bug isn't already reported, and that it still happens in the latest version.
+      value: |
+        Thanks for the report! Please check that the bug isn't already reported.
+
+        **Screen recordings:** keep each clip to about 20–40 seconds, because GitHub only takes videos up to 10 MB. If yours is longer, cut it into 20–40 second clips and add each one. Everything here is public, so don't record or attach anything private.
   - type: input
     id: version
     attributes:
-      label: StykAnimate version
-      description: Shown in the About dialog.
-      placeholder: "1.2.5"
+      label: StykNowdz version
+      description: Shown in Help → About.
+      placeholder: "1.7.0"
     validations:
       required: true
-  - type: dropdown
-    id: platform
-    attributes:
-      label: Where do you use StykAnimate?
-      options:
-        - Windows (Setup)
-        - Windows (Portable)
-        - Linux (AppImage)
-        - Browser (app.stykanimate.com)
-        - Built from source
-    validations:
-      required: true
-  - type: input
+  - type: textarea
     id: system
     attributes:
-      label: Operating system, browser and graphics card
-      placeholder: "Windows 11, NVIDIA RTX 3060"
+      label: Computer and graphics
+      description: Filled in when you report from the app.
+      placeholder: |
+        Computer: Windows
+        Drawing: WebGPU · NVIDIA RTX 3060
+  - type: textarea
+    id: errors
+    attributes:
+      label: Recent error messages
+      description: The last error messages the app showed, filled in when you report from the app.
   - type: textarea
     id: steps
     attributes:
@@ -48,5 +49,5 @@ body:
   - type: textarea
     id: files
     attributes:
-      label: Screenshots, recordings or project files
-      description: Drag files here. A small .styk or .piv file that shows the problem helps a lot. Only share files you're allowed to share.
+      label: Screen recordings, screenshots or project files
+      description: Drag files here. Videos up to 10 MB (about 20–40 seconds each); zip a project file (.nowdz or .styk) before adding it. Only share files you're allowed to share.

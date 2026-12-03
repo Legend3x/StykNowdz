@@ -1,5 +1,5 @@
 name: Feature request
-description: Suggest an idea or an improvement.
+description: Suggest an idea or an improvement for StykNowdz.
 labels: [enhancement]
 body:
   - type: textarea

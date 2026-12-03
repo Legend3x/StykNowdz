@@ -423,7 +423,7 @@ const stats = createStats({bridge: desktop, app: {
 /** What a person does while the stage is drawn, for the frame counter (src/stats/frames.mjs); null for nothing it counts. */
 const statsDoing = viewChanging => state.playing ? 'play' : scrubPreview.active || state.scrubbing ? 'scrub' : drawingController?.interacting ? 'draw'
   : state.drag?.kind === 'pan' || viewChanging || wheelZoom.active ? 'view' : state.drag || editingGestureActive() ? 'drag' : null;
-const feedbackUI = new FeedbackUI(desktop);
+const feedbackUI = new FeedbackUI(desktop, {graphics: () => state.renderer?.stats});
 const releaseSplash = new ReleaseSplash(desktop);
 let updateNotice;
 void stats.init();
