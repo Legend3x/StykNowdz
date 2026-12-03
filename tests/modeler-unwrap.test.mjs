@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as M from '../src/modeler/mesh.mjs';
 import {cube, PRIMITIVES} from '../src/modeler/primitives.mjs';
-import {cubeProject, smartProject, projectFromView, resetUVs, packIslands, cornersAt, linkedCorners, transformCorners, cornerCentre, cutAtSeams, followQuads, alignCorners} from '../src/modeler/unwrap.mjs';
+import {cubeProject, smartProject, projectFromView, resetUVs, packIslands, cornersAt, linkedCorners, transformCorners, cornerCentre, cutAtSeams, followQuads, alignCorners, straightenFaces} from '../src/modeler/unwrap.mjs';
 
 const all = mesh => new Set(mesh.faces.map((_, i) => i));
 const uvArea = f => { let s = 0; f.uv.forEach((p, i) => { const q = f.uv[(i + 1) % f.uv.length]; s += p[0] * q[1] - q[0] * p[1]; }); return Math.abs(s) / 2; };
@@ -252,4 +252,12 @@ test('seams are saved with the model, follow renumbered points, and a bad one is
   const saved = JSON.parse(JSON.stringify(model));
   saved.parts[0].mesh.vdata.seam['2,2'] = 1; saved.parts[0].mesh.vdata.seam['0,999'] = 1; saved.parts[0].mesh.vdata.seam.x = 1;
   assert.deepEqual(readModel(saved).parts[0].mesh.vdata.seam, {[key]: 1});
+});
+
+test('Straighten takes the faces with every corner selected, all shown faces with nothing selected, and nothing for a few loose points', () => {
+  const mesh = {verts: [], faces: [{v: [0, 1, 2, 3]}, {v: [1, 4, 5, 2]}, {v: [4, 6, 5]}]}, shown = new Set([0, 1, 2]);
+  assert.deepEqual([...straightenFaces(mesh, shown, new Set())], [0, 1, 2]);
+  assert.deepEqual([...straightenFaces(mesh, shown, new Set(['1:0', '1:1', '1:2', '1:3', '0:0']))], [1], 'only the whole face');
+  assert.equal(straightenFaces(mesh, shown, new Set(['0:0', '0:1', '1:3'])), null, 'points but no whole face: nothing, not everything');
+  assert.equal(straightenFaces(mesh, new Set([0]), new Set(['1:0', '1:1', '1:2', '1:3'])), null, 'a face that is not shown is not taken');
 });

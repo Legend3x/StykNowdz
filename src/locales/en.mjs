@@ -1315,6 +1315,7 @@ const messages = {
   "modeler.uv.straightenHint": "Follow Active Quads: the quads you selected (or all shown) as a straight grid",
   "modeler.uv.selectUVPoints": "Select two or more UV points first.",
   "modeler.uv.noQuads": "Straighten needs four-sided faces.",
+  "modeler.uv.selectWholeFaces": "Select every corner of the faces to straighten, or nothing to straighten them all.",
   "modeler.uv.unwrapped": "Unwrapped {faces} faces",
   "modeler.uv.textureName": "Texture {n}",
   "modeler.uv.tooMany": "A model can have {limit} textures. Pick one in the UV editor to reuse it.",

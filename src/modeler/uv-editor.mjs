@@ -12,11 +12,11 @@
  * `changed()` (UVs moved: redraw the model) and `end(keep)` (keep or put back)
  * wrap every change. Keys reach the editor through `key(event)` while the
  * pointer is over it. */
-import {cornersAt, linkedCorners, cornerCentre, transformCorners, alignCorners, followQuads} from './unwrap.mjs';
+import {cornersAt, linkedCorners, cornerCentre, transformCorners, alignCorners, followQuads, straightenFaces} from './unwrap.mjs';
 
 const POINT_HIT = 8;
 
-export function createUVEditor({source, begin, changed, end, header = [], t = key => key}) {
+export function createUVEditor({source, begin, changed, end, header = [], t = key => key, say = () => {}}) {
   const canvas = document.createElement('canvas');
   canvas.className = 'modeler-uv-canvas';
   const bar = document.createElement('div');
@@ -207,14 +207,17 @@ export function createUVEditor({source, begin, changed, end, header = [], t = ke
     end(done); draw();
     return done;
   }
-  /** Align X (`axis` 0) or Y (1): the selected UV points in one column or row (Blender's UV › Align). */
-  const align = axis => change(src => alignCorners(src.mesh, S.sel, axis));
-  /** Straighten (Follow Active Quads): the quads with every corner selected, or all shown faces when none are,
-   * laid out as a straight grid. */
-  const straighten = () => change(src => {
-    const picked = new Set([...S.sel].map(id => Number(id.split(':')[0])).filter(fi => src.mesh.faces[fi].v.every((_, k) => S.sel.has(`${fi}:${k}`))));
-    return followQuads(src.mesh, picked.size ? picked : src.faces);
-  });
+  /** Align X (`axis` 0) or Y (1): the selected UV points in one column or row (Blender's UV › Align). `say` tells why
+   * nothing changed. */
+  const align = axis => change(src => alignCorners(src.mesh, S.sel, axis)) || (say(t("modeler.uv.selectUVPoints")), false);
+  /** Straighten (Follow Active Quads): the quads with every corner selected, or all shown faces when nothing is
+   * selected, laid out as a straight grid (`straightenFaces`). */
+  const straighten = () => {
+    const src = current(); if (!src) return false;
+    const faces = straightenFaces(src.mesh, src.faces, S.sel);
+    if (!faces) { say(t("modeler.uv.selectWholeFaces")); return false; }
+    return change(() => followQuads(src.mesh, faces)) || (say(t("modeler.uv.noQuads")), false);
+  };
 
   return {
     root, canvas, draw, key, align, straighten,

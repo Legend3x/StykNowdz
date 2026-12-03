@@ -1676,7 +1676,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   const uvPick = el('select', {class: 'modeler-uv-select', 'aria-label': t("modeler.uv.texture"), title: t("modeler.uv.textureHint"), onchange: e => useTexture(Number(e.target.value))});
   const uvFile = el('input', {type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true, onchange: e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) openTextureFile(file); }});
   const uvReplaceFile = el('input', {type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true, onchange: e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) replaceTextureFile(file); }});
-  const uvEditor = createUVEditor({t, source: uvSource,
+  const uvEditor = createUVEditor({t, say: message => toast(message), source: uvSource,
     begin: () => { S.uvBefore = snapshot(); S.lastOp = null; },
     changed: () => { S.cache.delete(S.active); draw(); },
     end: keep => { if (keep && S.uvBefore) { S.undo.push(S.uvBefore); if (S.undo.length > 120) S.undo.shift(); S.redo = []; } S.uvBefore = null; touch(S.active); },
@@ -1825,11 +1825,11 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   /** UV ▾: line up the layout (Align X / Y on the selected UV points, Straighten as Follow Active Quads). */
   function layoutMenu(anchor) {
     const item = (label, hint, action) => el('button', {type: 'button', class: 'modeler-menu-item', title: hint, onclick: () => { closePopover(); action(); }}, label);
-    const nothing = () => toast(t("modeler.uv.selectUVPoints"));
+    // Each says itself why nothing changed (createUVEditor's `say`).
     popover(anchor, [
-      item(t("modeler.uv.alignX"), t("modeler.uv.alignXHint"), () => uvEditor.align(0) || nothing()),
-      item(t("modeler.uv.alignY"), t("modeler.uv.alignYHint"), () => uvEditor.align(1) || nothing()),
-      item(t("modeler.uv.straighten"), t("modeler.uv.straightenHint"), () => uvEditor.straighten() || toast(t("modeler.uv.noQuads"))),
+      item(t("modeler.uv.alignX"), t("modeler.uv.alignXHint"), () => uvEditor.align(0)),
+      item(t("modeler.uv.alignY"), t("modeler.uv.alignYHint"), () => uvEditor.align(1)),
+      item(t("modeler.uv.straighten"), t("modeler.uv.straightenHint"), () => uvEditor.straighten()),
     ]);
   }
   function textureMenu(anchor) {

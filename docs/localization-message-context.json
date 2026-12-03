@@ -28619,25 +28619,25 @@
     "locations": [
       "src/modeler/modeler-ui.mjs:1830"
     ],
-    "context": "item(t(\"modeler.uv.alignX\"), t(\"modeler.uv.alignXHint\"), () => uvEditor.align(0) || nothing()),"
+    "context": "item(t(\"modeler.uv.alignX\"), t(\"modeler.uv.alignXHint\"), () => uvEditor.align(0)),"
   },
   "modeler.uv.alignXHint": {
     "locations": [
       "src/modeler/modeler-ui.mjs:1830"
     ],
-    "context": "item(t(\"modeler.uv.alignX\"), t(\"modeler.uv.alignXHint\"), () => uvEditor.align(0) || nothing()),"
+    "context": "item(t(\"modeler.uv.alignX\"), t(\"modeler.uv.alignXHint\"), () => uvEditor.align(0)),"
   },
   "modeler.uv.alignY": {
     "locations": [
       "src/modeler/modeler-ui.mjs:1831"
     ],
-    "context": "item(t(\"modeler.uv.alignY\"), t(\"modeler.uv.alignYHint\"), () => uvEditor.align(1) || nothing()),"
+    "context": "item(t(\"modeler.uv.alignY\"), t(\"modeler.uv.alignYHint\"), () => uvEditor.align(1)),"
   },
   "modeler.uv.alignYHint": {
     "locations": [
       "src/modeler/modeler-ui.mjs:1831"
     ],
-    "context": "item(t(\"modeler.uv.alignY\"), t(\"modeler.uv.alignYHint\"), () => uvEditor.align(1) || nothing()),"
+    "context": "item(t(\"modeler.uv.alignY\"), t(\"modeler.uv.alignYHint\"), () => uvEditor.align(1)),"
   },
   "modeler.uv.badImage": {
     "locations": [
@@ -28750,9 +28750,9 @@
   },
   "modeler.uv.noQuads": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1832"
+      "src/modeler/uv-editor.mjs:219"
     ],
-    "context": "item(t(\"modeler.uv.straighten\"), t(\"modeler.uv.straightenHint\"), () => uvEditor.straighten() || toast(t(\"modeler.uv.noQuads\"))),"
+    "context": "return change(() => followQuads(src.mesh, faces)) || (say(t(\"modeler.uv.noQuads\")), false);"
   },
   "modeler.uv.noTexture": {
     "locations": [
@@ -28883,9 +28883,15 @@
   },
   "modeler.uv.selectUVPoints": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:1828"
+      "src/modeler/uv-editor.mjs:212"
     ],
-    "context": "const nothing = () => toast(t(\"modeler.uv.selectUVPoints\"));"
+    "context": "const align = axis => change(src => alignCorners(src.mesh, S.sel, axis)) || (say(t(\"modeler.uv.selectUVPoints\")), false);"
+  },
+  "modeler.uv.selectWholeFaces": {
+    "locations": [
+      "src/modeler/uv-editor.mjs:218"
+    ],
+    "context": "if (!faces) { say(t(\"modeler.uv.selectWholeFaces\")); return false; }"
   },
   "modeler.uv.smart": {
     "locations": [
@@ -28903,7 +28909,7 @@
     "locations": [
       "src/modeler/modeler-ui.mjs:1832"
     ],
-    "context": "item(t(\"modeler.uv.straighten\"), t(\"modeler.uv.straightenHint\"), () => uvEditor.straighten() || toast(t(\"modeler.uv.noQuads\"))),"
+    "context": "item(t(\"modeler.uv.straighten\"), t(\"modeler.uv.straightenHint\"), () => uvEditor.straighten()),"
   },
   "modeler.uv.straightened": {
     "locations": [
@@ -28915,7 +28921,7 @@
     "locations": [
       "src/modeler/modeler-ui.mjs:1832"
     ],
-    "context": "item(t(\"modeler.uv.straighten\"), t(\"modeler.uv.straightenHint\"), () => uvEditor.straighten() || toast(t(\"modeler.uv.noQuads\"))),"
+    "context": "item(t(\"modeler.uv.straighten\"), t(\"modeler.uv.straightenHint\"), () => uvEditor.straighten()),"
   },
   "modeler.uv.texture": {
     "locations": [

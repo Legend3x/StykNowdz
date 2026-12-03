@@ -274,6 +274,16 @@ export function cutAtSeams(mesh, faces, points = mesh.verts) {
   return {mesh: {...mesh, verts, faces: out}, points: verts};
 }
 
+/** The faces Straighten lays out from a UV selection (`selected`: "face:corner" ids): the faces of `faces` with every
+ * corner selected, or all of `faces` when nothing is selected. Null when points are selected but no whole face is, so
+ * a few picked points never straighten the whole layout. */
+export function straightenFaces(mesh, faces, selected) {
+  const shown = new Set(faces);
+  if (!selected.size) return shown;
+  const picked = new Set([...selected].map(id => Number(id.split(':')[0])).filter(fi => shown.has(fi) && mesh.faces[fi].v.every((_, k) => selected.has(`${fi}:${k}`))));
+  return picked.size ? picked : null;
+}
+
 /** Follow Active Quads (Blender's, Length Average): the quads of `faces` laid out as a straight grid, so a strip of
  * quads (a sleeve or a hair strand cut open with a seam) becomes neat rows and columns. It starts from the quad whose
  * UVs are closest to a rectangle (the largest when none has UVs yet) and squares it, keeping its place, size and which
