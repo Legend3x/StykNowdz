@@ -6,6 +6,7 @@ import {validateMesh, TopologyError} from './topology.mjs';
 import {DEFAULT_PALETTE} from './primitives.mjs';
 import {faceCopy, reversedFace, flipFace, textured, readTextures} from './uv.mjs';
 import {readFace} from '../face-rig.mjs';
+import {readLayerFace} from './face-layers.mjs';
 import {readStoredWeights} from './weight-manager.mjs';
 import {readGroups, syncGroups} from './vertex-groups.mjs';
 
@@ -136,7 +137,12 @@ export function readModel(value, {repaired = []} = {}) {
   model.references = Array.isArray(model.references) ? model.references : [];
   // Textures and each face's UVs (uv.mjs), then the 2D face drawn on one of them (face-rig.mjs).
   readTextures(model);
-  const face = readFace(model.face, new Set((model.textures ?? []).map(t => t.id)));
+  // A face from layers (face-layers.mjs) keeps texture ids; its eye bones must still be there.
+  const ids = new Set((model.textures ?? []).map(t => t.id)), face = model.face?.layers === true ? readLayerFace(model.face, ids) : readFace(model.face, ids);
+  if (face?.eyes?.bones) {
+    for (const side of ['L', 'R']) if (face.eyes.bones[side] !== undefined && !model.bones.some(b => b.id === face.eyes.bones[side])) delete face.eyes.bones[side];
+    if (!Object.keys(face.eyes.bones).length) delete face.eyes.bones;
+  }
   if (face) model.face = face; else delete model.face;
   for (const ref of model.references) if (ref && typeof ref === 'object') for (const k of ['flip', 'hidden', 'locked']) if (ref[k] !== true) delete ref[k];
   model.nextId = Math.max(model.nextId ?? 1, ...model.parts.map(p => p.id + 1), ...model.bones.map(b => b.id + 1), ...model.groups.map(g => g.id + 1), ...(model.folders ?? []).map(f => f.id + 1));

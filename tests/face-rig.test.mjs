@@ -66,6 +66,71 @@ test('composing: base, then each feature; pupils masked by the white, lids on to
   assert.ok(!draws.some(d => d.endsWith(PNG(8).slice(-6))), 'a hidden blush is not drawn');
 });
 
+// A face from layers (src/modeler/face-layers.mjs): full-size pictures painted on the face's UV layout.
+import {readLayerFace, newLayerFace, fillFromNames, textureNamed, paintedBox, measureLayerFace, layerFeatures, layerTextureUses, forgetLayerTexture, isEyeBoneName, sideOf} from '../src/modeler/face-layers.mjs';
+
+test('a layer feature shows its box’s part of a full-size picture: never turned or mirrored, its iris sliding whole', () => {
+  const f = readFace({texture: 1, features: [
+    {id: 'eyeL', kind: 'eye', x: .7, y: .65, w: .2, h: .1, angle: 30, layer: true, states: [{name: 'Open', under: PNG(1), over: PNG(2)}], pupil: {src: PNG(4), size: 1, range: [.25, .5]}},
+    {id: 'eyeR', kind: 'eye', x: .3, y: .65, w: .2, h: .1, angle: 0, mirrorOf: 'eyeL', states: [{name: 'Open', under: PNG(1)}]}]});
+  assert.equal(f.features[0].layer, true); assert.equal(f.features[0].angle, 0, 'a layer is never turned');
+  assert.equal(f.features[1].mirrorOf, undefined, 'nothing mirrors a layer');
+  const log = [];
+  const fake = name => new Proxy({canvas: {name}}, {get: (o, p) => p in o ? o[p] : (...args) => { if (p === 'drawImage' || p === 'rect') log.push([p, name, ...args]); }, set: (o, p, v) => { o[p] = v; return true; }});
+  const recipe = faceRecipe(f, {src: PNG(20), width: 100, height: 200}, {eyeL: {x: 1, y: 1}});
+  composeFace(fake('face'), recipe, new Map(recipeImages(recipe).map(src => [src, {src}])), () => fake('scratch'));
+  // The left eye's box on the canvas: u .6..8, v .6..7 (v up), so x 60..80 and y 60..80 of 100 × 200.
+  const rect = log.find(([p, c]) => p === 'rect' && c === 'face');
+  assert.deepEqual(rect.slice(2).map(v => Math.round(v * 1e9) / 1e9), [60, 60, 20, 20]);
+  const draws = log.filter(([p]) => p === 'drawImage');
+  const white = draws.find(([, c, img]) => c === 'face' && img.src === PNG(1));
+  assert.deepEqual(white.slice(3), [0, 0, 100, 200], 'the whites are drawn where the texture is');
+  // Looking right and up slides the iris a quarter of the box right and half of it up, in the box's own canvas.
+  const iris = draws.find(([, c, img]) => c === 'scratch' && img.src === PNG(4));
+  assert.deepEqual(iris.slice(3).map(v => Math.round(v * 1e9) / 1e9), [5 - 60, -10 - 60, 100, 200]);
+  const mask = draws.find(([, c, img]) => c === 'scratch' && img.src === PNG(1));
+  assert.deepEqual(mask.slice(3), [-60, -60, 100, 200], 'the whites cut the iris where they are');
+});
+
+test('a face from layers: eye bones by name, textures matched by name, boxes from what is painted on each side', () => {
+  assert.ok(isEyeBoneName('Iris.L') && isEyeBoneName('Pupil.R') && isEyeBoneName('EyeWhites.L') && isEyeBoneName('Eyeball_R') && isEyeBoneName('Sclera.L'));
+  assert.ok(!isEyeBoneName('Iris') && !isEyeBoneName('Hand.L'), 'an eye bone needs a side');
+  assert.equal(sideOf('Pupil.R'), 'R');
+  const textures = [{id: 1, name: 'Face'}, {id: 2, name: 'EyeWhites'}, {id: 3, name: 'Iris'}, {id: 4, name: 'Eyelids Open'}, {id: 5, name: 'Eyelids Half'},
+    {id: 6, name: 'eyelids_closed'}, {id: 7, name: 'Wink.L'}, {id: 8, name: 'Mouth A'}, {id: 9, name: 'Rest'}, {id: 10, name: 'Blush'}];
+  assert.equal(textureNamed(textures, 'Closed', /lid/i)?.id, 6, 'spaces, _ and case aside');
+  const face = newLayerFace(1);
+  const filled = fillFromNames(face, textures.slice(1));
+  assert.equal(face.eyes.whites, 2); assert.equal(face.eyes.iris, 3);
+  assert.deepEqual(face.eyes.lids.map(s => [s.name, s.texture]), [['Open', 4], ['Half', 5], ['Closed', 6], ['Wink.L', 7]], 'a wink with no picture is left out');
+  assert.equal(face.mouth.states.find(s => s.name === 'A').texture, 8); assert.equal(face.mouth.states.find(s => s.name === 'Rest').texture, 9);
+  assert.deepEqual(face.extras, [{id: 'blush', texture: 10}]);
+  assert.equal(filled, 9);
+  assert.deepEqual(layerTextureUses(face).sort((a, b) => a - b), [2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  // Painted pixels: a 10 × 10 picture with a dot in each half (columns 2 and 7, row 3).
+  const alpha = new Uint8Array(100); alpha[3 * 10 + 2] = 255; alpha[3 * 10 + 7] = 255;
+  const box = paintedBox(alpha, 10, 10, [.5, 1]);
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
+  [.75, .65, .3, .3].forEach((v, k) => near(box[k], v)); // columns 6..8 and rows 2..4 with a pixel of margin, v up
+  assert.equal(paintedBox(new Uint8Array(100), 10, 10), undefined, 'nothing painted, no box');
+  // Each eye's box is on its own side: the character's left on the high side here.
+  measureLayerFace(face, id => id === 2 || id === 4 ? {alpha, width: 10, height: 10} : null, {middle: .5, leftHigh: true});
+  near(face.eyes.boxes.L[0], .75); near(face.eyes.boxes.R[0], .25);
+  assert.equal(face.mouth.box, undefined, 'the mouth has nothing painted');
+  // The stage's features: an eye per side, each state the whites under its eyelids, the iris sliding by the reach.
+  const src = id => `pic${id}`, out = layerFeatures(face, src, {eyeL: 'Left eye'});
+  assert.deepEqual(out.features.map(f => [f.id, f.kind, f.layer]), [['eyeL', 'eye', true], ['eyeR', 'eye', true]]);
+  assert.deepEqual(out.features[0].states[2], {name: 'Closed', under: 'pic2', over: 'pic6'});
+  assert.deepEqual(out.features[0].pupil, {src: 'pic3', size: 1, range: [.3, .3]});
+  assert.equal(out.features[0].name, 'Left eye');
+  // A deleted texture leaves its slot empty; a stored face is cleaned against the textures there are.
+  forgetLayerTexture(face, 6); assert.equal(face.eyes.lids[2].texture, undefined);
+  const read = readLayerFace({...structuredClone(face), extras: [{id: 'blush', texture: 99}, {id: 'ghost', texture: 2}]}, new Set([1, 2, 3, 4]));
+  assert.deepEqual(read.extras, [{id: 'blush'}], 'unknown extras go, a missing texture empties its slot');
+  assert.equal(read.eyes.lids[1].texture, undefined, 'texture 5 is gone');
+  assert.equal(readLayerFace(face, new Set([2])), null, 'without its face texture there is no face');
+});
+
 // On the stage, with the engine (StykNowdz on the Rust engine): the face's values key, tween and save with the pose.
 import {cube} from '../src/modeler/primitives.mjs';
 import {emptyModel, addPart, readModel} from '../src/modeler/model.mjs';
@@ -132,4 +197,19 @@ test('blink: closed at the playhead, back as it was two frames on, the playhead 
   const s = tick => { e.seek(tick); e.select(uid); return e.faceValues().eyeL.s; };
   assert.deepEqual([s(5), s(6), s(7), s(8), s(12)], [0, 1, 1, 0, 0]);
   assert.equal(Boolean(e.autoKey), false, 'auto key as it was');
+});
+
+test('a face from layers reaches the stage: its pictures go with the figure and its eyes look on their own', {skip: !engineBuilt}, () => {
+  const model = emptyModel(), face = addTexture(model, {name: 'Face', src: REAL_PNG, width: 1, height: 1});
+  const whites = addTexture(model, {name: 'EyeWhites', src: REAL_PNG, width: 1, height: 1}), iris = addTexture(model, {name: 'Iris', src: REAL_PNG, width: 1, height: 1});
+  const mesh = Mesh.cloneMesh(cube(1)); for (const f of mesh.faces) { f.uv = [[0, 0], [1, 0], [1, 1], [0, 1]]; f.t = face.id; }
+  addPart(model, {name: 'Face', mesh});
+  model.face = {...newLayerFace(face.id), eyes: {whites: whites.id, iris: iris.id, lids: [{name: 'Open'}, {name: 'Closed'}], reach: [.3, .3], boxes: {L: [.75, .6, .2, .1], R: [.25, .6, .2, .1]}}};
+  const read = readModel(JSON.parse(JSON.stringify(model)));
+  assert.equal(read.face.layers, true, 'the face survives reading the model');
+  const e = sceneWith(read);
+  assert.deepEqual(e.face.features.map(f => [f.id, f.layer]), [['eyeL', true], ['eyeR', true]]);
+  assert.equal(e.face.features[0].states[0].under, REAL_PNG, 'the figure carries the pictures');
+  e.setFaceValues({eyeL: {x: 1}});
+  assert.equal(e.faceValues().eyeL.x, 1); assert.equal(e.faceValues().eyeR?.x ?? 0, 0, 'each eye looks on its own');
 });

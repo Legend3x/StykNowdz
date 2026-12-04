@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as M from '../src/modeler/mesh.mjs';
 import {cube} from '../src/modeler/primitives.mjs';
 import {readModel, emptyModel, addPart, evaluatePart, catmullClark, solidify} from '../src/modeler/model.mjs';
-import {textured, keepUVs, addTexture, TEXTURE_LIMIT, flipFace, dataUrlBytes, withStageTextures, textureMiddle} from '../src/modeler/uv.mjs';
+import {textured, keepUVs, addTexture, removeTexture, facesUsingTexture, TEXTURE_LIMIT, flipFace, dataUrlBytes, withStageTextures, textureMiddle} from '../src/modeler/uv.mjs';
 import {validateMesh} from '../src/modeler/topology.mjs';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=';
@@ -103,7 +103,18 @@ test('saved models keep valid textures and UVs and drop broken ones', () => {
   assert.deepEqual(readModel(JSON.parse(JSON.stringify(marks))).textures.map(t => t.overlay), [true, undefined]);
   const full = emptyModel(); for (let i = 0; i < TEXTURE_LIMIT; i++) addTexture(full, {src: PNG, width: 1, height: 1});
   assert.deepEqual(full.textures.map(t => t.id), Array.from({length: TEXTURE_LIMIT}, (_, i) => i + 1));
-  assert.throws(() => addTexture(full, {src: PNG, width: 1, height: 1}), /16 textures/);
+  assert.throws(() => addTexture(full, {src: PNG, width: 1, height: 1}), /24 textures/);
+  // Delete texture: a slot comes free, and the faces that showed it go back to their colours, their UVs kept.
+  const owner = emptyModel(), keep = addTexture(owner, {src: PNG, width: 1, height: 1}), gone = addTexture(owner, {src: PNG, width: 1, height: 1});
+  const mesh = M.cloneMesh(cube(1)); mesh.faces.forEach((f, i) => { f.uv = [[0, 0], [1, 0], [1, 1], [0, 1]]; f.t = i < 2 ? gone.id : keep.id; });
+  addPart(owner, {name: 'Box', mesh});
+  assert.equal(facesUsingTexture(owner, gone.id), 2);
+  assert.equal(removeTexture(owner, gone.id), 2);
+  assert.deepEqual(owner.textures.map(t => t.id), [keep.id]);
+  assert.equal(owner.parts[0].mesh.faces[0].t, undefined); assert.ok(owner.parts[0].mesh.faces[0].uv, 'its UVs stay for the next texture');
+  assert.equal(owner.parts[0].mesh.faces[2].t, keep.id);
+  assert.equal(removeTexture(owner, gone.id), -1, 'no such texture');
+  removeTexture(full, 3); assert.doesNotThrow(() => addTexture(full, {src: PNG, width: 1, height: 1}), 'a full model has room again');
 });
 
 test('keepUVs on its own: a face moved off its old place loses its texture', () => {

@@ -537,10 +537,12 @@ impl<'a> Frame<'a> {
         let uv = [[rows[0][0], rows[0][1]], [rows[0][2], rows[0][3]], [rows[1][0], rows[1][1]]];
         let w = [rows[1][2], rows[1][3], rows[2][0]];
         let rect = rows[3];
-        // A 2D face decal (mode 1): three more rows, its box to its picture, its mask and opacity.
-        let decal = (rows[2][3] == 1.0).then(|| self.list.paints.get(row + 4..row + 7)).flatten().map(|more| Decal {
+        // A 2D face decal (mode 1): four more rows, its box to its picture, its mask and opacity, its mask's rectangle and
+        // its box to the mask.
+        let decal = (rows[2][3] == 1.0).then(|| self.list.paints.get(row + 4..row + 8)).flatten().map(|more| Decal {
             to_picture: more[0],
             mask: (more[1][0] >= 0.0).then(|| (more[2], self.images.sprite(crate::atlas_key(more[1][0], more[2])))),
+            to_mask: more[3],
             opacity: more[1][1],
         });
         Some((uv, w, rect, self.images.sprite(crate::atlas_key(rows[2][1], rect)), styk_draw::toon_shade(rows[2][2]), decal, rows[2][3] == 2.0))
@@ -899,6 +901,8 @@ fn texture_texel(picture: &crate::shade::Texture<'_>, rect: [f32; 4], uv: [f32; 
 struct Decal<'a> {
     to_picture: [f32; 4],
     mask: Option<([f32; 4], Option<crate::shade::Texture<'a>>)>,
+    /// The box to the mask, as `to_picture` (a layer's part of it).
+    to_mask: [f32; 4],
     opacity: f32,
 }
 
@@ -916,7 +920,8 @@ fn decal_texel(picture: Option<&crate::shade::Texture<'_>>, rect: [f32; 4], deca
     }
     let mut texel = sprite_texel(picture?, rect, at);
     if let Some((mask_rect, mask)) = &decal.mask {
-        let cover = sprite_texel(mask.as_ref()?, *mask_rect, st)[3];
+        let n = decal.to_mask;
+        let cover = sprite_texel(mask.as_ref()?, *mask_rect, [st[0] * n[0] + n[1], st[1] * n[2] + n[3]])[3];
         texel = texel.map(|c| c * cover);
     }
     texel = texel.map(|c| c * decal.opacity);

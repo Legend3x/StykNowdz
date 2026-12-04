@@ -9,7 +9,7 @@ export const MESH_LIMITS=Object.freeze({vertices:200000,triangles:400000,colors:
 // The last seven are StykNowdz's (3D Nowdz models): shading, textures, a 2D face and the skinning method.
 const KEYS=new Set(['positions','bones','weights','indices','colors','materials','basis','z','views','viewVertices','viewPoints','groups',
   'toon','normals','textures','uvs','textureIndex','face','skinning']);
-export const MESH_TEXTURES=16,MESH_TEXTURE_SIDE=4096;
+export const MESH_TEXTURES=24,MESH_TEXTURE_SIDE=4096;
 const TEXTURE_URL=/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 const spatialMeshOf=figure=>figure?._styk?.spatialMesh;
 

@@ -374,6 +374,17 @@
   .modeler-menu-size { min-inline-size: 2.75em; padding: var(--space-0-5) var(--space-1-5); border: 1px solid var(--line-control); border-radius: var(--radius-sm); background: none; color: var(--text-2); font: var(--type-small-strong); cursor: pointer; }
   .modeler-menu-size:hover { background: var(--surface-hover); color: var(--text-1); }
   .modeler-menu-size[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+  /* A face from layers (face-layers-ui.mjs): a compact row per state, its name and the texture it shows. */
+  .modeler-layer-panel { display: grid; gap: var(--space-1); min-inline-size: 240px; max-inline-size: 320px; max-block-size: 60vh; overflow-y: auto; padding: var(--space-1); }
+  .modeler-layer-panel .modeler-hint { margin: 0; }
+  .modeler-layer-row { display: grid; grid-template-columns: minmax(5em, 1fr) minmax(7em, 1.4fr) auto; align-items: center; gap: var(--space-1); }
+  .modeler-layer-name { overflow: hidden; padding: var(--space-0-5) var(--space-1); border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-1); font: var(--type-small); text-align: start; text-overflow: ellipsis; white-space: nowrap; }
+  button.modeler-layer-name { cursor: pointer; }
+  button.modeler-layer-name:hover { background: var(--surface-hover); }
+  .modeler-layer-pick, .modeler-layer-number { min-inline-size: 0; font: var(--type-small); }
+  .modeler-layer-number { inline-size: 5em; }
+  .modeler-layer-x { padding-inline: var(--space-1-5); }
+  .modeler-layer-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
   .modeler-ref-opacity input, .modeler-menu-slider input { inline-size: 100%; accent-color: var(--accent); }
   .modeler-menu-item kbd { float: inline-end; margin-inline-start: var(--space-4); color: var(--text-3); font: var(--type-small); }
 

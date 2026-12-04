@@ -15,11 +15,11 @@ the old module is deleted; **stays** not engine logic. Shares are of the engine 
 | `styk-drawing` | 36 | 169 KiB | 9 | 7 | 8 | 0 | 12 | 27 % | 23 % | 4 % |
 | `styk-edit` | 96 | 610 KiB | 22 | 14 | 1 | 4 | 55 | 66 % | 10 % | 62 % |
 | `styk-engine` | 24 | 31 KiB | 6 | 0 | 0 | 0 | 18 | 56 % | 0 % | 56 % |
-| `styk-eval` | 83 | 346 KiB | 13 | 32 | 2 | 2 | 34 | 30 % | 53 % | 16 % |
+| `styk-eval` | 83 | 350 KiB | 13 | 32 | 2 | 2 | 34 | 29 % | 53 % | 16 % |
 | `styk-export` | 16 | 80 KiB | 10 | 2 | 0 | 0 | 4 | 0 % | 6 % | 0 % |
 | `styk-formats` | 56 | 726 KiB | 21 | 7 | 1 | 22 | 5 | 66 % | 8 % | 7 % |
 | `styk-render` | 52 | 78 KiB | 5 | 1 | 0 | 0 | 46 | 33 % | 28 % | 33 % |
-| **Total** | 365 | 2060 KiB | 87 | 64 | 12 | 28 | 174 | 52 % | 18 % | 26 % |
+| **Total** | 365 | 2065 KiB | 87 | 64 | 12 | 28 | 174 | 52 % | 18 % | 26 % |
 
 ## Engine modules
 
@@ -578,6 +578,8 @@ Interface: stays in JS.
 | `src/modeler/examples/kettle.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
 | `src/modeler/export-figure.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
 | `src/modeler/face-2d.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
+| `src/modeler/face-layers-ui.mjs` |  | stays | StykNowdz: 3D Nowdz's panels for a face from layers (docs/FACE-RIG.md) |
+| `src/modeler/face-layers.mjs` |  | stays | StykNowdz: 3D Nowdz's face from layers, the tutorial way of rigging 2D eyes (docs/FACE-RIG.md) |
 | `src/modeler/face-sets.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
 | `src/modeler/gltf-format.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
 | `src/modeler/layers.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |

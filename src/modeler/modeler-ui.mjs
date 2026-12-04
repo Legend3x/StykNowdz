@@ -4,7 +4,7 @@
  * on a plain model document (model.mjs); `onDone(model)` hands it back. */
 import {skeletonFile, readSkeletonFile, applySkeleton} from './skeleton-file.mjs';
 import {t} from '../localization.mjs';
-import {faceCopy, reversedFace, adoptTextures, remapFaceTextures, addTexture, textureFromBytes, dataUrlBytes, TEXTURE_LIMIT, withStageTextures, textureMiddle} from './uv.mjs';
+import {faceCopy, reversedFace, adoptTextures, remapFaceTextures, addTexture, removeTexture, facesUsingTexture, textureFromBytes, dataUrlBytes, TEXTURE_LIMIT, withStageTextures, textureMiddle} from './uv.mjs';
 import {bakeColours as bakeFaceColours, blankTexture, overlayPicture, overlayKey, layoutPicture, TEXTURE_SIZES, newTextureSide, resizedTexture} from './texture-picture.mjs';
 import {unwrapParts} from './unwrap.mjs';
 import {createUVEditor} from './uv-editor.mjs';
@@ -18,6 +18,8 @@ import {starterFace, stickToFace, faceFrame, facePart} from './face-sets.mjs';
 import {faceUnwrap, uvAtFront, starterLayout} from './face-2d.mjs';
 import {starterArt, artSize} from '../face-starter-art.mjs';
 import {readFace, faceRecipe, composeFace, recipeImages, featureValue, FACE_FEATURES, FACE_STATES} from '../face-rig.mjs';
+import {newLayerFace, fillFromNames, layerFeatures, layerTextureUses, forgetLayerTexture, isEyeBoneName} from './face-layers.mjs';
+import {createFaceLayerUI} from './face-layers-ui.mjs';
 import {exportObj, importObj} from './obj-format.mjs';
 import {exportGlb, importGltf} from './gltf-format.mjs';
 import {startBlenderLink, applyBlenderLink} from './blender-link.mjs';
@@ -414,8 +416,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       ['cone', t("modeler.cone")], ['torus', t("modeler.torus")], ['plane', t("modeler.plane")], ['circle', t("modeler.circle")], ['point', t("modeler.singlePoint")]];
     menu(anchor, [...shapes.map(([id, label]) => menuItem(label, () => { if (id === 'baseCharacter') addBaseCharacter(); else addPrimitive(id); })), menuLine(),
       menuItem(S.parts.size ? t("modeler.groupIntoFolder") : t("modeler.newFolder"), () => groupIntoFolder(), {title: 'Ctrl+G'}),
-      menuItem(t("modeler.starterFace"), addStarterFace, {title: t("modeler.starterFaceHint")}),
-      menuItem(model.face ? t("modeler.face2d.edit") : t("modeler.face2d.add"), add2DFace, {title: t("modeler.face2d.addHint")}), menuLine(),
+      menuItem(t("modeler.starterFace"), addStarterFace, {title: t("modeler.starterFaceHint")}), menuLine(),
       menuItem(t("modeler.humanoidSkeleton"), addHumanoid, {title: t("modeler.humanoidSkeletonHint")}), menuItem(t("modeler.faceBones"), addFaceBones, {title: t("modeler.faceBonesHint")}),
       menuItem(t("modeler.addBone"), () => { if (S.mode !== 'bones') setMode('bones'); addSingleBone(); })]);
   }
@@ -451,7 +452,12 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       choice ? menuLine() : null,
       onPaintTexture && q.mesh.faces.some(f => f.t !== undefined && f.uv) ? menuItem(t("modeler.paint.button"), () => { S.active = q.id; paintTexture(q.mesh.faces.find(f => f.t !== undefined && f.uv).t); }, {title: t("modeler.paint.hint")}) : null,
       menuItem(t("modeler.uv.unwrap"), () => { S.parts = new Set(ids); S.active = q.id; unwrapMenu(pointAnchor(e)); }, {title: t("modeler.uv.unwrapHint")}),
-      !choice && (!model.face || facePartOf() === q) ? menuItem(model.face ? t("modeler.face2d.edit") : t("modeler.face2d.add"), () => { S.parts = new Set([q.id]); S.active = q.id; if (model.face) { setMode('object'); add2DFace(); } else add2DFaceOn(q); }, {title: t("modeler.face2d.addHint")}) : null,
+      // A painted 2D face from before stays editable; a face is now built from layers (face-layers.mjs).
+      model.face && !model.face.layers && facePartOf() === q ? menuItem(t("modeler.face2d.edit"), () => { S.parts = new Set([q.id]); S.active = q.id; setMode('object'); add2DFace(); }) : null,
+      ...(!choice && isFacePart(q) ? [menuLine(),
+        menuItem(t("modeler.faceLayers.eyelidsItem"), () => { S.parts = new Set([q.id]); S.active = q.id; faceLayers.openPanel('eyelids', pointAnchor(e)); }, {title: t("modeler.faceLayers.eyelidsHint")}),
+        menuItem(t("modeler.faceLayers.mouthItem"), () => { S.parts = new Set([q.id]); S.active = q.id; faceLayers.openPanel('mouth', pointAnchor(e)); }, {title: t("modeler.faceLayers.mouthHint")}),
+        menuItem(t("modeler.faceLayers.extrasItem"), () => { S.parts = new Set([q.id]); S.active = q.id; faceLayers.openPanel('extras', pointAnchor(e)); }, {title: t("modeler.faceLayers.extrasHint")}), menuLine()] : []),
       menuItem(t("modeler.renameLayer"), () => rename(q)), menuItem(t("modeler.duplicate"), () => { S.parts = new Set(ids); S.active = q.id; if (S.mode === 'edit') setMode('object'); duplicateParts(); }),
       menuItem(ids.length > 1 ? t("modeler.groupIntoFolder") : t("modeler.putInNewFolder"), () => { S.parts = new Set(ids); if (S.mode !== 'object') setMode('object'); groupIntoFolder(); }),
       ...folders.filter(f => f.id !== q.folder).slice(0, 8).map(f => menuItem(t("modeler.moveToFolder", {name: f.name}), () => commit(() => { moveToFolder(model, ids, f.id); }))),
@@ -498,6 +504,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       state !== 'merged' ? menuItem(t("modeler.mergeToModel"), () => setBoneStates(ids, 'merged'), {title: t("modeler.mergeToModelHint")}) : null,
       state === 'grouped' ? menuItem(t("modeler.makeLoose"), () => setBoneStates(ids, 'loose'), {title: t("modeler.makeLooseHint")}) : null,
       state === 'merged' ? menuItem(t("modeler.unmerge"), () => askUnmerge(ids)) : null,
+      isEyeBoneName(b.name) ? menuItem(t("modeler.faceLayers.eyeRigItem"), () => faceLayers.openEyeRig(b, pointAnchor(e)), {title: t("modeler.faceLayers.eyeRigHint")}) : null,
       menuLine(), menuItem(t("modeler.extrudeBone"), () => { S.bones = new Set([b.id]); if (S.mode !== 'bones') setMode('bones'); extrudeBone(); }, {title: 'E'}),
       menuItem(t("modeler.renameLayer"), () => renameLayer(`[data-bone="${b.id}"]`, b.name, v => { b.name = v; }, 80)),
       b.parent ? menuItem(t("modeler.detachBone"), () => commit(() => { b.parent = 0; S.cache.clear(); })) : null,
@@ -1449,7 +1456,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
           el('p', {class: 'modeler-hint', text: t("modeler.followsBoneHint")}),
         ]));
         blocks.push(section(t("modeler.partLook"), partLook(p)));
-        if (model.face && facePartOf() === p) blocks.push(section(t("modeler.face2d.title"), faceTools()));
+        if (model.face && !model.face.layers && facePartOf() === p) blocks.push(section(t("modeler.face2d.title"), faceTools()));
       } else if (S.parts.size > 1) blocks.push(section(t("modeler.parts"), [el('p', {class: 'modeler-hint', text: t("modeler.partsSelected", {count: S.parts.size})}),
         actions([[t("modeler.joinParts"), () => joinParts(), t("modeler.joinPartsHint")]])]));
       else blocks.push(section(t("modeler.start"), [el('p', {class: 'modeler-hint', text: model.parts.length ? t("modeler.clickAPart") : t("modeler.startHint")}),
@@ -1795,6 +1802,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     if (!entry) { toast(t("modeler.uv.badImage")); return; }
     commit(() => { Object.assign(tex, {src: entry.src, width: entry.width, height: entry.height}); });
     toast(t("modeler.uv.replaced", {name: tex.name}));
+    faceLayers.remeasure();
   }
   /** Bytes to a file the person picks (desktop) or downloads (browser). */
   async function saveBytes(name, bytes, type, ext) {
@@ -1826,6 +1834,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     if (!model.textures?.includes(tex)) return;
     commit(() => { Object.assign(tex, made); });
     toast(t("modeler.uv.resized", {name: tex.name, width: made.width, height: made.height}));
+    faceLayers.remeasure();
   }
   /** Overlay: the texture's clear parts show the faces' colours (on), or cut holes in them (off, Blender's alpha clip). */
   function setOverlay(on) {
@@ -1857,7 +1866,20 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
         ...TEXTURE_SIZES.map(side => el('button', {type: 'button', class: 'modeler-menu-size', 'aria-pressed': String(Math.max(tex.width, tex.height) === side),
           title: t("modeler.uv.resolutionSize", {size: side}), onclick: () => { closePopover(); resizeTexture(side); }}, `${side / 1024}K`)),
       ]) : null,
+      tex ? menuLine() : null,
+      tex ? item(t("modeler.uv.delete"), t("modeler.uv.deleteHint"), () => askDeleteTexture(tex), {class: 'modeler-menu-item modeler-menu-danger'}) : null,
     ].filter(Boolean));
+  }
+  /** Delete texture: asks first when faces show it (they go back to their colours) or the face's layers use it. */
+  function askDeleteTexture(tex) {
+    const faces = facesUsingTexture(model, tex.id), layers = faceTextureUses(tex.id);
+    const go = () => {
+      commit(() => { removeTexture(model, tex.id); forgetFaceTexture(tex.id); if (S.uvTexture === tex.id) S.uvTexture = undefined; S.cache.clear(); });
+      syncUVBar(); toast(t("modeler.uv.deleted", {name: tex.name})); faceLayers.remeasure();
+    };
+    if (!faces && !layers) { go(); return; }
+    const parts = [faces ? t("modeler.uv.deleteFaces", {count: faces}) : '', layers ? t("modeler.uv.deleteLayers", {count: layers}) : ''].filter(Boolean).join(' ');
+    askConfirm(`${t("modeler.uv.deleteAsk", {name: tex.name})} ${parts}`, go, {yesLabel: t("modeler.delete"), noLabel: t("modeler.keep")});
   }
   async function openTextureFile(file) {
     const entry = textureFromBytes(new Uint8Array(await file.arrayBuffer()), file.name.replace(/\.[^.]+$/, '') || t("modeler.uv.textureName", {n: 1}));
@@ -1898,6 +1920,54 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     const uses = q => q.visible !== false && q.mesh.faces.some(f => f.t === face.texture);
     const named = facePart(model); return named && uses(named) ? named : model.parts.find(uses) ?? null;
   }
+  // ---------- face from layers (face-layers.mjs, face-layers-ui.mjs) ----------
+  /** Whether a part gets the face's menu: the face part (named Face or Head), or the one wearing the face's texture. */
+  const isFacePart = q => facePart(model) === q || (model.face?.layers === true && facePartOf() === q);
+  /** Where the model's middle lies across the face's texture, and whether the character's left is on its high side. */
+  function faceLayout() {
+    const id = model.face?.texture, parts = model.parts.filter(q => q.visible !== false).map(q => { const m = M.objectMatrix(q); return {mesh: q.mesh, points: q.mesh.verts.map(v => X.transformPoint(m, v))}; });
+    const middle = textureMiddle(parts, id) ?? .5;
+    let high = 0, low = 0;
+    for (const {mesh, points} of parts) for (const f of mesh.faces) if (f.t === id && f.uv) f.v.forEach((v, k) => { const x = points[v]?.[0] ?? 0; if (Math.abs(x) > 1e-4) { if ((f.uv[k][0] > middle) === (x > 0)) high++; else low++; } });
+    return {middle, leftHigh: high >= low};
+  }
+  /** The face from layers, made on the face part when there is none. Its texture is the one most of the part's faces
+   * show; a part with none is laid out for a face first and its colours baked (as the 2D face did), and a mirrored part
+   * is made whole so each eye has its own place. A painted 2D face from before is replaced, once confirmed. */
+  function ensureLayerFace() {
+    if (model.face?.layers) return true;
+    if (model.face) return new Promise(done => askConfirm(t("modeler.faceLayers.replaceOld"), () => { commit(() => { delete model.face; }); done(ensureLayerFace()); },
+      {yesLabel: t("modeler.replace"), noLabel: t("modeler.keep"), no: () => done(false), dismissed: () => done(false)}));
+    const p = facePart(model) ?? activePart();
+    if (!p || !p.mesh.faces.length) { toast(t("modeler.face2d.noHead")); return false; }
+    if (S.mode !== 'object') setMode('object');
+    return Boolean(commit(() => {
+      if (p.mirror) { p.mesh = appliedMirror(model, p); p.mirror = false; delete p.mirrorU; }
+      const counts = new Map(); for (const f of p.mesh.faces) if (f.t !== undefined && f.uv) counts.set(f.t, (counts.get(f.t) ?? 0) + 1);
+      let id = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+      if (id === undefined || !model.textures?.some(tex => tex.id === id)) {
+        if ((model.textures?.length ?? 0) >= TEXTURE_LIMIT) throw Object.assign(new RangeError(t("modeler.uv.tooMany", {limit: TEXTURE_LIMIT})), {modelerMessage: true});
+        const target = wholeTarget(p);
+        if (!faceUnwrap(target)) throw Object.assign(new RangeError(t("modeler.face2d.noFront")), {modelerMessage: true});
+        id = addTexture(model, {name: t("modeler.face2d.textureName", {name: p.name}), ...bakeColours([target], 2048)}).id;
+        for (const f of p.mesh.faces) f.t = id;
+      }
+      const face = newLayerFace(id, FACE_NAMES());
+      fillFromNames(face, (model.textures ?? []).filter(x => x.id !== id));
+      model.face = face; S.cache.delete(p.id); S.showTextures = true;
+      return true;
+    }));
+  }
+  const faceLayers = createFaceLayerUI({t, el, getModel: () => model, commitFace: fn => commit(() => { fn(); S.faceCanvas = null; }), popover, closePopover, toast,
+    ensureFace: ensureLayerFace, layout: faceLayout, boneById, preview: values => { S.facePreview = values; S.faceCanvas = null; S.showTextures = true; draw(); }});
+  /** How many of the face's layers (or its own texture) use texture `id`. */
+  const faceTextureUses = id => !model.face ? 0 : (model.face.texture === id ? 1 : 0) + (model.face.layers ? layerTextureUses(model.face).filter(x => x === id).length : 0);
+  /** A texture is going: a face on it goes with it, and layers showing it are left empty. */
+  function forgetFaceTexture(id) {
+    if (!model.face) return;
+    if (model.face.texture === id) { delete model.face; return; }
+    if (model.face.layers) forgetLayerTexture(model.face, id);
+  }
   /** + › 2D face: unwrap the head for a face if needed, then place starter eyes, brows, mouths and extras on it. */
   function add2DFace() { return add2DFaceOn(null); }
   function add2DFaceOn(chosen) {
@@ -1933,7 +2003,8 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   const faceFeatureOf = id => model.face?.features.find(f => f.id === id) ?? null;
   /** The face drawn with the preview values, on a canvas standing in for its texture in the viewport. */
   function composedFace(base) {
-    const face = readFace(model.face, new Set((model.textures ?? []).map(x => x.id)));
+    const ids = new Set((model.textures ?? []).map(x => x.id));
+    const face = readFace(model.face?.layers ? layerFeatures(model.face, id => model.textures.find(x => x.id === id)?.src) : model.face, ids);
     if (!face || !base) return null;
     const tex = model.textures.find(x => x.id === face.texture), recipe = faceRecipe(face, {src: tex.src, width: tex.width, height: tex.height}, S.facePreview);
     if (S.faceCanvas?.key === recipe.key) return S.faceCanvas.canvas;

@@ -19,6 +19,9 @@ use crate::rig::{spatial_point, view_interpolation, SpatialFrame};
 
 /// The nearest a perspective divisor gets (`NEAR`).
 pub const NEAR: f64 = 0.05;
+/// How many textures a mesh can hold (StykNowdz: 24, for a face built from layers; `MESH_TEXTURES` in
+/// src/spatial-mesh.mjs, `TEXTURE_LIMIT` in src/modeler/uv.mjs).
+pub const MESH_TEXTURES: usize = 24;
 const EPS: f64 = 1e-9;
 
 /// `Math.max(a, b)`: NaN when either is.
@@ -702,7 +705,7 @@ impl MeshPlan {
         let uvs = mesh.get("uvs").and_then(Value::numbers).unwrap_or_default();
         let textured = texture_index.len() == triangles && uvs.len() == triangles * 6 && texture_index.iter().any(|&i| i >= 0.0);
         let (uvs, texture_slots) = if textured {
-            (uvs.into_iter().map(|v| v as f32).collect(), texture_index.into_iter().map(|i| if i >= 0.0 && i < 16.0 { i as i16 } else { -1 }).collect())
+            (uvs.into_iter().map(|v| v as f32).collect(), texture_index.into_iter().map(|i| if i >= 0.0 && i < MESH_TEXTURES as f64 { i as i16 } else { -1 }).collect())
         } else {
             (Vec::new(), Vec::new())
         };

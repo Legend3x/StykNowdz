@@ -711,6 +711,7 @@ impl Ctx<'_> {
                             let mask = mask.flatten();
                             out.paints.push([mask.map_or(-1.0, |m| m.layer as f32), decal.opacity, 0.0, 0.0]);
                             out.paints.push(mask.map_or([0.0; 4], |m| m.uv()));
+                            out.paints.push(decal.mask_picture.map(|x| x as f32));
                             out.prims.push(Prim {
                                 kind: K_TRI | F_DEPTH | F_TEXTURE,
                                 group: 0,

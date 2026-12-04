@@ -245,6 +245,9 @@ pub struct FeatureDrawing {
     pub states: Vec<[u32; 2]>,
     /// An eye's pupil: its picture, size (a fraction of the width) and how far it moves (fractions of width and height).
     pub pupil: Option<(u32, f64, [f64; 2])>,
+    /// StykNowdz: the drawings are *layers*, pictures the texture's size painted on its UV layout (`layer: true`); the
+    /// box shows its part of them, unturned and unflipped, and a pupil layer slides as a whole.
+    pub layer: bool,
 }
 
 /// A face as a figure mesh draws it (`spatialMesh.face`): the texture slot it is painted on and that texture's size in
@@ -277,14 +280,16 @@ impl FacePlan {
                 let range = pupil.get("range");
                 Some((picture, num(pupil.get("size"), 0.45).clamp(0.05, 1.5), [num(range.and_then(|r| r.item(0)).as_ref(), 0.28).clamp(0.0, 1.0), num(range.and_then(|r| r.item(1)).as_ref(), 0.2).clamp(0.0, 1.0)]))
             });
+            let layer = record.get("layer").and_then(Value::as_bool) == Some(true);
             drawn.push(FeatureDrawing {
                 x: num(record.get("x"), 0.5).clamp(-1.0, 2.0),
                 y: num(record.get("y"), 0.5).clamp(-1.0, 2.0),
                 w: num(record.get("w"), 0.1).clamp(0.001, 2.0),
                 h: num(record.get("h"), 0.1).clamp(0.001, 2.0),
-                angle: num(record.get("angle"), 0.0).clamp(-360.0, 360.0),
+                angle: if layer { 0.0 } else { num(record.get("angle"), 0.0).clamp(-360.0, 360.0) },
                 states,
                 pupil,
+                layer,
             });
         }
         Some(FacePlan { slot, size, features, drawn })
@@ -300,8 +305,8 @@ pub struct FaceDraw {
 
 /// One drawing laid over the faces that show the face's texture: `box_of` takes a texture coordinate (u, v) to the
 /// feature's box (s, t: 0..1 across, top to bottom), and `picture` takes the box to the drawing's own (`[A, B, C, D]`:
-/// `(s·A + B, t·C + D)`, the identity but for a pupil, which slides). An eye's pupil is cut to the white (`mask`, sampled
-/// in the box); an extra fades (`opacity`).
+/// `(s·A + B, t·C + D)`, the identity but for a pupil, which slides, and a layer, which shows its part of the picture).
+/// An eye's pupil is cut to the white (`mask`, sampled where `mask_picture` takes the box); an extra fades (`opacity`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Decal {
     pub image: u32,
@@ -309,7 +314,11 @@ pub struct Decal {
     pub opacity: f32,
     pub box_of: [f64; 6],
     pub picture: [f64; 4],
+    pub mask_picture: [f64; 4],
 }
+
+/// A picture's mapping that leaves the box as it is.
+pub const WHOLE: [f64; 4] = [1.0, 0.0, 1.0, 0.0];
 
 impl Decal {
     /// The box coordinates of a texture coordinate.
@@ -356,18 +365,25 @@ pub fn decals(plan: &FacePlan, values: Option<&FaceValues>) -> Vec<Decal> {
         };
         let (o, ux, vy) = (to_box(0.0, 0.0), to_box(1.0, 0.0), to_box(0.0, 1.0));
         let box_of = [ux[0] - o[0], vy[0] - o[0], o[0], ux[1] - o[1], vy[1] - o[1], o[1]];
-        let plain = |image: u32, opacity: f64| Decal { image, mask: NO_IMAGE, opacity: opacity as f32, box_of, picture: [1.0, 0.0, 1.0, 0.0] };
+        // A layer shows the box's part of a picture the texture's size (top to bottom, as the box).
+        let layer = at.layer && !flip;
+        let part = if layer { [at.w, at.x - at.w / 2.0, at.h, 1.0 - at.y - at.h / 2.0] } else { WHOLE };
+        let plain = |image: u32, opacity: f64| Decal { image, mask: NO_IMAGE, opacity: opacity as f32, box_of, picture: part, mask_picture: WHOLE };
         let [under, over] = state;
         if f.kind == "eye" {
             if under != NO_IMAGE {
                 out.push(plain(under, 1.0));
-                if let Some((pupil, size, range)) = drawing.pupil {
+                if let (true, Some((pupil, _, range))) = (layer, drawing.pupil) {
+                    // A pupil layer slides as a whole, by its look across the box, cut to the white's part.
+                    let (dx, dy) = (look_x * range[0] * at.w, -look_y * range[1] * at.h);
+                    out.push(Decal { image: pupil, mask: under, opacity: 1.0, box_of, picture: [part[0], part[1] - dx, part[2], part[3] - dy], mask_picture: part });
+                } else if let Some((pupil, size, range)) = drawing.pupil {
                     // The pupil slides inside the white; a flipped eye looks the same way on screen.
                     let lx = if flip { -look_x } else { look_x } * range[0] * fw;
                     let ly = -look_y * range[1] * fh;
                     let ps = size * fw;
                     let (left, top) = (fw / 2.0 + lx - ps / 2.0, fh / 2.0 + ly - ps / 2.0);
-                    out.push(Decal { image: pupil, mask: under, opacity: 1.0, box_of, picture: [fw / ps, -left / ps, fh / ps, -top / ps] });
+                    out.push(Decal { image: pupil, mask: under, opacity: 1.0, box_of, picture: [fw / ps, -left / ps, fh / ps, -top / ps], mask_picture: WHOLE });
                 }
             }
             if over != NO_IMAGE {
@@ -421,9 +437,9 @@ mod tests {
             Feature { id: "eyeR".into(), kind: "eye".into(), mirror_of: Some("eyeL".into()), states: 0 },
             Feature { id: "blush".into(), kind: "extra".into(), mirror_of: None, states: 1 },
         ];
-        let eye = FeatureDrawing { x: 0.25, y: 0.75, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, 2], [3, 4]], pupil: Some((5, 0.5, [0.25, 0.2])) };
-        let right = FeatureDrawing { x: 0.75, y: 0.75, w: 0.2, h: 0.1, angle: 0.0, states: Vec::new(), pupil: None };
-        let blush = FeatureDrawing { x: 0.5, y: 0.5, w: 0.5, h: 0.1, angle: 0.0, states: vec![[NO_IMAGE, 6]], pupil: None };
+        let eye = FeatureDrawing { x: 0.25, y: 0.75, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, 2], [3, 4]], pupil: Some((5, 0.5, [0.25, 0.2])), layer: false };
+        let right = FeatureDrawing { x: 0.75, y: 0.75, w: 0.2, h: 0.1, angle: 0.0, states: Vec::new(), pupil: None, layer: false };
+        let blush = FeatureDrawing { x: 0.5, y: 0.5, w: 0.5, h: 0.1, angle: 0.0, states: vec![[NO_IMAGE, 6]], pupil: None, layer: false };
         FacePlan { slot: 0, size: [100.0, 200.0], features, drawn: vec![eye, right, blush] }
     }
 
@@ -451,5 +467,39 @@ mod tests {
         let shown = values(&[("eyeL", FaceValue { s: Some(1.0), ..Default::default() }), ("blush", FaceValue { o: Some(0.5), ..Default::default() })]);
         let later = decals(&plan, Some(&shown));
         assert_eq!((later[0].image, later.last().unwrap().image, later.last().unwrap().opacity), (3, 6, 0.5));
+    }
+
+    /// StykNowdz: a face of layers, pictures the texture's size painted on its UV layout. Each eye's box shows its part
+    /// of the whites and the lids, and the iris layer slides as a whole, cut to the whites' part.
+    #[test]
+    fn a_layer_shows_its_part_of_a_picture_the_textures_size_and_its_iris_slides() {
+        let features = vec![
+            Feature { id: "eyeL".into(), kind: "eye".into(), mirror_of: None, states: 1 },
+            Feature { id: "eyeR".into(), kind: "eye".into(), mirror_of: None, states: 1 },
+        ];
+        // The eyes' boxes: the left one over u 0.6..0.8 and v 0.6..0.7 (v up), the right one across the middle.
+        let left = FeatureDrawing { x: 0.7, y: 0.65, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, 2]], pupil: Some((5, 1.0, [0.25, 0.5])), layer: true };
+        let right = FeatureDrawing { x: 0.3, ..left.clone() };
+        let plan = FacePlan { slot: 0, size: [100.0, 200.0], features, drawn: vec![left, right] };
+        let rest = decals(&plan, None);
+        assert_eq!(rest.iter().map(|d| (d.image, d.mask)).collect::<Vec<_>>(), vec![(1, NO_IMAGE), (5, 1), (2, NO_IMAGE), (1, NO_IMAGE), (5, 1), (2, NO_IMAGE)]);
+        // A texture point shows the same point of every layer: the picture is where the texture is (top to bottom).
+        let picture = |d: &Decal, m: [f64; 4], uv: [f64; 2]| { let [s, t] = d.at(uv); [s * m[0] + m[1], t * m[2] + m[3]] };
+        for d in &rest[..3] {
+            let [a, b] = picture(d, d.picture, [0.65, 0.62]);
+            assert!((a - 0.65).abs() < 1e-12 && (b - 0.38).abs() < 1e-12, "{a} {b}");
+            assert!(d.at([0.5, 0.62])[0] < 0.0, "the left eye's box leaves out the right eye's half");
+        }
+        // The whites under the iris are sampled where the texture is, too.
+        let [a, b] = picture(&rest[1], rest[1].mask_picture, [0.65, 0.62]);
+        assert!((a - 0.65).abs() < 1e-12 && (b - 0.38).abs() < 1e-12);
+        // A look all the way right slides the left iris a quarter of the box's width (0.05 of the texture) right: the
+        // texture shows what the layer has 0.05 to the left.
+        let looking = values(&[("eyeL", FaceValue { x: Some(1.0), y: Some(1.0), ..Default::default() })]);
+        let moved = decals(&plan, Some(&looking));
+        let [a, b] = picture(&moved[1], moved[1].picture, [0.65, 0.62]);
+        assert!((a - 0.60).abs() < 1e-12 && (b - 0.43).abs() < 1e-12, "up by half the box's height: {a} {b}");
+        assert_eq!(moved[1].mask_picture, rest[1].mask_picture, "the whites stay put");
+        assert_eq!(moved[4].picture, rest[4].picture, "the right eye looks ahead");
     }
 }

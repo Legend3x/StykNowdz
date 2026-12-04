@@ -12,6 +12,10 @@
  *   extra: states with `over`; fades in and out (blush, sweat, tears).
  * A feature with `mirrorOf` shows another feature's drawings flipped, so a
  * right eye or brow follows the left one until it is drawn on its own.
+ * A feature with `layer: true` (StykNowdz, src/modeler/face-layers.mjs) holds
+ * *layers*: pictures the texture's size, painted on its UV layout, of which its
+ * box shows its own part (never turned or mirrored); its pupil (an eye's iris)
+ * slides as a whole.
  *
  * An animated object holds `_stykFace`: per feature {s: state index, x, y: look
  * (-1..1), r: raise (-1..1), a: tilt (-1..1), o: opacity (0..1)}. States hold
@@ -45,7 +49,7 @@ export function readFace(face, textureIds = null) {
     });
     const out = {id: f.id, kind: f.kind, name: String(f.name ?? f.id).slice(0, 60),
       x: clamp(num(f.x, .5), -1, 2), y: clamp(num(f.y, .5), -1, 2), w: clamp(num(f.w, .1), .001, 2), h: clamp(num(f.h, .1), .001, 2), angle: clamp(num(f.angle, 0), -360, 360), states};
-    if (typeof f.mirrorOf === 'string') out.mirrorOf = f.mirrorOf;
+    if (f.layer === true) { out.layer = true; out.angle = 0; } else if (typeof f.mirrorOf === 'string') out.mirrorOf = f.mirrorOf;
     if (f.kind === 'eye') {
       const pupil = image(f.pupil?.src);
       out.pupil = {...(pupil ? {src: pupil} : {}), size: clamp(num(f.pupil?.size, .45), .05, 1.5), range: [clamp(num(f.pupil?.range?.[0], .28), 0, 1), clamp(num(f.pupil?.range?.[1], .2), 0, 1)]};
@@ -55,7 +59,7 @@ export function readFace(face, textureIds = null) {
   // A mirror shows another feature of the same kind that is not itself a mirror.
   for (const f of features) if (f.mirrorOf !== undefined) {
     const source = features.find(g => g.id === f.mirrorOf);
-    if (!source || source === f || source.kind !== f.kind || source.mirrorOf !== undefined) delete f.mirrorOf;
+    if (!source || source === f || source.kind !== f.kind || source.mirrorOf !== undefined || source.layer) delete f.mirrorOf;
   }
   return features.length ? {texture: face.texture, features} : null;
 }
@@ -109,7 +113,7 @@ export function faceRecipe(face, base, values) {
   const features = face.features.map(f => {
     const v = featureValue(face, f, values?.[f.id]), d = drawingsOf(face, f), state = d.states[v.s] ?? {};
     const flip = d !== f;
-    return {kind: f.kind, x: f.x, y: f.y, w: f.w, h: f.h, angle: f.angle, flip, under: state.under, over: state.over,
+    return {kind: f.kind, x: f.x, y: f.y, w: f.w, h: f.h, angle: f.angle, flip, ...(f.layer ? {layer: true} : {}), under: state.under, over: state.over,
       pupil: f.kind === 'eye' && d.pupil?.src ? {src: d.pupil.src, size: d.pupil.size, range: d.pupil.range} : null, v};
   });
   // Identity: the drawings in use (by position in the face) and the values, rounded finely enough to look smooth.
@@ -143,6 +147,7 @@ export function composeFace(ctx, recipe, images, scratch) {
   for (const f of recipe.features) {
     const fw = f.w * W, fh = f.h * H, v = f.v;
     if (f.kind === 'extra' && v.o <= 0) continue;
+    if (f.layer) { composeLayer(ctx, f, W, H, images, scratch); continue; }
     ctx.save();
     ctx.translate(f.x * W, (1 - f.y) * H); ctx.rotate(-f.angle * Math.PI / 180); if (f.flip) ctx.scale(-1, 1);
     if (f.kind === 'brow') { ctx.translate(0, -v.r * .3 * fh); ctx.rotate(v.a * 18 * Math.PI / 180); }
@@ -165,6 +170,28 @@ export function composeFace(ctx, recipe, images, scratch) {
     } else draw(ctx, f.over);
     ctx.restore();
   }
+  ctx.restore();
+}
+/** A layer feature: its box's part of pictures the texture's size; an eye's iris slides by its look, cut to the whites. */
+function composeLayer(ctx, f, W, H, images, scratch) {
+  const v = f.v, fw = f.w * W, fh = f.h * H, x0 = (f.x - f.w / 2) * W, y0 = (1 - f.y - f.h / 2) * H;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x0, y0, fw, fh); ctx.clip();
+  ctx.globalAlpha = f.kind === 'extra' ? v.o : 1;
+  const draw = src => { const img = src && images.get(src); if (img) ctx.drawImage(img, 0, 0, W, H); };
+  if (f.kind === 'eye') {
+    draw(f.under);
+    const iris = f.pupil && images.get(f.pupil.src), mask = f.under && images.get(f.under);
+    if (iris && mask && scratch) {
+      const w = Math.max(1, Math.ceil(fw)), h = Math.max(1, Math.ceil(fh)), g = scratch(w, h);
+      const dx = v.x * f.pupil.range[0] * fw, dy = -v.y * f.pupil.range[1] * fh;
+      g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, w, h);
+      g.drawImage(iris, dx - x0, dy - y0, W, H);
+      g.globalCompositeOperation = 'destination-in'; g.drawImage(mask, -x0, -y0, W, H); g.restore();
+      ctx.drawImage(g.canvas, 0, 0, w, h, x0, y0, w, h);
+    }
+  }
+  draw(f.over);
   ctx.restore();
 }
 /** Every image a recipe needs. */

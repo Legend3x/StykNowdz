@@ -1544,7 +1544,9 @@ fn shade_decal(in: VsOut, row: u32, page: vec4<f32>, rect: vec4<f32>) -> vec4<f3
     var tex = picture_sample(page.y, rect, at);
     let mask = paint_row(row + 5u);
     if (mask.x >= 0.0) {
-        tex = tex * picture_sample(mask.x, paint_row(row + 6u), st).a;
+        // Where the box is on the mask (a layer's part of it; StykNowdz 2D faces).
+        let to_mask = paint_row(row + 7u);
+        tex = tex * picture_sample(mask.x, paint_row(row + 6u), vec2<f32>(st.x * to_mask.x + to_mask.y, st.y * to_mask.z + to_mask.w)).a;
     }
     tex = tex * mask.y;
     if (tex.a <= 0.0) {

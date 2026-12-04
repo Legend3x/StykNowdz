@@ -15,6 +15,7 @@ import {boneOrder, partWeights, addBone, headBone, skinningMethod} from './armat
 import {originOf, swapSets, swapChoiceOf} from './layers.mjs';
 import {MESH_LIMITS} from '../spatial-mesh.mjs';
 import {readFace} from '../face-rig.mjs';
+import {layerFeatures} from './face-layers.mjs';
 import {createObject, createFrame} from '../demo.mjs';
 
 export const PIXELS_PER_UNIT = 100;
@@ -195,6 +196,9 @@ export function modelDocument(model) {
 function faceOf(model, slots, textures) {
   const slot = model.face ? slots.get(model.face.texture) : undefined;
   if (!textures.length || !(slot >= 0)) return {};
-  const face = readFace({...model.face, texture: slot}, new Set(textures.map((_, i) => i)));
+  // A face from layers names its pictures by texture id: the figure carries the pictures (face-layers.mjs).
+  const src = id => model.textures?.find(t => t.id === id)?.src;
+  const stored = model.face.layers ? layerFeatures(model.face, src) : model.face;
+  const face = readFace({...stored, texture: slot}, new Set(textures.map((_, i) => i)));
   return face ? {face} : {};
 }

@@ -79,8 +79,10 @@ pub const F_DEPTH: u32 = 1 << 13;
 /// (its `color`, toon shadow colour included) by its opacity. 1 is a *decal* (StykNowdz 2D faces): a drawing laid over a face at its depth and
 /// blended over it. Its corners' coordinates are in the drawing's box (s, t: 0..1 across, top to bottom; outside it the
 /// decal draws nothing), and three more rows follow: `[A, B, C, D]`, which takes the box to the picture (`(s·A + B,
-/// t·C + D)`, outside 0..1 nothing), `[mask layer, opacity, 0, 0]` and the mask's atlas uv rectangle. A mask layer of 0 or
-/// more cuts the decal to the mask's coverage, sampled in the box (an eye's white under its pupil). Its `color` has no
+/// t·C + D)`, outside 0..1 nothing), `[mask layer, opacity, 0, 0]`, the mask's atlas uv rectangle, and `[A, B, C, D]`
+/// taking the box to the mask as the first takes it to the picture (StykNowdz: a layer's part of a picture the texture's
+/// size; `[1, 0, 1, 0]` otherwise). A mask layer of 0 or more cuts the decal to the mask's coverage there (an eye's white
+/// under its pupil). Its `color` has no
 /// alpha: a decal whose picture is not in draws nothing. Its `color` is its plain
 /// colour, drawn while the picture is not in (and by renderers that draw no pictures). Its `paint` is [`NO_PAINT`].
 pub const F_TEXTURE: u32 = 1 << 14;

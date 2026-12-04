@@ -23,7 +23,7 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const length = a => Math.hypot(a[0], a[1], a[2]);
 const normalize = a => { const l = length(a); return l > 1e-12 ? scale(a, 1 / l) : [0, 0, 0]; };
 
-export const TEXTURE_LIMIT = 16;
+export const TEXTURE_LIMIT = 24;
 export const TEXTURE_MAX_SIDE = 4096;
 const DATA_URL = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 
@@ -179,6 +179,20 @@ export function addTexture(model, {name = 'Texture', src, width, height, overlay
   const texture = {id: nextTextureId(model), name, src, width, height, ...(overlay ? {overlay: true} : {})};
   (model.textures ??= []).push(texture);
   return texture;
+}
+/** How many faces show texture `id`. */
+export const facesUsingTexture = (model, id) => (model.parts ?? []).reduce((n, p) => n + (p.mesh?.faces ?? []).filter(f => f.t === id).length, 0);
+/** Delete texture `id`: it leaves the list, and the faces that showed it go back to their colours (their UVs stay, so
+ * picking a texture for them again needs no unwrap). Returns how many faces it was on, or -1 when there is no such
+ * texture. Whatever else names it (the face's layers) is the caller's to clear. */
+export function removeTexture(model, id) {
+  const at = (model.textures ?? []).findIndex(t => t.id === id);
+  if (at < 0) return -1;
+  model.textures.splice(at, 1);
+  if (!model.textures.length) delete model.textures;
+  let faces = 0;
+  for (const p of model.parts ?? []) for (const f of p.mesh?.faces ?? []) if (f.t === id) { delete f.t; faces++; }
+  return faces;
 }
 /** Whether any part uses a texture. */
 export const usesTextures = model => (model.parts ?? []).some(p => p.mesh?.faces?.some(textured));

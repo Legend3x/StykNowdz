@@ -423,7 +423,7 @@ fn nowdz_mesh(mesh: V, count: usize, triangles: usize) -> Result<(), EditError> 
             return fail("errors.spatialMesh.invalid3dMeshToon");
         }
     }
-    // Textures: up to 16 PNG, JPEG or WebP images, each triangle corner's UV and each triangle's image (-1 keeps its
+    // Textures: up to 24 (styk_eval::spatial::MESH_TEXTURES) PNG, JPEG or WebP images, each triangle corner's UV and each triangle's image (-1 keeps its
     // colour). All three or none.
     let (textures, uvs, texture_index) = (get(mesh, "textures"), get(mesh, "uvs"), get(mesh, "textureIndex"));
     if !missing(textures) || !missing(uvs) || !missing(texture_index) {
@@ -438,7 +438,7 @@ fn nowdz_mesh(mesh: V, count: usize, triangles: usize) -> Result<(), EditError> 
                 && integer_in(get(t, "height"), 1.0, 4096.0)
         };
         let ok = is_array(textures)
-            && (1..=16).contains(&len(textures))
+            && (1..=styk_eval::spatial::MESH_TEXTURES).contains(&len(textures))
             && items(textures).iter().all(image)
             && is_array(uvs)
             && len(uvs) == triangles * 6
