@@ -248,6 +248,24 @@ pub struct FeatureDrawing {
     /// StykNowdz: the drawings are *layers*, pictures the texture's size painted on its UV layout (`layer: true`); the
     /// box shows its part of them, unturned and unflipped, and a pupil layer slides as a whole.
     pub layer: bool,
+    /// StykNowdz: an eye's control bone (`control: {bone, parent}`, joint ids): the figure's indices of the bone and of
+    /// the bone it hangs from (the head). Where the bone's tip has gone is where the eye looks ([`control_look`]).
+    pub control: Option<[usize; 2]>,
+}
+
+/// How far an eye control bone's tip moves, in its own lengths, for a full look.
+pub const CONTROL_REACH: f64 = 0.5;
+
+/// StykNowdz: where an eye control bone's tip has gone since rest, as a look (-1..1, across and up): its turn against
+/// the bone it hangs from (so turning the head turns no eye), and its stretch, applied to its rest direction. Figure
+/// space has y down; half the bone's length is a full look ([`CONTROL_REACH`]).
+pub fn control_look(bone: &crate::rig::SpatialFrame, parent: &crate::rig::SpatialFrame) -> [f64; 2] {
+    let conj = |q: [f64; 4]| [-q[0], -q[1], -q[2], q[3]];
+    let turn = crate::rig::quat_rotate(crate::rig::quat_multiply(conj(parent.q), bone.q), bone.axis);
+    let stretch = if bone.stretch.is_finite() && bone.stretch > 0.0 { bone.stretch } else { 1.0 };
+    let (dx, dy) = (turn[0] * stretch - bone.axis[0], turn[1] * stretch - bone.axis[1]);
+    let look = |v: f64| if v.is_finite() { (v / CONTROL_REACH).clamp(-1.0, 1.0) } else { 0.0 };
+    [look(dx), look(-dy)]
 }
 
 /// A face as a figure mesh draws it (`spatialMesh.face`): the texture slot it is painted on and that texture's size in
@@ -262,7 +280,8 @@ pub struct FacePlan {
 
 impl FacePlan {
     /// The face of a mesh, its drawings turned into document images by `image` (a record and the key path of its data URL).
-    pub fn compile(face: &Value, textures: &[Value], image: &mut dyn FnMut(&Value, &[&str]) -> Option<u32>) -> Option<FacePlan> {
+    /// `index_of` finds a joint's index in the figure by its id (an eye's control bone).
+    pub fn compile(face: &Value, textures: &[Value], image: &mut dyn FnMut(&Value, &[&str]) -> Option<u32>, index_of: &dyn Fn(u32) -> Option<u32>) -> Option<FacePlan> {
         let features = read_features(face)?;
         let slot = face.get("texture").and_then(Value::as_f64)? as usize;
         let texture = textures.get(slot)?;
@@ -281,6 +300,10 @@ impl FacePlan {
                 Some((picture, num(pupil.get("size"), 0.45).clamp(0.05, 1.5), [num(range.and_then(|r| r.item(0)).as_ref(), 0.28).clamp(0.0, 1.0), num(range.and_then(|r| r.item(1)).as_ref(), 0.2).clamp(0.0, 1.0)]))
             });
             let layer = record.get("layer").and_then(Value::as_bool) == Some(true);
+            let control = (f.kind == "eye").then(|| record.get("control")).flatten().and_then(|c| {
+                let joint = |key: &str| c.get(key).and_then(Value::as_f64).filter(|n| n.fract() == 0.0 && *n >= 0.0 && *n <= f64::from(u32::MAX)).and_then(|n| index_of(n as u32));
+                Some([joint("bone")? as usize, joint("parent")? as usize])
+            });
             drawn.push(FeatureDrawing {
                 x: num(record.get("x"), 0.5).clamp(-1.0, 2.0),
                 y: num(record.get("y"), 0.5).clamp(-1.0, 2.0),
@@ -290,6 +313,7 @@ impl FacePlan {
                 states,
                 pupil,
                 layer,
+                control,
             });
         }
         Some(FacePlan { slot, size, features, drawn })
@@ -330,13 +354,16 @@ impl Decal {
 
 /// `composeFace`'s drawings for a pose, in drawing order, as decals: for each feature its state's drawings (an eye's
 /// white, its pupil cut to the white, then its lids), placed, turned and flipped as the composer places them; a brow
-/// raised and tilted; an extra at its opacity, and not at all when hidden.
-pub fn decals(plan: &FacePlan, values: Option<&FaceValues>) -> Vec<Decal> {
+/// raised and tilted; an extra at its opacity, and not at all when hidden. `aims` adds to each feature's look (by
+/// feature, StykNowdz: where its control bone points, [`control_look`]); empty for none.
+pub fn decals(plan: &FacePlan, values: Option<&FaceValues>, aims: &[[f64; 2]]) -> Vec<Decal> {
     let [width, height] = plan.size;
     let mut out = Vec::new();
     for (index, f) in plan.features.iter().enumerate() {
         let v = feature_value(&plan.features, f, values.and_then(|values| values.iter().find(|(id, _)| id == &f.id)).map(|(_, v)| v));
         let [s, look_x, look_y, raise, tilt, opacity] = v;
+        let aim = aims.get(index).copied().unwrap_or([0.0; 2]);
+        let (look_x, look_y) = ((look_x + aim[0]).clamp(-1.0, 1.0), (look_y + aim[1]).clamp(-1.0, 1.0));
         if f.kind == "extra" && opacity <= 0.0 {
             continue;
         }
@@ -437,16 +464,16 @@ mod tests {
             Feature { id: "eyeR".into(), kind: "eye".into(), mirror_of: Some("eyeL".into()), states: 0 },
             Feature { id: "blush".into(), kind: "extra".into(), mirror_of: None, states: 1 },
         ];
-        let eye = FeatureDrawing { x: 0.25, y: 0.75, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, 2], [3, 4]], pupil: Some((5, 0.5, [0.25, 0.2])), layer: false };
-        let right = FeatureDrawing { x: 0.75, y: 0.75, w: 0.2, h: 0.1, angle: 0.0, states: Vec::new(), pupil: None, layer: false };
-        let blush = FeatureDrawing { x: 0.5, y: 0.5, w: 0.5, h: 0.1, angle: 0.0, states: vec![[NO_IMAGE, 6]], pupil: None, layer: false };
+        let eye = FeatureDrawing { x: 0.25, y: 0.75, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, 2], [3, 4]], pupil: Some((5, 0.5, [0.25, 0.2])), layer: false, control: None };
+        let right = FeatureDrawing { x: 0.75, y: 0.75, w: 0.2, h: 0.1, angle: 0.0, states: Vec::new(), pupil: None, layer: false, control: None };
+        let blush = FeatureDrawing { x: 0.5, y: 0.5, w: 0.5, h: 0.1, angle: 0.0, states: vec![[NO_IMAGE, 6]], pupil: None, layer: false, control: None };
         FacePlan { slot: 0, size: [100.0, 200.0], features, drawn: vec![eye, right, blush] }
     }
 
     #[test]
     fn a_face_draws_its_state_as_decals_in_the_composers_order() {
         let plan = face_plan();
-        let rest = decals(&plan, None);
+        let rest = decals(&plan, None, &[]);
         // The left eye: white, pupil cut to the white, lids; the right eye the same drawings, flipped; the blush hidden.
         assert_eq!(rest.iter().map(|d| (d.image, d.mask)).collect::<Vec<_>>(), vec![(1, NO_IMAGE), (5, 1), (2, NO_IMAGE), (1, NO_IMAGE), (5, 1), (2, NO_IMAGE)]);
         // The left eye's box is centred on its place on the texture (v up), across 0..1.
@@ -460,12 +487,12 @@ mod tests {
         assert!((right[0] - 1.0).abs() < 1e-12, "{right:?}");
         // A look to the side slides the pupil the same way on screen in both eyes.
         let looking = values(&[("eyeL", FaceValue { x: Some(1.0), ..Default::default() }), ("eyeR", FaceValue { x: Some(1.0), ..Default::default() })]);
-        let moved = decals(&plan, Some(&looking));
+        let moved = decals(&plan, Some(&looking), &[]);
         let pupil_x = |d: &Decal, u: f64| { let [s, _] = d.at([u, 0.75]); s * d.picture[0] + d.picture[1] };
         assert!(pupil_x(&moved[1], 0.25) < pupil_x(&rest[1], 0.25), "the left pupil's drawing moves right on the texture");
         // The second state, and the blush shown at half.
         let shown = values(&[("eyeL", FaceValue { s: Some(1.0), ..Default::default() }), ("blush", FaceValue { o: Some(0.5), ..Default::default() })]);
-        let later = decals(&plan, Some(&shown));
+        let later = decals(&plan, Some(&shown), &[]);
         assert_eq!((later[0].image, later.last().unwrap().image, later.last().unwrap().opacity), (3, 6, 0.5));
     }
 
@@ -478,10 +505,10 @@ mod tests {
             Feature { id: "eyeR".into(), kind: "eye".into(), mirror_of: None, states: 1 },
         ];
         // The eyes' boxes: the left one over u 0.6..0.8 and v 0.6..0.7 (v up), the right one across the middle.
-        let left = FeatureDrawing { x: 0.7, y: 0.65, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, 2]], pupil: Some((5, 1.0, [0.25, 0.5])), layer: true };
+        let left = FeatureDrawing { x: 0.7, y: 0.65, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, 2]], pupil: Some((5, 1.0, [0.25, 0.5])), layer: true, control: None };
         let right = FeatureDrawing { x: 0.3, ..left.clone() };
         let plan = FacePlan { slot: 0, size: [100.0, 200.0], features, drawn: vec![left, right] };
-        let rest = decals(&plan, None);
+        let rest = decals(&plan, None, &[]);
         assert_eq!(rest.iter().map(|d| (d.image, d.mask)).collect::<Vec<_>>(), vec![(1, NO_IMAGE), (5, 1), (2, NO_IMAGE), (1, NO_IMAGE), (5, 1), (2, NO_IMAGE)]);
         // A texture point shows the same point of every layer: the picture is where the texture is (top to bottom).
         let picture = |d: &Decal, m: [f64; 4], uv: [f64; 2]| { let [s, t] = d.at(uv); [s * m[0] + m[1], t * m[2] + m[3]] };
@@ -496,10 +523,39 @@ mod tests {
         // A look all the way right slides the left iris a quarter of the box's width (0.05 of the texture) right: the
         // texture shows what the layer has 0.05 to the left.
         let looking = values(&[("eyeL", FaceValue { x: Some(1.0), y: Some(1.0), ..Default::default() })]);
-        let moved = decals(&plan, Some(&looking));
+        let moved = decals(&plan, Some(&looking), &[]);
         let [a, b] = picture(&moved[1], moved[1].picture, [0.65, 0.62]);
         assert!((a - 0.60).abs() < 1e-12 && (b - 0.43).abs() < 1e-12, "up by half the box's height: {a} {b}");
         assert_eq!(moved[1].mask_picture, rest[1].mask_picture, "the whites stay put");
         assert_eq!(moved[4].picture, rest[4].picture, "the right eye looks ahead");
+    }
+
+    /// StykNowdz: an eye control bone looks where its tip has gone: turned against its head, or stretched.
+    #[test]
+    fn an_eye_control_bone_looks_where_its_tip_has_gone() {
+        use crate::rig::SpatialFrame;
+        let up = [0.0, -1.0, 0.0]; // figure space has y down
+        let still = SpatialFrame { q: [0.0, 0.0, 0.0, 1.0], axis: up, stretch: 1.0, ..Default::default() };
+        let near = |a: [f64; 2], b: [f64; 2]| assert!((a[0] - b[0]).abs() < 1e-12 && (a[1] - b[1]).abs() < 1e-12, "{a:?} != {b:?}");
+        near(control_look(&still, &still), [0.0, 0.0]);
+        // Turned 30° about the view: the tip goes half its length across (a full look) and dips a little.
+        let half = (15f64).to_radians();
+        let turned = SpatialFrame { q: [0.0, 0.0, half.sin(), half.cos()], ..still };
+        let look = control_look(&turned, &still);
+        assert!((look[0] - 1.0).abs() < 1e-12 && look[1] < 0.0 && look[1] > -0.3, "{look:?}");
+        // The head turned with it: no look.
+        near(control_look(&turned, &turned), [0.0, 0.0]);
+        // Stretched to 1.25 of its length: a quarter of its length up, half a look.
+        near(control_look(&SpatialFrame { stretch: 1.25, ..still }, &still), [0.0, 0.5]);
+        // Added to the stored look on the stage, held to -1..1.
+        let features = vec![Feature { id: "eyeL".into(), kind: "eye".into(), mirror_of: None, states: 1 }];
+        let eye = FeatureDrawing { x: 0.5, y: 0.5, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, NO_IMAGE]], pupil: Some((5, 1.0, [0.25, 0.5])), layer: true, control: Some([3, 2]) };
+        let plan = FacePlan { slot: 0, size: [100.0, 100.0], features, drawn: vec![eye] };
+        let aimed = decals(&plan, None, &[[0.5, 0.0]]);
+        let looked = decals(&plan, Some(&values(&[("eyeL", FaceValue { x: Some(0.5), ..Default::default() })])), &[]);
+        assert_eq!(aimed[1].picture, looked[1].picture, "a control's look is the same as a stored one");
+        let both = decals(&plan, Some(&values(&[("eyeL", FaceValue { x: Some(0.8), ..Default::default() })])), &[[0.8, 0.0]]);
+        let full = decals(&plan, Some(&values(&[("eyeL", FaceValue { x: Some(1.0), ..Default::default() })])), &[]);
+        assert_eq!(both[1].picture, full[1].picture, "held to a full look");
     }
 }

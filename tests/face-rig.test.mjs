@@ -131,6 +131,32 @@ test('a face from layers: eye bones by name, textures matched by name, boxes fro
   assert.equal(readLayerFace(face, new Set([2])), null, 'without its face texture there is no face');
 });
 
+test('eye rig bones: each eye follows its own bone, paired eyes one bone, and the figure names the joints', async () => {
+  const {emptyModel, addPart} = await import('../src/modeler/model.mjs');
+  const {addTexture} = await import('../src/modeler/uv.mjs');
+  const {addBone} = await import('../src/modeler/armature.mjs');
+  const {modelDocument} = await import('../src/modeler/export-figure.mjs');
+  const {cube} = await import('../src/modeler/primitives.mjs');
+  const Mesh = await import('../src/modeler/mesh.mjs');
+  const PIC = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=';
+  const model = emptyModel(), face = addTexture(model, {name: 'Face', src: PIC, width: 1, height: 1}), whites = addTexture(model, {name: 'EyeWhites', src: PIC, width: 1, height: 1});
+  const mesh = Mesh.cloneMesh(cube(1)); for (const f of mesh.faces) { f.uv = [[0, 0], [1, 0], [1, 1], [0, 1]]; f.t = face.id; }
+  addPart(model, {name: 'Face', mesh});
+  const head = addBone(model, {name: 'Head', head: [0, -.5, 0], tail: [0, .5, 0]});
+  const left = addBone(model, {name: 'Iris.L', head: [.2, .1, .5], tail: [.2, .3, .5], parent: head.id}), right = addBone(model, {name: 'Iris.R', head: [-.2, .1, .5], tail: [-.2, .3, .5], parent: head.id});
+  left.face = right.face = true; left.reach = right.reach = 0;
+  model.face = {...newLayerFace(face.id), eyes: {whites: whites.id, lids: [], reach: [.3, .3], boxes: {L: [.75, .6, .2, .1], R: [.25, .6, .2, .1]}, bones: {L: left.id, R: right.id}}};
+  const controls = f => layerFeatures(f, () => PIC, {}, id => ({bone: id * 10, parent: 1})).features.map(x => x.control?.bone);
+  assert.deepEqual(controls(model.face), [left.id * 10, right.id * 10], 'each eye its own bone');
+  assert.deepEqual(controls({...model.face, eyes: {...model.face.eyes, pair: true}}), [left.id * 10, left.id * 10], 'paired, the left bone moves both');
+  assert.deepEqual(controls({...model.face, eyes: {...model.face.eyes, pair: true, bones: {R: right.id}}}), [right.id * 10, right.id * 10], 'or the right when only it is rigged');
+  // On the figure: the joints of the bone and of the head it hangs from.
+  const figure = modelDocument(model).document.figure_types[0], byName = name => figure.segments.find(s => s.name === name).segment_id;
+  const eyes = figure._styk.spatialMesh.face.features;
+  assert.deepEqual(eyes.map(f => f.control), [{bone: byName('Iris.L'), parent: byName('Head')}, {bone: byName('Iris.R'), parent: byName('Head')}]);
+  assert.equal(figure.segments.find(s => s.name === 'Iris.L')._stykControl?.level, 'face', 'the eye bone is a face control on the stage');
+});
+
 // On the stage, with the engine (StykNowdz on the Rust engine): the face's values key, tween and save with the pose.
 import {cube} from '../src/modeler/primitives.mjs';
 import {emptyModel, addPart, readModel} from '../src/modeler/model.mjs';

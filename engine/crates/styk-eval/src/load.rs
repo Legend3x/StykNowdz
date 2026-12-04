@@ -676,7 +676,7 @@ impl Loader {
                     mesh.texture_overlays = textures.iter().map(|texture| texture.get("overlay").and_then(Value::as_bool) == Some(true)).collect();
                     // A 2D face (StykNowdz): its drawings are images of the document too, laid over the head as decals.
                     if let Some(face) = source.get("face") {
-                        mesh.face = crate::face::FacePlan::compile(face, &textures, &mut |value, keys| self.image(value, keys)).map(Arc::new);
+                        mesh.face = crate::face::FacePlan::compile(face, &textures, &mut |value, keys| self.image(value, keys), &|id| plan.index_of.get(&id).copied()).map(Arc::new);
                     }
                 }
                 Some(Arc::new(mesh))

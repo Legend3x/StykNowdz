@@ -163,10 +163,18 @@ export function measureLayerFace(face, alphaOf, {middle = .5, leftHigh = true} =
   return face;
 }
 
+/** The bone that moves an eye's iris (its side's eye bone, or the paired one), or undefined. Paired eyes follow the left
+ * eye's bone, or the right's when only it is rigged. */
+export function eyeDriver(face, side) {
+  const bones = face.eyes.bones ?? {};
+  return face.eyes.pair ? bones.L ?? bones.R : bones[side];
+}
+
 /** The face rig's features for a layered face (face-rig.mjs `readFace` reads them), with each texture id turned into
  * its picture by `srcOf(id)`. `names` names the features ({eyeL, eyeR, mouth, blush, sweat}). An eye needs its box
- * (something painted on its side); the iris slides inside the whites by `reach` (fractions of the box). */
-export function layerFeatures(face, srcOf, names = face.names ?? {}) {
+ * (something painted on its side); the iris slides inside the whites by `reach` (fractions of the box). `controlOf(bone
+ * id)` gives the joints of an eye's control bone ({bone, parent}, joint ids) for the figure, or null. */
+export function layerFeatures(face, srcOf, names = face.names ?? {}, controlOf = null) {
   const src = id => Number.isInteger(id) ? srcOf(id) : undefined;
   const features = [], at = ([x, y, w, h]) => ({x, y, w, h, angle: 0, layer: true});
   const whites = src(face.eyes.whites), iris = src(face.eyes.iris);
@@ -177,6 +185,8 @@ export function layerFeatures(face, srcOf, names = face.names ?? {}) {
     features.push({id, kind: 'eye', name: names[id] ?? id, ...at(b),
       states: lids.map(s => ({name: s.name, ...(whites ? {under: whites} : {}), ...(src(s.texture) ? {over: src(s.texture)} : {})})),
       pupil: {...(iris ? {src: iris} : {}), size: 1, range: [...face.eyes.reach]}});
+    const driver = eyeDriver(face, side), control = driver !== undefined && controlOf ? controlOf(driver) : null;
+    if (control) features[features.length - 1].control = control;
   }
   if (face.mouth.box && face.mouth.states.length) features.push({id: 'mouth', kind: 'mouth', name: names.mouth ?? 'mouth', ...at(face.mouth.box),
     states: face.mouth.states.map(s => ({name: s.name, ...(src(s.texture) ? {over: src(s.texture)} : {})}))});

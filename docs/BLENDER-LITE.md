@@ -623,7 +623,7 @@ them back. Figures made by older versions keep theirs in `modelSource`.
 - A face may carry `uv`, one `[u, v]` per corner in the order of `v` (Blender's
   convention: 0..1 across the image, v up), and `t`, the id of one of
   `model.textures` (`{id, name, src, width, height}`, src a PNG, JPEG or WebP data
-  URL; at most 16 textures, 4096 px a side). A face with both is textured; every
+  URL; at most 24 textures, 4096 px a side). A face with both is textured; every
   face keeps its palette colour `c` as well.
 - Edits keep UVs without each tool knowing about them: every atomic edit ends with
   `keepUVs`. A face the edit kept keeps its UVs; a corner whose point the edit
@@ -723,7 +723,9 @@ them back. Figures made by older versions keep theirs in `modelSource`.
 - Faces unwrapped without a texture take the one picked in the UV editor, else
   the one their faces already use, else a new 1024 px texture with each face's
   colour baked in at its UVs (edges grown 1.5 px), so the model looks unchanged
-  until it is painted. A model holds 16 textures.
+  until it is painted. A model holds 24 textures (`TEXTURE_LIMIT`, and
+  `MESH_TEXTURES` on the figure and in the engine), enough for a face built
+  from layers (docs/FACE-RIG.md).
 - **UV editor** (the UV button): the shown texture with the UV layout of the
   faces Unwrap would take. Click a point (all corners at that point and UV move
   together; Shift adds), drag a box, A / Alt+A, L the island under the pointer,
@@ -749,7 +751,11 @@ them back. Figures made by older versions keep theirs in `modelSource`.
   eye a few hundred, so its lines show stairs when zoomed in. 4K is 64 MB to
   paint and the stage's 4096 px atlas page keeps it at 4094.
   Together they let a texture be painted in Krita, Photoshop or any other
-  program: save the layout, paint over it, Replace image.
+  program: save the layout, paint over it, Replace image. Last, **Delete
+  texture** (`removeTexture`, one undo step, asked first when anything uses
+  it): the faces that showed it go back to their colours with their UVs kept,
+  and a face layer showing it is left empty; when it was the face's own
+  texture, the face goes.
 - **Overlay** (a texture's `overlay: true`, saved only when on): its clear and
   faint parts show the faces' own colours under the picture, blended by
   opacity, instead of cutting holes (texels under half alpha) as a texture
@@ -1438,12 +1444,16 @@ frame's pose in one undo step, and keys like any pose. Between eased keys a
 choice switches at the next key instead of growing or shrinking
 (geometry.mjs `evaluatedNativeFrame`; the tweener's Push likewise).
 
-### 2D face
+### Face from layers and eye rig
 
-**+ › 2D face** paints a face onto the head's texture: eyes with pupils that
-look around, brows, lip-sync mouths and extras such as blush, each with drawn
-states to preview, place and repaint in Draw. The stage poses it from the face
-badge. See docs/FACE-RIG.md.
+Right-click the face part (named Face or Head) for **Eyelids…**, **Mouth…**
+and **Blush & sweat…**: the tutorial way of rigging 2D eyes, with every piece of
+the face a texture painted on the face's UV layout. Right-click a bone named
+Iris.L, Pupil.R, Sclera.L, Eyeball.R or EyeWhites.L for **Eye rig…**: it picks
+the eye whites and iris and makes the bone the eye's control, and **Pair with**
+moves both eyes with one bone. See docs/FACE-RIG.md, "Face from layers". A
+painted 2D face from before (no longer added from **+**) stays editable from
+the part's menu.
 
 ### Face rig
 

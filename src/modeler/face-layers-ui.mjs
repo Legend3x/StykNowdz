@@ -45,12 +45,13 @@ export function createFaceLayerUI(deps) {
     await Promise.all([...new Set(ids)].map(async id => { const tex = textureOf(id); if (tex) { try { ready.set(id, await alphaOf(tex.src)); } catch { /* left out */ } } }));
     return measureLayerFace(face, id => ready.get(id) ?? null, deps.layout());
   }
-  /** Change the face (a copy, then measured) as one undo step, and show the open panel again. */
-  async function change(mutate) {
+  /** Change the face (a copy, then measured) as one undo step, and show the open panel again. `also(model)` changes
+   * the rest of the model in the same step. */
+  async function change(mutate, also = null) {
     const model = deps.getModel(); if (!model.face?.layers) return;
     const next = structuredClone(model.face); mutate(next);
     const face = await measured(next);
-    deps.commitFace(() => { model.face = face; });
+    deps.commitFace(() => { model.face = face; also?.(model); });
     if (open) show(open.kind, open.anchor, open.bone);
   }
   /** Measure again after a texture's picture changed (Replace image, Resolution). */
@@ -160,7 +161,10 @@ export function createFaceLayerUI(deps) {
     const side = sideOf(bone.name);
     if (!side || !(await deps.ensureFace())) return;
     const model = deps.getModel();
-    if (model.face.eyes.bones?.[side] !== bone.id) await change(f => { (f.eyes.bones ??= {})[side] = bone.id; });
+    // The bone becomes a face control (shown from the head's face badge on the stage) that pulls no skin.
+    if (model.face.eyes.bones?.[side] !== bone.id || !bone.face) await change(f => { (f.eyes.bones ??= {})[side] = bone.id; }, m => {
+      const b = m.bones.find(x => x.id === bone.id); if (b) { b.face = true; b.reach = 0; delete b.cut; }
+    });
     show('eye', anchor, bone);
   }
   return {openPanel, openEyeRig, remeasure, closed: () => { open = null; }};

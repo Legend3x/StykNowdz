@@ -169,7 +169,7 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null} = {}) 
       // Preserve Volume off: the stage blends bones linearly, as the Pose preview does (skinning.mjs).
       ...(skinningMethod(model) === 'linear' ? {skinning: 'linear'} : {}),
       // The 2D face (docs/FACE-RIG.md) draws on its texture's slot, when that texture is shown.
-      ...faceOf(model, textureSlot, meshTextures)}, modelSource: source}};
+      ...faceOf(model, textureSlot, meshTextures, boneSegment)}, modelSource: source}};
   return {figure, hiddenChoices, stats: {vertices: positions.length / 3, triangles: indices.length / 3, bones: bones.length, parts: parts.length}};
 }
 
@@ -193,12 +193,17 @@ export function modelDocument(model) {
  * `moveOrigin`, styk-edit topology.rs `origin_shift`): 3D Nowdz gives it the move in figure space (`toFigure`). */
 
 /** The model's 2D face for the stage mesh: drawing on its texture's slot (only when that texture is shown). */
-function faceOf(model, slots, textures) {
+function faceOf(model, slots, textures, boneSegment = new Map()) {
   const slot = model.face ? slots.get(model.face.texture) : undefined;
   if (!textures.length || !(slot >= 0)) return {};
   // A face from layers names its pictures by texture id: the figure carries the pictures (face-layers.mjs).
   const src = id => model.textures?.find(t => t.id === id)?.src;
-  const stored = model.face.layers ? layerFeatures(model.face, src) : model.face;
+  // An eye's control bone moves its iris on the stage: its joint and the joint of the bone it hangs from.
+  const controlOf = id => {
+    const bone = model.bones.find(b => b.id === id), own = boneSegment.get(id), parent = bone && boneSegment.get(bone.parent);
+    return own && parent ? {bone: own.segment_id, parent: parent.segment_id} : null;
+  };
+  const stored = model.face.layers ? layerFeatures(model.face, src, model.face.names, controlOf) : model.face;
   const face = readFace({...stored, texture: slot}, new Set(textures.map((_, i) => i)));
   return face ? {face} : {};
 }

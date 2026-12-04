@@ -1203,7 +1203,9 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
     // A 2D face: its drawings for this pose, laid over the faces that show its texture.
     geometry.face = plan.face.as_ref().and_then(|plan_face| {
         let image = plan.texture_images.get(plan_face.slot).copied().filter(|&i| i != NO_IMAGE)?;
-        Some(Arc::new(crate::face::FaceDraw { image, decals: crate::face::decals(plan_face, face) }))
+        // An eye with a control bone (StykNowdz) also looks where the bone points.
+        let aims: Vec<[f64; 2]> = plan_face.drawn.iter().map(|d| d.control.and_then(|[bone, parent]| Some(crate::face::control_look(&frame(bone)?, &frame(parent)?))).unwrap_or([0.0; 2])).collect();
+        Some(Arc::new(crate::face::FaceDraw { image, decals: crate::face::decals(plan_face, face, &aims) }))
     });
     Some(geometry)
 }

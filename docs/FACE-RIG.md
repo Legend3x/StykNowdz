@@ -30,6 +30,14 @@ A feature with `mirrorOf` shows another feature's drawings flipped (a right eye
 following the left until it is drawn on its own). Its look still means the same
 direction on screen, and a brow tilt mirrors, so equal values look symmetric.
 
+A feature with `layer: true` (StykNowdz, "Face from layers" below) holds
+*layers*: drawings the texture's size, painted on its UV layout. Its box shows
+its own part of them, never turned or mirrored (its angle is 0 and nothing
+mirrors it), and an eye's pupil (the iris layer) slides as a whole by its look,
+`range` a fraction of the box. An eye may name a control bone, `control: {bone,
+parent}` (joint ids of the bone and of the bone it hangs from), whose aim adds to
+its look on the stage.
+
 `readFace` cleans a stored face: unknown kinds, broken images and dangling or
 chained mirrors go, numbers are clamped, and a face whose texture is missing is
 dropped. 3D Nowdz models keep it as `model.face` (model.mjs `readModel`), and
@@ -87,9 +95,65 @@ worker) carry the recipe with the image item (`faceRecipe`), and the loader
 registers it before painting. The stage's image batch includes textured meshes
 (`frameMeshTextureDrawables`), so a face picture stays decoded while it shows.
 
+## Face from layers (StykNowdz)
+
+The tutorial way of rigging 2D eyes in Blender, in 3D Nowdz
+(`src/modeler/face-layers.mjs` keeps the data, `src/modeler/face-layers-ui.mjs`
+the panels). The face part's texture is the face without its eyes; every other
+piece is a texture of its own, painted in any art program over the face's UV
+layout (Texture ▾ › Save UV layout) and opened as a texture, so it lines up
+with no placing:
+
+| Piece | Pictures | On the stage |
+| --- | --- | --- |
+| Eye whites | one, both eyes | under the iris, which shows only inside them |
+| Iris | one, both eyes (pupil and highlight painted on it) | slides by the look or the eye's control bone |
+| Eyelids | one per state, both eyes in each: Open, Half, Closed; Wink.L and Wink.R for winks | the eyes' states; Blink uses Closed |
+| Mouth | one per shape: Rest, A, E, O, U, M, Smile, Frown | the mouth's states |
+| Blush, sweat | one each | faded in by opacity |
+
+Right-click the face part (`facePart`, a part named Face or Head) for
+**Eyelids…**, **Mouth…** and **Blush & sweat…**: small panels with a row per
+state, its name (click previews it, double-click renames) and the texture it
+shows. The first one opened makes the face: on the texture most of the part's
+faces show, or, with none, the part is laid out for a face (`faceUnwrap`) on a
+new 2K texture with its colours baked in; a mirrored part is made whole first,
+so each eye has its own side of the texture. Empty slots are filled from texture
+names (`fillFromNames`: EyeWhites or Sclera, Iris or Pupil, each state's name;
+**Match names** again later), so naming pictures Closed or Wink.L is enough.
+
+The model keeps texture ids (`model.face` with `layers: true`: `eyes {whites,
+iris, lids, reach, boxes, bones, pair}`, `mouth {states, box}`, `extras`,
+`names`), so each picture is stored once and Replace image updates the face. The
+boxes are measured from what is painted (`measureLayerFace`, on the pictures'
+alpha at up to 512 px): each eye's around the whites and every eyelid state on
+its side of the model's middle (`textureMiddle`), so the two irises look on
+their own; the mouth's around every shape; each extra's around its picture.
+They are measured again when a layer, its picture or its resolution changes.
+`layerFeatures` turns the face into the features above (`eyeL`, `eyeR`, `mouth`,
+`blush`, `sweat`, all `layer: true`) for the figure, with the pictures.
+
+### Eye rig
+
+A bone whose name says it is an eye (`isEyeBoneName`: Iris, Pupil, Sclera,
+Eyeball or EyeWhites with .L or .R, also _L, -L) gets **Eye rig…** in its
+right-click menu: the eye whites and iris pictures, the **Reach** (how far the
+iris slides, a share of the eye's box) and, when the other side is rigged too,
+**Pair with** the other bone (one bone moves both: the left's, or the right's
+when only it is rigged) or **Unpair**. The bone becomes a face bone that pulls no
+skin (`face: true`, reach 0), so on the stage it is a face control shown from the
+head's face badge. The figure's eye names it (`control`), and the engine adds its
+aim to the eye's look (`styk-eval/src/face.rs` `control_look`): the bone's turn
+against the bone it hangs from (so turning the head turns no eye) and its
+stretch, applied to its rest direction; the tip moving half the bone's length
+across or up is a full look. Drag the control to turn it, Ctrl-drag to move its
+tip freely.
+
 ## 3D Nowdz
 
-**+ › 2D face** (or the head's right-click menu) adds a face to the face part
+A model with a painted 2D face from before keeps it: the head's right-click menu
+edits it, and opening a face-from-layers panel offers to replace it. It was added
+by **+ › 2D face**, which added a face to the face part
 (`facePart`: a part named Head or Face, else the selected one):
 
 1. A mirrored head is made whole, so each side can differ.
@@ -128,6 +192,8 @@ The panel follows the playhead and closes when its figure goes.
 ## Limits
 
 - One face per model, on one texture.
+- A face from layers needs textures: about 20 of the model's 24 for a whole face.
+  2K is plenty for these pictures.
 - Drawings are raster images; a feature's box sets their resolution on the
   head (the starter set draws about 256 pixels across the longer side).
 - Brow raise and tilt move the drawing; they do not reshape it. Use states for

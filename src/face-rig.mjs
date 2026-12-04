@@ -51,6 +51,8 @@ export function readFace(face, textureIds = null) {
       x: clamp(num(f.x, .5), -1, 2), y: clamp(num(f.y, .5), -1, 2), w: clamp(num(f.w, .1), .001, 2), h: clamp(num(f.h, .1), .001, 2), angle: clamp(num(f.angle, 0), -360, 360), states};
     if (f.layer === true) { out.layer = true; out.angle = 0; } else if (typeof f.mirrorOf === 'string') out.mirrorOf = f.mirrorOf;
     if (f.kind === 'eye') {
+      // StykNowdz: an eye's control bone (face-layers.mjs), by joint id, and the joint it hangs from.
+      if (Number.isInteger(f.control?.bone) && Number.isInteger(f.control?.parent) && f.control.bone >= 0 && f.control.parent >= 0) out.control = {bone: f.control.bone, parent: f.control.parent};
       const pupil = image(f.pupil?.src);
       out.pupil = {...(pupil ? {src: pupil} : {}), size: clamp(num(f.pupil?.size, .45), .05, 1.5), range: [clamp(num(f.pupil?.range?.[0], .28), 0, 1), clamp(num(f.pupil?.range?.[1], .2), 0, 1)]};
     }
