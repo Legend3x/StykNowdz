@@ -820,6 +820,19 @@ impl Fx {
         self.domain[0] += d[0];
         self.domain[1] += d[1];
     }
+    /// Scales the effects' boxes by `k` about `c`, and the sizes the effects are drawn at with them.
+    fn scale_about(&mut self, k: f64, c: [f64; 2]) {
+        for rect in [&mut self.bounds, &mut self.domain] {
+            *rect = scaled_rect(*rect, k, c);
+        }
+        self.scale *= k;
+        self.padding *= k;
+    }
+}
+
+/// A box `[x, y, width, height]` scaled by `k` (positive) about `c`.
+fn scaled_rect(r: [f64; 4], k: f64, c: [f64; 2]) -> [f64; 4] {
+    [c[0] + (r[0] - c[0]) * k, c[1] + (r[1] - c[1]) * k, r[2] * k, r[3] * k]
 }
 
 /// Whether the resolved background owner is exactly one solid paint. A
@@ -921,6 +934,24 @@ pub struct Overrides<'a> {
     pub generators: Option<&'a crate::vfx::generated::Batch>,
     /// Drawing cels the interface holds live: drawn in place of their published tiles.
     pub live: Option<LiveView<'a>>,
+    /// The camera's push-in through the layers at a distance (StykNowdz; [`crate::parallax::Parallax::push`]).
+    pub push: Push<'a>,
+}
+
+/// The camera's push-in through the layers at a distance (StykNowdz, src/layer-distance.mjs): each object slot's scale about
+/// `centre` (the camera's centre in the world) beyond the camera's own push, which its view takes, applied after the slot's
+/// translation. 1 (and a slot past the end) leaves an object as it is; 0 is a layer the camera has passed: not drawn.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Push<'a> {
+    pub scales: &'a [f64],
+    pub centre: [f64; 2],
+}
+
+impl Push<'_> {
+    /// The scale of the object in `slot`.
+    pub fn of(&self, slot: u32) -> f64 {
+        self.scales.get(slot as usize).copied().unwrap_or(1.0)
+    }
 }
 
 impl Out {
@@ -971,6 +1002,75 @@ impl Out {
         }
         if self.bounds[0] <= self.bounds[2] {
             self.bounds = [self.bounds[0] + dx, self.bounds[1] + dy, self.bounds[2] + dx, self.bounds[3] + dy];
+        }
+    }
+
+    /// Scales every primitive, paint and polyline vertex by `k` (positive) about `c`, as a camera pushing in through a
+    /// layer at a distance sees it (StykNowdz, [`Push`]): points move, widths, radii, image axes and glyph sizes grow,
+    /// depths and texture coordinates stay. Generated-effect draws keep their own transform ([`K_PARTICLE`], [`K_BEAM`]).
+    fn scale_about(&mut self, k: f64, c: [f64; 2]) {
+        let (k, cx, cy) = (k as f32, c[0] as f32, c[1] as f32);
+        let x = |v: f32| cx + (v - cx) * k;
+        let y = |v: f32| cy + (v - cy) * k;
+        for p in &mut self.prims {
+            match p.kind & 255 {
+                K_CAPSULE | K_BOX => {
+                    p.a = [x(p.a[0]), y(p.a[1]), x(p.a[2]), y(p.a[3])];
+                    p.b[0] *= k;
+                }
+                K_POLYLINE => {
+                    p.a = [x(p.a[0]), y(p.a[1]), x(p.a[2]), y(p.a[3])];
+                    p.b[0] *= k;
+                }
+                K_DEPTH_RESET => p.a = [x(p.a[0]), y(p.a[1]), x(p.a[2]), y(p.a[3])],
+                K_TRI => {
+                    p.a = [x(p.a[0]), y(p.a[1]), x(p.a[2]), y(p.a[3])];
+                    p.b[0] = x(p.b[0]);
+                    p.b[1] = y(p.b[1]);
+                }
+                K_ARC | K_RING => p.a = [x(p.a[0]), y(p.a[1]), p.a[2] * k, p.a[3] * k],
+                K_DISC => p.a = [x(p.a[0]), y(p.a[1]), p.a[2] * k, p.a[3]],
+                K_IMAGE => {
+                    p.a = [x(p.a[0]), y(p.a[1]), p.a[2] * k, p.a[3] * k];
+                    p.b[0] *= k;
+                    p.b[1] *= k;
+                }
+                _ => {}
+            }
+        }
+        for point in &mut self.points {
+            *point = [x(point[0]), y(point[1])];
+        }
+        for glyph in &mut self.glyphs {
+            let (o, kk) = (glyph.mask.origin, k as f64);
+            glyph.mask.origin = [c[0] + (o[0] - c[0]) * kk, c[1] + (o[1] - c[1]) * kk];
+            glyph.mask.scale = [glyph.mask.scale[0] * kk, glyph.mask.scale[1] * kk];
+        }
+        // As in `translate`: the paints the primitives use, each once; a gradient's points move and its sizes grow.
+        let mut scaled = HashSet::new();
+        for p in &self.prims {
+            if p.paint == NO_PAINT || p.kind & F_DRAWING != 0 || matches!(p.kind & 255, K_PARTICLE | K_BEAM) || !scaled.insert(p.paint) {
+                continue;
+            }
+            let at = p.paint as usize;
+            let kind = self.paints[at][0];
+            let g = &mut self.paints[at + 1];
+            g[0] = x(g[0]);
+            g[1] = y(g[1]);
+            if kind == P_LINEAR {
+                g[2] = x(g[2]);
+                g[3] = y(g[3]);
+            } else if kind == P_RADIAL {
+                g[2] *= k;
+            } else if kind == P_DIAMOND {
+                g[3] *= k;
+            } else if kind == P_RADIAL_RING {
+                g[2] *= k;
+                g[3] *= k;
+            }
+        }
+        if self.bounds[0] <= self.bounds[2] {
+            self.bounds = [x(self.bounds[0]), y(self.bounds[1]), x(self.bounds[2]), y(self.bounds[3])];
         }
     }
 }
@@ -1225,8 +1325,9 @@ fn node_stack<'s>(fx: &'s ObjectVfx, fig: &Figure, it: &Item) -> Option<&'s [Arc
     fx.segments.iter().find(|(h, _)| *h == handle).map(|(_, stack)| &stack[..]).filter(|s| !s.is_empty())
 }
 
-fn encode_scene(assets: &Assets, live: Option<LiveView<'_>>, scene: &Scene, hidden: &[bool], translations: &[(u32, [f64; 2])], tint: Option<[u8; 3]>, bypass: bool, current_drawing: bool, memory: Option<&mut EncodeMemory>) -> Encoded {
-    encode_scene_span(assets, live, scene, hidden, translations, tint, bypass, current_drawing, memory, (0, scene.items.len()), has_text(scene))
+#[allow(clippy::too_many_arguments)]
+fn encode_scene(assets: &Assets, live: Option<LiveView<'_>>, scene: &Scene, hidden: &[bool], translations: &[(u32, [f64; 2])], push: Push<'_>, tint: Option<[u8; 3]>, bypass: bool, current_drawing: bool, memory: Option<&mut EncodeMemory>) -> Encoded {
+    encode_scene_span(assets, live, scene, hidden, translations, push, tint, bypass, current_drawing, memory, (0, scene.items.len()), has_text(scene))
 }
 
 /// Whether any item of `scene` is text (its objects are then measured as they are encoded): what [`encode_composed_span`] is told.
@@ -1251,7 +1352,7 @@ fn runs_of_spans(scene: &Scene, span: (usize, usize)) -> Option<Vec<(usize, usiz
 /// [`encode_scene`] of the items in `span` alone: every item outside it must be of a hidden object, so the objects encoded are the ones
 /// the whole scene's encoding gives.
 #[allow(clippy::too_many_arguments)]
-fn encode_scene_span(assets: &Assets, live: Option<LiveView<'_>>, scene: &Scene, hidden: &[bool], translations: &[(u32, [f64; 2])], tint: Option<[u8; 3]>, bypass: bool, current_drawing: bool, memory: Option<&mut EncodeMemory>, span: (usize, usize), text: bool) -> Encoded {
+fn encode_scene_span(assets: &Assets, live: Option<LiveView<'_>>, scene: &Scene, hidden: &[bool], translations: &[(u32, [f64; 2])], push: Push<'_>, tint: Option<[u8; 3]>, bypass: bool, current_drawing: bool, memory: Option<&mut EncodeMemory>, span: (usize, usize), text: bool) -> Encoded {
     let ctx = Ctx { scene, assets, live, tint };
     let mut runs: Vec<(usize, usize)> = Vec::new();
     let mut of_slot: std::collections::HashMap<u32, (usize, usize)> = std::collections::HashMap::new();
@@ -1290,7 +1391,8 @@ fn encode_scene_span(assets: &Assets, live: Option<LiveView<'_>>, scene: &Scene,
     let encode_run = |&(a, b): &(usize, usize)| -> Option<ObjectOut> {
         let first = &scene.items[a];
         let opacity = first.opacity;
-        if opacity <= 0.0 || hidden.get(first.slot as usize).copied().unwrap_or(false) {
+        // A layer the camera has pushed past is not drawn.
+        if opacity <= 0.0 || hidden.get(first.slot as usize).copied().unwrap_or(false) || push.of(first.slot) <= 0.0 {
             return None;
         }
         let fig = &scene.figures[first.figure as usize];
@@ -1374,6 +1476,23 @@ fn encode_scene_span(assets: &Assets, live: Option<LiveView<'_>>, scene: &Scene,
             bounds[0] += delta[0];
             bounds[1] += delta[1];
         }
+        // The camera pushing in through the object's layer (StykNowdz): after its translation, as the parallax moves it.
+        let k = push.of(first.slot);
+        if k != 1.0 {
+            outline.scale_about(k, push.centre);
+            items.scale_about(k, push.centre);
+            for node in &mut nodes {
+                node.out.scale_about(k, push.centre);
+                node.fx.scale_about(k, push.centre);
+            }
+            if let Some(f) = &mut figure {
+                f.scale_about(k, push.centre);
+            }
+            for (e, _) in &mut extents {
+                e.scale_about(k, push.centre);
+            }
+            bounds = scaled_rect(bounds, k, push.centre);
+        }
         // A lone glyph is one primitive: its opacity is in its colour (`glyphTextureDescriptor`),
         // with no isolation layer.
         let opacity = if glyph.is_some() { 1.0 } else { opacity };
@@ -1393,7 +1512,7 @@ fn encode_scene_span(assets: &Assets, live: Option<LiveView<'_>>, scene: &Scene,
     // The build that made a run's object, when the run is one that is kept: the whole of an object's items, not moved, not nested in a movieclip.
     let stamp = |&(a, b): &(usize, usize)| -> Option<(u32, u64, usize)> {
         let first = &scene.items[a];
-        let moved = moved.get(first.slot as usize).copied().flatten().is_some();
+        let moved = moved.get(first.slot as usize).copied().flatten().is_some() || push.of(first.slot) != 1.0;
         let build = scene.built_in[first.slot as usize];
         if first.chain != crate::geometry::NO_CHAIN || moved || build == 0 || hidden.get(first.slot as usize).copied().unwrap_or(false) {
             return None;
@@ -1756,7 +1875,8 @@ fn scene_camera(doc: &Document, scene: &Scene) -> Option<CameraPose> {
     if doc.layers.as_ref().is_some_and(|l| !l.camera_visible) {
         return None;
     }
-    scene.camera.map(|c| CameraPose { x: c.x, y: c.y, scale: c.scale, angle: c.angle, is_default: c.is_default })
+    // The view the scene's effects see, a push-in narrowing it ([`crate::doc::Camera::view_scale`]).
+    scene.camera.map(|c| CameraPose { x: c.x, y: c.y, scale: c.view_scale(), angle: c.angle, is_default: c.is_default })
 }
 
 /// The effects of a layer as the encoder resolved them ([`Layer::effects`]).
@@ -1940,7 +2060,7 @@ pub fn encode_composed_span(doc: &Document, assets: &Assets, scene: &Scene, over
 #[allow(clippy::too_many_arguments)]
 fn assemble_composed(doc: &Document, assets: &Assets, scene: &Scene, overrides: &Overrides<'_>, ghosts: &[Ghost<'_>], order: Option<&[Layer]>, mut memory: Option<&mut EncodeMemory>, span: (usize, usize), text: bool) -> Assembled {
     let bypass = overrides.bypass_effects;
-    let current = encode_scene_span(assets, overrides.live, scene, overrides.hidden, overrides.translations, None, bypass, true, memory.as_deref_mut(), span, text);
+    let current = encode_scene_span(assets, overrides.live, scene, overrides.hidden, overrides.translations, overrides.push, None, bypass, true, memory.as_deref_mut(), span, text);
     let camera_stack = if bypass { None } else { scene.vfx.as_ref().map(|v| &v.scene).filter(|s| !s.is_empty()) };
     let ghost_scenes = encode_ghosts(assets, overrides.live, ghosts, bypass, memory);
     // Generated effects: each draw encoded once, placed in the frame and in the camera image.
@@ -2055,7 +2175,7 @@ fn encode_ghosts(assets: &Assets, live: Option<LiveView<'_>>, ghosts: &[Ghost<'_
         let kept = (cacheable && key.stamp != 0).then(|| before.iter().position(|(held, _)| *held == key)).flatten();
         let out = match kept {
             Some(at) => before[at].1.clone(),
-            None => Arc::new(encode_scene(assets, live, ghost.scene, ghost.hidden, &[], ghost.tint, bypass, false, None)),
+            None => Arc::new(encode_scene(assets, live, ghost.scene, ghost.hidden, &[], Push::default(), ghost.tint, bypass, false, None)),
         };
         if cacheable && key.stamp != 0 {
             now.push((key, out.clone()));
@@ -2428,7 +2548,7 @@ mod tests {
                     if let Some(first) = hidden.first_mut() {
                         *first = ghosts_hidden;
                     }
-                    let encoded = encode_scene(&assets, None, &scene, &hidden, &[], None, false, true, None);
+                    let encoded = encode_scene(&assets, None, &scene, &hidden, &[], Push::default(), None, false, true, None);
                     let whole = (0, encoded.runs.len());
                     let plain = !encoded.fx && (0..encoded.runs.len()).all(|k| scene.items[encoded.runs[k].0].chain == crate::geometry::NO_CHAIN);
                     short += usize::from(plain);

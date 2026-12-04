@@ -61,7 +61,7 @@ mod tests {
         let settings = Settings::new(800, 450, Smoothing::Edges, crate::settings::MAX_PIXELS).unwrap();
         let tile = Tile { x: 0, y: 0, size: [800, 450], valid: [800, 450] };
         // A camera zoomed in twice on the canvas centre shows its centre at the output's centre.
-        let camera = Camera { x: 0.0, y: 0.0, scale: 0.5, angle: 0.0, is_default: false, motion_offset: None };
+        let camera = Camera { x: 0.0, y: 0.0, scale: 0.5, angle: 0.0, is_default: false, motion_offset: None, push: 1.0 };
         let v = tile_view(&d, Some(&camera), &settings, &tile);
         assert_eq!(apply(v.matrix, [400.0, 225.0]), [400.0, 225.0]);
         assert_eq!(apply(v.matrix, [500.0, 225.0]), [600.0, 225.0]);

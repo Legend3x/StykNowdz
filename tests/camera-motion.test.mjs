@@ -115,6 +115,28 @@ test('a layer twice as far as the stage moves half as much as the camera on scre
     near(rootX()-authored-100,onScreen);e.setCameraValues({x:0});
   }
 });
+test('Push in is kept on camera keys, zooms the camera view by its factor, is checked, and undoes',()=>{
+  const e=fixture(),undo=e._undo.length;
+  e.setCameraValues({x:40,scale:1.25});
+  const plain=cameraMatrix({report:e.report,frame:e.evaluatedFrame});
+  assert.equal(e.evaluatedFrame.camera._stykPush,undefined,'a camera without a push-in stores none');
+  e.setCameraValues({_stykPush:2});
+  assert.equal(e.evaluatedFrame.camera._stykPush,2);
+  const pushed=cameraMatrix({report:e.report,frame:e.evaluatedFrame});
+  near(pushed[0],plain[0]*2,1e-6);near(pushed[3],plain[3]*2,1e-6);
+  // The camera's centre stays where it is on screen: the push-in zooms about it.
+  const centre={x:e.report.canvas_width/2+40,y:e.report.canvas_height/2},on=m=>[m[0]*centre.x+m[2]*centre.y+m[4],m[1]*centre.x+m[3]*centre.y+m[5]];
+  on(pushed).forEach((v,i)=>near(v,on(plain)[i],1e-3));
+  for(const bad of [50,.05,Infinity])assert.throws(()=>e.setCameraValues({_stykPush:bad}),/Push in|finite/i);
+  assert.equal(e.evaluatedFrame.camera._stykPush,2,'a refused value changes nothing');
+  e.undo();assert.equal(e.evaluatedFrame.camera._stykPush,undefined);
+  e.undo();assert.equal(e._undo.length,undo);
+});
+test('a camera that only pushes in is a camera: the stage zooms about its centre',()=>{
+  const e=fixture();e.setCameraValues({_stykPush:1.5});
+  const m=cameraMatrix({report:e.report,frame:e.evaluatedFrame});
+  near(m[0],1.5,1e-6);assert.equal(e.evaluatedFrame.camera.is_default,false);
+});
 test('Pivot materialization bakes motion and parallax once without changing editable project',()=>{
   const e=fixture();e.setLayerParallax(e.activeLayerId,{enabled:true,x:.5});e.setCameraValues({x:60});e.addCameraMotion('impact',{start:0,duration:12});
   const before=e.serialize(),frame=at(e,0),out=pivotDocument(e.report);near(out.keyframes[0].objects[0].root_x,frame.objects[0].root_x+30);

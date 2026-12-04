@@ -264,6 +264,7 @@ impl FrameBuilder {
             background: options.background,
             bypass_effects: !options.effects,
             generators: batch.as_ref(),
+            push: frame.parallax.as_ref().filter(|_| options.camera).map(|p| p.push()).unwrap_or_default(),
             ..Default::default()
         };
         let mut list = if reuse {

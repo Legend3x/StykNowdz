@@ -222,7 +222,7 @@ fn moved(base: Option<Camera>, [fx, fy, fz]: [f64; 3]) -> Option<Camera> {
     }
     let c = match base {
         Some(c) if !c.is_default => c,
-        _ => Camera { x: 0.0, y: 0.0, scale: 1.0, angle: 0.0, is_default: false, motion_offset: None },
+        _ => Camera { is_default: false, ..Camera::default() },
     };
     let (cos, sin) = (styk_math::cos(c.angle), styk_math::sin(c.angle));
     Some(Camera {
@@ -232,6 +232,7 @@ fn moved(base: Option<Camera>, [fx, fy, fz]: [f64; 3]) -> Option<Camera> {
         angle: c.angle,
         is_default: false,
         motion_offset: c.motion_offset,
+        push: c.push,
     })
 }
 

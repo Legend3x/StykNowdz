@@ -501,13 +501,13 @@ export async function createStage(canvas, options = {}, load = loadEngine) {
       catch (error) { options.onError?.(error); return null; }
     },
     /**
-     * The camera of the edit frame the stage drew last, as a frame record holds it (`{is_default, x, y, scale, angle_rad}`), or null when it
-     * holds none: what the camera outline reads, without a read of the whole frame.
+     * The camera of the edit frame the stage drew last, as a frame record holds it (`{is_default, x, y, scale, angle_rad}`, and
+     * `_stykPush` when it pushes in), or null when it holds none: what the camera outline reads, without a read of the whole frame.
      */
     shownCamera() {
       if (destroyed || lost || !engineShown || typeof stage.edit_camera !== 'function') return null;
-      const [isDefault, x, y, scale, angle] = stage.edit_camera();
-      return isDefault === undefined ? null : {is_default: isDefault === 1, x, y, scale, angle_rad: angle};
+      const [isDefault, x, y, scale, angle, push = 1] = stage.edit_camera();
+      return isDefault === undefined ? null : {is_default: isDefault === 1, x, y, scale, angle_rad: angle, ...(push !== 1 ? {_stykPush: push} : {})};
     },
     // Prepared playback frames: a packet is a ticket for a tick the engine has ready.
     hasPreparedFrame(key) {

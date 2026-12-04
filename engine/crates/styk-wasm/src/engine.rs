@@ -127,6 +127,8 @@ impl EngineHandle {
         let generation = frame.generation;
         let epoch = frame.epoch;
         let camera = match frame.camera {
+            // `_stykPush` (StykNowdz) only when the camera pushes in, as a frame record holds it.
+            Some(c) if c.push != 1.0 => format!("{{\"x\":{},\"y\":{},\"scale\":{},\"angle_rad\":{},\"is_default\":{},\"_stykPush\":{}}}", c.x, c.y, c.scale, c.angle, c.is_default, c.push),
             Some(c) => format!("{{\"x\":{},\"y\":{},\"scale\":{},\"angle_rad\":{},\"is_default\":{}}}", c.x, c.y, c.scale, c.angle, c.is_default),
             None => "null".to_string(),
         };

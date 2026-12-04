@@ -1,4 +1,5 @@
 export default Object.freeze({
+  "errors.editorCamera.cameraPushOutOfRange": "Push in must be between 10% and 1,000%.",
   "errors.editorCamera.cameraValueLabel": "Camera {field}",
   "errors.editorCamera.canvasValueLabel": "Canvas {field}",
   "errors.animationChannels.chooseAFigureSegmentLayerCameraOrScene": "Choose a figure, segment, layer, camera, or scene animation target.",

@@ -33,7 +33,13 @@ const cameraKeys = new Set([
   "camera_y",
   "camera_scale",
   "camera_angle",
+  // StykNowdz: the push-in, `_stykPush` (src/layer-distance.mjs pushMagnification), in percent of the stage's size.
+  "camera_push",
 ]);
+/** The camera record's field a camera property edits. */
+const cameraField = key => key === "camera_angle" ? "angle_rad" : key === "camera_push" ? "_stykPush" : key.slice(7);
+/** Properties whose number is a percentage of a factor, edited as a factor (a drag multiplies them). */
+const cameraFactors = new Set(["camera_scale", "camera_push"]);
 const keys = new Set([
   "fps",
   "canvas_width",
@@ -164,6 +170,8 @@ export function getNativePropertyValue(editor, key, { bounds } = {}) {
     const c = cameraValues(editor.evaluatedFrame.camera);
     return key === "camera_scale"
       ? (c.scale ?? 1) * 100
+      : key === "camera_push"
+      ? (c._stykPush ?? 1) * 100
       : key === "camera_angle"
         ? ((c.angle_rad ?? 0) * 180) / Math.PI
         : (c[key.slice(7)] ?? 0);
@@ -212,7 +220,9 @@ function validate(key, value) {
     key,
   );
   const min =
-    key === "figure_z_order"
+    key === "camera_push"
+      ? 10
+      : key === "figure_z_order"
       ? -1000000
       : key === "duration"
       ? 0
@@ -234,7 +244,9 @@ function validate(key, value) {
             ? 0.01
             : -Infinity;
   const max =
-    key === "figure_z_order"
+    key === "camera_push"
+      ? 1000
+      : key === "figure_z_order"
       ? 1000000
       : key === "fps"
       ? 1000
@@ -367,11 +379,11 @@ export function previewNativePropertyEdit(token, value) {
     editor.previewAnimationEdit(value / (key === 'thickness' ? 1 : 100));
     token.branchAnimation.applied = true;
   } else if (token.camera) {
-    const field = key === "camera_angle" ? "angle_rad" : key.slice(7);
+    const field = cameraField(key);
     editor.updateCameraDrag(
       {
         [field]:
-          key === "camera_scale"
+          cameraFactors.has(key)
             ? value / token.initialValue
             : key === "camera_angle"
               ? radians(value - token.initialValue)
@@ -462,9 +474,9 @@ export function commitNativePropertyEdit(token) {
     return finish(() => {
       if (rangeCount > 1) {
         editor.cancelCameraDrag();
-        const field = token.key === "camera_angle" ? "angle_rad" : token.key.slice(7);
+        const field = cameraField(token.key);
         return Boolean(editor.setCameraValues(
-          { [field]: token.key === "camera_scale" ? token.value / 100 : token.key === "camera_angle" ? radians(token.value) : token.value },
+          { [field]: cameraFactors.has(token.key) ? token.value / 100 : token.key === "camera_angle" ? radians(token.value) : token.value },
           token.indices,
         ));
       }

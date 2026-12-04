@@ -252,7 +252,7 @@ function cameraDescriptor(editor, number) {
   return {kind: 'camera', target: {name: interfaceText('inspectorView.camera'), nameKey:'inspectorView.camera', glyph: 'camera'}, quick: {context: 'camera'}, sections: [
     {id: 'preview', title: interfaceText("inspectorView.preview"), titleKey: "inspectorView.preview", actions: [{action: 'camera-guides', icon: 'grid', label: interfaceText("inspectorView.guides"), labelKey: "inspectorView.guides", tip: interfaceText("inspectorView.showCompositionGuides"), tipKey: "inspectorView.showCompositionGuides", pressed: true}], rows: [
       {kind: 'preview', label: interfaceText("inspectorView.liveCameraOutput"), labelKey: "inspectorView.liveCameraOutput", media: {tag: 'canvas', key: 'camera-monitor', label: interfaceText("inspectorView.liveCameraOutput"), labelKey: "inspectorView.liveCameraOutput", data: {'camera-monitor': true}},
-        caption: [`${editor.report.canvas_width} × ${editor.report.canvas_height}`, {text: interfaceText("inspectorView.zoom2", {value: num(100 / c.scale)}), textKey: "inspectorView.zoom2", textParams: {value: num(100 / c.scale)}, data: {'camera-magnification': true}}]},
+        caption: [`${editor.report.canvas_width} × ${editor.report.canvas_height}`, {text: interfaceText("inspectorView.zoom2", {value: num(100 * (c._stykPush ?? 1) / c.scale)}), textKey: "inspectorView.zoom2", textParams: {value: num(100 * (c._stykPush ?? 1) / c.scale)}, data: {'camera-magnification': true}}]},
     ]},
     {id: 'tabs', rows: [{kind: 'segmented', mode: 'tab', description: interfaceText("inspectorView.cameraControls"), descriptionKey: "inspectorView.cameraControls", fill: true, value: motion ? 'motion' : 'transform', options: [
       {value: 'transform', label: interfaceText("inspectorView.transform"), labelKey: "inspectorView.transform", data: {'camera-tab': 'transform'}}, {value: 'motion', label: interfaceText("inspectorView.motion"), labelKey: "inspectorView.motion", data: {'camera-tab': 'motion'}},
@@ -263,6 +263,8 @@ function cameraDescriptor(editor, number) {
     ], rows: [{kind: 'grid', rows: [
       number('X', 'camera_x', c.x || 0, 'px'), number('Y', 'camera_y', c.y || 0, 'px'),
       number(interfaceText("inspectorView.zoom"), 'camera_scale', (c.scale || 1) * 100, '%', {min: 0.01, description: interfaceText("inspectorView.scale2"), descriptionKey: "inspectorView.scale2", labelKey: "inspectorView.zoom", labelParams: {}}), number(interfaceText("inspectorView.rotation"), 'camera_angle', degrees(c.angle_rad || 0), '°', {labelKey: "inspectorView.rotation", labelParams: {}}),
+      // StykNowdz: the push-in through the layers' distances (src/layer-distance.mjs pushMagnification).
+      number(interfaceText("inspectorView.pushIn"), 'camera_push', (c._stykPush ?? 1) * 100, '%', {min: 10, max: 1000, description: interfaceText("inspectorView.pushInHint"), descriptionKey: "inspectorView.pushInHint", labelKey: "inspectorView.pushIn", labelParams: {}}),
     ]}]},
     {id: 'framing', title: interfaceText("inspectorView.framing"), titleKey: "inspectorView.framing", place: 'titled', hidden: motion, rows: [
       {kind: 'actions', label: interfaceText("inspectorView.fit"), labelKey: "inspectorView.fit", items: [{action: 'camera-align-view', icon: 'fit', label: interfaceText("inspectorView.fitView"), labelKey: "inspectorView.fitView", text: true, variant: 'outline', tip: interfaceText("inspectorView.fitCameraToCurrentCanvasView"), tipKey: "inspectorView.fitCameraToCurrentCanvasView"}]},

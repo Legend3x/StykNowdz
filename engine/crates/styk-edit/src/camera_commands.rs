@@ -11,6 +11,10 @@ use crate::record::{num, uid};
 use crate::{EditError, Editor};
 
 const FIELDS: [&str; 4] = ["x", "y", "scale", "angle_rad"];
+/// `_stykPush` (StykNowdz): the camera's push-in, as how much bigger the stage looks; optional, 1 when missing.
+pub(crate) const PUSH: &str = "_stykPush";
+/// The push-in a camera may have: pulled back to a tenth, pushed in ten times.
+pub(crate) const PUSH_RANGE: (f64, f64) = (0.1, 10.0);
 const FINITE: &str = "errors.editorCamera.mustBeFinite";
 
 /// A frame's camera as edited (`{index, tick, camera}`).
@@ -80,8 +84,16 @@ fn checked(camera: &Value) -> Result<Value, EditError> {
     if !inverse.is_finite() || inverse <= 0.0 {
         return Err(EditError::Invalid("errors.background.cameraScaleExceedsTheNativeRenderingRange".into()));
     }
+    let push = camera.get(PUSH).filter(|v| !v.is_null());
+    if let Some(push) = push {
+        if !push.as_f64().is_some_and(|p| p.is_finite() && p >= PUSH_RANGE.0 && p <= PUSH_RANGE.1) {
+            return Err(EditError::Invalid("errors.editorCamera.cameraPushOutOfRange".into()));
+        }
+    }
     let mut out = camera.as_obj().cloned().unwrap_or_default();
-    let default = field(camera, "x") == 0.0 && field(camera, "y") == 0.0 && scale == 1.0 && field(camera, "angle_rad") == 0.0;
+    // A camera that only pushes in is not the default camera.
+    let default = field(camera, "x") == 0.0 && field(camera, "y") == 0.0 && scale == 1.0 && field(camera, "angle_rad") == 0.0
+        && push.and_then(Value::as_f64).is_none_or(|p| p == 1.0);
     out.set("is_default", Value::Bool(default));
     Ok(Value::object(out))
 }
@@ -91,13 +103,23 @@ fn checked_patch(patch: &Value) -> Result<Vec<(String, f64)>, EditError> {
     let Some(object) = patch.as_obj() else { return Err(EditError::Invalid("errors.editorCamera.provideCameraPositionValues".into())) };
     let mut out = Vec::new();
     for (key, value) in object.iter() {
-        if !FIELDS.contains(&key.as_ref()) {
+        if !FIELDS.contains(&key.as_ref()) && key.as_ref() != PUSH {
             return Err(crate::invalid_with("errors.editorCamera.unknownCameraValue", vec![("key", Value::str(key))]));
         }
         let Some(value) = value.as_f64().filter(|v| v.is_finite()) else { return Err(camera_not_finite(key)) };
         out.push((key.to_string(), value));
     }
     Ok(out)
+}
+
+/// `camera` moved by offsets for position and angle and factors for scale and, when given, push-in (`dp`): the values
+/// to set. A push-in is a factor like the scale, so a drag scales it smoothly.
+fn moved(camera: &Value, [dx, dy, da, ds]: [f64; 4], dp: Option<f64>) -> Vec<(&'static str, f64)> {
+    let mut out = vec![("x", field(camera, "x") + dx), ("y", field(camera, "y") + dy), ("angle_rad", field(camera, "angle_rad") + da), ("scale", field(camera, "scale") * ds)];
+    if let Some(dp) = dp {
+        out.push((PUSH, camera.get(PUSH).and_then(Value::as_f64).unwrap_or(1.0) * dp));
+    }
+    out
 }
 
 /// `{...camera, ...patch}`.
@@ -291,6 +313,7 @@ impl Editor {
             for (key, value) in [("x", 0.0), ("y", 0.0), ("scale", 1.0), ("angle_rad", 0.0)] {
                 out.set(key, Value::Num(value));
             }
+            out.remove(PUSH);
             Some(Value::object(out))
         })
     }
@@ -301,8 +324,9 @@ impl Editor {
         let delta = checked_patch(delta)?;
         let get = |key: &str, fallback: f64| delta.iter().find(|(k, _)| k == key).map_or(fallback, |(_, v)| *v);
         let (dx, dy, da, ds) = (get("x", 0.0), get("y", 0.0), get("angle_rad", 0.0), get("scale", 1.0));
+        let dp = delta.iter().find(|(k, _)| k == PUSH).map(|(_, v)| *v);
         self.camera_edit(indices_of(indices).as_ref(), |camera| {
-            Some(with(camera, &[("x", field(camera, "x") + dx), ("y", field(camera, "y") + dy), ("angle_rad", field(camera, "angle_rad") + da), ("scale", field(camera, "scale") * ds)]))
+            Some(with(camera, &moved(camera, [dx, dy, da, ds], dp)))
         })
     }
 
@@ -579,12 +603,13 @@ impl Editor {
         let from_start = options.get("fromStart").is_none_or(Value::truthy);
         let get = |key: &str, fallback: f64| delta.iter().find(|(k, _)| k == key).map_or(fallback, |(_, v)| *v);
         let (dx, dy, da, ds) = (get("x", 0.0), get("y", 0.0), get("angle_rad", 0.0), get("scale", 1.0));
+        let dp = delta.iter().find(|(k, _)| k == PUSH).map(|(_, v)| *v);
         let result = (|| {
             let drag = self.camera_drag().unwrap();
             let mut values = Vec::with_capacity(drag.baseline.len());
             for (i, entry) in drag.baseline.iter().enumerate() {
                 let camera = camera_values(Some(if from_start { &entry.camera } else { &drag.current[i].camera }));
-                let next = checked(&with(&camera, &[("x", field(&camera, "x") + dx), ("y", field(&camera, "y") + dy), ("angle_rad", field(&camera, "angle_rad") + da), ("scale", field(&camera, "scale") * ds)]))?;
+                let next = checked(&with(&camera, &moved(&camera, [dx, dy, da, ds], dp)))?;
                 values.push(Target { index: entry.index, tick: entry.tick, camera: next });
             }
             let entries = key_entries(&drag.baseline, &values);

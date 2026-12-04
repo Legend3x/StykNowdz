@@ -34,3 +34,15 @@ export const distanceAtSlider = step => Math.round(NEAREST * 2 ** (Math.min(SLID
 
 /** A distance as people read it: "∞" for the sky, otherwise up to two decimals, as in 2.22 or 1. */
 export const distanceText = distance => distance === Infinity ? '∞' : String(Math.round(distance * 100) / 100);
+
+/** The most a push-in may enlarge a layer: one the camera has come this close to is past it, and is hidden. */
+export const PUSH_LIMIT = 20;
+/** How much bigger a layer with parallax `response` looks when the camera pushes in by `push` (camera `_stykPush`: how
+ * much bigger the stage looks), or 0 when the camera has reached it. The engine's `styk_eval::parallax::push_magnification`:
+ * pushing in moves the camera `1 - 1 / push` of the way to the stage, so a layer grows by `1 / (1 - response × (1 - 1 /
+ * push))`: the stage by `push`, the sky not at all, nearer layers more. */
+export function pushMagnification(response, push) {
+  if (push === 1 || response === 0) return 1;
+  const left = 1 - response * (1 - 1 / push);
+  return left > 1 / PUSH_LIMIT ? 1 / left : 0;
+}

@@ -170,7 +170,7 @@ fn candidates(picker: &mut Picker, doc: &Document, assets: &Assets, frame: &Fram
             }
         }
         flags[slot] = false;
-        let overrides = Overrides { hidden: &flags, translations: &[], background: Some(0), bypass_effects: true, generators: None, live: None };
+        let overrides = Overrides { hidden: &flags, translations: &[], background: Some(0), bypass_effects: true, generators: None, live: None, push: Default::default() };
         let list = match spans.and_then(|(spans, text)| Some((spans.get(slot).copied().flatten()?, text))) {
             Some((span, text)) => encode_composed_span(doc, assets, scene, &overrides, span, text),
             None => encode_composed(doc, assets, scene, &overrides, &[], None),

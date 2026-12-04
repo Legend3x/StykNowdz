@@ -384,6 +384,11 @@ fn check_frame(context: &Context, frame: &Value, total_objects: &mut usize) -> R
         if !missing(angle) {
             finite_number(angle)?;
         }
+        let push = get(camera, crate::camera_commands::PUSH);
+        let (low, high) = crate::camera_commands::PUSH_RANGE;
+        if !missing(push) && !num(push).is_some_and(|p| p.is_finite() && p >= low && p <= high) {
+            return fail("errors.editorCamera.cameraPushOutOfRange");
+        }
     }
     Ok(())
 }

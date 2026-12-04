@@ -1,4 +1,5 @@
 import { cameraValues } from './pivot/model.mjs';
+import { cameraViewScale } from './pivot/background.mjs';
 import { canvasFont } from './ui/font-loading.mjs';
 
 /** Document-space geometry with controls sized in screen pixels. */
@@ -6,12 +7,14 @@ export function cameraViewport(report, frame, view = {}) {
   const camera = cameraValues(frame?.camera), width = report.canvas_width, height = report.canvas_height;
   const zoom = view.scale || 1, center = {x: width / 2 + camera.x, y: height / 2 + camera.y};
   const cos = Math.cos(camera.angle_rad), sin = Math.sin(camera.angle_rad);
-  const point = (x, y) => ({x: center.x + camera.scale * (x*cos-y*sin), y: center.y + camera.scale * (x*sin+y*cos)});
+  // The outline is what the camera sees: a push-in narrows it as a zoom in does.
+  const span = cameraViewScale(camera);
+  const point = (x, y) => ({x: center.x + span * (x*cos-y*sin), y: center.y + span * (x*sin+y*cos)});
   const corners = [[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y]) => point(x*width/2,y*height/2));
   const rotationBase = point(0, -height/2);
   const handles = corners.map((point,index) => ({kind:'scale',index,point}));
   handles.push({kind:'position',index:4,point:center},
-    {kind:'rotation',index:5,point:point(0,-height/2-30/(zoom*camera.scale))});
+    {kind:'rotation',index:5,point:point(0,-height/2-30/(zoom*span))});
   const guides = [1/3,2/3].flatMap(t => [
     [point(width*(t-.5),-height/2),point(width*(t-.5),height/2)],
     [point(-width/2,height*(t-.5)),point(width/2,height*(t-.5))],

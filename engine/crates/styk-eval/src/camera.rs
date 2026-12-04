@@ -120,8 +120,8 @@ pub fn at_time(camera: Option<Camera>, clips: &[CameraMotionClip], tick: f64, fp
     let Some(d) = impulse(clips, tick, fps) else { return camera };
     let c = match camera {
         Some(c) if !c.is_default => c,
-        _ => Camera { x: 0.0, y: 0.0, scale: 1.0, angle: 0.0, is_default: false, motion_offset: None },
+        _ => Camera { is_default: false, ..Camera::default() },
     };
     let [x, y, scale, angle] = moved([c.x, c.y, c.scale, c.angle], &d);
-    Some(Camera { x, y, scale, angle, is_default: false, motion_offset: c.motion_offset })
+    Some(Camera { x, y, scale, angle, is_default: false, motion_offset: c.motion_offset, push: c.push })
 }

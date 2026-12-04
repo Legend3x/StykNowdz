@@ -475,11 +475,23 @@ pub struct Camera {
     /// `_parallaxMotionOffset`: the screen impulse a camera-motion bake folded into
     /// this camera, which parallax layers do not follow ([`crate::parallax`]).
     pub motion_offset: Option<[f64; 2]>,
+    /// `_stykPush` (StykNowdz): how far the camera has moved toward the stage, as how much bigger the stage looks (1: not
+    /// at all, 2: twice as big, below 1: pulled back). Layers at a distance grow by their own amount
+    /// ([`crate::parallax::push_magnification`]); layers without one sit on the stage.
+    pub push: f64,
 }
 
 impl Default for Camera {
     fn default() -> Self {
-        Camera { x: 0.0, y: 0.0, scale: 1.0, angle: 0.0, is_default: true, motion_offset: None }
+        Camera { x: 0.0, y: 0.0, scale: 1.0, angle: 0.0, is_default: true, motion_offset: None, push: 1.0 }
+    }
+}
+
+impl Camera {
+    /// How much of the world the camera's view spans, as `scale` does: a push-in narrows it, as a zoom in would, and
+    /// the layers at a distance then grow by their own amounts within it ([`crate::parallax::push_magnification`]).
+    pub fn view_scale(&self) -> f64 {
+        self.scale / self.push
     }
 }
 

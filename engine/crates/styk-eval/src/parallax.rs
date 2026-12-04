@@ -29,6 +29,11 @@ pub struct Parallax {
     layers: Vec<(String, [f64; 2])>,
     /// The uid at the root of each joined object's chain, by the object's uid.
     roots: HashMap<u32, u32>,
+    /// StykNowdz: each object's scale, by slot, as the camera pushes in through its layer (its [`push_magnification`]
+    /// over the camera's own push, which the view takes; 0 once the camera is past it). Empty without a push-in.
+    pub push_scales: Vec<f64>,
+    /// Where the camera's centre is in the world, which the objects scale about.
+    pub push_centre: [f64; 2],
 }
 
 impl Parallax {
@@ -52,40 +57,49 @@ impl Parallax {
         }
         out
     }
+
+    /// What the draw list takes of the push-in ([`crate::drawlist::Push`]).
+    pub fn push(&self) -> crate::drawlist::Push<'_> {
+        crate::drawlist::Push { scales: &self.push_scales, centre: self.push_centre }
+    }
 }
 
 /// `parallaxResolver(report, frame)` with the camera shown: `travel` is where the
-/// camera is (`cameraTravelAt`). `None` when no object moves.
+/// camera is (`cameraTravelAt`). `None` when no object moves, or scales with a push-in.
 pub fn resolve(doc: &Document, frame: &Frame, travel: Option<&Camera>) -> Option<Arc<Parallax>> {
     let layers = doc.layers.as_deref()?;
     if !layers.camera_visible || layers.parallax.is_empty() {
         return None;
     }
-    // A default camera counts as none: at the origin, without a baked impulse.
-    let (x, y, impulse) = match travel {
-        Some(c) if !c.is_default => (c.x, c.y, c.motion_offset.unwrap_or([0.0, 0.0])),
-        _ => (0.0, 0.0, [0.0, 0.0]),
+    // A default camera counts as none: at the origin, without a baked impulse or a push-in.
+    let (x, y, impulse, push) = match travel {
+        Some(c) if !c.is_default => (c.x, c.y, c.motion_offset.unwrap_or([0.0, 0.0]), c.push),
+        _ => (0.0, 0.0, [0.0, 0.0], 1.0),
     };
     let offsets: Vec<(&str, [f64; 2])> = layers
         .parallax
         .iter()
         .map(|(id, p)| (id.as_str(), [(1.0 - p.x) * (x - impulse[0] - p.reference[0]), (1.0 - p.y) * (y - impulse[1] - p.reference[1])]))
         .collect();
-    if offsets.iter().all(|(_, d)| d[0] == 0.0 && d[1] == 0.0) {
+    // StykNowdz: the push-in's scale of each layer at a distance (its distance is read from its X response, as the
+    // Distance from camera panel shows it), beyond the stage's, which the camera's view takes.
+    let scales: Vec<(&str, f64)> = layers
+        .parallax
+        .iter()
+        .map(|(id, p)| (id.as_str(), push_magnification(p.x, push).map_or(0.0, |m| m / push)))
+        .collect();
+    let pushed = scales.iter().any(|&(_, k)| k != 1.0);
+    if !pushed && offsets.iter().all(|(_, d)| d[0] == 0.0 && d[1] == 0.0) {
         return None;
     }
     let roots = join_roots(frame);
-    let slots = frame
-        .objects
-        .iter()
-        .map(|object| {
-            let uid = roots.get(&object.uid).copied().unwrap_or(object.uid);
-            let layer = layers.layer_of(uid);
-            offsets.iter().find(|(id, _)| *id == layer).map_or([0.0, 0.0], |&(_, d)| d)
-        })
-        .collect();
+    let layer_of = |object: &Arc<crate::doc::Object>| layers.layer_of(roots.get(&object.uid).copied().unwrap_or(object.uid));
+    let slots = frame.objects.iter().map(|object| offsets.iter().find(|(id, _)| *id == layer_of(object)).map_or([0.0, 0.0], |&(_, d)| d)).collect();
+    // A joined object scales with the layer of its chain's root, as it moves with it.
+    let push_scales = if pushed { frame.objects.iter().map(|object| scales.iter().find(|(id, _)| *id == layer_of(object)).map_or(1.0, |&(_, k)| k)).collect() } else { Vec::new() };
+    let push_centre = [doc.canvas[0] as f64 / 2.0 + x - impulse[0], doc.canvas[1] as f64 / 2.0 + y - impulse[1]];
     let layers = offsets.into_iter().map(|(id, d)| (id.to_string(), d)).collect();
-    Some(Arc::new(Parallax { slots, layers, roots }))
+    Some(Arc::new(Parallax { slots, layers, roots, push_scales, push_centre }))
 }
 
 /// The uid at the root of each joined object's chain, by the joined object's uid.
@@ -120,4 +134,47 @@ fn join_roots(frame: &Frame) -> HashMap<u32, u32> {
         }
     }
     out
+}
+
+/// The most a push-in may enlarge a layer: one the camera has come this close to is past it, and is hidden.
+pub const PUSH_LIMIT: f64 = 20.0;
+
+/// How much bigger a layer with parallax response `response` (its distance from the camera is `1 / response`, the stage
+/// at 1: src/layer-distance.mjs) looks when the camera pushes in by `push` (`Camera::push`, how much bigger the stage
+/// looks), or `None` when the camera has reached it ([`PUSH_LIMIT`]). Pushing in by `push` moves the camera
+/// `1 - 1 / push` of the way to the stage, so a layer at distance `d` grows by `d / (d - (1 - 1 / push))`, which is
+/// `1 / (1 - response × (1 - 1 / push))`: the stage by `push`, the sky (response 0) not at all, nearer layers more.
+/// Pulling back (`push` below 1) shrinks nearer layers more. A layer without parallax is on the stage.
+pub fn push_magnification(response: f64, push: f64) -> Option<f64> {
+    if push == 1.0 || response == 0.0 {
+        return Some(1.0);
+    }
+    let left = 1.0 - response * (1.0 - 1.0 / push);
+    (left > 1.0 / PUSH_LIMIT).then(|| 1.0 / left)
+}
+
+#[cfg(test)]
+mod push_tests {
+    use super::{push_magnification, PUSH_LIMIT};
+
+    fn near(a: f64, b: f64) {
+        assert!((a - b).abs() < 1e-12, "{a} != {b}");
+    }
+
+    #[test]
+    fn the_stage_grows_by_the_push_the_sky_not_at_all_and_nearer_layers_more() {
+        for push in [0.5, 1.0, 1.5, 2.0, 4.0] {
+            near(push_magnification(1.0, push).unwrap(), push);
+            near(push_magnification(0.0, push).unwrap(), 1.0);
+        }
+        // Pushing in twice: the camera is halfway to the stage; a layer twice as far grows by 2 / 1.5, one at
+        // three quarters of the stage's distance by 0.75 / 0.25.
+        near(push_magnification(0.5, 2.0).unwrap(), 4.0 / 3.0);
+        near(push_magnification(1.0 / 0.75, 2.0).unwrap(), 3.0);
+        // Pulling back to half: the nearer, the more it shrinks.
+        assert!(push_magnification(2.0, 0.5).unwrap() < push_magnification(1.0, 0.5).unwrap());
+        // A layer halfway to the stage is where the camera stops when pushing in twice: past it, hidden.
+        assert_eq!(push_magnification(2.0, 2.0), None);
+        assert!(push_magnification(2.0, 1.9).unwrap() <= PUSH_LIMIT);
+    }
 }

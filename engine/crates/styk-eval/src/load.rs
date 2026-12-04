@@ -1106,6 +1106,7 @@ impl Loader {
             angle: num(c, "angle_rad").unwrap_or(0.0),
             is_default: truthy(c.get("is_default")),
             motion_offset: c.get("_parallaxMotionOffset").filter(|p| p.is_object()).map(|p| [num(p, "x").unwrap_or(0.0), num(p, "y").unwrap_or(0.0)]),
+            push: num(c, "_stykPush").filter(|p| p.is_finite() && *p > 0.0).unwrap_or(1.0),
         });
         let styk = k.get("_styk");
         let mut frame = Keyframe {

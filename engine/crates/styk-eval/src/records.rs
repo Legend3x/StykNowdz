@@ -569,6 +569,9 @@ impl<'a> Records<'a> {
                 offset.set("y", Value::Num(y));
                 record.set("_parallaxMotionOffset", Value::object(offset));
             }
+            if camera.push != 1.0 {
+                record.set("_stykPush", Value::Num(camera.push));
+            }
             frame.set("camera", Value::object(record));
         }
         frame.set("background_id", Value::Num(typed.background as f64));

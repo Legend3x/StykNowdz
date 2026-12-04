@@ -60,6 +60,14 @@ impl Extent {
     pub fn translate(&mut self, d: [f64; 2]) {
         self.points = [self.points[0] + d[0], self.points[1] + d[1], self.points[2] + d[0], self.points[3] + d[1]];
     }
+
+    /// Scales the item by `k` (positive) about `c` (a camera pushing in through its layer, StykNowdz).
+    pub fn scale_about(&mut self, k: f64, c: [f64; 2]) {
+        let p = self.points;
+        self.points = [c[0] + (p[0] - c[0]) * k, c[1] + (p[1] - c[1]) * k, c[0] + (p[2] - c[0]) * k, c[1] + (p[3] - c[1]) * k];
+        self.pad *= k;
+        self.radius *= k;
+    }
 }
 
 /// `objectBounds`' rectangle of an accumulated box: `[x, y, width, height]`

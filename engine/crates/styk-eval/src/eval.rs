@@ -587,6 +587,7 @@ fn tween_interval(doc: &Document, seq: &Seq, index: usize, t: f64, exact: bool, 
                 angle: sampler.angle(get(|c| c.angle), &|k| keys.get(k).map(|f| f.frame.camera.unwrap_or_default().angle)),
                 is_default: false,
                 motion_offset,
+                push: sampler.value(get(|c| c.push), false),
             })
         }
         _ => a.frame.camera,

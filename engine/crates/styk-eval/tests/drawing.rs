@@ -33,7 +33,7 @@ fn every_level_of_a_cel_is_placed_decoded_and_drawn() {
 
     let prepared = styk_eval::prepare(doc);
     let scene = build(&prepared.doc, &prepared.evaluate(0.0));
-    let list = encode_composed(&prepared.doc, &assets, &scene, &Overrides { hidden: &[], translations: &[], background: None, bypass_effects: false, generators: None, live: None }, &[], None);
+    let list = encode_composed(&prepared.doc, &assets, &scene, &Overrides { hidden: &[], translations: &[], background: None, bypass_effects: false, generators: None, live: None, push: Default::default() }, &[], None);
     let drawn = list.prims.iter().filter(|p| p.kind & F_DRAWING != 0).count();
     assert_eq!(drawn, slots, "every level's tiles are in the list; the shader keeps one level");
     for (level, tiles) in cel.levels.iter().enumerate() {
@@ -269,4 +269,53 @@ fn a_live_cel_that_grows_is_written_over_the_list_before_it_in_its_block_alone()
     assert!(reported + grew + 1 >= tiles.len(), "every step within the block's room reports its changes: {reported} of {}", tiles.len());
     // After the block grows, the list before last is laid out as before: the next two lists are encoded whole.
     assert!(written as usize + 2 * grew + 1 >= tiles.len(), "and was written over the list before last: {written} of {}", tiles.len());
+}
+
+/// StykNowdz: a camera pushing in through a layer at a distance scales its objects about the camera's centre
+/// (`Overrides::push`): every point moves away from it, widths, radii and image axes double, a scale of 1 changes
+/// nothing, and a layer the camera has passed (0) is not drawn.
+#[test]
+fn a_push_in_scales_objects_about_the_camera_centre_and_hides_the_passed() {
+    use styk_eval::drawlist::{Push, K_ARC, K_BOX, K_CAPSULE, K_DISC, K_IMAGE, K_POLYLINE, K_RING, K_TRI};
+    for name in ["painted-limbs.json", "drawing-cel.json"] {
+        let doc = styk_eval::open(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/drawlist").join(name)).expect("fixture");
+        let prepared = styk_eval::prepare(doc);
+        let assets = Assets::build(&prepared.doc);
+        let scene = build(&prepared.doc, &prepared.evaluate(0.0));
+        let encode = |push: Push<'_>| encode_composed(&prepared.doc, &assets, &scene, &Overrides { push, ..Default::default() }, &[], None);
+        let original = encode(Push::default());
+        let (centre, k) = ([100.0, 50.0], 2.0f64);
+        assert_eq!(encode(Push { scales: &[1.0], centre }).prims, original.prims, "{name}: a scale of 1 draws as before");
+        let hidden = encode_composed(&prepared.doc, &assets, &scene, &Overrides { hidden: &[true], ..Default::default() }, &[], None);
+        assert_eq!(encode(Push { scales: &[0.0], centre }).prims, hidden.prims, "{name}: a layer the camera passed is not drawn");
+        let pushed = encode(Push { scales: &[k], centre });
+        assert_eq!(pushed.prims.len(), original.prims.len(), "{name}");
+        let (cx, cy, kf) = (centre[0] as f32, centre[1] as f32, k as f32);
+        let (x, y) = (|v: f32| cx + (v - cx) * kf, |v: f32| cy + (v - cy) * kf);
+        let mut kinds = std::collections::BTreeSet::new();
+        for (before, after) in original.prims.iter().zip(&pushed.prims) {
+            let kind = before.kind & 255;
+            kinds.insert(kind);
+            match kind {
+                K_CAPSULE | K_BOX | K_POLYLINE => {
+                    assert_eq!(after.a, [x(before.a[0]), y(before.a[1]), x(before.a[2]), y(before.a[3])], "{name}: kind {kind}");
+                    assert_eq!(after.b[0], before.b[0] * kf, "{name}: kind {kind} half width");
+                }
+                K_TRI => assert_eq!([after.a, [after.b[0], after.b[1], 0.0, 0.0]], [[x(before.a[0]), y(before.a[1]), x(before.a[2]), y(before.a[3])], [x(before.b[0]), y(before.b[1]), 0.0, 0.0]], "{name}"),
+                K_ARC | K_RING => assert_eq!(after.a, [x(before.a[0]), y(before.a[1]), before.a[2] * kf, before.a[3] * kf], "{name}"),
+                K_DISC => assert_eq!(after.a, [x(before.a[0]), y(before.a[1]), before.a[2] * kf, before.a[3]], "{name}"),
+                K_IMAGE => {
+                    assert_eq!(after.a, [x(before.a[0]), y(before.a[1]), before.a[2] * kf, before.a[3] * kf], "{name}: image origin and first axis");
+                    assert_eq!([after.b[0], after.b[1], after.b[2], after.b[3]], [before.b[0] * kf, before.b[1] * kf, before.b[2], before.b[3]], "{name}: image second axis, atlas layer and level");
+                    assert_eq!(after.c, before.c, "{name}: the atlas place stays");
+                }
+                styk_eval::drawlist::K_FILL_VIEW | styk_eval::drawlist::K_BG_IMAGE => assert_eq!(after, before, "{name}: the background stays"),
+                // A composite's box is the object's, checked through its primitives.
+                _ => {}
+            }
+        }
+        assert!(kinds.iter().any(|&k| k != styk_eval::drawlist::K_FILL_VIEW), "{name}: the fixture draws something to scale ({kinds:?})");
+        let points: Vec<[f32; 2]> = original.points.iter().map(|p| [x(p[0]), y(p[1])]).collect();
+        assert_eq!(pushed.points, points, "{name}: polyline points");
+    }
 }

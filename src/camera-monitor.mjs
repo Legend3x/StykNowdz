@@ -33,7 +33,7 @@ function reportMonitorError(error, options) {
 export function syncCameraControls(root, frame, {activeKey=null, guides=true}={}) {
   if(!root)return;
   const c=cameraValues(frame?.camera);
-  const values={camera_x:c.x,camera_y:c.y,camera_scale:c.scale*100,camera_angle:c.angle_rad*180/Math.PI};
+  const values={camera_x:c.x,camera_y:c.y,camera_scale:c.scale*100,camera_angle:c.angle_rad*180/Math.PI,camera_push:(c._stykPush??1)*100};
   for(const [key,value] of Object.entries(values)) {
     const input=root.querySelector(`[data-property="${key}"]`);
     if(!input || key===activeKey) continue;
@@ -41,7 +41,7 @@ export function syncCameraControls(root, frame, {activeKey=null, guides=true}={}
     input.dataset.propertyValue=String(value);
   }
   const scale=root.querySelector('[data-camera-magnification]');
-  if(scale) localizedText(scale, "cameraMonitor.zoom", {value: formatPropertyValue(100/c.scale,1)});
+  if(scale) localizedText(scale, "cameraMonitor.zoom", {value: formatPropertyValue(100*(c._stykPush??1)/c.scale,1)});
   root.querySelector('[data-action="camera-guides"]')?.setAttribute('aria-pressed',String(guides));
 }
 

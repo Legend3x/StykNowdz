@@ -192,6 +192,8 @@ struct ListKey {
     generators: Option<Arc<Batch>>,
     hidden: Vec<u32>,
     translations: Vec<(u32, [u64; 2])>,
+    /// The push-in's scales and centre (StykNowdz), as bits: a push-in can change while no translation does.
+    push: Vec<u64>,
     background: Option<u32>,
     bypass_effects: bool,
     camera: bool,
@@ -214,6 +216,7 @@ impl ListKey {
             }
             && self.hidden == other.hidden
             && self.translations == other.translations
+            && self.push == other.push
             && self.background == other.background
             && self.bypass_effects == other.bypass_effects
             && self.camera == other.camera
@@ -503,7 +506,8 @@ impl EditScene {
                 });
             }
         }
-        let overrides = Overrides { hidden: &hidden, translations, background: options.background, bypass_effects: options.bypass_effects, generators: batch.as_deref(), live: options.live.map(|cels| styk_eval::live::LiveView { cels, base: generation.assets.pages }) };
+        let push = parallax.as_ref().map(|p| p.push()).unwrap_or_default();
+        let overrides = Overrides { hidden: &hidden, translations, background: options.background, bypass_effects: options.bypass_effects, generators: batch.as_deref(), live: options.live.map(|cels| styk_eval::live::LiveView { cels, base: generation.assets.pages }), push };
         let frame = current.frame.clone();
         let mut scenes = Vec::with_capacity(options.onions.len());
         let mut ghost_keys = Vec::with_capacity(options.onions.len());
@@ -525,6 +529,7 @@ impl EditScene {
             generators: batch.clone(),
             hidden: options.hidden.to_vec(),
             translations: translations.iter().map(|(slot, [x, y])| (*slot, [x.to_bits(), y.to_bits()])).collect(),
+            push: push.scales.iter().chain(&push.centre).map(|v| v.to_bits()).collect(),
             background: options.background,
             bypass_effects: options.bypass_effects,
             camera: options.camera,

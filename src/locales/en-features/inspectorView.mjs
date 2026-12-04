@@ -42,6 +42,8 @@ export default Object.freeze({
   "inspectorView.copyCameraPose": "Copy camera pose",
   "inspectorView.pasteCameraPose": "Paste camera pose",
   "inspectorView.zoom": "Zoom",
+  "inspectorView.pushIn": "Push in",
+  "inspectorView.pushInHint": "Move the camera toward the stage: layers with a distance from the camera grow by their own amount, near ones faster than far ones",
   "inspectorView.scale2": "Scale (%)",
   "inspectorView.rotation": "Rotation",
   "inspectorView.framing": "Framing",

@@ -30,7 +30,9 @@ export function cameraIsIdentity(camera) {
     zero(camera.x) &&
     zero(camera.y) &&
     Math.abs(Number(camera.angle_rad ?? 0)) <= 1e-12 &&
-    Math.abs(Number(camera.scale ?? 1) - 1) <= Math.fround(1e-4)
+    Math.abs(Number(camera.scale ?? 1) - 1) <= Math.fround(1e-4) &&
+    // A push-in (StykNowdz `_stykPush`) is a camera too.
+    Math.abs(Number(camera._stykPush ?? 1) - 1) <= Math.fround(1e-4)
   );
 }
 
@@ -38,6 +40,11 @@ export function inverseCameraScale(camera) {
   const inverse = Math.fround(1 / Math.fround(Number(camera?.scale ?? 1)));
   if (!Number.isFinite(inverse) || inverse <= 0)
     throw messageError(new Error(''), "errors.background.cameraScaleExceedsTheNativeRenderingRange", {});
-  return inverse;
+  // A push-in (StykNowdz `_stykPush`) narrows the view as a zoom in does (styk_eval::view::camera_transform).
+  return inverse * cameraPush(camera);
 }
+/** The camera's push-in (`_stykPush`, src/layer-distance.mjs pushMagnification): 1 without one. */
+export const cameraPush = camera => Number(camera?._stykPush ?? 1);
+/** How much of the world the camera's view spans, a push-in narrowing it (styk_eval Camera::view_scale). */
+export const cameraViewScale = camera => Number(camera?.scale ?? 1) / cameraPush(camera);
 
