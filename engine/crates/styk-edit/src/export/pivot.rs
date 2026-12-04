@@ -75,28 +75,11 @@ fn active_channels(report: &Value) -> Vec<Value> {
         .collect()
 }
 
-/// The canvas a document is drawn on, which the camera's push-in is measured against (`styk_eval::parallax::push_of`).
-fn canvas(report: &Value) -> [u32; 2] {
-    let side = |key: &str| number(report, key).filter(|n| n.is_finite() && *n > 0.0).map_or(0, |n| n as u32);
-    [side("canvas_width"), side("canvas_height")]
-}
-
-/// StykNowdz: how much bigger the stage looks through `camera` (`Camera::push`): its dolly through its lens.
-fn camera_push(camera: &Value, canvas: [u32; 2]) -> f64 {
-    if camera.get("is_default").is_some_and(Value::truthy) {
-        return 1.0;
-    }
-    let dolly = camera.get(crate::camera_commands::DOLLY).and_then(Value::as_f64).filter(|d| d.is_finite()).unwrap_or(0.0);
-    let (low, high) = styk_eval::parallax::LENS_RANGE;
-    let lens = camera.get(crate::camera_commands::LENS).and_then(Value::as_f64).filter(|l| *l >= low && *l <= high).unwrap_or(styk_eval::parallax::DEFAULT_LENS);
-    styk_eval::parallax::push_of(dolly, lens, canvas)
-}
-
 /// StykNowdz: the camera Pivot keeps. Pivot has no dolly or lens, so the push-in bakes into the camera's scale as the
 /// view takes it (`Camera::view_scale`, the scale over the push), and the stage looks the same.
-fn baked_camera(camera: Value, canvas: [u32; 2]) -> Value {
+fn baked_camera(camera: Value, report: &Value) -> Value {
     let Some(mut out) = camera.as_obj().cloned() else { return camera };
-    let push = camera_push(&camera, canvas);
+    let push = crate::handle_commands::camera_push(&camera, report);
     out.remove(crate::camera_commands::DOLLY);
     out.remove(crate::camera_commands::LENS);
     if push != 1.0 {
@@ -482,8 +465,8 @@ impl Context {
         let travel = self.editor().camera_travel_at(frame, tick)?.filter(|camera| !truthy(camera.get("is_default")));
         let at = |key: &str| travel.as_ref().and_then(|camera| camera.get(key)).filter(|v| !v.is_null()).map_or(0.0, |v| v.as_f64().unwrap_or(f64::NAN));
         let impulse = |key: &str| travel.as_ref().and_then(|camera| camera.path(&["_parallaxMotionOffset", key])).filter(|v| !v.is_null()).and_then(Value::as_f64).unwrap_or(0.0);
-        let canvas = canvas(&self.report);
-        let push = travel.as_ref().map_or(1.0, |camera| camera_push(camera, canvas));
+        let push = travel.as_ref().map_or(1.0, |camera| crate::handle_commands::camera_push(camera, &self.report));
+        let half = |key: &str, fallback: f64| number(&self.report, key).unwrap_or(fallback) / 2.0;
         let mut offsets = Vec::new();
         let mut scales = Vec::new();
         for id in items(layers.get("order")) {
@@ -497,7 +480,7 @@ impl Context {
                 scales.push((id.to_string(), scale));
             }
         }
-        let centre = [f64::from(canvas[0]) / 2.0 + at("x") - impulse("x"), f64::from(canvas[1]) / 2.0 + at("y") - impulse("y")];
+        let centre = [half("canvas_width", 640.0) + at("x") - impulse("x"), half("canvas_height", 480.0) + at("y") - impulse("y")];
         if offsets.is_empty() {
             return Ok(none);
         }
@@ -612,7 +595,7 @@ impl Bake<'_> {
             let camera = context.editor().camera_at_time(&sample, tick)?;
             let mut moved = sample.as_obj().cloned().unwrap_or_default();
             if let Some(camera) = camera {
-                moved.set("camera", baked_camera(camera, canvas(report)));
+                moved.set("camera", baked_camera(camera, report));
             } else {
                 moved.remove("camera");
             }
@@ -813,7 +796,7 @@ impl Bake<'_> {
                     next.set("background_mix", Value::Num(0.0));
                 }
                 match context.editor().camera_at_time(frame, tick)? {
-                    Some(camera) => next.set("camera", baked_camera(camera, canvas(report))),
+                    Some(camera) => next.set("camera", baked_camera(camera, report)),
                     None => {
                         next.remove("camera");
                     }

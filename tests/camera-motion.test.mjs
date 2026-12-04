@@ -136,6 +136,15 @@ test('Dolly and Lens are kept on camera keys: a dolly zooms the view as Blender\
   for(let i=0;i<4;i++)e.undo();
   assert.equal(e.evaluatedFrame.camera?._stykDolly,undefined);assert.equal(e._undo.length,undo);
 });
+test('camera keys tween the dolly as Blender\'s camera keys do, not the zoom it gives',()=>{
+  // The clip only makes the animation long enough: the authored camera (the evaluated frame's) leaves it out.
+  const e=fixture(),stage=Math.max(e.report.canvas_width,e.report.canvas_height)*50/36;e.addCameraMotion('handheld',{duration:40});
+  for(const [tick,dolly] of [[0,0],[20,stage/2]]){e.sheetInsertKey(['camera'],tick);e.seek(tick);e.setCameraValues({_stykDolly:dolly});}
+  e.sheetSetEasing(['camera'],0,20,{interpolation:'linear'});
+  e.seek(10);near(e.evaluatedFrame.camera._stykDolly,stage/4,1e-6);
+  // A quarter of the way to the stage makes it 4/3 as big, not the halfway point of 1× and 2×.
+  near(cameraMatrix({report:e.report,frame:e.evaluatedFrame})[0],4/3,1e-6);
+});
 test('a camera that has only moved toward the stage is a camera: the stage zooms about its centre',()=>{
   const e=fixture(),stage=Math.max(e.report.canvas_width,e.report.canvas_height)*50/36;
   e.setCameraValues({_stykDolly:stage/3});

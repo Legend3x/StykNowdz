@@ -11488,229 +11488,229 @@
   },
   "errors.animationChannels.animationChannelsMustHaveUniqueStableIdentities": {
     "locations": [
-      "src/animation-channels.mjs:95"
+      "src/animation-channels.mjs:97"
     ],
     "context": "if (channel.id !== animationChannelId(channel.target, channel.property) || channels.has(channel.id) || !Array.isArray(channel.keys)) throw messageError(new Erro"
   },
   "errors.animationChannels.animationKeysMustBeSortedAtValidWhole": {
     "locations": [
-      "src/animation-channels.mjs:125"
+      "src/animation-channels.mjs:127"
     ],
     "context": "if (!Number.isInteger(key.tick) || key.tick < (channel.movieclipCurve?-10000000:0) || key.tick > 10000000 || key.tick < previous) throw messageError(new Error('"
   },
   "errors.animationChannels.animationKeysMustHaveUniqueStableIdentities": {
     "locations": [
-      "src/animation-channels.mjs:124"
+      "src/animation-channels.mjs:126"
     ],
     "context": "if (typeof key.id !== 'string' || !key.id || ids.has(key.id)) throw messageError(new Error(''), \"errors.animationChannels.animationKeysMustHaveUniqueStableIdent"
   },
   "errors.animationChannels.animationOpacityMustBeBetweenZeroAndOne": {
     "locations": [
-      "src/animation-channels.mjs:56"
+      "src/animation-channels.mjs:58"
     ],
     "context": "if (['opacity', 'outlineOpacity', 'gradientOpacity'].includes(property) && (value < 0 || value > 1)) throw messageError(new Error(''), \"errors.animationChannels"
   },
   "errors.animationChannels.animationPoseReferencesMissingSourceFrame": {
     "locations": [
-      "src/animation-channels.mjs:150"
+      "src/animation-channels.mjs:152"
     ],
     "context": "if (!sourceIds.has(key.value.frameId)) throw messageError(new Error(''), \"errors.animationChannels.animationPoseReferencesMissingSourceFrame\", {frameId: key.val"
   },
   "errors.animationChannels.animationScaleIsOutsideTheSupportedRange": {
     "locations": [
-      "src/animation-channels.mjs:55"
+      "src/animation-channels.mjs:56"
     ],
     "context": "if (property === 'scale' && (value < (target.kind === 'camera' ? 0.000001 : 0) || value > 1e6)) throw messageError(new Error(''), \"errors.animationChannels.anim"
   },
   "errors.animationChannels.animationSegmentScopeReferencesMissingFigureDefinition": {
     "locations": [
-      "src/animation-channels.mjs:111"
+      "src/animation-channels.mjs:113"
     ],
     "context": "if (!figureTypeIds.has(channel.target.figureTypeId)) throw messageError(new Error(''), \"errors.animationChannels.animationSegmentScopeReferencesMissingFigureDef"
   },
   "errors.animationChannels.animationValuesMustBeFiniteNumbers": {
     "locations": [
-      "src/animation-channels.mjs:53"
+      "src/animation-channels.mjs:54"
     ],
     "context": "if (typeof value !== 'number' || !Number.isFinite(value)) throw messageError(new Error(''), \"errors.animationChannels.animationValuesMustBeFiniteNumbers\", {});"
   },
   "errors.animationChannels.aPoseKeyMustReferenceANativeFrame": {
     "locations": [
-      "src/animation-channels.mjs:49"
+      "src/animation-channels.mjs:50"
     ],
     "context": "if (!value || !(value.frameId === null || typeof value.frameId === 'string' && value.frameId.length > 0)) throw messageError(new Error(''), \"errors.animationCha"
   },
   "errors.animationChannels.authoredAnimationExceedsTheOneMillionKeyLimit": {
     "locations": [
-      "src/animation-channels.mjs:123"
+      "src/animation-channels.mjs:125"
     ],
     "context": "if (++keyCount > 1000000) throw messageError(new Error(''), \"errors.animationChannels.authoredAnimationExceedsTheOneMillionKeyLimit\", {});"
   },
   "errors.animationChannels.chooseAFigureSegmentLayerCameraOrScene": {
     "locations": [
-      "src/animation-channels.mjs:14"
+      "src/animation-channels.mjs:15"
     ],
     "context": "if (!target || !properties[target.kind]) throw messageError(new Error(''), \"errors.animationChannels.chooseAFigureSegmentLayerCameraOrScene\", {});"
   },
   "errors.animationChannels.chooseAValidBackgroundIdentity": {
     "locations": [
-      "src/animation-channels.mjs:57"
+      "src/animation-channels.mjs:59"
     ],
     "context": "if (property === 'backgroundId' && (!Number.isInteger(value) || value < 0 || value > 0xffffffff)) throw messageError(new Error(''), \"errors.animationChannels.ch"
   },
   "errors.animationChannels.colorMustBeA32BitColor": {
     "locations": [
-      "src/animation-channels.mjs:58"
+      "src/animation-channels.mjs:60"
     ],
     "context": "if (isColorAnimationProperty(property) && (!Number.isInteger(value) || value < 0 || value > 0xffffffff)) throw messageError(new Error(''), \"errors.animationChan"
   },
   "errors.animationChannels.figureAnimationRequiresANativeFigureIdentity": {
     "locations": [
-      "src/animation-channels.mjs:22"
+      "src/animation-channels.mjs:23"
     ],
     "context": "if (!Number.isInteger(target.uid) || target.uid < 0) throw messageError(new Error(''), \"errors.animationChannels.figureAnimationRequiresANativeFigureIdentity\", "
   },
   "errors.animationChannels.invalidAnimationKeyIdentityCounter": {
     "locations": [
-      "src/animation-channels.mjs:92"
+      "src/animation-channels.mjs:94"
     ],
     "context": "if (animation.nextKeyId !== undefined && (!Number.isSafeInteger(animation.nextKeyId) || animation.nextKeyId < 1)) throw messageError(new Error(''), \"errors.anim"
   },
   "errors.animationChannels.invalidAuthoredAnimationChannelTable": {
     "locations": [
-      "src/animation-channels.mjs:91"
+      "src/animation-channels.mjs:93"
     ],
     "context": "if (animation.version !== 1 || !Array.isArray(animation.channels) || animation.channels.length > 100000) throw messageError(new Error(''), \"errors.animationChan"
   },
   "errors.animationChannels.invalidExpandedMovieclipIdentity": {
     "locations": [
-      "src/animation-channels.mjs:115"
+      "src/animation-channels.mjs:117"
     ],
     "context": "if(channel.movieclipPart!==undefined&&(channel.property!=='pose'||channel.target.kind!=='figure'||!Number.isInteger(channel.movieclipPart?.instance)||channel.mo"
   },
   "errors.animationChannels.invalidMovieclipCurveContext": {
     "locations": [
-      "src/animation-channels.mjs:113"
+      "src/animation-channels.mjs:115"
     ],
     "context": "if(channel.movieclipCurve!==undefined&&(channel.movieclipCurve!==true||!['figure','segment','polygon'].includes(channel.target.kind)))throw messageError(new Err"
   },
   "errors.animationChannels.invalidMovieclipEnd": {
     "locations": [
-      "src/animation-channels.mjs:114"
+      "src/animation-channels.mjs:116"
     ],
     "context": "if(channel.clipEnd!==undefined&&(channel.property!=='pose'||channel.target.kind!=='figure'||!Number.isInteger(channel.clipEnd)||channel.clipEnd<0||channel.clipE"
   },
   "errors.animationChannels.invalidNativePosePassthrough": {
     "locations": [
-      "src/animation-channels.mjs:101"
+      "src/animation-channels.mjs:103"
     ],
     "context": "if(channel.useBasePose!==undefined && (channel.useBasePose!==true||channel.property!=='pose'||channel.target.kind!=='figure'))throw messageError(new Error(''), "
   },
   "errors.animationChannels.invalidNativePropertyCurve": {
     "locations": [
-      "src/animation-channels.mjs:128"
+      "src/animation-channels.mjs:130"
     ],
     "context": "if (key.nativeCurve !== undefined && (key.nativeCurve !== 'pchip' || !['x','y','scale','rotation'].includes(channel.property))) throw messageError(new Error('')"
   },
   "errors.animationChannels.invalidNativePropertySamplingMode": {
     "locations": [
-      "src/animation-channels.mjs:130"
+      "src/animation-channels.mjs:132"
     ],
     "context": "if (key.nativeValueMode !== undefined && (channel.target.kind !== 'figure' || !['color','opacity'].includes(key.nativeValueMode) || key.nativeValueMode !== chan"
   },
   "errors.animationChannels.invalidNativeRotationCurve": {
     "locations": [
-      "src/animation-channels.mjs:129"
+      "src/animation-channels.mjs:131"
     ],
     "context": "if (key.nativeRotation !== undefined && (key.nativeRotation !== true || channel.property !== 'rotation')) throw messageError(new Error(''), \"errors.animationCha"
   },
   "errors.animationChannels.invalidPoseStackingAnchor": {
     "locations": [
-      "src/animation-channels.mjs:102"
+      "src/animation-channels.mjs:104"
     ],
     "context": "if(channel.orderAnchor!==undefined && (channel.property!=='pose'||channel.target.kind!=='figure'||!Number.isInteger(channel.orderAnchor)||channel.orderAnchor<0|"
   },
   "errors.animationChannels.invalidPoseVisibilityRanges": {
     "locations": [
-      "src/animation-channels.mjs:100"
+      "src/animation-channels.mjs:102"
     ],
     "context": "throw messageError(new Error(''), \"errors.animationChannels.invalidPoseVisibilityRanges\", {});"
   },
   "errors.animationChannels.layerAnimationRequiresALayerIdentity": {
     "locations": [
-      "src/animation-channels.mjs:32"
+      "src/animation-channels.mjs:33"
     ],
     "context": "if (typeof target.id !== 'string' || !target.id || target.id.length > 256) throw messageError(new Error(''), \"errors.animationChannels.layerAnimationRequiresALa"
   },
   "errors.animationChannels.multiplePropertyKeysOccupyTheSameFrame": {
     "locations": [
-      "src/animation-channels.mjs:131"
+      "src/animation-channels.mjs:133"
     ],
     "context": "if (!key.hidden && occupied.has(key.tick)) throw messageError(new Error(''), \"errors.animationChannels.multiplePropertyKeysOccupyTheSameFrame\", {});"
   },
   "errors.animationChannels.nativePropertyInheritanceIsOnlyValidOnFigure": {
     "locations": [
-      "src/animation-channels.mjs:97"
+      "src/animation-channels.mjs:99"
     ],
     "context": "throw messageError(new Error(''), \"errors.animationChannels.nativePropertyInheritanceIsOnlyValidOnFigure\", {});"
   },
   "errors.animationChannels.onlyMovieclipCurvesCanRetainKeysBeforeThe": {
     "locations": [
-      "src/animation-channels.mjs:116"
+      "src/animation-channels.mjs:118"
     ],
     "context": "if(channel.keys[0]?.tick<0&&!channel.movieclipCurve)throw messageError(new Error(''), \"errors.animationChannels.onlyMovieclipCurvesCanRetainKeysBeforeThe\", {});"
   },
   "errors.animationChannels.onlyNativePoseKeysCanBeHidden": {
     "locations": [
-      "src/animation-channels.mjs:126"
+      "src/animation-channels.mjs:128"
     ],
     "context": "if (key.hidden && channel.property !== 'pose') throw messageError(new Error(''), \"errors.animationChannels.onlyNativePoseKeysCanBeHidden\", {});"
   },
   "errors.animationChannels.onlyScalarKeysSupportABooleanPassthroughInterval": {
     "locations": [
-      "src/animation-channels.mjs:127"
+      "src/animation-channels.mjs:129"
     ],
     "context": "if (key.passthrough !== undefined && (typeof key.passthrough !== 'boolean' || channel.property === 'pose')) throw messageError(new Error(''), \"errors.animationC"
   },
   "errors.animationChannels.onlySegmentAndPolygonAnimationCanBeScoped": {
     "locations": [
-      "src/animation-channels.mjs:15"
+      "src/animation-channels.mjs:16"
     ],
     "context": "if (target.figureTypeId !== undefined && !['segment','polygon'].includes(target.kind)) throw messageError(new Error(''), \"errors.animationChannels.onlySegmentAn"
   },
   "errors.animationChannels.polygonAnimationRequiresAFigureUidPolygonIdentity": {
     "locations": [
-      "src/animation-channels.mjs:18"
+      "src/animation-channels.mjs:19"
     ],
     "context": "throw messageError(new Error(''), \"errors.animationChannels.polygonAnimationRequiresAFigureUidPolygonIdentity\", {});"
   },
   "errors.animationChannels.propertyCannotAnimateOn": {
     "locations": [
-      "src/animation-channels.mjs:39"
+      "src/animation-channels.mjs:40"
     ],
     "context": "if (!supportsAnimationProperty(target,property)) throw messageError(new Error(''), \"errors.animationChannels.propertyCannotAnimateOn\", {property: property, kind"
   },
   "errors.animationChannels.segmentAnimationRequiresANativeSegmentHandleIdentity": {
     "locations": [
-      "src/animation-channels.mjs:24"
+      "src/animation-channels.mjs:25"
     ],
     "context": "if (!Number.isInteger(target.handleId) || target.handleId < 1 || target.handleId > 65535) throw messageError(new Error(''), \"errors.animationChannels.segmentAni"
   },
   "errors.animationChannels.segmentAnimationScopeRequiresAPositiveNativeFigure": {
     "locations": [
-      "src/animation-channels.mjs:25"
+      "src/animation-channels.mjs:26"
     ],
     "context": "if (target.figureTypeId !== undefined && (!Number.isSafeInteger(target.figureTypeId) || target.figureTypeId < 1)) throw messageError(new Error(''), \"errors.anim"
   },
   "errors.animationChannels.styleColorsUseRgbOpacityHasItsOwn": {
     "locations": [
-      "src/animation-channels.mjs:59"
+      "src/animation-channels.mjs:61"
     ],
     "context": "if (isColorAnimationProperty(property) && (target.kind === 'segment' || target.kind === 'polygon' || property === 'outlineColor') && value > 0xffffff) throw mes"
   },
   "errors.animationChannels.widthMustBeBetweenZeroAnd1000": {
     "locations": [
-      "src/animation-channels.mjs:60"
+      "src/animation-channels.mjs:62"
     ],
     "context": "if (['outlineWidth', 'thickness'].includes(property) && (value < 0 || value > 1e6)) throw messageError(new Error(''), \"errors.animationChannels.widthMustBeBetwe"
   },
@@ -13854,6 +13854,12 @@
       "src/editor-builder-style.mjs:24"
     ],
     "context": "if (!Number.isInteger(index) || !item) throw messageError(new Error(''), \"errors.editorBuilderStyle.selectAnExistingSegmentOrPolygon\", {});"
+  },
+  "errors.editorCamera.cameraLensOutOfRange": {
+    "locations": [
+      "src/animation-channels.mjs:57"
+    ],
+    "context": "if (property === 'lens' && (value < LENS_RANGE[0] || value > LENS_RANGE[1])) throw messageError(new Error(''), \"errors.editorCamera.cameraLensOutOfRange\", {});"
   },
   "errors.editorCamera.cameraScaleMustBePositive": {
     "locations": [

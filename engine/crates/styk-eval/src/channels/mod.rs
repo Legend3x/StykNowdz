@@ -71,6 +71,9 @@ pub enum Property {
     Y,
     Scale,
     Rotation,
+    /// StykNowdz: the camera's dolly (`_stykDolly`) and lens (`_stykLens`), keyed as Blender's camera is.
+    Dolly,
+    Lens,
     Color,
     Opacity,
     OutlineColor,
@@ -98,6 +101,8 @@ impl Property {
             "y" => Property::Y,
             "scale" => Property::Scale,
             "rotation" => Property::Rotation,
+            "dolly" => Property::Dolly,
+            "lens" => Property::Lens,
             "color" => Property::Color,
             "opacity" => Property::Opacity,
             "outlineColor" => Property::OutlineColor,
@@ -155,7 +160,7 @@ impl Property {
             }
             Target::Segment { .. } => matches!(self, Color | Opacity | Thickness | GradientColor | GradientOpacity | Paint | ZIndex | VfxStack | Vfx { .. }),
             Target::Polygon { .. } => matches!(self, Color | Opacity | ZIndex),
-            Target::Camera => matches!(self, Pose | X | Y | Scale | Rotation),
+            Target::Camera => matches!(self, Pose | X | Y | Scale | Rotation | Dolly | Lens),
             Target::Scene => matches!(self, Pose | BackgroundId | Color | VfxStack | Vfx { .. }),
             Target::Layer { .. } => matches!(self, Pose),
         }

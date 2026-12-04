@@ -60,7 +60,7 @@ fn kind_properties(kind: &str) -> Option<&'static [&'static str]> {
         "figure" => &["x", "y", "scale", "rotation", "color", "opacity", "outlineColor", "outlineWidth", "outlineOpacity", "zIndex", "pose"],
         "segment" => &["color", "opacity", "thickness", "gradientColor", "gradientOpacity", "paint", "zIndex"],
         "polygon" => &["color", "opacity", "zIndex"],
-        "camera" => &["pose", "x", "y", "scale", "rotation"],
+        "camera" => &["pose", "x", "y", "scale", "rotation", "dolly", "lens"],
         "scene" => &["pose", "backgroundId", "color"],
         "layer" => &["pose"],
         _ => return None,
@@ -192,6 +192,9 @@ fn animation_value(kind: &str, property: &str, value: V) -> Result<(), EditError
     }
     if property == "scale" && (n < if kind == "camera" { 0.000001 } else { 0.0 } || n > 1e6) {
         return fail("errors.animationChannels.animationScaleIsOutsideTheSupportedRange");
+    }
+    if property == "lens" && !(styk_eval::parallax::LENS_RANGE.0..=styk_eval::parallax::LENS_RANGE.1).contains(&n) {
+        return fail("errors.editorCamera.cameraLensOutOfRange");
     }
     if matches!(property, "opacity" | "outlineOpacity" | "gradientOpacity") && !(0.0..=1.0).contains(&n) {
         return fail("errors.animationChannels.animationOpacityMustBeBetweenZeroAndOne");

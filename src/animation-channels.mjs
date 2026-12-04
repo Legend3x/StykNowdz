@@ -2,6 +2,7 @@ import {messageError} from './localized-error.mjs';
 import {figureRows} from './figure-types.mjs';
 import {validateVfxClips} from './vfx-clips.mjs';
 import {validateCameraMotion} from './camera-motion.mjs';
+import {LENS_RANGE} from './pivot/background.mjs';
 import {validateCameraParallaxOffset} from './layer-parallax.mjs';
 /** Sparse authored channels overlay the untouched native Pivot animation. */
 import {normalizePaint} from './paint.mjs';
@@ -53,6 +54,7 @@ export function validateAnimationValue(target, property, value) {
   if (typeof value !== 'number' || !Number.isFinite(value)) throw messageError(new Error(''), "errors.animationChannels.animationValuesMustBeFiniteNumbers", {});
   if (property === 'zIndex') return target.kind === 'figure' ? validateFigureZIndex(value) : validateDrawableZIndex(value);
   if (property === 'scale' && (value < (target.kind === 'camera' ? 0.000001 : 0) || value > 1e6)) throw messageError(new Error(''), "errors.animationChannels.animationScaleIsOutsideTheSupportedRange", {});
+  if (property === 'lens' && (value < LENS_RANGE[0] || value > LENS_RANGE[1])) throw messageError(new Error(''), "errors.editorCamera.cameraLensOutOfRange", {});
   if (['opacity', 'outlineOpacity', 'gradientOpacity'].includes(property) && (value < 0 || value > 1)) throw messageError(new Error(''), "errors.animationChannels.animationOpacityMustBeBetweenZeroAndOne", {});
   if (property === 'backgroundId' && (!Number.isInteger(value) || value < 0 || value > 0xffffffff)) throw messageError(new Error(''), "errors.animationChannels.chooseAValidBackgroundIdentity", {});
   if (isColorAnimationProperty(property) && (!Number.isInteger(value) || value < 0 || value > 0xffffffff)) throw messageError(new Error(''), "errors.animationChannels.colorMustBeA32BitColor", {});

@@ -889,7 +889,7 @@ impl Records<'_> {
                         out.set("camera", Value::object(camera));
                         camera_copied = true;
                     }
-                    let field = if *property == Property::Rotation { "angle_rad" } else { name };
+                    let field = camera_field(property).unwrap_or(name);
                     if let Some(camera) = out.get_mut("camera").and_then(Value::make_obj) {
                         camera.set(field, value.clone());
                     }
@@ -1192,8 +1192,12 @@ impl Records<'_> {
         }
         match target {
             Target::Camera => {
-                let field = if *property == Property::Rotation { "angle_rad" } else { property_name(property) };
-                let fallback = if *property == Property::Scale { 1.0 } else { 0.0 };
+                let field = camera_field(property).unwrap_or_else(|| property_name(property));
+                let fallback = match property {
+                    Property::Scale => 1.0,
+                    Property::Lens => crate::parallax::DEFAULT_LENS,
+                    _ => 0.0,
+                };
                 return Ok(Some(present(frame.get("camera").and_then(|c| c.get(field))).cloned().unwrap_or(Value::Num(fallback))));
             }
             Target::Scene => {
@@ -1268,6 +1272,16 @@ fn rotate_origin_support(figure: Option<&Value>, object: &mut Obj, delta: f64) {
     object.set("_stykAnimationOrigin", Value::object(origin));
 }
 
+/// The field of a camera record a camera property keys, where its name differs.
+fn camera_field(property: &Property) -> Option<&'static str> {
+    match property {
+        Property::Rotation => Some("angle_rad"),
+        Property::Dolly => Some("_stykDolly"),
+        Property::Lens => Some("_stykLens"),
+        _ => None,
+    }
+}
+
 /// A property's name as channels store it, for the plain ones.
 fn property_name(property: &Property) -> &'static str {
     match property {
@@ -1275,6 +1289,8 @@ fn property_name(property: &Property) -> &'static str {
         Property::Y => "y",
         Property::Scale => "scale",
         Property::Rotation => "rotation",
+        Property::Dolly => "dolly",
+        Property::Lens => "lens",
         Property::Opacity => "opacity",
         Property::Color => "color",
         Property::Thickness => "thickness",

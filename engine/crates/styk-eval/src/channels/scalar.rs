@@ -248,6 +248,8 @@ pub(crate) fn compose(doc: &Document, animation: &Animation, mut frame: Frame, t
                     Property::Y => camera.y = number,
                     Property::Scale => camera.scale = number,
                     Property::Rotation => camera.angle = number,
+                    Property::Dolly => camera.dolly = number,
+                    Property::Lens => camera.lens = number,
                     _ => {}
                 }
             }

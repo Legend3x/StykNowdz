@@ -135,7 +135,7 @@ impl Editor {
         let frame = self.shown_frame()?;
         let tick = self.authored.as_ref().map_or(self.tick, |edit| edit.tick);
         if let Some(camera) = self.effective_camera(&frame, options.get("cameraEnabled").is_none_or(Value::truthy), tick)? {
-            let [ca, sa, mc, md] = camera_linear(&camera, zoom)?;
+            let [ca, sa, mc, md] = camera_linear(&camera, zoom, &self.report)?;
             (a, b, c, d) = (ca, sa, mc, md);
         }
         if let Some(rotation) = view.get("rotation").and_then(Value::as_f64).filter(|r| *r != 0.0) {
@@ -525,15 +525,29 @@ fn relative_reference(figures: &[Option<Figure>], slot: usize, joint: usize) -> 
     0.0
 }
 
+/// StykNowdz: how much bigger the stage of `report` looks through `camera`, from its dolly and lens (`cameraPush` in
+/// src/pivot/background.mjs, `Camera::push`); 1 for the default camera.
+pub(crate) fn camera_push(camera: &Value, report: &Value) -> f64 {
+    if camera.get("is_default").is_some_and(Value::truthy) {
+        return 1.0;
+    }
+    let number = |value: Option<&Value>, fallback: f64| value.filter(|v| !v.is_null()).map_or(fallback, |v| v.as_f64().unwrap_or(f64::NAN));
+    let side = |key: &str, fallback: f64| number(report.get(key), fallback).max(0.0) as u32;
+    let dolly = number(camera.get(crate::camera_commands::DOLLY), 0.0);
+    let lens = number(camera.get(crate::camera_commands::LENS), styk_eval::parallax::DEFAULT_LENS);
+    styk_eval::parallax::push_of(dolly, lens, [side("canvas_width", 640.0), side("canvas_height", 480.0)])
+}
+
 /// The linear part of `cameraMatrix` for a camera that is not the identity, at workspace zoom
-/// `zoom`: `[a, b, -b, a]` from the inverse camera scale (`inverseCameraScale`) and angle.
-pub(crate) fn camera_linear(camera: &Value, zoom: f64) -> Result<[f64; 4], EditError> {
+/// `zoom`: `[a, b, -b, a]` from the inverse camera scale (`inverseCameraScale`, with the push-in of its dolly on the
+/// canvas of `report`) and angle.
+pub(crate) fn camera_linear(camera: &Value, zoom: f64, report: &Value) -> Result<[f64; 4], EditError> {
     let number = |key: &str, fallback: f64| camera.get(key).filter(|v| !v.is_null()).map_or(fallback, |v| v.as_f64().unwrap_or(f64::NAN));
     let inverse = (1.0f32 / (number("scale", 1.0) as f32)) as f64;
     if !inverse.is_finite() || inverse <= 0.0 {
         return Err(EditError::Invalid("errors.background.cameraScaleExceedsTheNativeRenderingRange".into()));
     }
-    let scale = inverse * zoom;
+    let scale = inverse * camera_push(camera, report) * zoom;
     let angle = -number("angle_rad", 0.0);
     let (a, b) = (styk_math::cos(angle) * scale, styk_math::sin(angle) * scale);
     Ok([a, b, -b, a])

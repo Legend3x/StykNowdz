@@ -140,20 +140,36 @@ fn with(camera: &Value, patch: &[(&str, f64)]) -> Value {
     Value::object(out)
 }
 
-/// `cameraKeyEntries(editor, before, after)`: a camera key for every value that changed.
+/// StykNowdz: the dolly and lens a camera stores, each with its value at rest and the channel property that keys it.
+const BLENDER: [(&str, f64, &str); 2] = [(DOLLY, 0.0, "dolly"), (LENS, styk_eval::parallax::DEFAULT_LENS, "lens")];
+
+/// The channel property that keys a camera field.
+fn camera_property(key: &str) -> &str {
+    match key {
+        "angle_rad" => "rotation",
+        DOLLY => "dolly",
+        LENS => "lens",
+        _ => key,
+    }
+}
+
+/// `cameraKeyEntries(editor, before, after)`: a camera key for every value that changed, the dolly and lens included
+/// (each at rest when the camera has none).
 fn key_entries(before: &[Target], after: &[Target]) -> Vec<Value> {
     let mut entries = Vec::new();
+    let at_rest = |camera: &Value, key: &str, rest: f64| camera.get(key).filter(|v| !v.is_null()).map_or(rest, |v| v.as_f64().unwrap_or(f64::NAN));
     for (b, a) in before.iter().zip(after) {
-        for key in FIELDS {
-            let value = field(&a.camera, key);
-            if field(&b.camera, key) == value {
+        let blender = BLENDER.iter().map(|&(key, rest, _)| (key, at_rest(&b.camera, key, rest), at_rest(&a.camera, key, rest)));
+        let plain = FIELDS.iter().map(|&key| (key, field(&b.camera, key), field(&a.camera, key)));
+        for (key, was, value) in plain.chain(blender) {
+            if was == value {
                 continue;
             }
             let mut target = Obj::new();
             target.set("kind", Value::str("camera"));
             let mut entry = Obj::new();
             entry.set("target", Value::object(target));
-            entry.set("property", Value::str(if key == "angle_rad" { "rotation" } else { key }));
+            entry.set("property", Value::str(camera_property(key)));
             entry.set("tick", Value::Num(b.tick));
             entry.set("value", Value::Num(value));
             entries.push(Value::object(entry));
@@ -496,11 +512,12 @@ impl Editor {
         for &tick in &times {
             let frame = self.evaluated(tick, true)?;
             let Some(camera) = self.effective_camera(&frame, true, tick)? else { continue };
-            let [a, b, c, d] = crate::handle_commands::camera_linear(&camera, 1.0)?;
+            let [a, b, c, d] = crate::handle_commands::camera_linear(&camera, 1.0, &self.report)?;
+            let push = crate::handle_commands::camera_push(&camera, &self.report);
             let number = |key: &str, fallback: f64| camera.get(key).filter(|v| !v.is_null()).map_or(fallback, |v| v.as_f64().unwrap_or(f64::NAN));
             let (px, py) = (cx + number("x", 0.0), cy + number("y", 0.0));
             let (e, f) = (0.0 + cx * 1.0 - a * px + b * py, 0.0 + cy * 1.0 - b * px - a * py);
-            let scale = (1.0f32 / (number("scale", 1.0) as f32)) as f64;
+            let scale = (1.0f32 / (number("scale", 1.0) as f32)) as f64 * push;
             let angle = number("angle_rad", 0.0);
             let roots = self.frame_roots(&frame)?;
             for object in crate::frame::objects_of(&frame) {
@@ -522,6 +539,10 @@ impl Editor {
             let target = Value::object(target);
             for property in ["x", "y", "scale", "rotation"] {
                 put(&target, property, tick, if property == "scale" { 1.0 } else { 0.0 })?;
+            }
+            // StykNowdz: the figures took the dolly's push-in as well, so the camera stops moving toward the stage.
+            if number(DOLLY, 0.0) != 0.0 {
+                put(&target, "dolly", tick, 0.0)?;
             }
             changed += 1;
         }
@@ -659,7 +680,13 @@ impl Editor {
         for entry in entries {
             if entry.get("tick").and_then(Value::as_f64) == Some(self.tick) {
                 let property = entry.get("property").and_then(Value::as_str).unwrap_or("");
-                camera.set(if property == "rotation" { "angle_rad" } else { property }, entry.get("value").cloned().unwrap_or(Value::Null));
+                let field = match property {
+                    "rotation" => "angle_rad",
+                    "dolly" => DOLLY,
+                    "lens" => LENS,
+                    _ => property,
+                };
+                camera.set(field, entry.get("value").cloned().unwrap_or(Value::Null));
             }
         }
         let mut frame = shown.as_obj().cloned().unwrap_or_default();
