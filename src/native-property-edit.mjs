@@ -33,13 +33,15 @@ const cameraKeys = new Set([
   "camera_y",
   "camera_scale",
   "camera_angle",
-  // StykNowdz: the push-in, `_stykPush` (src/layer-distance.mjs pushMagnification), in percent of the stage's size.
-  "camera_push",
+  // StykNowdz, Blender's camera: how far it has moved toward the stage (px) and its lens (mm; src/pivot/background.mjs pushOf).
+  "camera_dolly",
+  "camera_lens",
 ]);
 /** The camera record's field a camera property edits. */
-const cameraField = key => key === "camera_angle" ? "angle_rad" : key === "camera_push" ? "_stykPush" : key.slice(7);
+const cameraFields = {camera_angle: "angle_rad", camera_dolly: "_stykDolly", camera_lens: "_stykLens"};
+const cameraField = key => cameraFields[key] ?? key.slice(7);
 /** Properties whose number is a percentage of a factor, edited as a factor (a drag multiplies them). */
-const cameraFactors = new Set(["camera_scale", "camera_push"]);
+const cameraFactors = new Set(["camera_scale"]);
 const keys = new Set([
   "fps",
   "canvas_width",
@@ -170,8 +172,10 @@ export function getNativePropertyValue(editor, key, { bounds } = {}) {
     const c = cameraValues(editor.evaluatedFrame.camera);
     return key === "camera_scale"
       ? (c.scale ?? 1) * 100
-      : key === "camera_push"
-      ? (c._stykPush ?? 1) * 100
+      : key === "camera_dolly"
+      ? (c._stykDolly ?? 0)
+      : key === "camera_lens"
+      ? (c._stykLens ?? 50)
       : key === "camera_angle"
         ? ((c.angle_rad ?? 0) * 180) / Math.PI
         : (c[key.slice(7)] ?? 0);
@@ -220,8 +224,8 @@ function validate(key, value) {
     key,
   );
   const min =
-    key === "camera_push"
-      ? 10
+    key === "camera_lens"
+      ? 1
       : key === "figure_z_order"
       ? -1000000
       : key === "duration"
@@ -244,8 +248,8 @@ function validate(key, value) {
             ? 0.01
             : -Infinity;
   const max =
-    key === "camera_push"
-      ? 1000
+    key === "camera_lens"
+      ? 5000
       : key === "figure_z_order"
       ? 1000000
       : key === "fps"

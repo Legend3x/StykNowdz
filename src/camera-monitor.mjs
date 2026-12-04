@@ -1,6 +1,7 @@
 import {messageError} from './localized-error.mjs';
 import {localizedText} from './localization-bindings.mjs';
 import {cameraValues} from './pivot/model.mjs';
+import {cameraPush} from './pivot/background.mjs';
 import {formatPropertyValue} from './property-controls.mjs';
 const monitorStates=new WeakMap();
 
@@ -30,10 +31,11 @@ function reportMonitorError(error, options) {
 }
 
 /** Update only camera readouts, preserving focused inputs and their transaction. */
-export function syncCameraControls(root, frame, {activeKey=null, guides=true}={}) {
+/** `report`: the document, whose stage size measures a dolly (src/pivot/background.mjs cameraPush). */
+export function syncCameraControls(root, frame, {activeKey=null, guides=true, report=null}={}) {
   if(!root)return;
   const c=cameraValues(frame?.camera);
-  const values={camera_x:c.x,camera_y:c.y,camera_scale:c.scale*100,camera_angle:c.angle_rad*180/Math.PI,camera_push:(c._stykPush??1)*100};
+  const values={camera_x:c.x,camera_y:c.y,camera_scale:c.scale*100,camera_angle:c.angle_rad*180/Math.PI,camera_dolly:c._stykDolly??0,camera_lens:c._stykLens??50};
   for(const [key,value] of Object.entries(values)) {
     const input=root.querySelector(`[data-property="${key}"]`);
     if(!input || key===activeKey) continue;
@@ -41,7 +43,7 @@ export function syncCameraControls(root, frame, {activeKey=null, guides=true}={}
     input.dataset.propertyValue=String(value);
   }
   const scale=root.querySelector('[data-camera-magnification]');
-  if(scale) localizedText(scale, "cameraMonitor.zoom", {value: formatPropertyValue(100*(c._stykPush??1)/c.scale,1)});
+  if(scale) localizedText(scale, "cameraMonitor.zoom", {value: formatPropertyValue(100*cameraPush(c, report)/c.scale,1)});
   root.querySelector('[data-action="camera-guides"]')?.setAttribute('aria-pressed',String(guides));
 }
 

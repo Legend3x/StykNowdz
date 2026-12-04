@@ -59,7 +59,7 @@ mod tests {
         let f = card(&doc, None, 160, 160);
         assert_eq!(f.artboard, [0.0, 35.0, 160.0, 125.0]);
         // Through a camera zoomed in twice on the canvas centre, the centre stays put.
-        let camera = Camera { x: 0.0, y: 0.0, scale: 0.5, angle: 0.0, is_default: false, motion_offset: None, push: 1.0 };
+        let camera = Camera { x: 0.0, y: 0.0, scale: 0.5, angle: 0.0, is_default: false, ..Camera::default() };
         let f = card(&doc, Some(&camera), 160, 90);
         assert_eq!(apply(f.matrix, [800.0, 450.0]), [80.0, 45.0]);
         assert_eq!(apply(f.matrix, [900.0, 450.0]), [100.0, 45.0]);

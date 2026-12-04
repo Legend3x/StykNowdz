@@ -384,10 +384,15 @@ fn check_frame(context: &Context, frame: &Value, total_objects: &mut usize) -> R
         if !missing(angle) {
             finite_number(angle)?;
         }
-        let push = get(camera, crate::camera_commands::PUSH);
-        let (low, high) = crate::camera_commands::PUSH_RANGE;
-        if !missing(push) && !num(push).is_some_and(|p| p.is_finite() && p >= low && p <= high) {
-            return fail("errors.editorCamera.cameraPushOutOfRange");
+        // StykNowdz, Blender's camera: a finite dolly, a lens of 1 to 5,000 mm.
+        let dolly = get(camera, crate::camera_commands::DOLLY);
+        if !missing(dolly) {
+            float32(dolly)?;
+        }
+        let lens = get(camera, crate::camera_commands::LENS);
+        let (low, high) = styk_eval::parallax::LENS_RANGE;
+        if !missing(lens) && !num(lens).is_some_and(|l| l >= low && l <= high) {
+            return fail("errors.editorCamera.cameraLensOutOfRange");
         }
     }
     Ok(())

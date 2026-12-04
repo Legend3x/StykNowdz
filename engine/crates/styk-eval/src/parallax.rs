@@ -73,7 +73,7 @@ pub fn resolve(doc: &Document, frame: &Frame, travel: Option<&Camera>) -> Option
     }
     // A default camera counts as none: at the origin, without a baked impulse or a push-in.
     let (x, y, impulse, push) = match travel {
-        Some(c) if !c.is_default => (c.x, c.y, c.motion_offset.unwrap_or([0.0, 0.0]), c.push),
+        Some(c) if !c.is_default => (c.x, c.y, c.motion_offset.unwrap_or([0.0, 0.0]), c.push(doc.canvas)),
         _ => (0.0, 0.0, [0.0, 0.0], 1.0),
     };
     let offsets: Vec<(&str, [f64; 2])> = layers
@@ -138,6 +138,29 @@ fn join_roots(frame: &Frame) -> HashMap<u32, u32> {
 
 /// The most a push-in may enlarge a layer: one the camera has come this close to is past it, and is hidden.
 pub const PUSH_LIMIT: f64 = 20.0;
+/// The most a dolly may enlarge the stage, toward it (`PUSH_MAX`) or away from it (`1 / PUSH_MAX`): the camera stops a
+/// tenth of the way from the stage, so layers on it stay drawn.
+pub const PUSH_MAX: f64 = 10.0;
+/// Blender's camera: a 36 mm sensor and a 50 mm lens. Lenses run from 1 mm, as Blender's do, to 5,000 mm.
+pub const SENSOR: f64 = 36.0;
+pub const DEFAULT_LENS: f64 = 50.0;
+pub const LENS_RANGE: (f64, f64) = (1.0, 5000.0);
+
+/// How far from the stage (`canvas`) a camera with a `lens` of that many millimetres stands for the stage to fill its
+/// view, as Blender's camera with Sensor Fit Auto: the stage's longer side over the sensor's width, times the lens.
+pub fn stage_distance(lens: f64, canvas: [u32; 2]) -> f64 {
+    f64::from(canvas[0].max(canvas[1])) * lens / SENSOR
+}
+
+/// How much bigger the stage looks once the camera has moved `dolly` toward it ([`crate::doc::Camera::dolly`]) with a
+/// `lens` of that many millimetres: the stage's distance over what is left of it, held to [`PUSH_MAX`] either way.
+pub fn push_of(dolly: f64, lens: f64, canvas: [u32; 2]) -> f64 {
+    let distance = stage_distance(lens, canvas);
+    if dolly == 0.0 || !(distance > 0.0) {
+        return 1.0;
+    }
+    distance / (distance - dolly).clamp(distance / PUSH_MAX, distance * PUSH_MAX)
+}
 
 /// How much bigger a layer with parallax response `response` (its distance from the camera is `1 / response`, the stage
 /// at 1: src/layer-distance.mjs) looks when the camera pushes in by `push` (`Camera::push`, how much bigger the stage
@@ -155,7 +178,7 @@ pub fn push_magnification(response: f64, push: f64) -> Option<f64> {
 
 #[cfg(test)]
 mod push_tests {
-    use super::{push_magnification, PUSH_LIMIT};
+    use super::{push_magnification, push_of, stage_distance, PUSH_LIMIT, PUSH_MAX};
 
     fn near(a: f64, b: f64) {
         assert!((a - b).abs() < 1e-12, "{a} != {b}");
@@ -176,5 +199,22 @@ mod push_tests {
         // A layer halfway to the stage is where the camera stops when pushing in twice: past it, hidden.
         assert_eq!(push_magnification(2.0, 2.0), None);
         assert!(push_magnification(2.0, 1.9).unwrap() <= PUSH_LIMIT);
+    }
+
+    #[test]
+    fn a_dolly_pushes_in_harder_through_a_wide_lens_as_blenders_camera_does() {
+        let canvas = [1920, 1080];
+        // A 50 mm lens on a 36 mm sensor stands 1920 × 50 / 36 from the stage.
+        near(stage_distance(50.0, canvas), 1920.0 * 50.0 / 36.0);
+        let half = stage_distance(50.0, canvas) / 2.0;
+        near(push_of(0.0, 50.0, canvas), 1.0);
+        near(push_of(half, 50.0, canvas), 2.0);
+        // The same dolly through a 25 mm lens, which stands half as far: the camera reaches the stage, held at the limit.
+        near(push_of(half, 25.0, canvas), PUSH_MAX);
+        near(push_of(half / 2.0, 25.0, canvas), 2.0);
+        // Through a 100 mm lens it pushes in gently; backing away shrinks the stage.
+        near(push_of(half, 100.0, canvas), 4.0 / 3.0);
+        assert!(push_of(-half, 50.0, canvas) < 1.0);
+        near(push_of(-1e12, 50.0, canvas), 1.0 / PUSH_MAX);
     }
 }

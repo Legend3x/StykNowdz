@@ -1875,8 +1875,8 @@ fn scene_camera(doc: &Document, scene: &Scene) -> Option<CameraPose> {
     if doc.layers.as_ref().is_some_and(|l| !l.camera_visible) {
         return None;
     }
-    // The view the scene's effects see, a push-in narrowing it ([`crate::doc::Camera::view_scale`]).
-    scene.camera.map(|c| CameraPose { x: c.x, y: c.y, scale: c.view_scale(), angle: c.angle, is_default: c.is_default })
+    // The view the scene's effects see, a dolly narrowing it ([`crate::doc::Camera::view_scale`]).
+    scene.camera.map(|c| CameraPose { x: c.x, y: c.y, scale: c.view_scale(doc.canvas), angle: c.angle, is_default: c.is_default })
 }
 
 /// The effects of a layer as the encoder resolved them ([`Layer::effects`]).

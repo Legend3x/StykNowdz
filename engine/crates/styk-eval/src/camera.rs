@@ -123,5 +123,5 @@ pub fn at_time(camera: Option<Camera>, clips: &[CameraMotionClip], tick: f64, fp
         _ => Camera { is_default: false, ..Camera::default() },
     };
     let [x, y, scale, angle] = moved([c.x, c.y, c.scale, c.angle], &d);
-    Some(Camera { x, y, scale, angle, is_default: false, motion_offset: c.motion_offset, push: c.push })
+    Some(Camera { x, y, scale, angle, is_default: false, motion_offset: c.motion_offset, dolly: c.dolly, lens: c.lens })
 }

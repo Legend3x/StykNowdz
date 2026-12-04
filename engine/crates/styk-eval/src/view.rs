@@ -14,7 +14,7 @@ pub fn camera_is_identity(camera: Option<&Camera>) -> bool {
         m <= if eps != 0.0 { eps } else { 6.25e-37f32 as f64 }
     };
     // A push-in (StykNowdz) is a camera too.
-    zero(c.x) && zero(c.y) && c.angle.abs() <= 1e-12 && (c.scale - 1.0).abs() <= 1e-4f32 as f64 && (c.push - 1.0).abs() <= 1e-4f32 as f64
+    zero(c.x) && zero(c.y) && c.angle.abs() <= 1e-12 && (c.scale - 1.0).abs() <= 1e-4f32 as f64 && c.dolly == 0.0
 }
 
 /// World → workspace pixels for a camera, workspace zoom and pan.
@@ -30,8 +30,9 @@ pub fn camera_transform(camera: Option<&Camera>, canvas: [u32; 2], zoom: f64, pa
         return [zoom, 0.0, 0.0, zoom, x, y];
     }
     let c = camera.unwrap();
-    // A push-in narrows the view as a zoom in does ([`Camera::view_scale`]); without one this is the native f32 inverse.
-    let inverse = (1.0f32 / (c.scale as f32)) as f64 * c.push;
+    // A dolly toward the stage narrows the view as a zoom in does ([`Camera::view_scale`]); without one this is the
+    // native f32 inverse.
+    let inverse = (1.0f32 / (c.scale as f32)) as f64 * c.push(canvas);
     let scale = inverse * zoom;
     let angle = -c.angle;
     let (a, b) = (angle.cos() * scale, angle.sin() * scale);
@@ -65,14 +66,14 @@ pub fn background_bounds(doc: &Document, camera: Option<&Camera>, camera_enabled
     let (cos, sin) = (camera.angle.cos(), camera.angle.sin());
     let (mut low, mut high) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
     for [px, py] in [[x, y], [x + w, y], [x + w, y + h], [x, y + h]] {
-        let dx = (px - width / 2.0) * camera.view_scale();
-        let dy = (py - height / 2.0) * camera.view_scale();
+        let dx = (px - width / 2.0) * camera.view_scale(doc.canvas);
+        let dy = (py - height / 2.0) * camera.view_scale(doc.canvas);
         // The oracle rounds each inverse-camera corner before taking its bounds.
         let point = [(dx * cos - dy * sin + width / 2.0 + camera.x) as f32 as f64,
                      (dx * sin + dy * cos + height / 2.0 + camera.y) as f32 as f64];
         for axis in 0..2 { low[axis] = low[axis].min(point[axis]); high[axis] = high[axis].max(point[axis]); }
     }
-    let padding = 2.0 * camera.view_scale();
+    let padding = 2.0 * camera.view_scale(doc.canvas);
     BackgroundBounds {
         rect: [low[0] - padding, low[1] - padding, high[0] - low[0] + 2.0 * padding, high[1] - low[1] + 2.0 * padding],
         clear_raster: low[0] < 0.0 || low[1] < 0.0 || high[0] > width || high[1] > height,

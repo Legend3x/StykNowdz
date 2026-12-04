@@ -569,8 +569,11 @@ impl<'a> Records<'a> {
                 offset.set("y", Value::Num(y));
                 record.set("_parallaxMotionOffset", Value::object(offset));
             }
-            if camera.push != 1.0 {
-                record.set("_stykPush", Value::Num(camera.push));
+            if camera.dolly != 0.0 {
+                record.set("_stykDolly", Value::Num(camera.dolly));
+            }
+            if camera.lens != crate::parallax::DEFAULT_LENS {
+                record.set("_stykLens", Value::Num(camera.lens));
             }
             frame.set("camera", Value::object(record));
         }

@@ -115,25 +115,30 @@ test('a layer twice as far as the stage moves half as much as the camera on scre
     near(rootX()-authored-100,onScreen);e.setCameraValues({x:0});
   }
 });
-test('Push in is kept on camera keys, zooms the camera view by its factor, is checked, and undoes',()=>{
-  const e=fixture(),undo=e._undo.length;
+test('Dolly and Lens are kept on camera keys: a dolly zooms the view as Blender\'s camera moving in, harder through a wide lens',()=>{
+  const e=fixture(),undo=e._undo.length,stage=Math.max(e.report.canvas_width,e.report.canvas_height)*50/36,matrix=()=>cameraMatrix({report:e.report,frame:e.evaluatedFrame});
   e.setCameraValues({x:40,scale:1.25});
-  const plain=cameraMatrix({report:e.report,frame:e.evaluatedFrame});
-  assert.equal(e.evaluatedFrame.camera._stykPush,undefined,'a camera without a push-in stores none');
-  e.setCameraValues({_stykPush:2});
-  assert.equal(e.evaluatedFrame.camera._stykPush,2);
-  const pushed=cameraMatrix({report:e.report,frame:e.evaluatedFrame});
-  near(pushed[0],plain[0]*2,1e-6);near(pushed[3],plain[3]*2,1e-6);
-  // The camera's centre stays where it is on screen: the push-in zooms about it.
+  const plain=matrix();
+  assert.equal(e.evaluatedFrame.camera._stykDolly,undefined,'a camera that has not moved stores no dolly');
+  // Halfway to the stage through the 50 mm lens: the stage looks twice as big.
+  e.setCameraValues({_stykDolly:stage/2});
+  assert.equal(e.evaluatedFrame.camera._stykDolly,stage/2);
+  near(matrix()[0],plain[0]*2,1e-6);near(matrix()[3],plain[3]*2,1e-6);
+  // The camera's centre stays where it is on screen: the dolly zooms about it.
   const centre={x:e.report.canvas_width/2+40,y:e.report.canvas_height/2},on=m=>[m[0]*centre.x+m[2]*centre.y+m[4],m[1]*centre.x+m[3]*centre.y+m[5]];
-  on(pushed).forEach((v,i)=>near(v,on(plain)[i],1e-3));
-  for(const bad of [50,.05,Infinity])assert.throws(()=>e.setCameraValues({_stykPush:bad}),/Push in|finite/i);
-  assert.equal(e.evaluatedFrame.camera._stykPush,2,'a refused value changes nothing');
-  e.undo();assert.equal(e.evaluatedFrame.camera._stykPush,undefined);
-  e.undo();assert.equal(e._undo.length,undo);
+  on(matrix()).forEach((v,i)=>near(v,on(plain)[i],1e-3));
+  // A 100 mm lens stands twice as far away: the same dolly pushes in by 4/3. A 25 mm lens stands at half the distance.
+  e.setCameraValues({_stykLens:100});near(matrix()[0],plain[0]*4/3,1e-6);
+  e.setCameraValues({_stykLens:25,_stykDolly:stage/4});near(matrix()[0],plain[0]*2,1e-6);
+  for(const bad of [.5,6000])assert.throws(()=>e.setCameraValues({_stykLens:bad}),/Lens/);
+  assert.throws(()=>e.setCameraValues({_stykDolly:Infinity}),/finite|range/i);
+  assert.equal(e.evaluatedFrame.camera._stykLens,25,'a refused value changes nothing');
+  for(let i=0;i<4;i++)e.undo();
+  assert.equal(e.evaluatedFrame.camera?._stykDolly,undefined);assert.equal(e._undo.length,undo);
 });
-test('a camera that only pushes in is a camera: the stage zooms about its centre',()=>{
-  const e=fixture();e.setCameraValues({_stykPush:1.5});
+test('a camera that has only moved toward the stage is a camera: the stage zooms about its centre',()=>{
+  const e=fixture(),stage=Math.max(e.report.canvas_width,e.report.canvas_height)*50/36;
+  e.setCameraValues({_stykDolly:stage/3});
   const m=cameraMatrix({report:e.report,frame:e.evaluatedFrame});
   near(m[0],1.5,1e-6);assert.equal(e.evaluatedFrame.camera.is_default,false);
 });

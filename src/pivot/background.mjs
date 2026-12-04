@@ -31,20 +31,37 @@ export function cameraIsIdentity(camera) {
     zero(camera.y) &&
     Math.abs(Number(camera.angle_rad ?? 0)) <= 1e-12 &&
     Math.abs(Number(camera.scale ?? 1) - 1) <= Math.fround(1e-4) &&
-    // A push-in (StykNowdz `_stykPush`) is a camera too.
-    Math.abs(Number(camera._stykPush ?? 1) - 1) <= Math.fround(1e-4)
+    // A camera moved toward the stage (StykNowdz, Blender's dolly) is a camera too.
+    Number(camera._stykDolly ?? 0) === 0
   );
 }
 
-export function inverseCameraScale(camera) {
+/** Blender's camera (StykNowdz camera keys `_stykDolly` and `_stykLens`): a 36 mm sensor, a 50 mm lens, lenses from 1 to
+ * 5,000 mm, and a dolly that makes the stage at most ten times bigger or smaller. styk_eval::parallax's constants. */
+export const SENSOR = 36, DEFAULT_LENS = 50, LENS_RANGE = Object.freeze([1, 5000]), PUSH_MAX = 10;
+/** How far from the stage (`[width, height]`) a camera with a `lens` of that many millimetres stands for the stage to fill
+ * its view, as Blender's camera with Sensor Fit Auto: the longer side over the sensor's width, times the lens. */
+export const stageDistance = (lens, [width, height]) => Math.max(width, height) * lens / SENSOR;
+/** How much bigger the stage looks once the camera has moved `dolly` toward it with a `lens` of that many millimetres:
+ * the stage's distance over what is left of it, held to PUSH_MAX either way (styk_eval::parallax::push_of). A wide lens
+ * stands close, so the same dolly pushes in harder. */
+export function pushOf(dolly, lens, canvas) {
+  const distance = stageDistance(lens, canvas);
+  if (dolly === 0 || !(distance > 0)) return 1;
+  return distance / Math.min(distance * PUSH_MAX, Math.max(distance / PUSH_MAX, distance - dolly));
+}
+export function inverseCameraScale(camera, report = null) {
   const inverse = Math.fround(1 / Math.fround(Number(camera?.scale ?? 1)));
   if (!Number.isFinite(inverse) || inverse <= 0)
     throw messageError(new Error(''), "errors.background.cameraScaleExceedsTheNativeRenderingRange", {});
-  // A push-in (StykNowdz `_stykPush`) narrows the view as a zoom in does (styk_eval::view::camera_transform).
-  return inverse * cameraPush(camera);
+  // A dolly toward the stage (StykNowdz, Blender's camera) narrows the view as a zoom in does
+  // (styk_eval::view::camera_transform); measuring it needs the stage's size (`report`).
+  return report ? inverse * cameraPush(camera, report) : inverse;
 }
-/** The camera's push-in (`_stykPush`, src/layer-distance.mjs pushMagnification): 1 without one. */
-export const cameraPush = camera => Number(camera?._stykPush ?? 1);
-/** How much of the world the camera's view spans, a push-in narrowing it (styk_eval Camera::view_scale). */
-export const cameraViewScale = camera => Number(camera?.scale ?? 1) / cameraPush(camera);
+/** How much bigger the stage of `report` looks through `camera`, from its dolly and lens (`_stykDolly`, `_stykLens`;
+ * src/layer-distance.mjs pushOf): 1 without a dolly. */
+export const cameraPush = (camera, report) => pushOf(Number(camera?._stykDolly ?? 0), Number(camera?._stykLens ?? DEFAULT_LENS),
+  [Number(report?.canvas_width ?? 640), Number(report?.canvas_height ?? 480)]);
+/** How much of the world the camera's view spans, a dolly narrowing it (styk_eval Camera::view_scale). */
+export const cameraViewScale = (camera, report) => Number(camera?.scale ?? 1) / cameraPush(camera, report);
 

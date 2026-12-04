@@ -577,7 +577,8 @@ impl Editor {
             x: num(c, "x").unwrap_or(0.0), y: num(c, "y").unwrap_or(0.0),
             scale: num(c, "scale").unwrap_or(1.0), angle: num(c, "angle_rad").unwrap_or(0.0),
             is_default: c.get("is_default").is_some_and(Value::truthy), motion_offset: None,
-            push: num(c, "_stykPush").filter(|p| p.is_finite() && *p > 0.0).unwrap_or(1.0),
+            dolly: num(c, crate::camera_commands::DOLLY).filter(|d| d.is_finite()).unwrap_or(0.0),
+            lens: num(c, crate::camera_commands::LENS).filter(|l| l.is_finite() && *l >= styk_eval::parallax::LENS_RANGE.0).unwrap_or(styk_eval::parallax::DEFAULT_LENS),
         });
         let travel = prepared.travel(base, tick);
         if travel == base {
@@ -619,7 +620,7 @@ pub(crate) fn camera_is_identity(camera: Option<Value>) -> bool {
         let epsilon = (magnitude as f32 * 1.25e-6f32) as f64;
         magnitude <= if epsilon != 0.0 { epsilon } else { 6.25e-37f32 as f64 }
     };
-    // A push-in (StykNowdz `_stykPush`) is a camera too.
+    // A camera moved toward the stage (StykNowdz, Blender's dolly) is a camera too.
     zero(number("x", 0.0)) && zero(number("y", 0.0)) && number("angle_rad", 0.0).abs() <= 1e-12 && (number("scale", 1.0) - 1.0).abs() <= 1e-4f32 as f64
-        && (number(crate::camera_commands::PUSH, 1.0) - 1.0).abs() <= 1e-4f32 as f64
+        && number(crate::camera_commands::DOLLY, 0.0) == 0.0
 }

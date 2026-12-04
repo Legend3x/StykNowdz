@@ -475,23 +475,31 @@ pub struct Camera {
     /// `_parallaxMotionOffset`: the screen impulse a camera-motion bake folded into
     /// this camera, which parallax layers do not follow ([`crate::parallax`]).
     pub motion_offset: Option<[f64; 2]>,
-    /// `_stykPush` (StykNowdz): how far the camera has moved toward the stage, as how much bigger the stage looks (1: not
-    /// at all, 2: twice as big, below 1: pulled back). Layers at a distance grow by their own amount
+    /// `_stykDolly` (StykNowdz, Blender's camera moved along its view): how far the camera has moved toward the stage, in
+    /// world units (negative: away from it). 0 when missing. Layers at a distance grow by their own amount as it moves
     /// ([`crate::parallax::push_magnification`]); layers without one sit on the stage.
-    pub push: f64,
+    pub dolly: f64,
+    /// `_stykLens` (StykNowdz, Blender's focal length): millimetres on a 36 mm sensor, 50 when missing. The camera stands
+    /// where the stage fills its view ([`crate::parallax::stage_distance`]): a wide lens close to it, so a dolly pushes in
+    /// harder; a long lens far, so it pushes in gently. It does not zoom: the camera's `scale` does.
+    pub lens: f64,
 }
 
 impl Default for Camera {
     fn default() -> Self {
-        Camera { x: 0.0, y: 0.0, scale: 1.0, angle: 0.0, is_default: true, motion_offset: None, push: 1.0 }
+        Camera { x: 0.0, y: 0.0, scale: 1.0, angle: 0.0, is_default: true, motion_offset: None, dolly: 0.0, lens: crate::parallax::DEFAULT_LENS }
     }
 }
 
 impl Camera {
-    /// How much of the world the camera's view spans, as `scale` does: a push-in narrows it, as a zoom in would, and
-    /// the layers at a distance then grow by their own amounts within it ([`crate::parallax::push_magnification`]).
-    pub fn view_scale(&self) -> f64 {
-        self.scale / self.push
+    /// How much bigger the stage looks on a `canvas` of that size for the camera's dolly and lens ([`crate::parallax::push_of`]).
+    pub fn push(&self, canvas: [u32; 2]) -> f64 {
+        crate::parallax::push_of(self.dolly, self.lens, canvas)
+    }
+    /// How much of the world the camera's view spans, as `scale` does: a dolly toward the stage narrows it, as a zoom in
+    /// would, and the layers at a distance then grow by their own amounts within it.
+    pub fn view_scale(&self, canvas: [u32; 2]) -> f64 {
+        self.scale / self.push(canvas)
     }
 }
 

@@ -1770,7 +1770,7 @@ function paintCameraMonitor() {
   // A dense scene's scrub reads no frame: the monitor follows on release, as the inspector does.
   if (state.inspectorContext !== 'camera' || scrubPreview.active) return;
   const frame = currentFrame();
-  syncCameraControls($('inspector'), frame, {activeKey:propertyControls?.activeKey,guides:state.cameraGuides});
+  syncCameraControls($('inspector'), frame, {activeKey:propertyControls?.activeKey,guides:state.cameraGuides,report:editor.report});
   drawCameraMonitor($('inspector').querySelector('[data-camera-monitor]'), {
     onError:error=>stats.problem(error),onInvalidate:requestRender,
     stage:state.renderer,report:editor.report,frame,

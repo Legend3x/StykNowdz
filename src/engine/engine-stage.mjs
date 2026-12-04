@@ -502,12 +502,13 @@ export async function createStage(canvas, options = {}, load = loadEngine) {
     },
     /**
      * The camera of the edit frame the stage drew last, as a frame record holds it (`{is_default, x, y, scale, angle_rad}`, and
-     * `_stykPush` when it pushes in), or null when it holds none: what the camera outline reads, without a read of the whole frame.
+     * Blender's `_stykDolly` and `_stykLens` when not at rest), or null when it holds none: what the camera outline reads, without a
+     * read of the whole frame.
      */
     shownCamera() {
       if (destroyed || lost || !engineShown || typeof stage.edit_camera !== 'function') return null;
-      const [isDefault, x, y, scale, angle, push = 1] = stage.edit_camera();
-      return isDefault === undefined ? null : {is_default: isDefault === 1, x, y, scale, angle_rad: angle, ...(push !== 1 ? {_stykPush: push} : {})};
+      const [isDefault, x, y, scale, angle, dolly = 0, lens = 50] = stage.edit_camera();
+      return isDefault === undefined ? null : {is_default: isDefault === 1, x, y, scale, angle_rad: angle, ...(dolly !== 0 ? {_stykDolly: dolly} : {}), ...(lens !== 50 ? {_stykLens: lens} : {})};
     },
     // Prepared playback frames: a packet is a ticket for a tick the engine has ready.
     hasPreparedFrame(key) {

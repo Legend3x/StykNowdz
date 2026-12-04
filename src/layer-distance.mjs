@@ -37,8 +37,10 @@ export const distanceText = distance => distance === Infinity ? '∞' : String(M
 
 /** The most a push-in may enlarge a layer: one the camera has come this close to is past it, and is hidden. */
 export const PUSH_LIMIT = 20;
-/** How much bigger a layer with parallax `response` looks when the camera pushes in by `push` (camera `_stykPush`: how
- * much bigger the stage looks), or 0 when the camera has reached it. The engine's `styk_eval::parallax::push_magnification`:
+// Blender's camera (dolly, lens, the stage's distance) lives with the other camera math, which loads at launch.
+export {SENSOR, DEFAULT_LENS, LENS_RANGE, PUSH_MAX, stageDistance, pushOf} from './pivot/background.mjs';
+/** How much bigger a layer with parallax `response` looks when the camera pushes in by `push` (`pushOf`: how much bigger
+ * the stage looks), or 0 when the camera has reached it. The engine's `styk_eval::parallax::push_magnification`:
  * pushing in moves the camera `1 - 1 / push` of the way to the stage, so a layer grows by `1 / (1 - response × (1 - 1 /
  * push))`: the stage by `push`, the sky not at all, nearer layers more. */
 export function pushMagnification(response, push) {

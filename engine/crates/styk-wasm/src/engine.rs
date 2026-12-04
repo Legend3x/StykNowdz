@@ -127,9 +127,17 @@ impl EngineHandle {
         let generation = frame.generation;
         let epoch = frame.epoch;
         let camera = match frame.camera {
-            // `_stykPush` (StykNowdz) only when the camera pushes in, as a frame record holds it.
-            Some(c) if c.push != 1.0 => format!("{{\"x\":{},\"y\":{},\"scale\":{},\"angle_rad\":{},\"is_default\":{},\"_stykPush\":{}}}", c.x, c.y, c.scale, c.angle, c.is_default, c.push),
-            Some(c) => format!("{{\"x\":{},\"y\":{},\"scale\":{},\"angle_rad\":{},\"is_default\":{}}}", c.x, c.y, c.scale, c.angle, c.is_default),
+            // StykNowdz, Blender's camera: `_stykDolly` and `_stykLens` as a frame record holds them, each only when not at rest.
+            Some(c) => {
+                let mut blender = String::new();
+                if c.dolly != 0.0 {
+                    blender.push_str(&format!(",\"_stykDolly\":{}", c.dolly));
+                }
+                if c.lens != styk_eval::parallax::DEFAULT_LENS {
+                    blender.push_str(&format!(",\"_stykLens\":{}", c.lens));
+                }
+                format!("{{\"x\":{},\"y\":{},\"scale\":{},\"angle_rad\":{},\"is_default\":{}{blender}}}", c.x, c.y, c.scale, c.angle, c.is_default)
+            }
             None => "null".to_string(),
         };
         let (a, b, mix) = frame.background;

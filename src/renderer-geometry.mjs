@@ -14,7 +14,7 @@ export function cameraMatrix({ report, frame, view = {}, cameraEnabled = true })
   const place = matrix => {const m = rotate(matrix); if (!view.flip) return m; const cx = x + (report?.canvas_width ?? 640) * zoom / 2; return [-m[0], m[1], -m[2], m[3], 2 * cx - m[4], m[5]];};
   const camera = effectiveCamera(report, frame, cameraEnabled);
   if (cameraIsIdentity(camera)) return place([zoom, 0, 0, zoom, x, y]);
-  const scale = inverseCameraScale(camera) * zoom;
+  const scale = inverseCameraScale(camera, report) * zoom;
   const angle = -Number(camera.angle_rad ?? 0), a = Math.cos(angle) * scale, b = Math.sin(angle) * scale;
   const cx = Number(report?.canvas_width ?? 640) / 2, cy = Number(report?.canvas_height ?? 480) / 2;
   const px = cx + Number(camera.x ?? 0), py = cy + Number(camera.y ?? 0);

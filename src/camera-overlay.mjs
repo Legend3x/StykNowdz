@@ -7,8 +7,8 @@ export function cameraViewport(report, frame, view = {}) {
   const camera = cameraValues(frame?.camera), width = report.canvas_width, height = report.canvas_height;
   const zoom = view.scale || 1, center = {x: width / 2 + camera.x, y: height / 2 + camera.y};
   const cos = Math.cos(camera.angle_rad), sin = Math.sin(camera.angle_rad);
-  // The outline is what the camera sees: a push-in narrows it as a zoom in does.
-  const span = cameraViewScale(camera);
+  // The outline is what the camera sees: a dolly toward the stage narrows it as a zoom in does.
+  const span = cameraViewScale(camera, report);
   const point = (x, y) => ({x: center.x + span * (x*cos-y*sin), y: center.y + span * (x*sin+y*cos)});
   const corners = [[-1,-1],[1,-1],[1,1],[-1,1]].map(([x,y]) => point(x*width/2,y*height/2));
   const rotationBase = point(0, -height/2);

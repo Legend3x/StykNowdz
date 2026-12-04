@@ -25,7 +25,7 @@ fn a_culled_list_draws_the_pictures_of_the_whole_one() {
         let (cw, ch) = (f64::from(prepared.doc.canvas[0]), f64::from(prepared.doc.canvas[1]));
         let frame = prepared.evaluate(3.0);
         for (dx, dy) in [(0.0, 0.0), (cw - 20.0, 10.0), (-cw * 0.6, -ch * 0.7), (cw + 30.0, ch - 15.0), (2500.0, 2500.0), (-3000.0, 40.0), (cw + 180.0, 0.0)] {
-            for camera in [None, Some(Camera { x: 30.0, y: -12.0, scale: 0.9, angle: 0.2, is_default: false, motion_offset: None, push: 1.0 })] {
+            for camera in [None, Some(Camera { x: 30.0, y: -12.0, scale: 0.9, angle: 0.2, is_default: false, ..Camera::default() })] {
                 let mut moved = frame.clone();
                 for object in &mut moved.objects {
                     let mut shifted = (**object).clone();
