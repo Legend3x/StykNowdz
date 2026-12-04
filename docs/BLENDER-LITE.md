@@ -784,10 +784,16 @@ them back. Figures made by older versions keep theirs in `modelSource`.
 - While painting, the Model tab asks to finish first; closing the paint project
   by hand simply ends the session (the draft stays as it was).
 - **Model preview** (src/modeler/model-preview.mjs, `startPaintPreview` in
-  src/app.mjs): a small window over the Draw tab showing the model wearing the
-  texture as painted so far, facing the parts that wear it (a head) front on.
-  It is drawn with 3D Nowdz's viewport (`paint`, the canvas path of Material
-  preview) on a copy of the draft's model taken when painting began; the
+  src/model-workspace.mjs): a small window over the Draw tab showing the model
+  wearing the texture as painted so far, facing the parts that wear it (a head)
+  front on. It is drawn as 3D Nowdz draws (`paint` with its own depth pass:
+  WebGL, a depth buffer and perspective-correct textures, so a line crosses a
+  big face as it will after Done; the canvas fallback, which bends textures
+  across big faces, only without WebGL) on a copy of the draft's model taken
+  when painting began. The painted picture is redrawn in place and raises its
+  `textureVersion`, so the depth pass uploads it again; the pass frees the GPU
+  texture of a picture it no longer draws, and its context when the window
+  (or 3D Nowdz) closes (depth-pass.mjs `release`). The
   model's other textures show as they are. Every quarter second it checks the
   Texture layer's revision and, only when that changed, reads its pixels again
   (the same pixels Done keeps). Drag turns it, the wheel zooms, a double-click

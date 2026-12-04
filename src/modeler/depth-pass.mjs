@@ -41,13 +41,15 @@ void main() {
 }`;
 
 export function createDepthPass(makeCanvas = () => (typeof document === 'undefined' ? null : document.createElement('canvas'))) {
-  let canvas = null, gl = null, program = null, buffers = null, broken = false, white = null, images = new WeakMap();
+  // `images`: each picture drawn last time to its GL texture and the textureVersion it was uploaded at.
+  let canvas = null, gl = null, program = null, buffers = null, broken = false, white = null, images = new Map();
 
   function setup() {
     canvas = makeCanvas();
     gl = canvas?.getContext('webgl', {antialias: true, depth: true, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: false}) ?? null;
     if (!gl) { broken = true; return false; }
-    canvas.addEventListener?.('webglcontextlost', event => { event.preventDefault(); broken = true; gl = null; });
+    const own = canvas;
+    canvas.addEventListener?.('webglcontextlost', event => { event.preventDefault(); if (canvas !== own) return; broken = true; gl = null; });
     const shader = (type, source) => { const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s); return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null; };
     const vs = shader(gl.VERTEX_SHADER, VERTEX), fs = shader(gl.FRAGMENT_SHADER, FRAGMENT);
     program = vs && fs ? gl.createProgram() : null;
@@ -56,25 +58,40 @@ export function createDepthPass(makeCanvas = () => (typeof document === 'undefin
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) { broken = true; return false; }
     buffers = {position: gl.createBuffer(), color: gl.createBuffer(), surface: gl.createBuffer()};
     white = texture(new Uint8Array([255, 255, 255, 255]));
-    images = new WeakMap();
+    images = new Map();
     return true;
   }
-  // A GL texture for a 1×1 pixel array or an image (cached per image object; a
-  // changed texture is a new image, so stale entries simply stop being used).
+  // A GL texture for a 1×1 pixel array or an image.
   function texture(source) {
     const t = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    if (source instanceof Uint8Array) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, source);
-    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    fill(t, source);
     // Any size works in WebGL 1 without mipmaps; repeat is done in the shader.
     for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     return t;
   }
+  function fill(t, source) {
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    if (source instanceof Uint8Array) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+  }
+  // An image's texture, uploaded once per image object; one redrawn in place (Paint texture's live picture) says so by
+  // raising its `textureVersion`, and is uploaded again into the same texture. Marked as drawn for `sweep`.
   function imageTexture(img) {
-    let t = images.get(img);
-    if (!t) { t = texture(img); images.set(img, t); }
-    return t;
+    const version = img.textureVersion ?? 0;
+    let entry = images.get(img);
+    if (!entry) { entry = {texture: texture(img), version}; images.set(img, entry); }
+    else if (entry.version !== version) { fill(entry.texture, img); entry.version = version; }
+    entry.drawn = true;
+    return entry.texture;
+  }
+  // The textures of pictures not drawn this time are freed: a changed overlay or texture is a new picture, and the GPU
+  // memory of the old one (64 MB for a 4K texture) would otherwise stay taken until the page closes.
+  function sweep() {
+    for (const [img, entry] of images) {
+      if (entry.drawn) { entry.drawn = false; continue; }
+      gl.deleteTexture(entry.texture); images.delete(img);
+    }
   }
 
   function upload(batch) {
@@ -109,9 +126,11 @@ export function createDepthPass(makeCanvas = () => (typeof document === 'undefin
       gl.bindTexture(gl.TEXTURE_2D, white);
       if (triangles.positions.length) { upload(triangles); gl.drawArrays(gl.TRIANGLES, 0, triangles.positions.length / 3); }
       for (const {image, batch} of textured) {
+        const t = imageTexture(image);
         if (!batch.positions.length) continue;
-        gl.bindTexture(gl.TEXTURE_2D, imageTexture(image)); upload(batch); gl.drawArrays(gl.TRIANGLES, 0, batch.positions.length / 3);
+        gl.bindTexture(gl.TEXTURE_2D, t); upload(batch); gl.drawArrays(gl.TRIANGLES, 0, batch.positions.length / 3);
       }
+      sweep();
       gl.bindTexture(gl.TEXTURE_2D, white);
       gl.disable(gl.POLYGON_OFFSET_FILL);
       if (lines?.positions.length) {
@@ -120,6 +139,15 @@ export function createDepthPass(makeCanvas = () => (typeof document === 'undefin
         gl.depthMask(true);
       }
       return canvas;
+    },
+    /** Frees the GPU: every texture, and the WebGL context itself (a page may hold only a few at once). A later draw
+     * starts afresh. */
+    release() {
+      if (gl) {
+        for (const {texture: t} of images.values()) gl.deleteTexture(t);
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+      }
+      images = new Map(); canvas = null; gl = null; program = null; buffers = null; white = null; broken = false;
     },
   };
 }

@@ -3859,6 +3859,8 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     if (blender.open?.owner === close) blender.open = null;
     clearInterval(autosave);
     listeners.abort(); cancelAnimationFrame(frameRequest); clearTimeout(flashTimer); root.remove();
+    // Its viewport's WebGL context and textures go with it (depth-pass.mjs release).
+    S.depth.release();
     const changed = !finished && (S.undo.length > 0 || Boolean(draft?.model) || S.keepDraft) && hasWork();
     onClose?.(changed ? draftNow() : null);
   }

@@ -24223,7 +24223,7 @@
   },
   "modeler.addAPartFirst": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3868"
+      "src/modeler/modeler-ui.mjs:3870"
     ],
     "context": "if (!model.parts.some(p => p.visible !== false && p.mesh.faces.length)) { toast(t(\"modeler.addAPartFirst\")); return; }"
   },
@@ -24827,7 +24827,7 @@
   },
   "modeler.couldNotAdd": {
     "locations": [
-      "src/modeler/modeler-ui.mjs:3873"
+      "src/modeler/modeler-ui.mjs:3875"
     ],
     "context": "catch (error) { toast(error.modelerMessage ? error.message : (error.message || t(\"modeler.couldNotAdd\"))); }"
   },
@@ -27031,27 +27031,27 @@
   },
   "modeler.paint.preview": {
     "locations": [
-      "src/modeler/model-preview.mjs:49",
-      "src/modeler/model-preview.mjs:50",
-      "src/modeler/model-preview.mjs:56"
+      "src/modeler/model-preview.mjs:53",
+      "src/modeler/model-preview.mjs:54",
+      "src/modeler/model-preview.mjs:60"
     ],
     "context": "this.canvas.setAttribute('role', 'img'); this.canvas.setAttribute('aria-label', text('modeler.paint.preview'));"
   },
   "modeler.paint.previewHide": {
     "locations": [
-      "src/modeler/model-preview.mjs:64"
+      "src/modeler/model-preview.mjs:68"
     ],
     "context": "this.toggle.textContent = this.text(folded ? 'modeler.paint.previewShow' : 'modeler.paint.previewHide');"
   },
   "modeler.paint.previewHint": {
     "locations": [
-      "src/modeler/model-preview.mjs:52"
+      "src/modeler/model-preview.mjs:56"
     ],
     "context": "this.hint = Object.assign(document.createElement('p'), {className: 'model-preview-hint', textContent: text('modeler.paint.previewHint')});"
   },
   "modeler.paint.previewShow": {
     "locations": [
-      "src/modeler/model-preview.mjs:64"
+      "src/modeler/model-preview.mjs:68"
     ],
     "context": "this.toggle.textContent = this.text(folded ? 'modeler.paint.previewShow' : 'modeler.paint.previewHide');"
   },
@@ -27239,7 +27239,7 @@
   "modeler.partsRepaired": {
     "locations": [
       "src/modeler/modeler-ui.mjs:3271",
-      "src/modeler/modeler-ui.mjs:3902"
+      "src/modeler/modeler-ui.mjs:3904"
     ],
     "context": "refresh(); frameSelected(); toast(repaired.length ? t(\"modeler.partsRepaired\", {parts: repaired.join(', ')}) : t(\"modeler.modelFileOpened\", {name}));"
   },

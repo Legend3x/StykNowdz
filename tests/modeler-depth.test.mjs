@@ -56,3 +56,31 @@ test('Front, Back, Left and Right views get a grid in their own plane, finer as 
   assert.ok(gridStep(.001) < gridStep(.01) && gridStep(.01) < gridStep(.1));
   assert.equal(gridStep(100), 10);
 });
+
+test('the depth pass uploads a picture once, again when it is redrawn in place, and frees what it no longer draws', () => {
+  // A stand-in WebGL context that counts textures; every other call does nothing.
+  const count = {made: 0, uploads: 0, freed: 0, lost: 0, canvases: 0}, live = new Set();
+  const gl = new Proxy({
+    createTexture: () => { count.made++; const t = {id: count.made}; live.add(t); return t; },
+    texImage2D: () => { count.uploads++; },
+    deleteTexture: t => { count.freed++; live.delete(t); },
+    getExtension: name => (name === 'WEBGL_lose_context' ? {loseContext: () => { count.lost++; }} : null),
+    getShaderParameter: () => true, getProgramParameter: () => true,
+  }, {get: (target, key) => (key in target ? target[key] : typeof key === 'string' && /^[A-Z_0-9]+$/.test(key) ? 1 : () => ({}))});
+  const pass = createDepthPass(() => { count.canvases++; return {width: 0, height: 0, getContext: () => gl, addEventListener() {}}; });
+  const tri = () => { const b = vertexBatch({textured: true}); for (let k = 0; k < 3; k++) b.push(k, 0, .5, [255, 255, 255], 255, 0, 0, 1); return b.done(); };
+  const a = {width: 4, height: 4}, b = {width: 4, height: 4}, draw = (...images) => pass.draw(10, 10, vertexBatch().done(), null, images.map(image => ({image, batch: tri()})));
+  draw(a);
+  assert.deepEqual([count.made, count.uploads], [2, 2], 'the white texture and a');
+  draw(a);
+  assert.deepEqual([count.made, count.uploads], [2, 2], 'drawn again: nothing uploaded');
+  a.textureVersion = 1; draw(a);
+  assert.deepEqual([count.made, count.uploads], [2, 3], 'redrawn in place: uploaded again into the same texture');
+  draw(b);
+  assert.deepEqual([count.made, count.freed], [3, 1], 'a picture no longer drawn is freed (a replaced overlay, say)');
+  assert.equal(live.size, 2, 'the white texture and b');
+  pass.release();
+  assert.deepEqual([count.freed, count.lost], [2, 1], 'release frees the pictures and the context');
+  draw(a);
+  assert.equal(count.canvases, 2, 'a draw after release starts afresh');
+});

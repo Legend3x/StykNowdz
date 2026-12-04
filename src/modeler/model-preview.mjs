@@ -9,6 +9,7 @@
  *   a double-click faces it front on again; Hide folds it to its title bar, which drags it about. */
 import {cameraFrame, paint} from './viewport.mjs';
 import {overlayPicture} from './texture-picture.mjs';
+import {createDepthPass} from './depth-pass.mjs';
 import {evaluatePart} from './model.mjs';
 import {hiddenBySwap} from './layers.mjs';
 
@@ -38,6 +39,9 @@ export class ModelPreview {
   constructor({model, textureId, width, height, text, parent = document.body}) {
     this.model = model; this.textureId = textureId; this.items = previewItems(model);
     this.home = previewCamera(model, this.items, textureId); this.camera = {...this.home};
+    // Drawn through a depth buffer with perspective-correct textures, as 3D Nowdz draws (the canvas fallback bends
+    // textures across big faces); without WebGL, the fallback.
+    this.depth = createDepthPass();
     this.textures = new Map(); this.frameRequest = 0;
     // The model's other textures as they are; the painted one is the live picture.
     for (const tex of model.textures ?? []) {
@@ -98,6 +102,8 @@ export class ModelPreview {
     this.live.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer, pixels.byteOffset, width * height * 4), width, height), 0, 0);
     this.textures.set(this.textureId, this.live);
     this.version = (this.version ?? 0) + 1;
+    // Redrawn in place: the depth pass uploads it again.
+    this.live.textureVersion = this.version;
     this.draw();
   }
   /** The textures as drawn: an overlay one over its faces' colours (texture-picture.mjs), as 3D Nowdz and the stage show
@@ -125,8 +131,8 @@ export class ModelPreview {
     const box = this.canvas.getBoundingClientRect(), dpr = devicePixelRatio || 1, w = Math.max(10, box.width), h = Math.max(10, box.height);
     if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(h * dpr)) { this.canvas.width = Math.round(w * dpr); this.canvas.height = Math.round(h * dpr); }
     const ctx = this.canvas.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
-    paint(ctx, cameraFrame(this.camera, w, h), this.items, {showGrid: false, references: [], refImages: new Map(), textures: this.shownTextures()});
+    paint(ctx, cameraFrame(this.camera, w, h), this.items, {showGrid: false, references: [], refImages: new Map(), depth: this.depth, textures: this.shownTextures()});
     this.drawn = (this.drawn ?? 0) + 1;
   }
-  destroy() { cancelAnimationFrame(this.frameRequest); this.root.remove(); }
+  destroy() { cancelAnimationFrame(this.frameRequest); this.depth.release(); this.root.remove(); }
 }
