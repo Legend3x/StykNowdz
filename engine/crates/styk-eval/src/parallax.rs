@@ -34,6 +34,8 @@ pub struct Parallax {
     pub push_scales: Vec<f64>,
     /// Where the camera's centre is in the world, which the objects scale about.
     pub push_centre: [f64; 2],
+    /// The push-in's scale of each layer at a distance whose scale is not 1, for what is looked up by identity.
+    layer_scales: Vec<(String, f64)>,
 }
 
 impl Parallax {
@@ -43,6 +45,15 @@ impl Parallax {
     pub fn of_uid(&self, layers: &crate::doc::Layers, uid: u32) -> [f64; 2] {
         let layer = layers.layer_of(self.roots.get(&uid).copied().unwrap_or(uid));
         self.layers.iter().find(|(id, _)| id == layer).map_or([0.0, 0.0], |&(_, d)| d)
+    }
+
+    /// StykNowdz: the push-in's scale of the object `uid`, by its layer as [`Self::of_uid`] finds it (1 without one).
+    pub fn scale_of_uid(&self, layers: &crate::doc::Layers, uid: u32) -> f64 {
+        if self.layer_scales.is_empty() {
+            return 1.0;
+        }
+        let layer = layers.layer_of(self.roots.get(&uid).copied().unwrap_or(uid));
+        self.layer_scales.iter().find(|(id, _)| id == layer).map_or(1.0, |&(_, k)| k)
     }
 
     /// `drag` (the session's per-slot translations) with every object's parallax
@@ -99,7 +110,8 @@ pub fn resolve(doc: &Document, frame: &Frame, travel: Option<&Camera>) -> Option
     let push_scales = if pushed { frame.objects.iter().map(|object| scales.iter().find(|(id, _)| *id == layer_of(object)).map_or(1.0, |&(_, k)| k)).collect() } else { Vec::new() };
     let push_centre = [doc.canvas[0] as f64 / 2.0 + x - impulse[0], doc.canvas[1] as f64 / 2.0 + y - impulse[1]];
     let layers = offsets.into_iter().map(|(id, d)| (id.to_string(), d)).collect();
-    Some(Arc::new(Parallax { slots, layers, roots, push_scales, push_centre }))
+    let layer_scales = scales.into_iter().filter(|&(_, k)| k != 1.0).map(|(id, k)| (id.to_string(), k)).collect();
+    Some(Arc::new(Parallax { slots, layers, roots, push_scales, push_centre, layer_scales }))
 }
 
 /// The uid at the root of each joined object's chain, by the joined object's uid.

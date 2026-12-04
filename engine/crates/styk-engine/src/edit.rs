@@ -504,6 +504,10 @@ impl EditScene {
                     let drag = slot.and_then(|slot| options.translations.iter().find(|(s, _)| *s == slot)).map_or([0.0, 0.0], |(_, d)| *d);
                     Some([depth[0] + drag[0], depth[1] + drag[1]])
                 });
+                // StykNowdz: and scale with its push-in, as the draw list scales the figure after moving it.
+                if let Some((p, layers)) = parallax.as_ref().zip(layers).filter(|(p, _)| !p.push_scales.is_empty()) {
+                    Arc::make_mut(b).scale_about(|uid| p.scale_of_uid(layers, uid), p.push_centre);
+                }
             }
         }
         let push = parallax.as_ref().map(|p| p.push()).unwrap_or_default();

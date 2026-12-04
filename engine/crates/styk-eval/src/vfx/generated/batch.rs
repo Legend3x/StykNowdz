@@ -256,6 +256,24 @@ impl Batch {
             }
         }
     }
+
+    /// StykNowdz: draws beside `uid` scale by `scale(uid)` about `centre`, as their figure does when the camera pushes
+    /// in through its layer (`Parallax::push_scales`); 0 hides them. Apply after [`Self::offset`], as the draw list
+    /// scales a figure after its parallax moves it.
+    pub fn scale_about(&mut self, scale: impl Fn(u32) -> f64, centre: [f64; 2]) {
+        let before = self.draws.len();
+        self.draws.retain(|draw| draw.uid.is_none_or(|uid| scale(uid) > 0.0));
+        if self.draws.len() != before {
+            self.particles = self.draws.iter().map(|draw| draw.count).sum();
+        }
+        for draw in &mut self.draws {
+            let Some(k) = draw.uid.map(&scale).filter(|&k| k != 1.0) else { continue };
+            let m = draw.matrix;
+            draw.matrix = [m[0] * k, m[1] * k, m[2] * k, m[3] * k, centre[0] + (m[4] - centre[0]) * k, centre[1] + (m[5] - centre[1]) * k];
+            draw.offset = [draw.offset[0] * k, draw.offset[1] * k];
+            draw.scale *= k;
+        }
+    }
 }
 
 /// Whether a document, or a movieclip nested in it, has a generated effect.

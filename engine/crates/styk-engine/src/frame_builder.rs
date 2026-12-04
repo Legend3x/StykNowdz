@@ -205,6 +205,10 @@ impl FrameBuilder {
                     },
                 )
             });
+            // StykNowdz: and scale with its push-in, as the draw list scales the figure after moving it.
+            if let Some((parallax, layers)) = frame.parallax.as_ref().filter(|p| options.camera && !p.push_scales.is_empty()).zip(doc.layers.as_deref()) {
+                batch.scale_about(|uid| parallax.scale_of_uid(layers, uid), parallax.push_centre);
+            }
         }
         // The noise materials its particles sample: an export makes any that are not made yet here (on its worker). A frame
         // for the screen does not wait for them: until the workers have made them (queued when the document was published)

@@ -147,6 +147,24 @@ test('Pivot materialization bakes motion and parallax once without changing edit
   const before=e.serialize(),frame=at(e,0),out=pivotDocument(e.report);near(out.keyframes[0].objects[0].root_x,frame.objects[0].root_x+30);
   near(out.keyframes[0].camera.x,shot(e,0).x);assert.equal(out._styk.cameraMotion,undefined);assert.deepEqual(e.serialize(),before);
 });
+test('a Pivot export bakes the dolly: the camera\'s scale takes the push-in, and a nearer layer grows about the camera\'s centre',()=>{
+  // Pivot has no dolly or lens, so the exported camera must look the same with its scale alone.
+  const e=fixture(),uid=e.selectedUid,layer=e.activeLayerId,stage=Math.max(e.report.canvas_width,e.report.canvas_height)*50/36;
+  const authored=at(e,0).objects.find(o=>o.unique_id===uid),exported=()=>pivotDocument(e.report).keyframes[0],figure=()=>exported().objects.find(o=>o.unique_id===uid);
+  e.setCameraValues({x:40,scale:1.25,_stykDolly:stage/2});
+  const view=cameraMatrix({report:e.report,frame:e.evaluatedFrame}),out=exported();
+  near(out.camera.scale,1.25/2,1e-9);assert.equal(out.camera._stykDolly,undefined);assert.equal(out.camera._stykLens,undefined);
+  cameraMatrix({report:e.report,frame:out}).forEach((v,i)=>near(v,view[i],1e-6));
+  near(figure().root_x,authored.root_x);near(figure().scale??1,authored.scale??1);
+  // A layer at 0.8 of the stage's distance (response 1.25), held still by its reference: halfway to the stage the camera
+  // makes it 1 / (1 - 1.25 × 0.5) bigger, the view takes 2 of that, and the rest scales it about the camera's centre.
+  e.setLayerParallax(layer,{enabled:true,x:1.25,y:1.25,reference:{x:40,y:0}});
+  const k=1/(1-1.25*.5)/2,centre=[e.report.canvas_width/2+40,e.report.canvas_height/2];
+  near(figure().root_x,centre[0]+(authored.root_x-centre[0])*k);near(figure().root_y,centre[1]+(authored.root_y-centre[1])*k);
+  near(figure().scale,(authored.scale??1)*k);
+  // Once the camera has passed a layer, its figures are gone from the shot.
+  e.setLayerParallax(layer,{x:2,y:2});near(figure().scale,0);
+});
 refs.test('baking retains camera output and parallax at every output tick and undoes as one action',take=>{
   const e=ownedFixture(take),layer=e.activeLayerId;e.setLayerParallax(layer,{enabled:true,x:.3});e.setCameraValues({x:70});e.addCameraMotion('impact',{duration:12});e.addCameraMotion('wobble',{duration:24});
   const before=e.serialize(),history=e._undo.length,samples=shots(e),exported=stored(e);

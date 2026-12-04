@@ -821,3 +821,37 @@ fn an_inner_copy_sits_inside_each_particle() {
         assert!(darkest(inner.c) > darkest(outer.c) + 0.3, "whiter: {:?} over {:?}", inner.c, outer.c);
     }
 }
+
+/// StykNowdz: when the camera pushes in through a figure's layer, the effects beside it scale about the camera's centre
+/// with it (`Batch::scale_about`, applied after `offset` as the draw list scales a figure after moving it), effects not
+/// beside a figure stay as they were, and those of a layer the camera has passed are not drawn.
+#[test]
+fn effects_beside_a_figure_scale_with_its_push_in() {
+    let (centre, k) = ([100.0, 50.0], 2.0);
+    let mut scaled = 0;
+    for name in fixtures() {
+        let prepared = fixture(&name);
+        let Some(batch) = batch_at(&prepared, 9.0) else { continue };
+        let mut pushed = batch.clone();
+        pushed.scale_about(|_| k, centre);
+        assert_eq!(pushed.draws.len(), batch.draws.len(), "{name}");
+        for (before, after) in batch.draws.iter().zip(&pushed.draws) {
+            if before.uid.is_none() {
+                assert_eq!(pushed.matrix(after), batch.matrix(before), "{name}: an effect beside no figure stays");
+                continue;
+            }
+            let [a, b, c, d, e, f] = batch.matrix(before);
+            let expected = [a * k, b * k, c * k, d * k, centre[0] + (e - centre[0]) * k, centre[1] + (f - centre[1]) * k];
+            for (got, want) in pushed.matrix(after).into_iter().zip(expected) {
+                assert!((got - want).abs() < 1e-9, "{name}: {:?} != {expected:?}", pushed.matrix(after));
+            }
+            assert!((after.scale - before.scale * k).abs() < 1e-9, "{name}: the particles grow with it");
+            scaled += 1;
+        }
+        let mut passed = batch.clone();
+        passed.scale_about(|_| 0.0, centre);
+        assert!(passed.draws.iter().all(|draw| draw.uid.is_none()), "{name}: a passed layer's effects are not drawn");
+        assert_eq!(passed.particles, passed.draws.iter().map(|draw| draw.count).sum::<u32>(), "{name}");
+    }
+    assert!(scaled > 0, "no fixture has an effect beside a figure");
+}

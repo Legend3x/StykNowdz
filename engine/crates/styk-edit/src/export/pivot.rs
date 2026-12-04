@@ -62,7 +62,10 @@ fn has_native_style_overrides(report: &Value) -> bool {
 fn camera_features(report: &Value) -> bool {
     let clips = items(report.path(&["_styk", "cameraMotion", "clips"])).iter().any(|clip| truthy(clip.get("enabled")));
     let layers = report.path(&["_styk", "layers"]);
-    clips || layers.is_some_and(|layers| items(layers.get("order")).iter().any(|id| id.as_str().is_some_and(|id| truthy(layers.path(&["byId", id, "parallax", "enabled"])))))
+    // StykNowdz: Pivot has no dolly, so a camera that moves toward the stage bakes every tick (`baked_camera`), as its
+    // push-in eases between keys by the dolly, not by the scale it gives.
+    let dolly = items(report.get("keyframes")).iter().any(|frame| frame.path(&["camera", crate::camera_commands::DOLLY]).and_then(Value::as_f64).is_some_and(|dolly| dolly != 0.0));
+    clips || dolly || layers.is_some_and(|layers| items(layers.get("order")).iter().any(|id| id.as_str().is_some_and(|id| truthy(layers.path(&["byId", id, "parallax", "enabled"])))))
 }
 
 /// `activeChannels(report)`: the authored channels that hold keys, and every pose channel.
@@ -70,6 +73,38 @@ fn active_channels(report: &Value) -> Vec<Value> {
     items(report.path(&["_styk", "animation", "channels"])).into_iter()
         .filter(|channel| channel.get("property").and_then(Value::as_str) == Some("pose") || channel.get("keys").and_then(Value::array_len).is_some_and(|keys| keys > 0))
         .collect()
+}
+
+/// The canvas a document is drawn on, which the camera's push-in is measured against (`styk_eval::parallax::push_of`).
+fn canvas(report: &Value) -> [u32; 2] {
+    let side = |key: &str| number(report, key).filter(|n| n.is_finite() && *n > 0.0).map_or(0, |n| n as u32);
+    [side("canvas_width"), side("canvas_height")]
+}
+
+/// StykNowdz: how much bigger the stage looks through `camera` (`Camera::push`): its dolly through its lens.
+fn camera_push(camera: &Value, canvas: [u32; 2]) -> f64 {
+    if camera.get("is_default").is_some_and(Value::truthy) {
+        return 1.0;
+    }
+    let dolly = camera.get(crate::camera_commands::DOLLY).and_then(Value::as_f64).filter(|d| d.is_finite()).unwrap_or(0.0);
+    let (low, high) = styk_eval::parallax::LENS_RANGE;
+    let lens = camera.get(crate::camera_commands::LENS).and_then(Value::as_f64).filter(|l| *l >= low && *l <= high).unwrap_or(styk_eval::parallax::DEFAULT_LENS);
+    styk_eval::parallax::push_of(dolly, lens, canvas)
+}
+
+/// StykNowdz: the camera Pivot keeps. Pivot has no dolly or lens, so the push-in bakes into the camera's scale as the
+/// view takes it (`Camera::view_scale`, the scale over the push), and the stage looks the same.
+fn baked_camera(camera: Value, canvas: [u32; 2]) -> Value {
+    let Some(mut out) = camera.as_obj().cloned() else { return camera };
+    let push = camera_push(&camera, canvas);
+    out.remove(crate::camera_commands::DOLLY);
+    out.remove(crate::camera_commands::LENS);
+    if push != 1.0 {
+        if let Some(scale) = out.get("scale").and_then(Value::as_f64) {
+            out.set("scale", Value::Num(scale / push));
+        }
+    }
+    Value::object(out)
 }
 
 /// `layerVisible(report, uid)`.
@@ -384,27 +419,62 @@ fn hidden_exposures(report: &Value, rows: &[(f64, f64)], channels: &[Value]) -> 
 
 /// The offset a layer's parallax gives a figure (`parallaxResolver(report, frame)`): the layers move against the camera's
 /// travel, and a figure joined to another moves with the layer of the figure at the root of its chain.
+/// StykNowdz: with a push-in, a layer at a distance also scales about the camera's centre beyond the stage's push,
+/// which the baked camera takes (`styk_eval::parallax::resolve`'s `push_scales`), and 0 once the camera is past it.
 struct Parallax {
     offsets: Vec<(String, [f64; 2])>,
+    scales: Vec<(String, f64)>,
+    centre: [f64; 2],
     roots: HashMap<u32, u32>,
     layers: Option<Value>,
 }
 
 impl Parallax {
+    /// The layer of the root of `uid`'s join chain.
+    fn layer(&self, uid: u32) -> &str {
+        let root = self.roots.get(&uid).copied().unwrap_or(uid);
+        let layers = self.layers.as_ref();
+        layers.and_then(|layers| layers.get("assignments")).and_then(|assignments| assignments.get(&root.to_string())).or_else(|| layers.and_then(|layers| layers.get("defaultLayerId"))).and_then(Value::as_str).unwrap_or("")
+    }
+
     fn of(&self, uid: u32) -> [f64; 2] {
         if self.offsets.is_empty() {
             return [0.0, 0.0];
         }
-        let root = self.roots.get(&uid).copied().unwrap_or(uid);
-        let layers = self.layers.as_ref();
-        let id = layers.and_then(|layers| layers.get("assignments")).and_then(|assignments| assignments.get(&root.to_string())).or_else(|| layers.and_then(|layers| layers.get("defaultLayerId"))).and_then(Value::as_str).unwrap_or("");
+        let id = self.layer(uid);
         self.offsets.iter().find(|(layer, _)| layer == id).map_or([0.0, 0.0], |&(_, offset)| offset)
+    }
+
+    fn scale(&self, uid: u32) -> f64 {
+        if self.scales.is_empty() {
+            return 1.0;
+        }
+        let id = self.layer(uid);
+        self.scales.iter().find(|(layer, _)| layer == id).map_or(1.0, |&(_, scale)| scale)
+    }
+
+    /// `object` moved by its layer's parallax, then scaled about the camera's centre by its layer's push-in, as the
+    /// engine draws it: the root and the figure's scale.
+    fn place(&self, object: &mut Obj, uid: u32) {
+        let [dx, dy] = self.of(uid);
+        let k = self.scale(uid);
+        let field = |object: &Obj, key: &str| object.get(key).and_then(Value::as_f64).unwrap_or(f64::NAN);
+        let [cx, cy] = self.centre;
+        let (x, y) = (field(object, "root_x") + dx, field(object, "root_y") + dy);
+        if k == 1.0 {
+            object.set("root_x", Value::Num(x));
+            object.set("root_y", Value::Num(y));
+            return;
+        }
+        object.set("root_x", Value::Num(cx + (x - cx) * k));
+        object.set("root_y", Value::Num(cy + (y - cy) * k));
+        object.set("scale", Value::Num(object.get("scale").and_then(Value::as_f64).unwrap_or(1.0) * k));
     }
 }
 
 impl Context {
     fn parallax(&self, frame: &Value, tick: f64) -> Result<Parallax, EditError> {
-        let none = Parallax { offsets: Vec::new(), roots: HashMap::new(), layers: None };
+        let none = Parallax { offsets: Vec::new(), scales: Vec::new(), centre: [0.0, 0.0], roots: HashMap::new(), layers: None };
         let Some(layers) = self.report.path(&["_styk", "layers"]).filter(|layers| layers.truthy()) else { return Ok(none) };
         if matches!(layers.path(&["fixed", "camera", "visible"]), Some(Value::Bool(false))) {
             return Ok(none);
@@ -412,14 +482,22 @@ impl Context {
         let travel = self.editor().camera_travel_at(frame, tick)?.filter(|camera| !truthy(camera.get("is_default")));
         let at = |key: &str| travel.as_ref().and_then(|camera| camera.get(key)).filter(|v| !v.is_null()).map_or(0.0, |v| v.as_f64().unwrap_or(f64::NAN));
         let impulse = |key: &str| travel.as_ref().and_then(|camera| camera.path(&["_parallaxMotionOffset", key])).filter(|v| !v.is_null()).and_then(Value::as_f64).unwrap_or(0.0);
+        let canvas = canvas(&self.report);
+        let push = travel.as_ref().map_or(1.0, |camera| camera_push(camera, canvas));
         let mut offsets = Vec::new();
+        let mut scales = Vec::new();
         for id in items(layers.get("order")) {
             let Some(id) = id.as_str() else { continue };
             let Some(parallax) = layers.path(&["byId", id, "parallax"]).filter(|p| truthy(p.get("enabled"))) else { continue };
             let reference = |key: &str| parallax.path(&["reference", key]).and_then(Value::as_f64).unwrap_or(f64::NAN);
             let response = |key: &str| parallax.get(key).and_then(Value::as_f64).unwrap_or(f64::NAN);
             offsets.push((id.to_string(), [(1.0 - response("x")) * (at("x") - impulse("x") - reference("x")), (1.0 - response("y")) * (at("y") - impulse("y") - reference("y"))]));
+            let scale = styk_eval::parallax::push_magnification(response("x"), push).map_or(0.0, |m| m / push);
+            if scale != 1.0 {
+                scales.push((id.to_string(), scale));
+            }
         }
+        let centre = [f64::from(canvas[0]) / 2.0 + at("x") - impulse("x"), f64::from(canvas[1]) / 2.0 + at("y") - impulse("y")];
         if offsets.is_empty() {
             return Ok(none);
         }
@@ -446,7 +524,7 @@ impl Context {
                 }
             }
         }
-        Ok(Parallax { offsets, roots, layers: Some(layers.clone()) })
+        Ok(Parallax { offsets, scales, centre, roots, layers: Some(layers.clone()) })
     }
 }
 
@@ -534,16 +612,16 @@ impl Bake<'_> {
             let camera = context.editor().camera_at_time(&sample, tick)?;
             let mut moved = sample.as_obj().cloned().unwrap_or_default();
             if let Some(camera) = camera {
-                moved.set("camera", camera);
+                moved.set("camera", baked_camera(camera, canvas(report)));
             } else {
                 moved.remove("camera");
             }
             let shifted: Vec<Value> = items(sample.get("objects")).into_iter().map(|object| {
-                let [x, y] = parallax.of(number(&object, "unique_id").unwrap_or(f64::NAN) as u32);
-                if x != 0.0 || y != 0.0 {
+                let uid = number(&object, "unique_id").unwrap_or(f64::NAN) as u32;
+                let [x, y] = parallax.of(uid);
+                if x != 0.0 || y != 0.0 || parallax.scale(uid) != 1.0 {
                     let mut next = object.as_obj().cloned().unwrap_or_default();
-                    next.set("root_x", Value::Num(number(&object, "root_x").unwrap_or(f64::NAN) + x));
-                    next.set("root_y", Value::Num(number(&object, "root_y").unwrap_or(f64::NAN) + y));
+                    parallax.place(&mut next, uid);
                     Value::object(next)
                 } else {
                     object
@@ -695,9 +773,7 @@ impl Bake<'_> {
                         next.set("root_x", Value::Num(group.root[0]));
                         next.set("root_y", Value::Num(group.root[1]));
                     }
-                    let [dx, dy] = parallax.of(uid as u32);
-                    next.set("root_x", Value::Num(next.get("root_x").and_then(Value::as_f64).unwrap_or(f64::NAN) + dx));
-                    next.set("root_y", Value::Num(next.get("root_y").and_then(Value::as_f64).unwrap_or(f64::NAN) + dy));
+                    parallax.place(&mut next, uid as u32);
                     objects.push(next);
                 }
                 let uids: Vec<Value> = objects.iter().map(|object| object.get("unique_id").cloned().unwrap_or(Value::Null)).collect();
@@ -737,7 +813,7 @@ impl Bake<'_> {
                     next.set("background_mix", Value::Num(0.0));
                 }
                 match context.editor().camera_at_time(frame, tick)? {
-                    Some(camera) => next.set("camera", camera),
+                    Some(camera) => next.set("camera", baked_camera(camera, canvas(report))),
                     None => {
                         next.remove("camera");
                     }
