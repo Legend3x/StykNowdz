@@ -37,7 +37,8 @@ function fakeEngine({answer = request => ({ok: true, reply: {echo: request.op}})
 
 async function withTemp(run) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'styk-engine-'));
-  try { await run(root); } finally { await rm(root, {recursive: true, force: true}); }
+  // The engine deletes its own folder without waiting (dispose), and Windows refuses a folder still being deleted.
+  try { await run(root); } finally { await rm(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 50}); }
 }
 
 test('the bundled engine is used when this build has one, else an installed Blender', () => withTemp(async root => {
