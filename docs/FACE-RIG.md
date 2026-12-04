@@ -113,7 +113,8 @@ with no placing:
 | Blush, sweat | one each | faded in by opacity |
 
 Right-click the face part (`facePart`, a part named Face or Head) for
-**Eyelids…**, **Mouth…** and **Blush & sweat…**: small panels with a row per
+**Eyelids…** (the eye whites and iris first, then the eyelid states),
+**Mouth…** and **Blush & sweat…**: small panels with a row per
 state, its name (click previews it, double-click renames) and the texture it
 shows. The first one opened makes the face: on the texture most of the part's
 faces show, or, with none, the part is laid out for a face (`faceUnwrap`) on a

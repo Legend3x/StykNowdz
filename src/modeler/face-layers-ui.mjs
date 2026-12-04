@@ -123,10 +123,21 @@ export function createFaceLayerUI(deps) {
   const openAction = () => action(t("modeler.faceLayers.open"), () => openPictures(), t("modeler.faceLayers.openHint"));
   const matchNames = () => action(t("modeler.faceLayers.match"), () => change(face => { const n = fillFromNames(face, (deps.getModel().textures ?? []).filter(x => x.id !== face.texture)); deps.toast(t("modeler.faceLayers.matched", {count: n})); }), t("modeler.faceLayers.matchHint"));
 
+  /** The eye whites and iris rows: in Eyelids… (where the eyes are set up, no bone needed) and in Eye rig…. */
+  function eyeRows() {
+    const eyes = deps.getModel().face.eyes;
+    return [
+      el('div', {class: 'modeler-layer-row'}, [el('span', {class: 'modeler-layer-name', text: t("modeler.faceLayers.whites")}),
+        picker(eyes.whites, t("modeler.faceLayers.whites"), slot(f => f.eyes, 'whites'))]),
+      el('div', {class: 'modeler-layer-row'}, [el('span', {class: 'modeler-layer-name', text: t("modeler.faceLayers.iris")}),
+        picker(eyes.iris, t("modeler.faceLayers.iris"), slot(f => f.eyes, 'iris'))]),
+    ];
+  }
   function eyelids() {
     const lids = deps.getModel().face.eyes.lids;
     return panel(t("modeler.faceLayers.eyelids"), t("modeler.faceLayers.eyelidsHint"),
-      lids.map((_, i) => stateRow('lids', i, {previewOf: s => ({eyeL: {s}, eyeR: {s}}), removable: lids.length > 1})),
+      [...eyeRows(), el('h5', {class: 'modeler-layer-sub', text: t("modeler.faceLayers.lidStates")}),
+        ...lids.map((_, i) => stateRow('lids', i, {previewOf: s => ({eyeL: {s}, eyeR: {s}}), removable: lids.length > 1}))],
       [addState('lids', lids.length + 1), openAction(), matchNames()].filter(Boolean));
   }
   function mouth() {
@@ -160,10 +171,7 @@ export function createFaceLayerUI(deps) {
       'aria-label': t("modeler.faceLayers.reach"), title: t("modeler.faceLayers.reachHint"),
       onchange: e => { const v = Math.max(0, Math.min(100, Number(e.target.value) || 0)) / 100; change(f => { f.eyes.reach = [v, v]; }); }});
     const rows = [
-      el('div', {class: 'modeler-layer-row'}, [el('span', {class: 'modeler-layer-name', text: t("modeler.faceLayers.whites")}),
-        picker(eyes.whites, t("modeler.faceLayers.whites"), slot(f => f.eyes, 'whites'))]),
-      el('div', {class: 'modeler-layer-row'}, [el('span', {class: 'modeler-layer-name', text: t("modeler.faceLayers.iris")}),
-        picker(eyes.iris, t("modeler.faceLayers.iris"), slot(f => f.eyes, 'iris'))]),
+      ...eyeRows(),
       el('label', {class: 'modeler-layer-row'}, [el('span', {class: 'modeler-layer-name', text: t("modeler.faceLayers.reach")}), reach, el('span', {text: '%'})]),
     ];
     const actions = [

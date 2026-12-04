@@ -105,8 +105,8 @@ export function fillFromNames(face, textures) {
   const taken = new Set(layerTextureUses(face));
   const pick = (names, hint) => { for (const n of names) { const t = textureNamed(textures, n, hint, taken); if (t) { taken.add(t.id); filled++; return t.id; } } return undefined; };
   const e = face.eyes;
-  if (e.whites === undefined) { const t = pick(['EyeWhites', 'Eye whites', 'Whites', 'Sclera']); if (t !== undefined) e.whites = t; }
-  if (e.iris === undefined) { const t = pick(['Iris', 'Irises', 'Pupil', 'Pupils']); if (t !== undefined) e.iris = t; }
+  if (e.whites === undefined) { const t = pick(['EyeWhites', 'Eye whites', 'EyeWhite', 'Eye white', 'Whites', 'White', 'Sclera', 'Scleras', 'Eyeball', 'Eyeballs']); if (t !== undefined) e.whites = t; }
+  if (e.iris === undefined) { const t = pick(['Iris', 'Irises', 'Irides', 'Pupil', 'Pupils', 'Eye iris', 'Eye pupil']); if (t !== undefined) e.iris = t; }
   if (!e.lids.length) e.lids = LID_STATES.map(n => ({name: n}));
   for (const s of e.lids) if (s.texture === undefined) { const t = pick([s.name], /lid|eye/i); if (t !== undefined) s.texture = t; }
   // Winks no picture was found for are left out of a new list.

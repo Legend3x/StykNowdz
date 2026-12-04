@@ -1297,6 +1297,7 @@ const messages = {
   "modeler.faceLayers.extrasItem": "Blush & sweat…",
   "modeler.faceLayers.eyeRigItem": "Eye rig…",
   "modeler.faceLayers.eyelids": "Eyelids",
+  "modeler.faceLayers.lidStates": "Eyelid states",
   "modeler.faceLayers.eyelidsHint": "One picture per state, both eyes in each, painted on the face's UV layout. Name pictures Wink.L or Wink.R for winks",
   "modeler.faceLayers.mouth": "Mouth",
   "modeler.faceLayers.mouthHint": "One picture per mouth shape, painted on the face's UV layout",

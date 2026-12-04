@@ -99,6 +99,10 @@ test('a face from layers: eye bones by name, textures matched by name, boxes fro
   const textures = [{id: 1, name: 'Face'}, {id: 2, name: 'EyeWhites'}, {id: 3, name: 'Iris'}, {id: 4, name: 'Eyelids Open'}, {id: 5, name: 'Eyelids Half'},
     {id: 6, name: 'eyelids_closed'}, {id: 7, name: 'Wink.L'}, {id: 8, name: 'Mouth A'}, {id: 9, name: 'Rest'}, {id: 10, name: 'Blush'}];
   assert.equal(textureNamed(textures, 'Closed', /lid/i)?.id, 6, 'spaces, _ and case aside');
+  for (const name of ['eye white', 'Eyeball', 'sclera']) {
+    const f = newLayerFace(1); fillFromNames(f, [{id: 2, name}, {id: 3, name: 'pupils'}]);
+    assert.deepEqual([f.eyes.whites, f.eyes.iris], [2, 3], `the whites named ${name}`);
+  }
   const face = newLayerFace(1);
   const filled = fillFromNames(face, textures.slice(1));
   assert.equal(face.eyes.whites, 2); assert.equal(face.eyes.iris, 3);
