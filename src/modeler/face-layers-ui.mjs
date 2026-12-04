@@ -10,11 +10,27 @@ import {fillFromNames, measureLayerFace, sideOf, EXTRAS, STATE_LIMIT} from './fa
 const ALPHA_SIDE = 512, ALPHAS = 48;
 
 /** `deps`: {t, el, getModel, commitFace(fn), popover(anchor, children), closePopover, toast, ensureFace(), layout(),
- * preview(values), boneById(id)}. `ensureFace()` makes the face from layers when there is none (true when there is one). */
+ * preview(values), boneById(id), addPictures(files)}. `ensureFace()` makes the face from layers when there is none (true
+ * when there is one); `addPictures` adds image files as textures on no faces (one undo step) and gives their ids. */
 export function createFaceLayerUI(deps) {
   const {t, el} = deps;
   const alphas = new Map();
   let open = null; // {kind, anchor, bone}
+  // Open pictures…: image files become textures on no faces, then fill a slot (`fill(face, ids)`) or the empty ones by
+  // their names. The pictures go straight to the face: opening them in the UV editor would put them on its faces.
+  let fill = null;
+  const files = el('input', {type: 'file', accept: 'image/png,image/jpeg,image/webp', multiple: true, hidden: true, onchange: async e => {
+    const chosen = [...(e.target.files ?? [])]; e.target.value = '';
+    const into = fill; fill = null;
+    if (!chosen.length) return;
+    const ids = await deps.addPictures(chosen); if (!ids.length) return;
+    await change(face => {
+      if (into) { into(face, ids); return; }
+      const added = (deps.getModel().textures ?? []).filter(x => ids.includes(x.id));
+      deps.toast(t("modeler.faceLayers.matched", {count: fillFromNames(face, added)}));
+    });
+  }});
+  const openPictures = (into = null) => { fill = into; if (!files.isConnected) document.body.append(files); files.multiple = !into; files.click(); };
 
   /** A picture's alpha, at most ALPHA_SIDE across (enough to find where it is painted). */
   async function alphaOf(src) {
@@ -62,11 +78,14 @@ export function createFaceLayerUI(deps) {
     if (JSON.stringify([face.eyes.boxes, face.mouth.box, face.extras.map(x => x.box)]) !== before) deps.commitFace(() => { model.face = face; });
   }
 
-  /** A texture picker: none, or one of the model's textures (the face's own left out). */
+  /** A texture picker: none, one of the model's textures (the face's own left out), or a picture to open into it. */
   function picker(value, label, onpick) {
     const model = deps.getModel();
-    const s = el('select', {class: 'modeler-layer-pick', 'aria-label': label, title: label, onchange: e => onpick(e.target.value ? Number(e.target.value) : undefined)},
-      [el('option', {value: ''}, t("modeler.faceLayers.none")), ...(model.textures ?? []).filter(x => x.id !== model.face?.texture).map(x => el('option', {value: String(x.id)}, x.name))]);
+    const s = el('select', {class: 'modeler-layer-pick', 'aria-label': label, title: label, onchange: e => {
+      if (e.target.value === 'open') { e.target.value = value === undefined ? '' : String(value); openPictures((face, ids) => onpick(ids[0], face)); return; }
+      onpick(e.target.value ? Number(e.target.value) : undefined);
+    }}, [el('option', {value: ''}, t("modeler.faceLayers.none")), ...(model.textures ?? []).filter(x => x.id !== model.face?.texture).map(x => el('option', {value: String(x.id)}, x.name)),
+      el('option', {value: 'open'}, t("modeler.faceLayers.openOne"))]);
     s.value = value === undefined ? '' : String(value);
     return s;
   }
@@ -76,7 +95,7 @@ export function createFaceLayerUI(deps) {
     const name = el('button', {type: 'button', class: 'modeler-layer-name', title: t("modeler.faceLayers.stateHint"), onclick: () => deps.preview(previewOf(i)),
       ondblclick: e => rename(e.currentTarget, s.name, value => change(face => { listOf(face, key)[i].name = value; }))}, s.name);
     return el('div', {class: 'modeler-layer-row'}, [name,
-      picker(s.texture, s.name, id => change(face => { const st = listOf(face, key)[i]; if (id === undefined) delete st.texture; else st.texture = id; })),
+      picker(s.texture, s.name, slot(face => listOf(face, key)[i], 'texture')),
       removable ? el('button', {type: 'button', class: 'modeler-button modeler-quiet modeler-layer-x', title: t("modeler.faceLayers.removeState"), 'aria-label': t("modeler.faceLayers.removeState"),
         onclick: () => change(face => { listOf(face, key).splice(i, 1); })}, '×') : null].filter(Boolean));
   }
@@ -95,19 +114,26 @@ export function createFaceLayerUI(deps) {
     actions.length ? el('div', {class: 'modeler-layer-actions'}, actions) : null].filter(Boolean))];
   const action = (label, run, title) => el('button', {type: 'button', class: 'modeler-button modeler-quiet', title: title ?? label, onclick: run}, label);
   const addState = (key, n) => n <= STATE_LIMIT ? action(t("modeler.faceLayers.addState"), () => change(face => { listOf(face, key).push({name: t("modeler.faceLayers.stateName", {n})}); })) : null;
+  /** A picker's choice for `field` of what `at(face)` finds: changes the face (or the face it is given, when a picture was
+   * just opened into it). */
+  const slot = (at, field) => (id, given) => {
+    const set = face => { const target = at(face); if (!target) return; if (id === undefined) delete target[field]; else target[field] = id; };
+    if (given) set(given); else change(set);
+  };
+  const openAction = () => action(t("modeler.faceLayers.open"), () => openPictures(), t("modeler.faceLayers.openHint"));
   const matchNames = () => action(t("modeler.faceLayers.match"), () => change(face => { const n = fillFromNames(face, (deps.getModel().textures ?? []).filter(x => x.id !== face.texture)); deps.toast(t("modeler.faceLayers.matched", {count: n})); }), t("modeler.faceLayers.matchHint"));
 
   function eyelids() {
     const lids = deps.getModel().face.eyes.lids;
     return panel(t("modeler.faceLayers.eyelids"), t("modeler.faceLayers.eyelidsHint"),
       lids.map((_, i) => stateRow('lids', i, {previewOf: s => ({eyeL: {s}, eyeR: {s}}), removable: lids.length > 1})),
-      [addState('lids', lids.length + 1), matchNames()].filter(Boolean));
+      [addState('lids', lids.length + 1), openAction(), matchNames()].filter(Boolean));
   }
   function mouth() {
     const states = deps.getModel().face.mouth.states;
     return panel(t("modeler.faceLayers.mouth"), t("modeler.faceLayers.mouthHint"),
       states.map((_, i) => stateRow('mouth', i, {previewOf: s => ({mouth: {s}}), removable: states.length > 1})),
-      [addState('mouth', states.length + 1), matchNames()].filter(Boolean));
+      [addState('mouth', states.length + 1), openAction(), matchNames()].filter(Boolean));
   }
   function extras() {
     const face = deps.getModel().face;
@@ -115,12 +141,15 @@ export function createFaceLayerUI(deps) {
       const x = face.extras.find(y => y.id === id), label = t(`modeler.face2d.${id}`);
       return el('div', {class: 'modeler-layer-row'}, [
         el('button', {type: 'button', class: 'modeler-layer-name', title: t("modeler.faceLayers.stateHint"), onclick: () => deps.preview({[id]: {o: 1}})}, label),
-        picker(x?.texture, label, tex => change(f => {
-          let y = f.extras.find(z => z.id === id);
-          if (tex === undefined) { f.extras = f.extras.filter(z => z.id !== id); return; }
-          if (!y) f.extras.push(y = {id}); y.texture = tex;
-        }))]);
-    }), [matchNames()]);
+        picker(x?.texture, label, (tex, given) => {
+          const set = f => {
+            let y = f.extras.find(z => z.id === id);
+            if (tex === undefined) { f.extras = f.extras.filter(z => z.id !== id); return; }
+            if (!y) f.extras.push(y = {id}); y.texture = tex;
+          };
+          if (given) set(given); else change(set);
+        })]);
+    }), [openAction(), matchNames()]);
   }
   /** Eye rig… on an eye bone: the whites and the iris (both eyes in each picture), how far the iris moves, and pairing
    * with the other side's eye bone so one moves both. */
@@ -132,9 +161,9 @@ export function createFaceLayerUI(deps) {
       onchange: e => { const v = Math.max(0, Math.min(100, Number(e.target.value) || 0)) / 100; change(f => { f.eyes.reach = [v, v]; }); }});
     const rows = [
       el('div', {class: 'modeler-layer-row'}, [el('span', {class: 'modeler-layer-name', text: t("modeler.faceLayers.whites")}),
-        picker(eyes.whites, t("modeler.faceLayers.whites"), id => change(f => { if (id === undefined) delete f.eyes.whites; else f.eyes.whites = id; }))]),
+        picker(eyes.whites, t("modeler.faceLayers.whites"), slot(f => f.eyes, 'whites'))]),
       el('div', {class: 'modeler-layer-row'}, [el('span', {class: 'modeler-layer-name', text: t("modeler.faceLayers.iris")}),
-        picker(eyes.iris, t("modeler.faceLayers.iris"), id => change(f => { if (id === undefined) delete f.eyes.iris; else f.eyes.iris = id; }))]),
+        picker(eyes.iris, t("modeler.faceLayers.iris"), slot(f => f.eyes, 'iris'))]),
       el('label', {class: 'modeler-layer-row'}, [el('span', {class: 'modeler-layer-name', text: t("modeler.faceLayers.reach")}), reach, el('span', {text: '%'})]),
     ];
     const actions = [

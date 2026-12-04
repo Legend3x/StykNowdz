@@ -121,6 +121,9 @@ new 2K texture with its colours baked in; a mirrored part is made whole first,
 so each eye has its own side of the texture. Empty slots are filled from texture
 names (`fillFromNames`: EyeWhites or Sclera, Iris or Pupil, each state's name;
 **Match names** again later), so naming pictures Closed or Wink.L is enough.
+**Open pictures…** adds image files as textures on no faces and fills the slots
+they are named for, and each row's picker can **Open picture…** into that slot
+(the UV editor's Open would put a picture on the part's faces instead).
 
 The model keeps texture ids (`model.face` with `layers: true`: `eyes {whites,
 iris, lids, reach, boxes, bones, pair}`, `mouth {states, box}`, `extras`,

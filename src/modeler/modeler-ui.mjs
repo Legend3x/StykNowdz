@@ -1958,7 +1958,21 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       return true;
     }));
   }
-  const faceLayers = createFaceLayerUI({t, el, getModel: () => model, commitFace: fn => commit(() => { fn(); S.faceCanvas = null; }), popover, closePopover, toast,
+  /** Image files as textures on no faces (one undo step): the face's layers. Their ids, or none. */
+  async function addPictures(files) {
+    const entries = [];
+    for (const file of files) {
+      const entry = textureFromBytes(new Uint8Array(await file.arrayBuffer()), file.name.replace(/\.[^.]+$/, '') || t("modeler.uv.textureName", {n: (model.textures?.length ?? 0) + entries.length + 1}));
+      if (entry) entries.push(entry); else toast(t("modeler.uv.badImage"));
+    }
+    let ids = [];
+    if (entries.length) commit(() => {
+      if ((model.textures?.length ?? 0) + entries.length > TEXTURE_LIMIT) throw Object.assign(new RangeError(t("modeler.uv.tooMany", {limit: TEXTURE_LIMIT})), {modelerMessage: true});
+      ids = entries.map(entry => addTexture(model, entry).id);
+    });
+    return ids;
+  }
+  const faceLayers = createFaceLayerUI({t, el, getModel: () => model, commitFace: fn => commit(() => { fn(); S.faceCanvas = null; }), popover, closePopover, toast, addPictures,
     ensureFace: ensureLayerFace, layout: faceLayout, boneById, preview: values => { S.facePreview = values; S.faceCanvas = null; S.showTextures = true; draw(); }});
   /** How many of the face's layers (or its own texture) use texture `id`. */
   const faceTextureUses = id => !model.face ? 0 : (model.face.texture === id ? 1 : 0) + (model.face.layers ? layerTextureUses(model.face).filter(x => x === id).length : 0);
