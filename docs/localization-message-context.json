@@ -25449,7 +25449,7 @@
   },
   "modeler.face2d.renameState": {
     "locations": [
-      "src/modeler/face-layers-ui.mjs:85",
+      "src/modeler/face-layers-ui.mjs:86",
       "src/modeler/modeler-ui.mjs:2123"
     ],
     "context": "const input = el('input', {type: 'text', class: 'modeler-rename', value: current, maxlength: '40', 'aria-label': t(\"modeler.face2d.renameState\")});"
@@ -25573,19 +25573,19 @@
   },
   "modeler.faceLayers.addState": {
     "locations": [
-      "src/modeler/face-layers-ui.mjs:96"
+      "src/modeler/face-layers-ui.mjs:97"
     ],
     "context": "const addState = (key, n) => n <= STATE_LIMIT ? action(t(\"modeler.faceLayers.addState\"), () => change(face => { listOf(face, key).push({name: t(\"modeler.faceLay"
   },
   "modeler.faceLayers.extras": {
     "locations": [
-      "src/modeler/face-layers-ui.mjs:113"
+      "src/modeler/face-layers-ui.mjs:114"
     ],
     "context": "return panel(t(\"modeler.faceLayers.extras\"), t(\"modeler.faceLayers.extrasHint\"), EXTRAS.map(id => {"
   },
   "modeler.faceLayers.extrasHint": {
     "locations": [
-      "src/modeler/face-layers-ui.mjs:113",
+      "src/modeler/face-layers-ui.mjs:114",
       "src/modeler/modeler-ui.mjs:460"
     ],
     "context": "return panel(t(\"modeler.faceLayers.extras\"), t(\"modeler.faceLayers.extrasHint\"), EXTRAS.map(id => {"
@@ -25598,13 +25598,13 @@
   },
   "modeler.faceLayers.eyelids": {
     "locations": [
-      "src/modeler/face-layers-ui.mjs:101"
+      "src/modeler/face-layers-ui.mjs:102"
     ],
     "context": "return panel(t(\"modeler.faceLayers.eyelids\"), t(\"modeler.faceLayers.eyelidsHint\"),"
   },
   "modeler.faceLayers.eyelidsHint": {
     "locations": [
-      "src/modeler/face-layers-ui.mjs:101",
+      "src/modeler/face-layers-ui.mjs:102",
       "src/modeler/modeler-ui.mjs:458"
     ],
     "context": "return panel(t(\"modeler.faceLayers.eyelids\"), t(\"modeler.faceLayers.eyelidsHint\"),"
@@ -25617,13 +25617,13 @@
   },
   "modeler.faceLayers.eyeRig": {
     "locations": [
-      "src/modeler/face-layers-ui.mjs:143"
+      "src/modeler/face-layers-ui.mjs:144"
     ],
     "context": "return panel(t(\"modeler.faceLayers.eyeRig\", {name: bone.name}), t(\"modeler.faceLayers.eyeRigHint\"), rows, actions);"
   },
   "modeler.faceLayers.eyeRigHint": {
     "locations": [
-      "src/modeler/face-layers-ui.mjs:143",
+      "src/modeler/face-layers-ui.mjs:144",
       "src/modeler/modeler-ui.mjs:507"
     ],
     "context": "return panel(t(\"modeler.faceLayers.eyeRig\", {name: bone.name}), t(\"modeler.faceLayers.eyeRigHint\"), rows, actions);"
@@ -25636,38 +25636,38 @@
   },
   "modeler.faceLayers.iris": {
     "locations": [
-      "src/modeler/face-layers-ui.mjs:135",
-      "src/modeler/face-layers-ui.mjs:136"
+      "src/modeler/face-layers-ui.mjs:136",
+      "src/modeler/face-layers-ui.mjs:137"
     ],
     "context": "el('div', {class: 'modeler-layer-row'}, [el('span', {class: 'modeler-layer-name', text: t(\"modeler.faceLayers.iris\")}),"
   },
   "modeler.faceLayers.match": {
     "locations": [
-      "src/modeler/face-layers-ui.mjs:97"
+      "src/modeler/face-layers-ui.mjs:98"
     ],
     "context": "const matchNames = () => action(t(\"modeler.faceLayers.match\"), () => change(face => { const n = fillFromNames(face, (deps.getModel().textures ?? []).filter(x =>"
   },
   "modeler.faceLayers.matched": {
     "locations": [
-      "src/modeler/face-layers-ui.mjs:97"
+      "src/modeler/face-layers-ui.mjs:98"
     ],
     "context": "const matchNames = () => action(t(\"modeler.faceLayers.match\"), () => change(face => { const n = fillFromNames(face, (deps.getModel().textures ?? []).filter(x =>"
   },
   "modeler.faceLayers.matchHint": {
     "locations": [
-      "src/modeler/face-layers-ui.mjs:97"
+      "src/modeler/face-layers-ui.mjs:98"
     ],
     "context": "const matchNames = () => action(t(\"modeler.faceLayers.match\"), () => change(face => { const n = fillFromNames(face, (deps.getModel().textures ?? []).filter(x =>"
   },
   "modeler.faceLayers.mouth": {
     "locations": [
-      "src/modeler/face-layers-ui.mjs:107"
+      "src/modeler/face-layers-ui.mjs:108"
     ],
     "context": "return panel(t(\"modeler.faceLayers.mouth\"), t(\"modeler.faceLayers.mouthHint\"),"
   },
   "modeler.faceLayers.mouthHint": {
     "locations": [
-      "src/modeler/face-layers-ui.mjs:107",
+      "src/modeler/face-layers-ui.mjs:108",
       "src/modeler/modeler-ui.mjs:459"
     ],
     "context": "return panel(t(\"modeler.faceLayers.mouth\"), t(\"modeler.faceLayers.mouthHint\"),"
@@ -25680,44 +25680,44 @@
   },
   "modeler.faceLayers.none": {
     "locations": [
-      "src/modeler/face-layers-ui.mjs:68"
+      "src/modeler/face-layers-ui.mjs:69"
     ],
     "context": "[el('option', {value: ''}, t(\"modeler.faceLayers.none\")), ...(model.textures ?? []).filter(x => x.id !== model.face?.texture).map(x => el('option', {value: Stri"
   },
   "modeler.faceLayers.pairHint": {
     "locations": [
-      "src/modeler/face-layers-ui.mjs:140"
+      "src/modeler/face-layers-ui.mjs:141"
     ],
     "context": "mate ? action(eyes.pair ? t(\"modeler.faceLayers.unpair\") : t(\"modeler.faceLayers.pairWith\", {name: mate.name}), () => change(f => { if (f.eyes.pair) delete f.ey"
   },
   "modeler.faceLayers.pairWith": {
     "locations": [
-      "src/modeler/face-layers-ui.mjs:140"
+      "src/modeler/face-layers-ui.mjs:141"
     ],
     "context": "mate ? action(eyes.pair ? t(\"modeler.faceLayers.unpair\") : t(\"modeler.faceLayers.pairWith\", {name: mate.name}), () => change(f => { if (f.eyes.pair) delete f.ey"
   },
   "modeler.faceLayers.reach": {
     "locations": [
-      "src/modeler/face-layers-ui.mjs:130",
-      "src/modeler/face-layers-ui.mjs:137"
+      "src/modeler/face-layers-ui.mjs:131",
+      "src/modeler/face-layers-ui.mjs:138"
     ],
     "context": "'aria-label': t(\"modeler.faceLayers.reach\"), title: t(\"modeler.faceLayers.reachHint\"),"
   },
   "modeler.faceLayers.reachHint": {
     "locations": [
-      "src/modeler/face-layers-ui.mjs:130"
+      "src/modeler/face-layers-ui.mjs:131"
     ],
     "context": "'aria-label': t(\"modeler.faceLayers.reach\"), title: t(\"modeler.faceLayers.reachHint\"),"
   },
   "modeler.faceLayers.removeRig": {
     "locations": [
-      "src/modeler/face-layers-ui.mjs:141"
+      "src/modeler/face-layers-ui.mjs:142"
     ],
     "context": "action(t(\"modeler.faceLayers.removeRig\"), () => change(f => { if (f.eyes.bones) { delete f.eyes.bones[side]; if (!Object.keys(f.eyes.bones).length) delete f.eye"
   },
   "modeler.faceLayers.removeState": {
     "locations": [
-      "src/modeler/face-layers-ui.mjs:79"
+      "src/modeler/face-layers-ui.mjs:80"
     ],
     "context": "removable ? el('button', {type: 'button', class: 'modeler-button modeler-quiet modeler-layer-x', title: t(\"modeler.faceLayers.removeState\"), 'aria-label': t(\"mo"
   },
@@ -25729,27 +25729,27 @@
   },
   "modeler.faceLayers.stateHint": {
     "locations": [
-      "src/modeler/face-layers-ui.mjs:75",
-      "src/modeler/face-layers-ui.mjs:116"
+      "src/modeler/face-layers-ui.mjs:76",
+      "src/modeler/face-layers-ui.mjs:117"
     ],
     "context": "const name = el('button', {type: 'button', class: 'modeler-layer-name', title: t(\"modeler.faceLayers.stateHint\"), onclick: () => deps.preview(previewOf(i)),"
   },
   "modeler.faceLayers.stateName": {
     "locations": [
-      "src/modeler/face-layers-ui.mjs:96"
+      "src/modeler/face-layers-ui.mjs:97"
     ],
     "context": "const addState = (key, n) => n <= STATE_LIMIT ? action(t(\"modeler.faceLayers.addState\"), () => change(face => { listOf(face, key).push({name: t(\"modeler.faceLay"
   },
   "modeler.faceLayers.unpair": {
     "locations": [
-      "src/modeler/face-layers-ui.mjs:140"
+      "src/modeler/face-layers-ui.mjs:141"
     ],
     "context": "mate ? action(eyes.pair ? t(\"modeler.faceLayers.unpair\") : t(\"modeler.faceLayers.pairWith\", {name: mate.name}), () => change(f => { if (f.eyes.pair) delete f.ey"
   },
   "modeler.faceLayers.whites": {
     "locations": [
-      "src/modeler/face-layers-ui.mjs:133",
-      "src/modeler/face-layers-ui.mjs:134"
+      "src/modeler/face-layers-ui.mjs:134",
+      "src/modeler/face-layers-ui.mjs:135"
     ],
     "context": "el('div', {class: 'modeler-layer-row'}, [el('span', {class: 'modeler-layer-name', text: t(\"modeler.faceLayers.whites\")}),"
   },
