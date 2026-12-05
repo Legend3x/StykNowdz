@@ -16,7 +16,12 @@
  * stage shows each box's part of the full-size pictures (styk-eval face.rs).
  *
  * Boxes come from what is painted (`paintedBox`, on the pictures' alpha), and
- * are measured again whenever a layer or its picture changes. */
+ * are measured again whenever a layer or its picture changes.
+ *
+ * The iris can also be the tutorial's single pupil: one iris on its own
+ * picture. Measuring tells the two apart (`irisStamp`: most of its paint lies
+ * outside the whites), and a single pupil is drawn, trimmed to what is painted,
+ * at the middle of each eye's whites, `irisSize` of their width. */
 
 export const EYE_BONE = /iris|pupil|sclera|eye ?ball|eye ?whites?/i;
 /** A bone's side from its name (Blender's .L / .R, also _L, -L, " L"). */
@@ -28,6 +33,7 @@ export const LID_STATES = Object.freeze(['Open', 'Half', 'Closed', 'Wink.L', 'Wi
 export const MOUTH_STATES = Object.freeze(['Rest', 'A', 'E', 'O', 'U', 'M', 'Smile', 'Frown']);
 export const EXTRAS = Object.freeze(['blush', 'sweat']);
 export const DEFAULT_REACH = Object.freeze([0.3, 0.3]);
+export const DEFAULT_IRIS_SIZE = 0.5;
 export const STATE_LIMIT = 24;
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -52,6 +58,14 @@ export function readLayerFace(face, ids) {
   const e = face.eyes ?? {}, eyes = {lids: states(e.lids, LID_STATES), reach: [0, 1].map(k => clamp(finite(e.reach?.[k], DEFAULT_REACH[k]), 0, 1)), boxes: {}};
   for (const k of ['whites', 'iris']) { const t = tex(e[k]); if (t !== undefined) eyes[k] = t; }
   for (const side of ['L', 'R']) { const b = readBox(e.boxes?.[side]); if (b) eyes.boxes[side] = b; }
+  eyes.irisSize = clamp(finite(e.irisSize, DEFAULT_IRIS_SIZE), .05, 1.5);
+  // Measured: each eye's whites, and a single pupil's painted part ([x0, y0, x1, y1] of its picture, top down) and shape.
+  const whites = {}; for (const side of ['L', 'R']) { const b = readBox(e.whiteBoxes?.[side]); if (b) whites[side] = b; }
+  if (Object.keys(whites).length) eyes.whiteBoxes = whites;
+  const crop = e.irisCrop;
+  if (e.irisStamp === true && Array.isArray(crop) && crop.length === 4 && crop.every(Number.isFinite) && crop[2] > crop[0] && crop[3] > crop[1] && Number.isFinite(e.irisAspect) && e.irisAspect > 0) {
+    eyes.irisStamp = true; eyes.irisCrop = crop.map(v => clamp(v, 0, 1)); eyes.irisAspect = clamp(e.irisAspect, .01, 100);
+  }
   const bones = {}; for (const side of ['L', 'R']) if (Number.isInteger(e.bones?.[side]) && e.bones[side] > 0) bones[side] = e.bones[side];
   if (Object.keys(bones).length) eyes.bones = bones;
   if (e.pair === true) eyes.pair = true;
@@ -70,7 +84,7 @@ export function readLayerFace(face, ids) {
 }
 
 /** A new, empty layered face on texture `texture` (the face without its eyes). */
-export const newLayerFace = (texture, names = {}) => ({texture, layers: true, eyes: {lids: [], reach: [...DEFAULT_REACH], boxes: {}}, mouth: {states: []}, extras: [], names});
+export const newLayerFace = (texture, names = {}) => ({texture, layers: true, eyes: {lids: [], reach: [...DEFAULT_REACH], irisSize: DEFAULT_IRIS_SIZE, boxes: {}}, mouth: {states: []}, extras: [], names});
 
 /** Every texture a layered face uses, with how many times. */
 export function layerTextureUses(face) {
@@ -137,6 +151,17 @@ export function paintedBox(alpha, width, height, [u0, u1] = [0, 1], threshold = 
   const ua = left / width, ub = (right + 1) / width, va = 1 - (bottom + 1) / height, vb = 1 - top / height;
   return [(ua + ub) / 2, (va + vb) / 2, ub - ua, vb - va];
 }
+/** How much of what is painted in `alpha` lies inside any of `boxes` (0..1; 0 when nothing is painted). */
+export function paintedShare(alpha, width, height, boxes, threshold = 8) {
+  const rects = boxes.filter(Boolean).map(([x, y, w, h]) => [(x - w / 2) * width, (1 - y - h / 2) * height, (x + w / 2) * width, (1 - y + h / 2) * height]);
+  let all = 0, inside = 0;
+  for (let py = 0; py < height; py++) for (let px = 0; px < width; px++) if (alpha[py * width + px] > threshold) {
+    all++;
+    const cx = px + .5, cy = py + .5;
+    if (rects.some(([x0, y0, x1, y1]) => cx >= x0 && cx <= x1 && cy >= y0 && cy <= y1)) inside++;
+  }
+  return all ? inside / all : 0;
+}
 /** The box around two boxes (either may be missing). */
 export function unionBox(a, b) {
   if (!a) return b; if (!b) return a;
@@ -153,9 +178,21 @@ export function measureLayerFace(face, alphaOf, {middle = .5, leftHigh = true} =
   const box = (id, range) => { const a = Number.isInteger(id) ? alphaOf(id) : null; return a ? paintedBox(a.alpha, a.width, a.height, range) : undefined; };
   const sides = {L: leftHigh ? [middle, 1] : [0, middle], R: leftHigh ? [0, middle] : [middle, 1]};
   face.eyes.boxes = {};
+  const whites = {};
   for (const side of ['L', 'R']) {
+    const w = box(face.eyes.whites, sides[side]); if (w) whites[side] = w;
     const b = [face.eyes.whites, ...face.eyes.lids.map(s => s.texture)].reduce((acc, id) => unionBox(acc, box(id, sides[side])), undefined);
     if (b) face.eyes.boxes[side] = b;
+  }
+  if (Object.keys(whites).length) face.eyes.whiteBoxes = whites; else delete face.eyes.whiteBoxes;
+  // A single pupil (the tutorial's) rather than irises painted in place: most of its paint is outside the whites.
+  delete face.eyes.irisStamp; delete face.eyes.irisCrop; delete face.eyes.irisAspect;
+  const iris = Number.isInteger(face.eyes.iris) ? alphaOf(face.eyes.iris) : null, painted = iris && paintedBox(iris.alpha, iris.width, iris.height);
+  if (painted && paintedShare(iris.alpha, iris.width, iris.height, [whites.L, whites.R]) < .5) {
+    const [x, y, w, h] = painted;
+    face.eyes.irisStamp = true;
+    face.eyes.irisCrop = [x - w / 2, 1 - y - h / 2, x + w / 2, 1 - y + h / 2];
+    face.eyes.irisAspect = (w * iris.width) / (h * iris.height);
   }
   const mouth = face.mouth.states.reduce((acc, s) => unionBox(acc, box(s.texture)), undefined);
   if (mouth) face.mouth.box = mouth; else delete face.mouth.box;
@@ -178,13 +215,19 @@ export function layerFeatures(face, srcOf, names = face.names ?? {}, controlOf =
   const src = id => Number.isInteger(id) ? srcOf(id) : undefined;
   const features = [], at = ([x, y, w, h]) => ({x, y, w, h, angle: 0, layer: true});
   const whites = src(face.eyes.whites), iris = src(face.eyes.iris);
+  // A single pupil: at the middle of the eye's whites (or its box), `irisSize` of the whites' width as a share of the box's.
+  const stampOf = (side, b) => {
+    if (!face.eyes.irisStamp) return {size: 1};
+    const w = face.eyes.whiteBoxes?.[side] ?? b;
+    return {size: clamp(face.eyes.irisSize * w[2] / b[2], .05, 1.5), at: [w[0], w[1]], crop: [...face.eyes.irisCrop], aspect: face.eyes.irisAspect};
+  };
   const lids = face.eyes.lids.length ? face.eyes.lids : [{name: LID_STATES[0]}];
   for (const side of ['L', 'R']) {
     const b = face.eyes.boxes[side]; if (!b) continue;
     const id = `eye${side}`;
     features.push({id, kind: 'eye', name: names[id] ?? id, ...at(b),
       states: lids.map(s => ({name: s.name, ...(whites ? {under: whites} : {}), ...(src(s.texture) ? {over: src(s.texture)} : {})})),
-      pupil: {...(iris ? {src: iris} : {}), size: 1, range: [...face.eyes.reach]}});
+      pupil: {...(iris ? {src: iris} : {}), ...stampOf(side, b), range: [...face.eyes.reach]}});
     const driver = eyeDriver(face, side), control = driver !== undefined && controlOf ? controlOf(driver) : null;
     if (control) features[features.length - 1].control = control;
   }

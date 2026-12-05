@@ -251,6 +251,17 @@ pub struct FeatureDrawing {
     /// StykNowdz: an eye's control bone (`control: {bone, parent}`, joint ids): the figure's indices of the bone and of
     /// the bone it hangs from (the head). Where the bone's tip has gone is where the eye looks ([`control_look`]).
     pub control: Option<[usize; 2]>,
+    /// StykNowdz: a layer eye's single pupil (the tutorial's one iris on its own picture), drawn at a texture point.
+    pub stamp: Option<Stamp>,
+}
+
+/// Where a single pupil goes on a layer eye: centred on `at` (a texture point, v up), its picture's painted part `crop`
+/// (`[x0, y0, x1, y1]`, fractions of the picture, top down) of width over height `aspect`, `size` of the box wide.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Stamp {
+    pub at: [f64; 2],
+    pub crop: [f64; 4],
+    pub aspect: f64,
 }
 
 /// How far an eye control bone's tip moves, in its own lengths, for a full look.
@@ -300,6 +311,17 @@ impl FacePlan {
                 Some((picture, num(pupil.get("size"), 0.45).clamp(0.05, 1.5), [num(range.and_then(|r| r.item(0)).as_ref(), 0.28).clamp(0.0, 1.0), num(range.and_then(|r| r.item(1)).as_ref(), 0.2).clamp(0.0, 1.0)]))
             });
             let layer = record.get("layer").and_then(Value::as_bool) == Some(true);
+            let stamp = (layer && f.kind == "eye").then(|| record.get("pupil")).flatten().and_then(|pupil| {
+                let list = |key: &str, n: usize| -> Option<Vec<f64>> {
+                    let items = pupil.get(key)?.as_arr()?;
+                    let out: Vec<f64> = items.iter().filter_map(Value::as_f64).filter(|v| v.is_finite()).collect();
+                    (items.len() == n && out.len() == n).then_some(out)
+                };
+                let (at, crop) = (list("at", 2)?, list("crop", 4)?);
+                let aspect = pupil.get("aspect").and_then(Value::as_f64).filter(|a| a.is_finite() && *a > 0.0)?.clamp(0.01, 100.0);
+                let crop = [crop[0].clamp(0.0, 1.0), crop[1].clamp(0.0, 1.0), crop[2].clamp(0.0, 1.0), crop[3].clamp(0.0, 1.0)];
+                (crop[2] > crop[0] && crop[3] > crop[1]).then_some(Stamp { at: [at[0].clamp(-1.0, 2.0), at[1].clamp(-1.0, 2.0)], crop, aspect })
+            });
             let control = (f.kind == "eye").then(|| record.get("control")).flatten().and_then(|c| {
                 let joint = |key: &str| c.get(key).and_then(Value::as_f64).filter(|n| n.fract() == 0.0 && *n >= 0.0 && *n <= f64::from(u32::MAX)).and_then(|n| index_of(n as u32));
                 Some([joint("bone")? as usize, joint("parent")? as usize])
@@ -314,6 +336,7 @@ impl FacePlan {
                 pupil,
                 layer,
                 control,
+                stamp,
             });
         }
         Some(FacePlan { slot, size, features, drawn })
@@ -400,7 +423,16 @@ pub fn decals(plan: &FacePlan, values: Option<&FaceValues>, aims: &[[f64; 2]]) -
         if f.kind == "eye" {
             if under != NO_IMAGE {
                 out.push(plain(under, 1.0));
-                if let (true, Some((pupil, _, range))) = (layer, drawing.pupil) {
+                if let (true, Some((pupil, size, range)), Some(stamp)) = (layer, drawing.pupil, drawing.stamp) {
+                    // A single pupil: its painted part, `size` of the box wide, centred where the whites are, sliding by
+                    // its look, cut to the whites' part.
+                    let (cx, cy) = ((stamp.at[0] - (at.x - at.w / 2.0)) / at.w * fw, ((1.0 - stamp.at[1]) - (1.0 - at.y - at.h / 2.0)) / at.h * fh);
+                    let (pw, ph) = (size * fw, size * fw / stamp.aspect);
+                    let (left, top) = (cx + look_x * range[0] * fw - pw / 2.0, cy - look_y * range[1] * fh - ph / 2.0);
+                    let [x0, y0, x1, y1] = stamp.crop;
+                    let (cw, ch) = (x1 - x0, y1 - y0);
+                    out.push(Decal { image: pupil, mask: under, opacity: 1.0, box_of, picture: [fw / pw * cw, x0 - left / pw * cw, fh / ph * ch, y0 - top / ph * ch], mask_picture: part });
+                } else if let (true, Some((pupil, _, range))) = (layer, drawing.pupil) {
                     // A pupil layer slides as a whole, by its look across the box, cut to the white's part.
                     let (dx, dy) = (look_x * range[0] * at.w, -look_y * range[1] * at.h);
                     out.push(Decal { image: pupil, mask: under, opacity: 1.0, box_of, picture: [part[0], part[1] - dx, part[2], part[3] - dy], mask_picture: part });
@@ -464,9 +496,9 @@ mod tests {
             Feature { id: "eyeR".into(), kind: "eye".into(), mirror_of: Some("eyeL".into()), states: 0 },
             Feature { id: "blush".into(), kind: "extra".into(), mirror_of: None, states: 1 },
         ];
-        let eye = FeatureDrawing { x: 0.25, y: 0.75, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, 2], [3, 4]], pupil: Some((5, 0.5, [0.25, 0.2])), layer: false, control: None };
-        let right = FeatureDrawing { x: 0.75, y: 0.75, w: 0.2, h: 0.1, angle: 0.0, states: Vec::new(), pupil: None, layer: false, control: None };
-        let blush = FeatureDrawing { x: 0.5, y: 0.5, w: 0.5, h: 0.1, angle: 0.0, states: vec![[NO_IMAGE, 6]], pupil: None, layer: false, control: None };
+        let eye = FeatureDrawing { x: 0.25, y: 0.75, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, 2], [3, 4]], pupil: Some((5, 0.5, [0.25, 0.2])), layer: false, control: None, stamp: None };
+        let right = FeatureDrawing { x: 0.75, y: 0.75, w: 0.2, h: 0.1, angle: 0.0, states: Vec::new(), pupil: None, layer: false, control: None, stamp: None };
+        let blush = FeatureDrawing { x: 0.5, y: 0.5, w: 0.5, h: 0.1, angle: 0.0, states: vec![[NO_IMAGE, 6]], pupil: None, layer: false, control: None, stamp: None };
         FacePlan { slot: 0, size: [100.0, 200.0], features, drawn: vec![eye, right, blush] }
     }
 
@@ -505,7 +537,7 @@ mod tests {
             Feature { id: "eyeR".into(), kind: "eye".into(), mirror_of: None, states: 1 },
         ];
         // The eyes' boxes: the left one over u 0.6..0.8 and v 0.6..0.7 (v up), the right one across the middle.
-        let left = FeatureDrawing { x: 0.7, y: 0.65, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, 2]], pupil: Some((5, 1.0, [0.25, 0.5])), layer: true, control: None };
+        let left = FeatureDrawing { x: 0.7, y: 0.65, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, 2]], pupil: Some((5, 1.0, [0.25, 0.5])), layer: true, control: None, stamp: None };
         let right = FeatureDrawing { x: 0.3, ..left.clone() };
         let plan = FacePlan { slot: 0, size: [100.0, 200.0], features, drawn: vec![left, right] };
         let rest = decals(&plan, None, &[]);
@@ -549,7 +581,7 @@ mod tests {
         near(control_look(&SpatialFrame { stretch: 1.25, ..still }, &still), [0.0, 0.5]);
         // Added to the stored look on the stage, held to -1..1.
         let features = vec![Feature { id: "eyeL".into(), kind: "eye".into(), mirror_of: None, states: 1 }];
-        let eye = FeatureDrawing { x: 0.5, y: 0.5, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, NO_IMAGE]], pupil: Some((5, 1.0, [0.25, 0.5])), layer: true, control: Some([3, 2]) };
+        let eye = FeatureDrawing { x: 0.5, y: 0.5, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, NO_IMAGE]], pupil: Some((5, 1.0, [0.25, 0.5])), layer: true, control: Some([3, 2]), stamp: None };
         let plan = FacePlan { slot: 0, size: [100.0, 100.0], features, drawn: vec![eye] };
         let aimed = decals(&plan, None, &[[0.5, 0.0]]);
         let looked = decals(&plan, Some(&values(&[("eyeL", FaceValue { x: Some(0.5), ..Default::default() })])), &[]);
@@ -557,5 +589,27 @@ mod tests {
         let both = decals(&plan, Some(&values(&[("eyeL", FaceValue { x: Some(0.8), ..Default::default() })])), &[[0.8, 0.0]]);
         let full = decals(&plan, Some(&values(&[("eyeL", FaceValue { x: Some(1.0), ..Default::default() })])), &[]);
         assert_eq!(both[1].picture, full[1].picture, "held to a full look");
+    }
+
+    /// StykNowdz: a single pupil on a layer eye (the tutorial's) is drawn trimmed to its painted part, centred where
+    /// the eye's whites are, sliding by its look and cut to the whites.
+    #[test]
+    fn a_single_pupil_sits_in_the_middle_of_the_whites_and_slides() {
+        let features = vec![Feature { id: "eyeL".into(), kind: "eye".into(), mirror_of: None, states: 1 }];
+        // The box: u 0.6..0.8, v 0.6..0.7 on a 100 × 200 texture (20 × 20 px). The whites' middle: u 0.7, v 0.64. The
+        // pupil's painted part: the middle half of its picture, square; half the box wide (10 px).
+        let stamp = Stamp { at: [0.7, 0.64], crop: [0.25, 0.25, 0.75, 0.75], aspect: 1.0 };
+        let eye = FeatureDrawing { x: 0.7, y: 0.65, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, NO_IMAGE]], pupil: Some((5, 0.5, [0.25, 0.5])), layer: true, control: None, stamp: Some(stamp) };
+        let plan = FacePlan { slot: 0, size: [100.0, 200.0], features, drawn: vec![eye] };
+        let picture = |d: &Decal, m: [f64; 4], uv: [f64; 2]| { let [s, t] = d.at(uv); [s * m[0] + m[1], t * m[2] + m[3]] };
+        let near = |a: [f64; 2], b: [f64; 2]| assert!((a[0] - b[0]).abs() < 1e-9 && (a[1] - b[1]).abs() < 1e-9, "{a:?} != {b:?}");
+        let rest = decals(&plan, None, &[]);
+        // The whites' middle shows the middle of the pupil's painted part; 5 px to the right, its right edge.
+        near(picture(&rest[1], rest[1].picture, [0.7, 0.64]), [0.5, 0.5]);
+        near(picture(&rest[1], rest[1].picture, [0.75, 0.64]), [0.75, 0.5]);
+        assert_eq!(rest[1].mask_picture, rest[0].picture, "cut to the whites where they are");
+        // Looking right moves it a quarter of the box (5 px) right: the whites' middle now shows its left edge.
+        let looking = values(&[("eyeL", FaceValue { x: Some(1.0), ..Default::default() })]);
+        near(picture(&decals(&plan, Some(&looking), &[])[1], decals(&plan, Some(&looking), &[])[1].picture, [0.7, 0.64]), [0.25, 0.5]);
     }
 }

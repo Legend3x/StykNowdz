@@ -107,7 +107,7 @@ with no placing:
 | Piece | Pictures | On the stage |
 | --- | --- | --- |
 | Eye whites | one, both eyes | under the iris, which shows only inside them |
-| Iris | one, both eyes (pupil and highlight painted on it) | slides by the look or the eye's control bone |
+| Iris | one, both eyes (pupil and highlight painted on it), or a single pupil on its own picture | slides by the look or the eye's control bone |
 | Eyelids | one per state, both eyes in each: Open, Half, Closed; Wink.L and Wink.R for winks | the eyes' states; Blink uses Closed |
 | Mouth | one per shape: Rest, A, E, O, U, M, Smile, Frown | the mouth's states |
 | Blush, sweat | one each | faded in by opacity |
@@ -134,6 +134,12 @@ alpha at up to 512 px): each eye's around the whites and every eyelid state on
 its side of the model's middle (`textureMiddle`), so the two irises look on
 their own; the mouth's around every shape; each extra's around its picture.
 They are measured again when a layer, its picture or its resolution changes.
+The iris may also be the tutorial's single pupil, one iris painted anywhere on
+its own picture: when most of its paint lies outside the whites
+(`paintedShare` under a half), it is a single pupil (`irisStamp`), drawn trimmed
+to its painted part (`irisCrop`, `irisAspect`) at the middle of each eye's whites
+(`whiteBoxes`), **Iris size** (`irisSize`, 50% by default) of their width; the
+figure's eye has `pupil.at`, `crop` and `aspect` (`styk-eval face.rs` `Stamp`).
 `layerFeatures` turns the face into the features above (`eyeL`, `eyeR`, `mouth`,
 `blush`, `sweat`, all `layer: true`) for the figure, with the pictures.
 

@@ -135,6 +135,36 @@ test('a face from layers: eye bones by name, textures matched by name, boxes fro
   assert.equal(readLayerFace(face, new Set([2])), null, 'without its face texture there is no face');
 });
 
+test('a single pupil (the tutorial’s) is told from irises painted in place, and sits in the middle of each eye’s whites', () => {
+  // 20 × 10 pictures, the left eye's whites at columns 12..15, rows 3..5; the right's at 4..7.
+  const pic = cells => { const a = new Uint8Array(200); for (const [x, y] of cells) a[y * 20 + x] = 255; return {alpha: a, width: 20, height: 10}; };
+  const area = (x0, x1, y0, y1) => { const out = []; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) out.push([x, y]); return out; };
+  const whites = pic([...area(12, 15, 3, 5), ...area(4, 7, 3, 5)]);
+  const inPlace = pic([[13, 4], [14, 4], [5, 4], [6, 4]]), single = pic(area(8, 11, 6, 9));
+  const face = {...newLayerFace(1), eyes: {...newLayerFace(1).eyes, whites: 2, iris: 3}};
+  const measure = iris => measureLayerFace(structuredClone(face), id => id === 2 ? whites : id === 3 ? iris : null, {middle: .5, leftHigh: true});
+  assert.equal(measure(inPlace).eyes.irisStamp, undefined, 'irises painted inside the whites slide as a layer');
+  const m = measure(single);
+  assert.equal(m.eyes.irisStamp, true, 'a pupil painted away from the whites is a single pupil');
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
+  // Its painted part, a pixel of margin around columns 8..11 and rows 6..9: x 7..12 of 20, y 5..10 of 10.
+  [7 / 20, .5, 13 / 20, 1].forEach((v, k) => near(m.eyes.irisCrop[k], v));
+  near(m.eyes.irisAspect, (6 / 20 * 20) / (5 / 10 * 10));
+  const out = layerFeatures(m, id => `pic${id}`);
+  const left = out.features.find(f => f.id === 'eyeL'), wl = m.eyes.whiteBoxes.L, box = m.eyes.boxes.L;
+  assert.deepEqual(left.pupil.at, [wl[0], wl[1]], 'at the middle of its whites');
+  near(left.pupil.size, m.eyes.irisSize * wl[2] / box[2]);
+  // readFace keeps it on a layer eye; the preview draws the painted part there.
+  const f = readFace({texture: 1, features: [left]});
+  assert.deepEqual(f.features[0].pupil.crop, m.eyes.irisCrop);
+  const log = [];
+  const fake = name => new Proxy({canvas: {name}}, {get: (o, p) => p in o ? o[p] : (...args) => { if (p === 'drawImage') log.push([name, ...args]); }, set: (o, p, v) => { o[p] = v; return true; }});
+  const recipe = faceRecipe({...f, features: f.features.map(x => ({...x, states: [{name: 'Open', under: PNG(1)}], pupil: {...x.pupil, src: PNG(3)}}))}, {src: PNG(20), width: 200, height: 100});
+  composeFace(fake('face'), recipe, new Map([[PNG(1), {src: PNG(1)}], [PNG(3), {src: PNG(3), naturalWidth: 40, naturalHeight: 20}], [PNG(20), {src: PNG(20)}]]), () => fake('scratch'));
+  const drawn = log.find(([c, img]) => c === 'scratch' && img.src === PNG(3));
+  near(drawn[2], 7 / 20 * 40); near(drawn[3], .5 * 20); near(drawn[4], 6 / 20 * 40); near(drawn[5], .5 * 20);
+});
+
 test('eye rig bones: each eye follows its own bone, paired eyes one bone, and the figure names the joints', async () => {
   const {emptyModel, addPart} = await import('../src/modeler/model.mjs');
   const {addTexture} = await import('../src/modeler/uv.mjs');

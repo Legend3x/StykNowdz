@@ -832,6 +832,8 @@ export default Object.freeze({
   "modeler.faceLayers.eyeRigHint": "Make this bone the eye's control: the iris slides inside the eye whites as the bone moves",
   "modeler.faceLayers.whites": "Eye whites",
   "modeler.faceLayers.iris": "Iris",
+  "modeler.faceLayers.irisSize": "Iris size",
+  "modeler.faceLayers.irisSizeHint": "A single pupil sits in the middle of each eye's whites: its width as a share of theirs",
   "modeler.faceLayers.reach": "Reach",
   "modeler.faceLayers.reachHint": "How far the iris can slide, as a share of the eye's size",
   "modeler.faceLayers.pairWith": "Pair with {name}",

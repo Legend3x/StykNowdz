@@ -131,7 +131,12 @@ export function createFaceLayerUI(deps) {
         picker(eyes.whites, t("modeler.faceLayers.whites"), slot(f => f.eyes, 'whites'))]),
       el('div', {class: 'modeler-layer-row'}, [el('span', {class: 'modeler-layer-name', text: t("modeler.faceLayers.iris")}),
         picker(eyes.iris, t("modeler.faceLayers.iris"), slot(f => f.eyes, 'iris'))]),
-    ];
+      // A single pupil (the tutorial's) sits in the middle of each eye's whites, this share of their width.
+      eyes.irisStamp ? el('label', {class: 'modeler-layer-row'}, [el('span', {class: 'modeler-layer-name', text: t("modeler.faceLayers.irisSize")}),
+        el('input', {type: 'number', class: 'modeler-layer-number', min: '5', max: '150', step: '5', value: String(Math.round(eyes.irisSize * 100)),
+          'aria-label': t("modeler.faceLayers.irisSize"), title: t("modeler.faceLayers.irisSizeHint"),
+          onchange: e => { const v = Math.max(5, Math.min(150, Number(e.target.value) || 50)) / 100; change(f => { f.eyes.irisSize = v; }); }}), el('span', {text: '%'})]) : null,
+    ].filter(Boolean);
   }
   function eyelids() {
     const lids = deps.getModel().face.eyes.lids;

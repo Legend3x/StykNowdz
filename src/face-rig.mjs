@@ -55,6 +55,12 @@ export function readFace(face, textureIds = null) {
       if (Number.isInteger(f.control?.bone) && Number.isInteger(f.control?.parent) && f.control.bone >= 0 && f.control.parent >= 0) out.control = {bone: f.control.bone, parent: f.control.parent};
       const pupil = image(f.pupil?.src);
       out.pupil = {...(pupil ? {src: pupil} : {}), size: clamp(num(f.pupil?.size, .45), .05, 1.5), range: [clamp(num(f.pupil?.range?.[0], .28), 0, 1), clamp(num(f.pupil?.range?.[1], .2), 0, 1)]};
+      // StykNowdz: a single pupil on a layer eye, drawn at `at` (a texture point), trimmed to `crop` of its picture.
+      const p = f.pupil, crop = p?.crop;
+      if (f.layer === true && Array.isArray(p?.at) && p.at.length === 2 && p.at.every(Number.isFinite) && Array.isArray(crop) && crop.length === 4 && crop.every(Number.isFinite)
+        && crop[2] > crop[0] && crop[3] > crop[1] && Number.isFinite(p.aspect) && p.aspect > 0) {
+        Object.assign(out.pupil, {at: p.at.map(v => clamp(v, -1, 2)), crop: crop.map(v => clamp(v, 0, 1)), aspect: clamp(p.aspect, .01, 100)});
+      }
     }
     ids.add(f.id); features.push(out);
   }
@@ -116,7 +122,7 @@ export function faceRecipe(face, base, values) {
     const v = featureValue(face, f, values?.[f.id]), d = drawingsOf(face, f), state = d.states[v.s] ?? {};
     const flip = d !== f;
     return {kind: f.kind, x: f.x, y: f.y, w: f.w, h: f.h, angle: f.angle, flip, ...(f.layer ? {layer: true} : {}), under: state.under, over: state.over,
-      pupil: f.kind === 'eye' && d.pupil?.src ? {src: d.pupil.src, size: d.pupil.size, range: d.pupil.range} : null, v};
+      pupil: f.kind === 'eye' && d.pupil?.src ? {src: d.pupil.src, size: d.pupil.size, range: d.pupil.range, ...(d.pupil.at ? {at: d.pupil.at, crop: d.pupil.crop, aspect: d.pupil.aspect} : {})} : null, v};
   });
   // Identity: the drawings in use (by position in the face) and the values, rounded finely enough to look smooth.
   const round = x => Math.round(x * 256);
@@ -188,7 +194,13 @@ function composeLayer(ctx, f, W, H, images, scratch) {
       const w = Math.max(1, Math.ceil(fw)), h = Math.max(1, Math.ceil(fh)), g = scratch(w, h);
       const dx = v.x * f.pupil.range[0] * fw, dy = -v.y * f.pupil.range[1] * fh;
       g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, w, h);
-      g.drawImage(iris, dx - x0, dy - y0, W, H);
+      const p = f.pupil;
+      if (p.at) {
+        // A single pupil: its painted part, `size` of the box wide, centred where the whites are.
+        const pw = p.size * fw, ph = pw / p.aspect, cx = p.at[0] * W - x0 + dx, cy = (1 - p.at[1]) * H - y0 + dy;
+        const [a, b, c, d] = p.crop, iw = iris.naturalWidth ?? iris.width, ih = iris.naturalHeight ?? iris.height;
+        g.drawImage(iris, a * iw, b * ih, (c - a) * iw, (d - b) * ih, cx - pw / 2, cy - ph / 2, pw, ph);
+      } else g.drawImage(iris, dx - x0, dy - y0, W, H);
       g.globalCompositeOperation = 'destination-in'; g.drawImage(mask, -x0, -y0, W, H); g.restore();
       ctx.drawImage(g.canvas, 0, 0, w, h, x0, y0, w, h);
     }
