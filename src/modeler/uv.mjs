@@ -23,7 +23,7 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const length = a => Math.hypot(a[0], a[1], a[2]);
 const normalize = a => { const l = length(a); return l > 1e-12 ? scale(a, 1 / l) : [0, 0, 0]; };
 
-export const TEXTURE_LIMIT = 24;
+export const TEXTURE_LIMIT = 32;
 export const TEXTURE_MAX_SIDE = 4096;
 const DATA_URL = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 

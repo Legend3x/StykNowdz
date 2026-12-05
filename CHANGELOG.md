@@ -15,7 +15,7 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 - Layer parallax is now Distance from camera: set how far a layer is from the stage, from Sky to right in front of the camera, and camera pans move it to match. Existing projects look the same.
 - The camera has a Dolly and a Lens, as in Blender: move it toward the stage and nearer layers rush past while faraway ones barely change. A wider lens makes the same move more dramatic.
 - 3D Nowdz textures can be 1K, 2K or 4K: pick a Resolution in the Texture menu for sharper painted lines up close.
-- 3D Nowdz models can hold 24 textures, and Delete texture in the Texture menu frees one up.
+- 3D Nowdz models can hold 32 textures, and Delete texture in the Texture menu frees one up.
 - Build a face the way 2D eye rigs are made in Blender: paint the eye whites, iris, eyelids, mouth shapes, blush and sweat as textures, then pick them from the face's right-click menu. A single pupil picture works for both eyes, and pictures named Wink.L or Wink.R make winks.
 - Name a bone Iris.L or Pupil.R and right-click it for Eye rig: the bone moves the iris on the stage, and Pair with moves both eyes together.
 - Mark seams in 3D Nowdz so Unwrap cuts sleeves, legs and hair strands open into flat strips, and Follow Active Quads straightens them into neat grids. The UV editor can also align points in a row or column.

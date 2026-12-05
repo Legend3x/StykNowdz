@@ -103,7 +103,7 @@ test('saved models keep valid textures and UVs and drop broken ones', () => {
   assert.deepEqual(readModel(JSON.parse(JSON.stringify(marks))).textures.map(t => t.overlay), [true, undefined]);
   const full = emptyModel(); for (let i = 0; i < TEXTURE_LIMIT; i++) addTexture(full, {src: PNG, width: 1, height: 1});
   assert.deepEqual(full.textures.map(t => t.id), Array.from({length: TEXTURE_LIMIT}, (_, i) => i + 1));
-  assert.throws(() => addTexture(full, {src: PNG, width: 1, height: 1}), /24 textures/);
+  assert.throws(() => addTexture(full, {src: PNG, width: 1, height: 1}), /32 textures/);
   // Delete texture: a slot comes free, and the faces that showed it go back to their colours, their UVs kept.
   const owner = emptyModel(), keep = addTexture(owner, {src: PNG, width: 1, height: 1}), gone = addTexture(owner, {src: PNG, width: 1, height: 1});
   const mesh = M.cloneMesh(cube(1)); mesh.faces.forEach((f, i) => { f.uv = [[0, 0], [1, 0], [1, 1], [0, 1]]; f.t = i < 2 ? gone.id : keep.id; });

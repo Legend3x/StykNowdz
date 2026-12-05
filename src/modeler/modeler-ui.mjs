@@ -102,7 +102,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   const repairedAtStart = [];
   let model = initial ? readModel(initial, {repaired: repairedAtStart}) : emptyModel();
   const S = {facePreview: {}, faceImages: new Map(), faceCanvas: null, faceFeature: undefined, mode: 'object', posing: false, pose: new Map(), skeletonOpen: true, openLines: new Set(), connect: null, second: null, selectMode: 'vert', parts: new Set(), active: model.parts[0]?.id ?? null, verts: new Set(), bones: new Set(), boneEnd: null,
-    depth: createDepthPass(), camera: defaultCamera(), showTextures: true, texImages: new Map(), xray: false, wire: false, grid: true, toonPreview: Boolean(model.toon?.shadows || model.parts.some(q => q.outline?.on)), soft: false, softRadius: .25, softFalloff: 'smooth', showBones: false, weights: true, modal: null, hover: null, polys: [], undo: [], redo: [], cache: new Map(), refImages: new Map()};
+    depth: createDepthPass(), camera: defaultCamera(), showTextures: true, texImages: new Map(), xray: false, wire: false, grid: true, toonPreview: Boolean(model.toon?.shadows || model.parts.some(q => q.outline?.on)), soft: false, softRadius: .25, softFalloff: 'smooth', showBones: false, weights: false, modal: null, hover: null, polys: [], undo: [], redo: [], cache: new Map(), refImages: new Map()};
   const listeners = new AbortController(), signal = listeners.signal;
 
   // ---------- history ----------
@@ -1070,8 +1070,8 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   }
   function setPainting(on) {
     const B = brush(); B.on = on;
-    // The colours are what you paint: they show while painting.
-    if (on) S.weights = true;
+    // The colours are what you paint: they show while painting (`paintingNow`), and otherwise only when asked for
+    // (Show what the selected bone moves), so Bones mode shows the model as it looks, textures and face included.
     renderProps(); renderPaintTools(); setStatus(); draw();
   }
   const paintingNow = () => S.mode === 'bones' && brush().on && ((S.bones.size === 1 || (brush().multi && S.bones.size > 1))

@@ -202,7 +202,8 @@ The panel follows the playhead and closes when its figure goes.
 ## Limits
 
 - One face per model, on one texture.
-- A face from layers needs textures: about 20 of the model's 24 for a whole face.
+- A face from layers needs textures: about 20 of the model's 32 for a whole face,
+  more with brow shapes.
   2K is plenty for these pictures.
 - Drawings are raster images; a feature's box sets their resolution on the
   head (the starter set draws about 256 pixels across the longer side).

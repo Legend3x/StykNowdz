@@ -623,7 +623,7 @@ them back. Figures made by older versions keep theirs in `modelSource`.
 - A face may carry `uv`, one `[u, v]` per corner in the order of `v` (Blender's
   convention: 0..1 across the image, v up), and `t`, the id of one of
   `model.textures` (`{id, name, src, width, height}`, src a PNG, JPEG or WebP data
-  URL; at most 24 textures, 4096 px a side). A face with both is textured; every
+  URL; at most 32 textures, 4096 px a side). A face with both is textured; every
   face keeps its palette colour `c` as well.
 - Edits keep UVs without each tool knowing about them: every atomic edit ends with
   `keepUVs`. A face the edit kept keeps its UVs; a corner whose point the edit
@@ -723,7 +723,7 @@ them back. Figures made by older versions keep theirs in `modelSource`.
 - Faces unwrapped without a texture take the one picked in the UV editor, else
   the one their faces already use, else a new 1024 px texture with each face's
   colour baked in at its UVs (edges grown 1.5 px), so the model looks unchanged
-  until it is painted. A model holds 24 textures (`TEXTURE_LIMIT`, and
+  until it is painted. A model holds 32 textures (`TEXTURE_LIMIT`, and
   `MESH_TEXTURES` on the figure and in the engine), enough for a face built
   from layers (docs/FACE-RIG.md).
 - **UV editor** (the UV button): the shown texture with the UV layout of the
@@ -1183,9 +1183,11 @@ these options existed (`tests/modeler-weight-golden.test.mjs`).
 
 ### Weight colours
 
-With one bone selected in Bones mode (**Show what the selected bone moves**, and
-while painting) every point shows the bone's weight as Blender's Weight Paint
-mode shows it (`src/modeler/weight-display.mjs`):
+With one bone selected in Bones mode, while painting (or with **Show what the
+selected bone moves** ticked; off at first, so Bones mode otherwise shows the
+model as it looks, its textures and face included, for placing bones) every
+point shows the bone's weight as Blender's Weight Paint mode shows it
+(`src/modeler/weight-display.mjs`):
 
 - The weight is blended across each face from its points, and only then turned
   into a colour, pixel by pixel. So halfway between a point at 0 and one at 1 is
