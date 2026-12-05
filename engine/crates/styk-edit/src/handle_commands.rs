@@ -538,6 +538,27 @@ pub(crate) fn camera_push(camera: &Value, report: &Value) -> f64 {
     styk_eval::parallax::push_of(dolly, lens, [side("canvas_width", 640.0), side("canvas_height", 480.0)])
 }
 
+/// StykNowdz: how far `camera`, swung around the stage of `report`, moves the layers, and how much of their depth still
+/// lies along its view (`Swing::travel`, `Swing::depth_share`); `None` for a camera that is not swung.
+pub(crate) fn camera_swing(camera: &Value, report: &Value) -> Option<([f64; 2], f64)> {
+    if camera.get("is_default").is_some_and(Value::truthy) {
+        return None;
+    }
+    let number = |value: Option<&Value>, fallback: f64| value.filter(|v| !v.is_null()).map_or(fallback, |v| v.as_f64().unwrap_or(f64::NAN));
+    let side = |key: &str, fallback: f64| number(report.get(key), fallback).max(0.0) as u32;
+    let camera = styk_eval::doc::Camera {
+        scale: number(camera.get("scale"), 1.0),
+        angle: number(camera.get("angle_rad"), 0.0),
+        is_default: false,
+        lens: number(camera.get(crate::camera_commands::LENS), styk_eval::parallax::DEFAULT_LENS),
+        swing: styk_eval::parallax::swing_angle(camera.get(crate::camera_commands::SWING).and_then(Value::as_f64)),
+        tilt: styk_eval::parallax::swing_angle(camera.get(crate::camera_commands::TILT).and_then(Value::as_f64)),
+        ..styk_eval::doc::Camera::default()
+    };
+    let swing = camera.swung()?;
+    Some((swing.travel(&camera, [side("canvas_width", 640.0), side("canvas_height", 480.0)]), swing.depth_share()))
+}
+
 /// The linear part of `cameraMatrix` for a camera that is not the identity, at workspace zoom
 /// `zoom`: `[a, b, -b, a]` from the inverse camera scale (`inverseCameraScale`, with the push-in of its dolly on the
 /// canvas of `report`) and angle.
@@ -593,6 +614,8 @@ impl Editor {
             is_default: c.get("is_default").is_some_and(Value::truthy), motion_offset: None,
             dolly: num(c, crate::camera_commands::DOLLY).filter(|d| d.is_finite()).unwrap_or(0.0),
             lens: num(c, crate::camera_commands::LENS).filter(|l| l.is_finite() && *l >= styk_eval::parallax::LENS_RANGE.0).unwrap_or(styk_eval::parallax::DEFAULT_LENS),
+            swing: styk_eval::parallax::swing_angle(num(c, crate::camera_commands::SWING)),
+            tilt: styk_eval::parallax::swing_angle(num(c, crate::camera_commands::TILT)),
         });
         let travel = prepared.travel(base, tick);
         if travel == base {
@@ -634,7 +657,7 @@ pub(crate) fn camera_is_identity(camera: Option<Value>) -> bool {
         let epsilon = (magnitude as f32 * 1.25e-6f32) as f64;
         magnitude <= if epsilon != 0.0 { epsilon } else { 6.25e-37f32 as f64 }
     };
-    // A camera moved toward the stage (StykNowdz, Blender's dolly) is a camera too.
+    // A camera moved toward the stage or swung around it (StykNowdz, Blender's camera) is a camera too.
     zero(number("x", 0.0)) && zero(number("y", 0.0)) && number("angle_rad", 0.0).abs() <= 1e-12 && (number("scale", 1.0) - 1.0).abs() <= 1e-4f32 as f64
-        && number(crate::camera_commands::DOLLY, 0.0) == 0.0
+        && [crate::camera_commands::DOLLY, crate::camera_commands::SWING, crate::camera_commands::TILT].into_iter().all(|key| number(key, 0.0) == 0.0)
 }

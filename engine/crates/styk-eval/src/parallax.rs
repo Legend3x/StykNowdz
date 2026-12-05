@@ -83,21 +83,28 @@ pub fn resolve(doc: &Document, frame: &Frame, travel: Option<&Camera>) -> Option
         return None;
     }
     // A default camera counts as none: at the origin, without a baked impulse or a push-in.
-    let (x, y, impulse, push) = match travel {
-        Some(c) if !c.is_default => (c.x, c.y, c.motion_offset.unwrap_or([0.0, 0.0]), c.push(doc.canvas)),
-        _ => (0.0, 0.0, [0.0, 0.0], 1.0),
+    let (x, y, impulse, push, swing) = match travel {
+        Some(c) if !c.is_default => (c.x, c.y, c.motion_offset.unwrap_or([0.0, 0.0]), c.push(doc.canvas), c.swung()),
+        _ => (0.0, 0.0, [0.0, 0.0], 1.0, None),
     };
+    // StykNowdz: a camera swung around the stage moves each layer as a camera travelling sideways would (the stage stays
+    // framed, as its response keeps it where it is), and leaves less of each layer's depth along the view.
+    let [sx, sy] = match (swing, travel) {
+        (Some(swing), Some(c)) => swing.travel(c, doc.canvas),
+        _ => [0.0, 0.0],
+    };
+    let share = swing.map_or(1.0, |s| s.depth_share());
     let offsets: Vec<(&str, [f64; 2])> = layers
         .parallax
         .iter()
-        .map(|(id, p)| (id.as_str(), [(1.0 - p.x) * (x - impulse[0] - p.reference[0]), (1.0 - p.y) * (y - impulse[1] - p.reference[1])]))
+        .map(|(id, p)| (id.as_str(), [(1.0 - p.x) * (x + sx - impulse[0] - p.reference[0]), (1.0 - p.y) * (y + sy - impulse[1] - p.reference[1])]))
         .collect();
     // StykNowdz: the push-in's scale of each layer at a distance (its distance is read from its X response, as the
     // Distance from camera panel shows it), beyond the stage's, which the camera's view takes.
     let scales: Vec<(&str, f64)> = layers
         .parallax
         .iter()
-        .map(|(id, p)| (id.as_str(), push_magnification(p.x, push).map_or(0.0, |m| m / push)))
+        .map(|(id, p)| (id.as_str(), card_magnification(p.x, push, share).map_or(0.0, |m| m / push)))
         .collect();
     let pushed = scales.iter().any(|&(_, k)| k != 1.0);
     if !pushed && offsets.iter().all(|(_, d)| d[0] == 0.0 && d[1] == 0.0) {
@@ -186,6 +193,180 @@ pub fn push_magnification(response: f64, push: f64) -> Option<f64> {
     }
     let left = 1.0 - response * (1.0 - 1.0 / push);
     (left > 1.0 / PUSH_LIMIT).then(|| 1.0 / left)
+}
+
+/// The most the camera swings around the stage, either way, in degrees (`SWING_LIMIT` in src/pivot/background.mjs).
+/// Layers are flat cards: they look best within about 30 degrees.
+pub const SWING_LIMIT: f64 = 45.0;
+
+/// A camera key's `_stykSwing` or `_stykTilt`: 0 when missing or not a number, held to [`SWING_LIMIT`].
+pub fn swing_angle(degrees: Option<f64>) -> f64 {
+    degrees.filter(|d| d.is_finite()).map_or(0.0, |d| d.clamp(-SWING_LIMIT, SWING_LIMIT))
+}
+
+/// StykNowdz, the camera swung around the stage ([`crate::doc::Camera::swing`] and [`crate::doc::Camera::tilt`]): it
+/// circles the point at the centre of its view on the stage, keeping it framed, first to the right by `yaw`, then up by
+/// `pitch` (radians). Layers are flat cards that keep facing the camera: each slides past the stage by its distance
+/// ([`Swing::travel`]) and grows as less of its depth lies along the view ([`card_magnification`]). 3D figures turn
+/// ([`Swing::turn`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Swing {
+    /// `sin` and `cos` of the swing to the right, of the swing up, and of the camera's own rotation.
+    yaw: [f64; 2],
+    pitch: [f64; 2],
+    roll: [f64; 2],
+}
+
+impl Swing {
+    /// The swing of `camera`, `None` when it is not swung.
+    pub fn of(camera: &Camera) -> Option<Swing> {
+        if camera.swing == 0.0 && camera.tilt == 0.0 {
+            return None;
+        }
+        let both = |degrees: f64| {
+            let r = degrees.to_radians();
+            [styk_math::sin(r), styk_math::cos(r)]
+        };
+        Some(Swing { yaw: both(camera.swing), pitch: both(camera.tilt), roll: [styk_math::sin(camera.angle), styk_math::cos(camera.angle)] })
+    }
+
+    /// How much of a layer's depth from the stage still lies along the view: `cos(yaw) × cos(pitch)`.
+    pub fn depth_share(&self) -> f64 {
+        self.yaw[1] * self.pitch[1]
+    }
+
+    /// How far the swing moves the layers, in world units, as a camera travelling that far would (a layer moves by
+    /// `1 - response` of it, as by the camera's own travel; [`resolve`]): the distance the camera stands from the stage
+    /// ([`stage_distance`], in the camera's own `scale`) times `sin(yaw)` to the right and `cos(yaw) × sin(pitch)` up,
+    /// along the camera's own turned axes. Far layers slide the way the camera swings, nearer ones the other way.
+    pub fn travel(&self, camera: &Camera, canvas: [u32; 2]) -> [f64; 2] {
+        let reach = stage_distance(camera.lens, canvas) * camera.scale;
+        let (right, down) = (reach * self.yaw[0], -reach * self.yaw[1] * self.pitch[0]);
+        let [sin, cos] = self.roll;
+        [right * cos - down * sin, right * sin + down * cos]
+    }
+
+    /// A point of a 3D figure (`[x, y, z]` about the figure's root: x right and y down in the world, z toward the
+    /// viewer) turned as the swung camera sees it: into the camera's turned axes, around the vertical by the yaw, over
+    /// the horizontal by the pitch, and back.
+    pub fn turn(&self, [x, y, z]: [f64; 3]) -> [f64; 3] {
+        let [rs, rc] = self.roll;
+        let (u, v) = (x * rc + y * rs, -x * rs + y * rc);
+        let [ys, yc] = self.yaw;
+        let (u, z) = (u * yc - z * ys, u * ys + z * yc);
+        let [ps, pc] = self.pitch;
+        let (v, z) = (v * pc + z * ps, -v * ps + z * pc);
+        [u * rc - v * rs, u * rs + v * rc, z]
+    }
+
+    /// The swing as bits, for what remembers a build made with it.
+    pub fn bits(&self) -> [u64; 6] {
+        [self.yaw[0], self.yaw[1], self.pitch[0], self.pitch[1], self.roll[0], self.roll[1]].map(f64::to_bits)
+    }
+}
+
+/// [`push_magnification`] with only `share` of each layer's depth from the stage along the view ([`Swing::depth_share`]):
+/// a layer at distance `d` (response `1 / d`) is `(d - 1) × share` behind the stage the camera is `1 / push` from, so it
+/// grows by `1 / ((1 - response) × share + response / push)`; the stage by the push, the sky by `1 / share`.
+pub fn card_magnification(response: f64, push: f64, share: f64) -> Option<f64> {
+    if share == 1.0 {
+        return push_magnification(response, push);
+    }
+    let left = (1.0 - response) * share + response / push;
+    (left > 1.0 / PUSH_LIMIT).then(|| 1.0 / left)
+}
+
+/// The swing of the camera a `frame` is seen through, when the scene camera is shown and swung: what 3D figures turn by.
+pub fn swing_at(doc: &Document, frame: &Frame) -> Option<Swing> {
+    let layers = doc.layers.as_deref()?;
+    if !layers.camera_visible {
+        return None;
+    }
+    frame.camera.filter(|c| !c.is_default).and_then(|c| c.swung())
+}
+
+#[cfg(test)]
+mod swing_tests {
+    use super::{card_magnification, push_magnification, stage_distance, swing_angle, Swing, SWING_LIMIT};
+    use crate::doc::Camera;
+
+    fn near(a: f64, b: f64) {
+        assert!((a - b).abs() < 1e-9, "{a} != {b}");
+    }
+
+    fn camera(swing: f64, tilt: f64) -> Camera {
+        Camera { is_default: false, swing, tilt, ..Camera::default() }
+    }
+
+    #[test]
+    fn an_unswung_camera_has_no_swing_and_keys_are_held_to_the_limit() {
+        assert_eq!(camera(0.0, 0.0).swung(), None);
+        assert_eq!(swing_angle(None), 0.0);
+        assert_eq!(swing_angle(Some(f64::NAN)), 0.0);
+        assert_eq!(swing_angle(Some(90.0)), SWING_LIMIT);
+        assert_eq!(swing_angle(Some(-90.0)), -SWING_LIMIT);
+        assert_eq!(swing_angle(Some(12.5)), 12.5);
+    }
+
+    #[test]
+    fn a_swing_slides_layers_as_a_sideways_camera_would_keeping_the_stage_framed() {
+        let canvas = [1920, 1080];
+        let reach = stage_distance(50.0, canvas);
+        let right = Swing::of(&camera(30.0, 0.0)).unwrap();
+        let travel = right.travel(&camera(30.0, 0.0), canvas);
+        near(travel[0], reach * 0.5);
+        near(travel[1], 0.0);
+        // Up over the stage: the layers go up (y is down), far ones with the camera.
+        let up = camera(0.0, 30.0);
+        let travel = up.swung().unwrap().travel(&up, canvas);
+        near(travel[0], 0.0);
+        near(travel[1], -reach * 0.5);
+        // A camera turned a quarter turn swings along its own axes: its right is the world's down.
+        let turned = Camera { angle: std::f64::consts::FRAC_PI_2, ..camera(30.0, 0.0) };
+        let travel = turned.swung().unwrap().travel(&turned, canvas);
+        near(travel[0], 0.0);
+        near(travel[1], reach * 0.5);
+        // Zoomed out twice, the camera stands twice as far in the world.
+        let wide = Camera { scale: 2.0, ..camera(30.0, 0.0) };
+        near(wide.swung().unwrap().travel(&wide, canvas)[0], reach);
+    }
+
+    #[test]
+    fn a_swing_leaves_the_stage_as_it_was_and_grows_the_sky_by_what_it_turns_from_the_view() {
+        let share = Swing::of(&camera(30.0, 20.0)).unwrap().depth_share();
+        near(share, 30f64.to_radians().cos() * 20f64.to_radians().cos());
+        for push in [0.5, 1.0, 2.0] {
+            near(card_magnification(1.0, push, share).unwrap(), push);
+            near(card_magnification(0.0, push, share).unwrap(), 1.0 / share);
+            // Unswung, it is the push-in alone.
+            assert_eq!(card_magnification(0.5, push, 1.0), push_magnification(0.5, push));
+        }
+        // A layer halfway to the stage: (1 - 2) × share + 2 left of it, so it looks smaller than unswung (1).
+        let half = card_magnification(2.0, 1.0, share).unwrap();
+        near(half, 1.0 / (2.0 - share));
+        assert!(half < 1.0);
+    }
+
+    #[test]
+    fn a_swing_to_the_right_turns_a_figure_to_show_its_left_side() {
+        let swing = Swing::of(&camera(30.0, 0.0)).unwrap();
+        // The front of the figure (toward the viewer) moves left; its right side comes toward the viewer.
+        let front = swing.turn([0.0, 0.0, 10.0]);
+        assert!(front[0] < 0.0 && front[2] > 0.0);
+        let right = swing.turn([10.0, 0.0, 0.0]);
+        assert!(right[0] > 0.0 && right[2] > 0.0);
+        near(front[1], 0.0);
+        // Up over the stage, looking down: the front moves down, the top comes toward the viewer.
+        let over = Swing::of(&camera(0.0, 30.0)).unwrap();
+        let front = over.turn([0.0, 0.0, 10.0]);
+        assert!(front[1] > 0.0 && front[2] > 0.0);
+        let top = over.turn([0.0, -10.0, 0.0]);
+        assert!(top[2] > 0.0);
+        near(top[1], -10.0 * 30f64.to_radians().cos());
+        // A turn keeps lengths.
+        let p = Swing::of(&Camera { angle: 0.7, ..camera(20.0, -15.0) }).unwrap().turn([3.0, -4.0, 12.0]);
+        near(p[0] * p[0] + p[1] * p[1] + p[2] * p[2], 169.0);
+    }
 }
 
 #[cfg(test)]

@@ -507,8 +507,9 @@ export async function createStage(canvas, options = {}, load = loadEngine) {
      */
     shownCamera() {
       if (destroyed || lost || !engineShown || typeof stage.edit_camera !== 'function') return null;
-      const [isDefault, x, y, scale, angle, dolly = 0, lens = 50] = stage.edit_camera();
-      return isDefault === undefined ? null : {is_default: isDefault === 1, x, y, scale, angle_rad: angle, ...(dolly !== 0 ? {_stykDolly: dolly} : {}), ...(lens !== 50 ? {_stykLens: lens} : {})};
+      const [isDefault, x, y, scale, angle, dolly = 0, lens = 50, swing = 0, tilt = 0] = stage.edit_camera();
+      return isDefault === undefined ? null : {is_default: isDefault === 1, x, y, scale, angle_rad: angle, ...(dolly !== 0 ? {_stykDolly: dolly} : {}), ...(lens !== 50 ? {_stykLens: lens} : {}),
+        ...(swing !== 0 ? {_stykSwing: swing} : {}), ...(tilt !== 0 ? {_stykTilt: tilt} : {})};
     },
     // Prepared playback frames: a packet is a ticket for a tick the engine has ready.
     hasPreparedFrame(key) {

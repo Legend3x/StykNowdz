@@ -64,7 +64,9 @@ fn camera_features(report: &Value) -> bool {
     let layers = report.path(&["_styk", "layers"]);
     // StykNowdz: Pivot has no dolly, so a camera that moves toward the stage bakes every tick (`baked_camera`), as its
     // push-in eases between keys by the dolly, not by the scale it gives.
-    let dolly = items(report.get("keyframes")).iter().any(|frame| frame.path(&["camera", crate::camera_commands::DOLLY]).and_then(Value::as_f64).is_some_and(|dolly| dolly != 0.0));
+    // A camera swung around the stage bakes too: Pivot's camera only slides and zooms.
+    let blender = [crate::camera_commands::DOLLY, crate::camera_commands::SWING, crate::camera_commands::TILT];
+    let dolly = items(report.get("keyframes")).iter().any(|frame| blender.into_iter().any(|key| frame.path(&["camera", key]).and_then(Value::as_f64).is_some_and(|value| value != 0.0)));
     clips || dolly || layers.is_some_and(|layers| items(layers.get("order")).iter().any(|id| id.as_str().is_some_and(|id| truthy(layers.path(&["byId", id, "parallax", "enabled"])))))
 }
 
@@ -82,6 +84,9 @@ fn baked_camera(camera: Value, report: &Value) -> Value {
     let push = crate::handle_commands::camera_push(&camera, report);
     out.remove(crate::camera_commands::DOLLY);
     out.remove(crate::camera_commands::LENS);
+    // The swing is in the layers' baked places and sizes (`Context::parallax`).
+    out.remove(crate::camera_commands::SWING);
+    out.remove(crate::camera_commands::TILT);
     if push != 1.0 {
         if let Some(scale) = out.get("scale").and_then(Value::as_f64) {
             out.set("scale", Value::Num(scale / push));
@@ -466,6 +471,8 @@ impl Context {
         let at = |key: &str| travel.as_ref().and_then(|camera| camera.get(key)).filter(|v| !v.is_null()).map_or(0.0, |v| v.as_f64().unwrap_or(f64::NAN));
         let impulse = |key: &str| travel.as_ref().and_then(|camera| camera.path(&["_parallaxMotionOffset", key])).filter(|v| !v.is_null()).and_then(Value::as_f64).unwrap_or(0.0);
         let push = travel.as_ref().map_or(1.0, |camera| crate::handle_commands::camera_push(camera, &self.report));
+        // StykNowdz: a swing moves the layers as a sideways camera would and leaves less of their depth along the view.
+        let ([sx, sy], share) = travel.as_ref().and_then(|camera| crate::handle_commands::camera_swing(camera, &self.report)).unwrap_or(([0.0, 0.0], 1.0));
         let half = |key: &str, fallback: f64| number(&self.report, key).unwrap_or(fallback) / 2.0;
         let mut offsets = Vec::new();
         let mut scales = Vec::new();
@@ -474,8 +481,8 @@ impl Context {
             let Some(parallax) = layers.path(&["byId", id, "parallax"]).filter(|p| truthy(p.get("enabled"))) else { continue };
             let reference = |key: &str| parallax.path(&["reference", key]).and_then(Value::as_f64).unwrap_or(f64::NAN);
             let response = |key: &str| parallax.get(key).and_then(Value::as_f64).unwrap_or(f64::NAN);
-            offsets.push((id.to_string(), [(1.0 - response("x")) * (at("x") - impulse("x") - reference("x")), (1.0 - response("y")) * (at("y") - impulse("y") - reference("y"))]));
-            let scale = styk_eval::parallax::push_magnification(response("x"), push).map_or(0.0, |m| m / push);
+            offsets.push((id.to_string(), [(1.0 - response("x")) * (at("x") + sx - impulse("x") - reference("x")), (1.0 - response("y")) * (at("y") + sy - impulse("y") - reference("y"))]));
+            let scale = styk_eval::parallax::card_magnification(response("x"), push, share).map_or(0.0, |m| m / push);
             if scale != 1.0 {
                 scales.push((id.to_string(), scale));
             }

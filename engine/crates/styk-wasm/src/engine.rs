@@ -127,7 +127,7 @@ impl EngineHandle {
         let generation = frame.generation;
         let epoch = frame.epoch;
         let camera = match frame.camera {
-            // StykNowdz, Blender's camera: `_stykDolly` and `_stykLens` as a frame record holds them, each only when not at rest.
+            // StykNowdz, Blender's camera: `_stykDolly`, `_stykLens`, `_stykSwing` and `_stykTilt` as a frame record holds them, each only when not at rest.
             Some(c) => {
                 let mut blender = String::new();
                 if c.dolly != 0.0 {
@@ -135,6 +135,12 @@ impl EngineHandle {
                 }
                 if c.lens != styk_eval::parallax::DEFAULT_LENS {
                     blender.push_str(&format!(",\"_stykLens\":{}", c.lens));
+                }
+                if c.swing != 0.0 {
+                    blender.push_str(&format!(",\"_stykSwing\":{}", c.swing));
+                }
+                if c.tilt != 0.0 {
+                    blender.push_str(&format!(",\"_stykTilt\":{}", c.tilt));
                 }
                 format!("{{\"x\":{},\"y\":{},\"scale\":{},\"angle_rad\":{},\"is_default\":{}{blender}}}", c.x, c.y, c.scale, c.angle, c.is_default)
             }

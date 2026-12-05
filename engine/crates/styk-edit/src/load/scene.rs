@@ -394,6 +394,14 @@ fn check_frame(context: &Context, frame: &Value, total_objects: &mut usize) -> R
         if !missing(lens) && !num(lens).is_some_and(|l| l >= low && l <= high) {
             return fail("errors.editorCamera.cameraLensOutOfRange");
         }
+        // StykNowdz: a swing and tilt around the stage within the limit either way.
+        let limit = styk_eval::parallax::SWING_LIMIT;
+        for key in [crate::camera_commands::SWING, crate::camera_commands::TILT] {
+            let swing = get(camera, key);
+            if !missing(swing) && !num(swing).is_some_and(|s| s >= -limit && s <= limit) {
+                return fail("errors.editorCamera.cameraSwingOutOfRange");
+            }
+        }
     }
     Ok(())
 }

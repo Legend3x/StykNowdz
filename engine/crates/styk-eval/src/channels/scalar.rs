@@ -250,6 +250,8 @@ pub(crate) fn compose(doc: &Document, animation: &Animation, mut frame: Frame, t
                     Property::Rotation => camera.angle = number,
                     Property::Dolly => camera.dolly = number,
                     Property::Lens => camera.lens = number,
+                    Property::Swing => camera.swing = number,
+                    Property::Tilt => camera.tilt = number,
                     _ => {}
                 }
             }

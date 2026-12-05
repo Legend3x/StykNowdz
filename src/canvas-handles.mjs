@@ -102,6 +102,8 @@ export function createCanvasHandles(app) {
       frame.camera?.scale,
       frame.camera?._stykDolly,
       frame.camera?._stykLens,
+      frame.camera?._stykSwing,
+      frame.camera?._stykTilt,
       builderMode?.session?.typeId ?? "none",
       // The primary figure keeps its joints first when the selection is too large for all of theirs.
       editor.selectedUid,

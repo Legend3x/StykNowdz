@@ -589,6 +589,8 @@ fn tween_interval(doc: &Document, seq: &Seq, index: usize, t: f64, exact: bool, 
                 motion_offset,
                 dolly: sampler.value(get(|c| c.dolly), false),
                 lens: sampler.value(get(|c| c.lens), false),
+                swing: sampler.value(get(|c| c.swing), false),
+                tilt: sampler.value(get(|c| c.tilt), false),
             })
         }
         _ => a.frame.camera,

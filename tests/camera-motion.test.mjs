@@ -174,6 +174,43 @@ test('a Pivot export bakes the dolly: the camera\'s scale takes the push-in, and
   // Once the camera has passed a layer, its figures are gone from the shot.
   e.setLayerParallax(layer,{x:2,y:2});near(figure().scale,0);
 });
+test('Swing and Tilt are kept on camera keys: a swung camera keeps the stage framed, and a swing past 45° is refused',()=>{
+  const e=fixture(),undo=e._undo.length,matrix=()=>cameraMatrix({report:e.report,frame:e.evaluatedFrame});
+  const plain=matrix();
+  assert.equal(e.evaluatedFrame.camera?._stykSwing,undefined,'an unswung camera stores no swing');
+  e.setCameraValues({_stykSwing:20,_stykTilt:-10});
+  assert.equal(e.evaluatedFrame.camera._stykSwing,20);assert.equal(e.evaluatedFrame.camera._stykTilt,-10);
+  assert.equal(e.evaluatedFrame.camera.is_default,false,'a camera that has only swung is a camera');
+  matrix().forEach((v,i)=>near(v,plain[i],1e-9));
+  for(const bad of [46,-60])assert.throws(()=>e.setCameraValues({_stykSwing:bad}),/Swing/);
+  assert.throws(()=>e.setCameraValues({_stykTilt:90}),/Swing/);
+  assert.equal(e.evaluatedFrame.camera._stykSwing,20,'a refused value changes nothing');
+  e.undo();assert.equal(e.evaluatedFrame.camera?._stykSwing,undefined);assert.equal(e._undo.length,undo);
+});
+test('camera keys tween the swing',()=>{
+  const e=fixture();e.addCameraMotion('handheld',{duration:40});
+  for(const [tick,swing] of [[0,0],[20,30]]){e.sheetInsertKey(['camera'],tick);e.seek(tick);e.setCameraValues({_stykSwing:swing});}
+  e.sheetSetEasing(['camera'],0,20,{interpolation:'linear'});
+  e.seek(10);near(e.evaluatedFrame.camera._stykSwing,15,1e-6);
+});
+test('a Pivot export bakes the swing: the stage stays, a far layer slides the way the camera swings and a near one the other way',()=>{
+  const e=fixture(),uid=e.selectedUid,layer=e.activeLayerId,stage=Math.max(e.report.canvas_width,e.report.canvas_height)*50/36;
+  const authored=at(e,0).objects.find(o=>o.unique_id===uid),exported=()=>pivotDocument(e.report).keyframes[0],figure=()=>exported().objects.find(o=>o.unique_id===uid);
+  const swing=20*Math.PI/180,share=Math.cos(swing),centre=[e.report.canvas_width/2,e.report.canvas_height/2];
+  e.setCameraValues({_stykSwing:20});
+  const out=exported();
+  assert.equal(out.camera._stykSwing,undefined,'Pivot has no swing: it is baked into the layers');
+  near(out.camera.x??0,0);near(out.camera.scale??1,1);
+  // A figure on the stage stays where it was.
+  near(figure().root_x,authored.root_x);near(figure().scale??1,authored.scale??1);
+  // Twice as far as the stage (response 0.5): it slides right by half the swing's travel, then grows by 1 / (0.5 × cos + 0.5)
+  // about the camera's centre.
+  for(const response of [.5,2]){
+    e.setLayerParallax(layer,{enabled:true,x:response,y:response,reference:{x:0,y:0}});
+    const k=1/((1-response)*share+response),x=authored.root_x+(1-response)*stage*Math.sin(swing);
+    near(figure().root_x,centre[0]+(x-centre[0])*k,1e-3);near(figure().scale,(authored.scale??1)*k,1e-6);
+  }
+});
 refs.test('baking retains camera output and parallax at every output tick and undoes as one action',take=>{
   const e=ownedFixture(take),layer=e.activeLayerId;e.setLayerParallax(layer,{enabled:true,x:.3});e.setCameraValues({x:70});e.addCameraMotion('impact',{duration:12});e.addCameraMotion('wobble',{duration:24});
   const before=e.serialize(),history=e._undo.length,samples=shots(e),exported=stored(e);

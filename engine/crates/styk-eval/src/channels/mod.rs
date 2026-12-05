@@ -74,6 +74,9 @@ pub enum Property {
     /// StykNowdz: the camera's dolly (`_stykDolly`) and lens (`_stykLens`), keyed as Blender's camera is.
     Dolly,
     Lens,
+    /// StykNowdz: the camera swung around the stage (`_stykSwing`) and over it (`_stykTilt`), in degrees.
+    Swing,
+    Tilt,
     Color,
     Opacity,
     OutlineColor,
@@ -103,6 +106,8 @@ impl Property {
             "rotation" => Property::Rotation,
             "dolly" => Property::Dolly,
             "lens" => Property::Lens,
+            "swing" => Property::Swing,
+            "tilt" => Property::Tilt,
             "color" => Property::Color,
             "opacity" => Property::Opacity,
             "outlineColor" => Property::OutlineColor,
@@ -160,7 +165,7 @@ impl Property {
             }
             Target::Segment { .. } => matches!(self, Color | Opacity | Thickness | GradientColor | GradientOpacity | Paint | ZIndex | VfxStack | Vfx { .. }),
             Target::Polygon { .. } => matches!(self, Color | Opacity | ZIndex),
-            Target::Camera => matches!(self, Pose | X | Y | Scale | Rotation | Dolly | Lens),
+            Target::Camera => matches!(self, Pose | X | Y | Scale | Rotation | Dolly | Lens | Swing | Tilt),
             Target::Scene => matches!(self, Pose | BackgroundId | Color | VfxStack | Vfx { .. }),
             Target::Layer { .. } => matches!(self, Pose),
         }

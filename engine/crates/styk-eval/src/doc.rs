@@ -483,11 +483,16 @@ pub struct Camera {
     /// where the stage fills its view ([`crate::parallax::stage_distance`]): a wide lens close to it, so a dolly pushes in
     /// harder; a long lens far, so it pushes in gently. It does not zoom: the camera's `scale` does.
     pub lens: f64,
+    /// `_stykSwing` (StykNowdz, the camera swung around the stage): degrees to the right (negative: to the left), 0 when
+    /// missing. The stage stays framed; layers at a distance slide past it and 3D figures turn ([`crate::parallax::Swing`]).
+    pub swing: f64,
+    /// `_stykTilt` (StykNowdz): degrees the camera is swung up over the stage, looking down (negative: below, looking up).
+    pub tilt: f64,
 }
 
 impl Default for Camera {
     fn default() -> Self {
-        Camera { x: 0.0, y: 0.0, scale: 1.0, angle: 0.0, is_default: true, motion_offset: None, dolly: 0.0, lens: crate::parallax::DEFAULT_LENS }
+        Camera { x: 0.0, y: 0.0, scale: 1.0, angle: 0.0, is_default: true, motion_offset: None, dolly: 0.0, lens: crate::parallax::DEFAULT_LENS, swing: 0.0, tilt: 0.0 }
     }
 }
 
@@ -500,6 +505,10 @@ impl Camera {
     /// would, and the layers at a distance then grow by their own amounts within it.
     pub fn view_scale(&self, canvas: [u32; 2]) -> f64 {
         self.scale / self.push(canvas)
+    }
+    /// The camera's swing around the stage, `None` when it is not swung ([`crate::parallax::Swing::of`]).
+    pub fn swung(&self) -> Option<crate::parallax::Swing> {
+        crate::parallax::Swing::of(self)
     }
 }
 

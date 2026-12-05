@@ -46,7 +46,7 @@ fn skinned(mesh_json: &str, segment_ids: &[f64], frames_json: &str, joints_json:
         (p.len() == 2).then(|| [p[0], p[1]])
     };
     let colors = plan.palette.clone();
-    let geometry = evaluate_mesh(&plan, &|i| frames.get(i).copied(), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors, face: None, squash: None })
+    let geometry = evaluate_mesh(&plan, &|i| frames.get(i).copied(), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors, face: None, squash: None, swing: None })
         .ok_or_else(|| JsError::new("a bone has no frame"))?;
     Ok((plan, geometry))
 }

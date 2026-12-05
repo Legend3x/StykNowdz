@@ -905,6 +905,9 @@ pub struct MeshContext<'a> {
     pub face: Option<&'a crate::face::FaceValues>,
     /// The whole figure's squash and stretch on screen (StykNowdz `_stykSquash`), before perspective.
     pub squash: Option<crate::squash::SquashMap>,
+    /// StykNowdz: the scene camera's swing around the stage, which turns the figure about its root before perspective
+    /// ([`crate::parallax::Swing::turn`]). `None` when the camera is not swung.
+    pub swing: Option<crate::parallax::Swing>,
 }
 
 /// `evaluateSpatialMeshSteps(plan, frames, context)`: skins and projects the
@@ -912,7 +915,7 @@ pub struct MeshContext<'a> {
 /// near plane. `frame(i)` is the spatial frame of segment `i`. `None` when a
 /// bone was not evaluated.
 pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, context: MeshContext<'_>) -> Option<MeshGeometry> {
-    let MeshContext { root, scale, figure_angle, mirror, camera, joint, colors, face, squash } = context;
+    let MeshContext { root, scale, figure_angle, mirror, camera, joint, colors, face, squash, swing } = context;
     let bones: Vec<Bone> = plan.bones.iter().map(|&i| frame(i as usize).map(|f| Bone::of(&f, plan.views))).collect::<Option<_>>()?;
     let (o, bx, by) = (joint(plan.basis[0]), joint(plan.basis[1]), joint(plan.basis[2]));
     let n = plan.vertices;
@@ -957,26 +960,31 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
         } else {
             blended(plan, &bones, v, [px, py, pz])
         };
+        // The point in view space (the figure's turn and mirror, unscaled), turned by the camera's swing.
+        let turned = [point[0] * cs - point[1] * sign * sn, point[0] * sn + point[1] * sign * cs, point[2]];
+        let turned = swing.map_or(turned, |s| s.turn(turned));
         if toon.is_some() {
-            view[v * 3] = point[0] * cs - point[1] * sign * sn;
-            view[v * 3 + 1] = point[0] * sn + point[1] * sign * cs;
-            view[v * 3 + 2] = point[2];
+            view[v * 3] = turned[0];
+            view[v * 3 + 1] = turned[1];
+            view[v * 3 + 2] = turned[2];
         }
         if let Some((normals, _)) = custom.filter(|(_, has)| has[v]) {
             let q = if plan.counts[v] == 1 { bones[plan.slots[v * 4] as usize].q } else { blended_rotation(plan, &bones, v) };
             let [nx, ny, nz] = crate::rig::quat_rotate(q, [normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2]]);
-            custom_view[v * 3] = nx * cs - ny * sign * sn;
-            custom_view[v * 3 + 1] = nx * sn + ny * sign * cs;
-            custom_view[v * 3 + 2] = nz;
+            let normal = [nx * cs - ny * sign * sn, nx * sn + ny * sign * cs, nz];
+            let normal = swing.map_or(normal, |s| s.turn(normal));
+            custom_view[v * 3] = normal[0];
+            custom_view[v * 3 + 1] = normal[1];
+            custom_view[v * 3 + 2] = normal[2];
         }
         let [x, y] = {
-            let flat = [root[0] + (point[0] * cs - point[1] * sign * sn) * scale, root[1] + (point[0] * sn + point[1] * sign * cs) * scale];
+            let flat = [root[0] + turned[0] * scale, root[1] + turned[1] * scale];
             squash.map_or(flat, |q| q.map(flat))
         };
         let (sx, sy, d);
         match &camera {
             Some(camera) => {
-                let rz = point[2] * scale;
+                let rz = turned[2] * scale;
                 let q = camera.divisor(rz);
                 if textured {
                     divisors[v] = q as f32;
@@ -992,7 +1000,7 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
                 sx = x;
                 sy = y;
                 d = match flat {
-                    Some(o) => base + ((root[0] + point[2] * scale * cs - o[0]) * dx + (root[1] + point[2] * scale * sn - o[1]) * dy) / den,
+                    Some(o) => base + ((root[0] + turned[2] * scale * cs - o[0]) * dx + (root[1] + turned[2] * scale * sn - o[1]) * dy) / den,
                     None => base,
                 };
             }
@@ -1489,6 +1497,11 @@ mod tests {
 
     /// A strip bent round the Y axis (three columns at -60, 0 and 60 degrees, two rows), one bone, seen from the front.
     fn bent_strip(toon: Option<ToonPlan>, reversed: bool) -> MeshGeometry {
+        bent_strip_swung(toon, reversed, None)
+    }
+
+    /// [`bent_strip`] seen through a camera swung around the stage.
+    fn bent_strip_swung(toon: Option<ToonPlan>, reversed: bool, swing: Option<crate::parallax::Swing>) -> MeshGeometry {
         let column = |degrees: f64| {
             let a = degrees.to_radians();
             [a.sin() * 10.0, a.cos() * 10.0]
@@ -1522,7 +1535,29 @@ mod tests {
         };
         let identity = frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0);
         let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
-        evaluate_mesh(&plan, &|_| Some(identity), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None }).unwrap()
+        evaluate_mesh(&plan, &|_| Some(identity), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing }).unwrap()
+    }
+
+    #[test]
+    fn a_camera_swung_around_the_stage_turns_a_3d_figure_about_its_root() {
+        let reversed = bent_strip(None, false).materials.is_empty();
+        let swung = |swing: f64, tilt: f64| {
+            let camera = crate::doc::Camera { is_default: false, swing, tilt, ..crate::doc::Camera::default() };
+            bent_strip_swung(None, reversed, camera.swung())
+        };
+        let still = bent_strip(None, reversed);
+        assert_eq!(swung(0.0, 0.0).positions, still.positions, "no swing, no change");
+        // The middle column's bottom point faces the viewer (z = 10). Swung 30° to the right, the camera sees it 5 to the left;
+        // the column at 60° (x = 10 sin 60°) comes round toward the middle.
+        let right = swung(30.0, 0.0);
+        let at = |mesh: &MeshGeometry, v: usize| [mesh.positions[v * 2] as f64, mesh.positions[v * 2 + 1] as f64];
+        assert!((at(&right, 1)[0] + 5.0).abs() < 1e-4, "{:?}", at(&right, 1));
+        assert!(at(&right, 2)[0] < at(&still, 2)[0], "the right side turns toward the middle");
+        assert!((at(&right, 4)[1] - 10.0).abs() < 1e-4, "heights stay as they are");
+        // Swung up over the stage by 30°, looking down: the front point drops by 10 sin 30°, and the strip's height shrinks.
+        let over = swung(0.0, 30.0);
+        assert!((at(&over, 1)[1] - 5.0).abs() < 1e-4, "{:?}", at(&over, 1));
+        assert!((at(&over, 4)[1] - at(&over, 1)[1] - 10.0 * 30f64.to_radians().cos()).abs() < 1e-4);
     }
 
     #[test]

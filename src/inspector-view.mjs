@@ -33,7 +33,7 @@ import {paintCSS} from './paint.mjs';
 import {figurePalette, displayedSegmentPaint, displayedColor, paletteColors} from './figure-colors.mjs';
 import {isStatic} from './pivot/read-view.mjs';
 import {cameraValues} from './pivot/model.mjs';
-import {cameraPush} from './pivot/background.mjs';
+import {cameraPush, SWING_LIMIT} from './pivot/background.mjs';
 import {builderDrawables} from './editor-builder-style.mjs';
 import {segmentBranchIndices} from './pivot/structure.mjs';
 import {isBuilderContext} from './builder-aids.mjs';
@@ -268,6 +268,9 @@ function cameraDescriptor(editor, number) {
       // strongly it pushes in (src/pivot/background.mjs pushOf).
       number(interfaceText("inspectorView.dolly"), 'camera_dolly', c._stykDolly ?? 0, 'px', {description: interfaceText("inspectorView.dollyHint"), descriptionKey: "inspectorView.dollyHint", labelKey: "inspectorView.dolly", labelParams: {}}),
       number(interfaceText("inspectorView.lens"), 'camera_lens', c._stykLens ?? 50, 'mm', {min: 1, max: 5000, description: interfaceText("inspectorView.lensHint"), descriptionKey: "inspectorView.lensHint", labelKey: "inspectorView.lens", labelParams: {}}),
+      // StykNowdz: the camera swung around the stage and over it, keeping the stage framed (styk_eval::parallax::Swing).
+      number(interfaceText("inspectorView.swing"), 'camera_swing', c._stykSwing ?? 0, '°', {min: -SWING_LIMIT, max: SWING_LIMIT, description: interfaceText("inspectorView.swingHint"), descriptionKey: "inspectorView.swingHint", labelKey: "inspectorView.swing", labelParams: {}}),
+      number(interfaceText("inspectorView.tilt"), 'camera_tilt', c._stykTilt ?? 0, '°', {min: -SWING_LIMIT, max: SWING_LIMIT, description: interfaceText("inspectorView.tiltHint"), descriptionKey: "inspectorView.tiltHint", labelKey: "inspectorView.tilt", labelParams: {}}),
     ]}]},
     {id: 'framing', title: interfaceText("inspectorView.framing"), titleKey: "inspectorView.framing", place: 'titled', hidden: motion, rows: [
       {kind: 'actions', label: interfaceText("inspectorView.fit"), labelKey: "inspectorView.fit", items: [{action: 'camera-align-view', icon: 'fit', label: interfaceText("inspectorView.fitView"), labelKey: "inspectorView.fitView", text: true, variant: 'outline', tip: interfaceText("inspectorView.fitCameraToCurrentCanvasView"), tipKey: "inspectorView.fitCameraToCurrentCanvasView"}]},

@@ -575,6 +575,12 @@ impl<'a> Records<'a> {
             if camera.lens != crate::parallax::DEFAULT_LENS {
                 record.set("_stykLens", Value::Num(camera.lens));
             }
+            if camera.swing != 0.0 {
+                record.set("_stykSwing", Value::Num(camera.swing));
+            }
+            if camera.tilt != 0.0 {
+                record.set("_stykTilt", Value::Num(camera.tilt));
+            }
             frame.set("camera", Value::object(record));
         }
         frame.set("background_id", Value::Num(typed.background as f64));

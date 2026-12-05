@@ -15,6 +15,10 @@ const FIELDS: [&str; 4] = ["x", "y", "scale", "angle_rad"];
 /// missing), and `_stykLens`, its focal length in millimetres (50 when missing). Both optional.
 pub(crate) const DOLLY: &str = "_stykDolly";
 pub(crate) const LENS: &str = "_stykLens";
+/// StykNowdz: the camera swung around the stage (`_stykSwing`, degrees to the right) and over it (`_stykTilt`, degrees up),
+/// each 0 when missing and within `styk_eval::parallax::SWING_LIMIT`.
+pub(crate) const SWING: &str = "_stykSwing";
+pub(crate) const TILT: &str = "_stykTilt";
 const FINITE: &str = "errors.editorCamera.mustBeFinite";
 
 /// A frame's camera as edited (`{index, tick, camera}`).
@@ -92,10 +96,16 @@ fn checked(camera: &Value) -> Result<Value, EditError> {
     if camera.get(LENS).filter(|v| !v.is_null()).is_some_and(|l| !l.as_f64().is_some_and(|l| l >= low && l <= high)) {
         return Err(EditError::Invalid("errors.editorCamera.cameraLensOutOfRange".into()));
     }
+    let limit = styk_eval::parallax::SWING_LIMIT;
+    let swung = |key: &str| camera.get(key).filter(|v| !v.is_null());
+    if [SWING, TILT].into_iter().any(|key| swung(key).is_some_and(|s| !s.as_f64().is_some_and(|s| (-limit..=limit).contains(&s)))) {
+        return Err(EditError::Invalid("errors.editorCamera.cameraSwingOutOfRange".into()));
+    }
     let mut out = camera.as_obj().cloned().unwrap_or_default();
-    // A camera that has moved toward the stage is not the default camera; a lens alone changes nothing.
+    // A camera that has moved toward the stage or swung around it is not the default camera; a lens alone changes nothing.
     let default = field(camera, "x") == 0.0 && field(camera, "y") == 0.0 && scale == 1.0 && field(camera, "angle_rad") == 0.0
-        && dolly.and_then(Value::as_f64).is_none_or(|d| d == 0.0);
+        && dolly.and_then(Value::as_f64).is_none_or(|d| d == 0.0)
+        && [SWING, TILT].into_iter().all(|key| swung(key).and_then(Value::as_f64).is_none_or(|s| s == 0.0));
     out.set("is_default", Value::Bool(default));
     Ok(Value::object(out))
 }
@@ -105,7 +115,7 @@ fn checked_patch(patch: &Value) -> Result<Vec<(String, f64)>, EditError> {
     let Some(object) = patch.as_obj() else { return Err(EditError::Invalid("errors.editorCamera.provideCameraPositionValues".into())) };
     let mut out = Vec::new();
     for (key, value) in object.iter() {
-        if !FIELDS.contains(&key.as_ref()) && key.as_ref() != DOLLY && key.as_ref() != LENS {
+        if !FIELDS.contains(&key.as_ref()) && !BLENDER.iter().any(|&(field, _, _)| field == key.as_ref()) {
             return Err(crate::invalid_with("errors.editorCamera.unknownCameraValue", vec![("key", Value::str(key))]));
         }
         let Some(value) = value.as_f64().filter(|v| v.is_finite()) else { return Err(camera_not_finite(key)) };
@@ -114,16 +124,16 @@ fn checked_patch(patch: &Value) -> Result<Vec<(String, f64)>, EditError> {
     Ok(out)
 }
 
-/// The dolly and lens offsets of a delta, each `None` when it names none.
-fn blender_delta(delta: &[(String, f64)]) -> [Option<f64>; 2] {
-    [DOLLY, LENS].map(|key| delta.iter().find(|(k, _)| k == key).map(|(_, v)| *v))
+/// The dolly, lens, swing and tilt offsets of a delta, each `None` when it names none.
+fn blender_delta(delta: &[(String, f64)]) -> [Option<f64>; 4] {
+    BLENDER.map(|(key, _, _)| delta.iter().find(|(k, _)| k == key).map(|(_, v)| *v))
 }
 
-/// `camera` moved by offsets for position and angle, a factor for scale and, when given, offsets for the dolly and lens
-/// (`blender`): the values to set.
-fn moved(camera: &Value, [dx, dy, da, ds]: [f64; 4], blender: [Option<f64>; 2]) -> Vec<(&'static str, f64)> {
+/// `camera` moved by offsets for position and angle, a factor for scale and, when given, offsets for the dolly, lens,
+/// swing and tilt (`blender`): the values to set.
+fn moved(camera: &Value, [dx, dy, da, ds]: [f64; 4], blender: [Option<f64>; 4]) -> Vec<(&'static str, f64)> {
     let mut out = vec![("x", field(camera, "x") + dx), ("y", field(camera, "y") + dy), ("angle_rad", field(camera, "angle_rad") + da), ("scale", field(camera, "scale") * ds)];
-    for ((key, rest), d) in [(DOLLY, 0.0), (LENS, styk_eval::parallax::DEFAULT_LENS)].into_iter().zip(blender) {
+    for ((key, rest, _), d) in BLENDER.into_iter().zip(blender) {
         if let Some(d) = d {
             out.push((key, camera.get(key).and_then(Value::as_f64).unwrap_or(rest) + d));
         }
@@ -140,16 +150,15 @@ fn with(camera: &Value, patch: &[(&str, f64)]) -> Value {
     Value::object(out)
 }
 
-/// StykNowdz: the dolly and lens a camera stores, each with its value at rest and the channel property that keys it.
-const BLENDER: [(&str, f64, &str); 2] = [(DOLLY, 0.0, "dolly"), (LENS, styk_eval::parallax::DEFAULT_LENS, "lens")];
+/// StykNowdz: the dolly, lens, swing and tilt a camera stores, each with its value at rest and the channel property that
+/// keys it.
+const BLENDER: [(&str, f64, &str); 4] = [(DOLLY, 0.0, "dolly"), (LENS, styk_eval::parallax::DEFAULT_LENS, "lens"), (SWING, 0.0, "swing"), (TILT, 0.0, "tilt")];
 
 /// The channel property that keys a camera field.
 fn camera_property(key: &str) -> &str {
     match key {
         "angle_rad" => "rotation",
-        DOLLY => "dolly",
-        LENS => "lens",
-        _ => key,
+        _ => BLENDER.iter().find(|&&(field, _, _)| field == key).map_or(key, |&(_, _, property)| property),
     }
 }
 
@@ -338,8 +347,9 @@ impl Editor {
             for (key, value) in [("x", 0.0), ("y", 0.0), ("scale", 1.0), ("angle_rad", 0.0)] {
                 out.set(key, Value::Num(value));
             }
-            out.remove(DOLLY);
-            out.remove(LENS);
+            for (key, _, _) in BLENDER {
+                out.remove(key);
+            }
             Some(Value::object(out))
         })
     }
@@ -682,9 +692,7 @@ impl Editor {
                 let property = entry.get("property").and_then(Value::as_str).unwrap_or("");
                 let field = match property {
                     "rotation" => "angle_rad",
-                    "dolly" => DOLLY,
-                    "lens" => LENS,
-                    _ => property,
+                    _ => BLENDER.iter().find(|&&(_, _, name)| name == property).map_or(property, |&(field, _, _)| field),
                 };
                 camera.set(field, entry.get("value").cloned().unwrap_or(Value::Null));
             }

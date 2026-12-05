@@ -35,7 +35,7 @@ function reportMonitorError(error, options) {
 export function syncCameraControls(root, frame, {activeKey=null, guides=true, report=null}={}) {
   if(!root)return;
   const c=cameraValues(frame?.camera);
-  const values={camera_x:c.x,camera_y:c.y,camera_scale:c.scale*100,camera_angle:c.angle_rad*180/Math.PI,camera_dolly:c._stykDolly??0,camera_lens:c._stykLens??50};
+  const values={camera_x:c.x,camera_y:c.y,camera_scale:c.scale*100,camera_angle:c.angle_rad*180/Math.PI,camera_dolly:c._stykDolly??0,camera_lens:c._stykLens??50,camera_swing:c._stykSwing??0,camera_tilt:c._stykTilt??0};
   for(const [key,value] of Object.entries(values)) {
     const input=root.querySelector(`[data-property="${key}"]`);
     if(!input || key===activeKey) continue;

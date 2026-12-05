@@ -31,14 +31,19 @@ export function cameraIsIdentity(camera) {
     zero(camera.y) &&
     Math.abs(Number(camera.angle_rad ?? 0)) <= 1e-12 &&
     Math.abs(Number(camera.scale ?? 1) - 1) <= Math.fround(1e-4) &&
-    // A camera moved toward the stage (StykNowdz, Blender's dolly) is a camera too.
-    Number(camera._stykDolly ?? 0) === 0
+    // A camera moved toward the stage or swung around it (StykNowdz, Blender's camera) is a camera too.
+    Number(camera._stykDolly ?? 0) === 0 &&
+    Number(camera._stykSwing ?? 0) === 0 &&
+    Number(camera._stykTilt ?? 0) === 0
   );
 }
 
 /** Blender's camera (StykNowdz camera keys `_stykDolly` and `_stykLens`): a 36 mm sensor, a 50 mm lens, lenses from 1 to
  * 5,000 mm, and a dolly that makes the stage at most ten times bigger or smaller. styk_eval::parallax's constants. */
 export const SENSOR = 36, DEFAULT_LENS = 50, LENS_RANGE = Object.freeze([1, 5000]), PUSH_MAX = 10;
+/** The most the camera swings around the stage (`_stykSwing`) or over it (`_stykTilt`), either way, in degrees
+ * (styk_eval::parallax::SWING_LIMIT). Layers are flat cards: they look best within about 30 degrees. */
+export const SWING_LIMIT = 45;
 /** How far from the stage (`[width, height]`) a camera with a `lens` of that many millimetres stands for the stage to fill
  * its view, as Blender's camera with Sensor Fit Auto: the longer side over the sensor's width, times the lens. */
 export const stageDistance = (lens, [width, height]) => Math.max(width, height) * lens / SENSOR;

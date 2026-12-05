@@ -585,6 +585,8 @@ struct Kept {
     /// Where the figure stood in the scene's table (the items name it).
     table: u32,
     root: [u64; 2],
+    /// StykNowdz: the camera swing the figure's mesh was turned by ([`crate::parallax::Swing::bits`]), all 0 unswung.
+    swing: [u64; 6],
     ik: Option<crate::ik::Solution>,
     built: Arc<Built>,
     /// The build that made it ([`BuildMemory::serial`]).
@@ -592,16 +594,16 @@ struct Kept {
 }
 
 impl Kept {
-    fn new(object: &Arc<Object>, figure: &Arc<Figure>, table: u32, root: [f64; 2], ik: Option<crate::ik::Solution>, built: Arc<Built>) -> Kept {
-        Kept { object: Arc::downgrade(object), figure: Arc::downgrade(figure), table, root: root.map(f64::to_bits), ik, built, serial: 0 }
+    fn new(object: &Arc<Object>, figure: &Arc<Figure>, table: u32, root: [f64; 2], swing: [u64; 6], ik: Option<crate::ik::Solution>, built: Arc<Built>) -> Kept {
+        Kept { object: Arc::downgrade(object), figure: Arc::downgrade(figure), table, root: root.map(f64::to_bits), swing, ik, built, serial: 0 }
     }
 }
 
 /// The build of an object the last build kept, when everything the build reads of it is what it read then: the object
 /// (the same node of the typed frame), its figure, the root it hangs from and the pose inverse kinematics gave it.
-fn reuse(previous: Option<&[Option<Kept>]>, slot: usize, object: &Arc<Object>, figure: &Arc<Figure>, table: u32, root: [f64; 2], ik: Option<&crate::ik::Solution>) -> Option<Arc<Built>> {
+fn reuse(previous: Option<&[Option<Kept>]>, slot: usize, object: &Arc<Object>, figure: &Arc<Figure>, table: u32, root: [f64; 2], swing: [u64; 6], ik: Option<&crate::ik::Solution>) -> Option<Arc<Built>> {
     let kept = previous?.get(slot)?.as_ref()?;
-    (kept.object.as_ptr() == Arc::as_ptr(object) && kept.figure.as_ptr() == Arc::as_ptr(figure) && kept.table == table && kept.root == root.map(f64::to_bits) && kept.ik.as_ref() == ik).then(|| kept.built.clone())
+    (kept.object.as_ptr() == Arc::as_ptr(object) && kept.figure.as_ptr() == Arc::as_ptr(figure) && kept.table == table && kept.root == root.map(f64::to_bits) && kept.swing == swing && kept.ik.as_ref() == ik).then(|| kept.built.clone())
 }
 
 /// Numbers the builds of every memory: an object's build is never taken for another memory's.
@@ -1164,6 +1166,7 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
             colors: fig.mesh_colors.iter().map(|&c| object_rgb(c, obj.color, obj.color_transition.as_deref())).collect(),
             face: obj.face.as_deref(),
             squash,
+            swing: crate::parallax::swing_at(doc, frame),
         };
         if let Some(mut mesh) = crate::spatial::evaluate_mesh(mesh_plan, &|i| frames.get(i).copied().flatten(), context) {
             let mut levels: Vec<f64> = items.iter().map(|it| it.z).collect();
@@ -2001,6 +2004,8 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
         }
         Some(root)
     };
+    // StykNowdz: a swing of the camera turns 3D figures' meshes, so a kept build is one made with the same swing.
+    let swing = crate::parallax::swing_at(doc, frame).map_or([0; 6], |s| s.bits());
     // Builds object `i` over the objects of the levels before its own (`built`), in the buffers of `spare` where it has one.
     let make_with = |i: usize, built: &[Option<Arc<Built>>], figures: &[Arc<Figure>], spare: Option<Built>| -> Option<(usize, Arc<Built>, Option<Kept>)> {
         if cancelled() { return None; }
@@ -2016,7 +2021,7 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
             });
             // What an instance reads of its parent's geometry is not part of what a kept build is checked against.
             let remembered = previous.filter(|_| parent.is_none());
-            if let Some(kept) = reuse(remembered, i, &frame.objects[i], fig, fig_of[i], root, None) {
+            if let Some(kept) = reuse(remembered, i, &frame.objects[i], fig, fig_of[i], root, swing, None) {
                 return Some((i, kept, None));
             }
             let built = if let Some(meshes) = &clip.meshes {
@@ -2026,7 +2031,7 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
             };
             let built = Arc::new(built);
             // Kept whether or not it can be reused, so that the build is numbered: what reads the scene learns the instance changed.
-            return Some((i, built.clone(), previous.map(|_| Kept::new(&frame.objects[i], fig, fig_of[i], root, None, built))));
+            return Some((i, built.clone(), previous.map(|_| Kept::new(&frame.objects[i], fig, fig_of[i], root, swing, None, built))));
         }
         // IK: a pinned object draws its derived pose, from its assembly or solved on its own (`evaluateIKPose`).
         let local;
@@ -2037,11 +2042,11 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
                 local.as_ref()
             }
         };
-        if let Some(kept) = reuse(previous, i, &frame.objects[i], fig, fig_of[i], root, ik) {
+        if let Some(kept) = reuse(previous, i, &frame.objects[i], fig, fig_of[i], root, swing, ik) {
             return Some((i, kept, None));
         }
         let built = Arc::new(build_object(doc, doc.version, frame, i, fig_of[i], fig, root, ik, measure, render_output, cancelled, spare));
-        Some((i, built.clone(), previous.map(|_| Kept::new(&frame.objects[i], fig, fig_of[i], root, ik.cloned(), built))))
+        Some((i, built.clone(), previous.map(|_| Kept::new(&frame.objects[i], fig, fig_of[i], root, swing, ik.cloned(), built))))
     };
     // A frame without joins built for no memory and not in parallel is built and spliced one object at a time, in draw order: each object
     // is built in the buffers the one before it was built in, once its parts are in the scene.

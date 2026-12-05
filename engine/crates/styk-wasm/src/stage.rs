@@ -640,12 +640,12 @@ impl Stage {
     }
 
     /// The camera the edit frame the stage holds was authored with (the frame drawn last): `[is_default, x, y, scale, angle, dolly,
-    /// lens]`, empty when the stage holds no edit frame. What the camera outline is drawn from, without a read of the whole frame.
+    /// lens, swing, tilt]`, empty when the stage holds no edit frame. What the camera outline is drawn from, without a read of the whole frame.
     pub fn edit_camera(&self) -> Vec<f64> {
         let Some(frame) = self.edit.frame() else { return Vec::new() };
         match frame.camera {
-            Some(camera) => vec![if camera.is_default { 1.0 } else { 0.0 }, camera.x, camera.y, camera.scale, camera.angle, camera.dolly, camera.lens],
-            None => vec![1.0, 0.0, 0.0, 1.0, 0.0, 0.0, styk_eval::parallax::DEFAULT_LENS],
+            Some(camera) => vec![if camera.is_default { 1.0 } else { 0.0 }, camera.x, camera.y, camera.scale, camera.angle, camera.dolly, camera.lens, camera.swing, camera.tilt],
+            None => vec![1.0, 0.0, 0.0, 1.0, 0.0, 0.0, styk_eval::parallax::DEFAULT_LENS, 0.0, 0.0],
         }
     }
 

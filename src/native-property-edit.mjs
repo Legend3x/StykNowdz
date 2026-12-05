@@ -8,6 +8,7 @@ import {messageError} from './localized-error.mjs';
  * the session has no command for it. */
 import { objectBounds } from "./renderer-geometry.mjs";
 import { cameraValues } from "./pivot/model.mjs";
+import { SWING_LIMIT } from "./pivot/background.mjs";
 import { animationStyleValue, polygonIdentity, resolveInstanceFigure } from "./animation-style.mjs";
 import { builderStyleProperty, builderOrderTargets, builderOrderValues } from './editor-builder-style.mjs';
 import { branchOpacityPlan } from './editor-branch-style.mjs';
@@ -36,9 +37,12 @@ const cameraKeys = new Set([
   // StykNowdz, Blender's camera: how far it has moved toward the stage (px) and its lens (mm; src/pivot/background.mjs pushOf).
   "camera_dolly",
   "camera_lens",
+  // StykNowdz: the camera swung around the stage and over it (degrees; styk_eval::parallax::Swing).
+  "camera_swing",
+  "camera_tilt",
 ]);
 /** The camera record's field a camera property edits. */
-const cameraFields = {camera_angle: "angle_rad", camera_dolly: "_stykDolly", camera_lens: "_stykLens"};
+const cameraFields = {camera_angle: "angle_rad", camera_dolly: "_stykDolly", camera_lens: "_stykLens", camera_swing: "_stykSwing", camera_tilt: "_stykTilt"};
 const cameraField = key => cameraFields[key] ?? key.slice(7);
 /** Properties whose number is a percentage of a factor, edited as a factor (a drag multiplies them). */
 const cameraFactors = new Set(["camera_scale"]);
@@ -176,6 +180,10 @@ export function getNativePropertyValue(editor, key, { bounds } = {}) {
       ? (c._stykDolly ?? 0)
       : key === "camera_lens"
       ? (c._stykLens ?? 50)
+      : key === "camera_swing"
+      ? (c._stykSwing ?? 0)
+      : key === "camera_tilt"
+      ? (c._stykTilt ?? 0)
       : key === "camera_angle"
         ? ((c.angle_rad ?? 0) * 180) / Math.PI
         : (c[key.slice(7)] ?? 0);
@@ -226,6 +234,8 @@ function validate(key, value) {
   const min =
     key === "camera_lens"
       ? 1
+      : key === "camera_swing" || key === "camera_tilt"
+      ? -SWING_LIMIT
       : key === "figure_z_order"
       ? -1000000
       : key === "duration"
@@ -250,6 +260,8 @@ function validate(key, value) {
   const max =
     key === "camera_lens"
       ? 5000
+      : key === "camera_swing" || key === "camera_tilt"
+      ? SWING_LIMIT
       : key === "figure_z_order"
       ? 1000000
       : key === "fps"

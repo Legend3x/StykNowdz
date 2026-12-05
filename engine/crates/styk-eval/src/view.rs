@@ -13,8 +13,8 @@ pub fn camera_is_identity(camera: Option<&Camera>) -> bool {
         let eps = (m as f32 * 1.25e-6f32) as f64;
         m <= if eps != 0.0 { eps } else { 6.25e-37f32 as f64 }
     };
-    // A push-in (StykNowdz) is a camera too.
-    zero(c.x) && zero(c.y) && c.angle.abs() <= 1e-12 && (c.scale - 1.0).abs() <= 1e-4f32 as f64 && c.dolly == 0.0
+    // A push-in or a swing around the stage (StykNowdz) is a camera too.
+    zero(c.x) && zero(c.y) && c.angle.abs() <= 1e-12 && (c.scale - 1.0).abs() <= 1e-4f32 as f64 && c.dolly == 0.0 && c.swing == 0.0 && c.tilt == 0.0
 }
 
 /// World → workspace pixels for a camera, workspace zoom and pan.

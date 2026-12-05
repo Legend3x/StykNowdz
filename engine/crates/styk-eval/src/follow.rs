@@ -234,6 +234,8 @@ fn moved(base: Option<Camera>, [fx, fy, fz]: [f64; 3]) -> Option<Camera> {
         motion_offset: c.motion_offset,
         dolly: c.dolly,
         lens: c.lens,
+        swing: c.swing,
+        tilt: c.tilt,
     })
 }
 

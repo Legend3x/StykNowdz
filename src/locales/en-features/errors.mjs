@@ -1,5 +1,6 @@
 export default Object.freeze({
   "errors.editorCamera.cameraLensOutOfRange": "Lens must be between 1 and 5,000 mm.",
+  "errors.editorCamera.cameraSwingOutOfRange": "Swing and tilt must be between -45° and 45°.",
   "errors.editorCamera.cameraValueLabel": "Camera {field}",
   "errors.editorCamera.canvasValueLabel": "Canvas {field}",
   "errors.animationChannels.chooseAFigureSegmentLayerCameraOrScene": "Choose a figure, segment, layer, camera, or scene animation target.",
