@@ -109,12 +109,13 @@ with no placing:
 | Eye whites | one, both eyes | under the iris, which shows only inside them |
 | Iris | one, both eyes (pupil and highlight painted on it), or a single pupil on its own picture | slides by the look or the eye's control bone |
 | Eyelids | one per state, both eyes in each: Open, Half, Closed; Wink.L and Wink.R for winks | the eyes' states; Blink uses Closed |
+| Brows | one picture of both (Normal); optional shapes (Angry, Sad, Surprised, Worried) | raise, tilt and bend by their bones |
 | Mouth | one per shape: Rest, A, E, O, U, M, Smile, Frown | the mouth's states |
 | Blush, sweat | one each | faded in by opacity |
 
 Right-click the face part (`facePart`, a part named Face or Head) for
 **Eyelids…** (the eye whites and iris first, then the eyelid states),
-**Mouth…** and **Blush & sweat…**: small panels with a row per
+**Brows…**, **Mouth…** and **Blush & sweat…**: small panels with a row per
 state, its name (click previews it, double-click renames) and the texture it
 shows. The first one opened makes the face: on the texture most of the part's
 faces show, or, with none, the part is laid out for a face (`faceUnwrap`) on a
@@ -142,6 +143,40 @@ to its painted part (`irisCrop`, `irisAspect`) at the middle of each eye's white
 figure's eye has `pupil.at`, `crop` and `aspect` (`styk-eval face.rs` `Stamp`).
 `layerFeatures` turns the face into the features above (`eyeL`, `eyeR`, `mouth`,
 `blush`, `sweat`, all `layer: true`) for the figure, with the pictures.
+
+### Brows
+
+**Brows…** holds the brows picture (its first row, Normal, both brows in one
+picture) and any shapes (a shape is picked on the stage like a mouth's). Each
+side's brow is a `browL` / `browR` feature with `layer: true`, its box around
+every shape on its side, and its points measured on the Normal picture
+(`browPoints`): down the brow's centre line (in each column, halfway between its
+painted top and bottom; columns much thinner than the brow are specks), the end
+nearest the model's middle is the inner end, the farthest the outer end, and the
+point halfway along the line the middle, so an arched brow's middle is on the
+arch. The painted brow is the brow at rest: bones add to it.
+
+Bones by name (`isBrowBoneName`, `browRole`), each made a brow control by
+**Brow rig…** in its right-click menu or all at once by **Place brow bones**
+(Brows… and Brow rig…), which puts them on the points (`facePointAt`: the face
+part's point that shows that texture point), hanging from the Head bone:
+
+- **Brow.L** moves the whole brow: turning it tilts the brow, stretching it
+  (Ctrl-drag its tip) raises it, a full raise a quarter of the brow's length
+  (`BROW_REACH`). On the figure, `control: {bone, parent}`.
+- **BrowIn.L**, **BrowMid.L**, **BrowOut.L** bend the brow at its inner end,
+  middle and outer end: where each one's tip has gone (`control_look`) moves the
+  brow there, up or down and along it, a full bend a quarter of its length. On
+  the figure, `bend: [{at, bone, parent}]` (`at` across the brow's box).
+- **Pair with** (on Brow.L or Brow.R): the right brow follows the left's bones,
+  its tilt and its bends along it mirrored (`pairMirror`), so both pinch toward
+  the nose together.
+
+The engine (`styk-eval/src/face.rs` `aims`, `bent_brow`) draws a bent brow in
+`BROW_SLICES` slices across its box, each moved by the bend there (straight
+between the points, held past the first and last), so neighbouring slices meet.
+The 3D Nowdz preview shows a brow's raise and tilt from the stage's values, not
+its bones' bends.
 
 ### Eye rig
 

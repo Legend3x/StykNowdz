@@ -11,14 +11,14 @@ import {createUVEditor} from './uv-editor.mjs';
 import * as M from './mesh.mjs';
 import {PRIMITIVES, PRIMITIVE_SETTINGS, primitiveDefaults, primitiveSettings, baseCharacter, DEFAULT_PALETTE} from './primitives.mjs';
 import {emptyModel, addPart, evaluatePart, evaluateModel, readModel, SMOOTH_MAX} from './model.mjs';
-import {sideResolver, addBone, boneOrder, deleteBones, symmetrizeBones, humanoidSkeleton, baseCharacterSkeleton, partWeights, sideOf, otherSide, faceSkeleton, setFace, faceOf, FACE_CUTS, pullOf, setPull, STRENGTH_MAX, boneState, isMerged, skinningMethod, groupWeights, completeSkin} from './armature.mjs';
+import {sideResolver, addBone, boneOrder, deleteBones, symmetrizeBones, humanoidSkeleton, baseCharacterSkeleton, partWeights, sideOf, otherSide, faceSkeleton, setFace, faceOf, FACE_CUTS, pullOf, setPull, STRENGTH_MAX, boneState, isMerged, skinningMethod, groupWeights, completeSkin, headBone} from './armature.mjs';
 import {addFolder, folderOf, foldersWithin, partsIn, moveToFolder, nestFolder, ungroupFolder, deleteFolder, dropEmptyFolders, bonesBelow, groupBone, looseBone, mergeBone, unmergeBone,
   originOf, setOrigin, connections, tracedLines, lineOf, otherEnd, swapChoiceOf, hiddenBySwap, showChoice, swapSetProblem, makeSwapSet, plainFolder, choiceKey, choicesOf} from './layers.mjs';
 import {starterFace, stickToFace, faceFrame, facePart} from './face-sets.mjs';
 import {faceUnwrap, uvAtFront, starterLayout} from './face-2d.mjs';
 import {starterArt, artSize} from '../face-starter-art.mjs';
 import {readFace, faceRecipe, composeFace, recipeImages, featureValue, FACE_FEATURES, FACE_STATES} from '../face-rig.mjs';
-import {newLayerFace, fillFromNames, layerFeatures, layerTextureUses, forgetLayerTexture, isEyeBoneName} from './face-layers.mjs';
+import {newLayerFace, fillFromNames, layerFeatures, layerTextureUses, forgetLayerTexture, isEyeBoneName, isBrowBoneName} from './face-layers.mjs';
 import {createFaceLayerUI} from './face-layers-ui.mjs';
 import {exportObj, importObj} from './obj-format.mjs';
 import {exportGlb, importGltf} from './gltf-format.mjs';
@@ -456,6 +456,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       model.face && !model.face.layers && facePartOf() === q ? menuItem(t("modeler.face2d.edit"), () => { S.parts = new Set([q.id]); S.active = q.id; setMode('object'); add2DFace(); }) : null,
       ...(!choice && isFacePart(q) ? [menuLine(),
         menuItem(t("modeler.faceLayers.eyelidsItem"), () => { S.parts = new Set([q.id]); S.active = q.id; faceLayers.openPanel('eyelids', pointAnchor(e)); }, {title: t("modeler.faceLayers.eyelidsHint")}),
+        menuItem(t("modeler.faceLayers.browsItem"), () => { S.parts = new Set([q.id]); S.active = q.id; faceLayers.openPanel('brows', pointAnchor(e)); }, {title: t("modeler.faceLayers.browsHint")}),
         menuItem(t("modeler.faceLayers.mouthItem"), () => { S.parts = new Set([q.id]); S.active = q.id; faceLayers.openPanel('mouth', pointAnchor(e)); }, {title: t("modeler.faceLayers.mouthHint")}),
         menuItem(t("modeler.faceLayers.extrasItem"), () => { S.parts = new Set([q.id]); S.active = q.id; faceLayers.openPanel('extras', pointAnchor(e)); }, {title: t("modeler.faceLayers.extrasHint")}), menuLine()] : []),
       menuItem(t("modeler.renameLayer"), () => rename(q)), menuItem(t("modeler.duplicate"), () => { S.parts = new Set(ids); S.active = q.id; if (S.mode === 'edit') setMode('object'); duplicateParts(); }),
@@ -505,6 +506,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       state === 'grouped' ? menuItem(t("modeler.makeLoose"), () => setBoneStates(ids, 'loose'), {title: t("modeler.makeLooseHint")}) : null,
       state === 'merged' ? menuItem(t("modeler.unmerge"), () => askUnmerge(ids)) : null,
       isEyeBoneName(b.name) ? menuItem(t("modeler.faceLayers.eyeRigItem"), () => faceLayers.openEyeRig(b, pointAnchor(e)), {title: t("modeler.faceLayers.eyeRigHint")}) : null,
+      isBrowBoneName(b.name) ? menuItem(t("modeler.faceLayers.browRigItem"), () => faceLayers.openBrowRig(b, pointAnchor(e)), {title: t("modeler.faceLayers.browRigHint")}) : null,
       menuLine(), menuItem(t("modeler.extrudeBone"), () => { S.bones = new Set([b.id]); if (S.mode !== 'bones') setMode('bones'); extrudeBone(); }, {title: 'E'}),
       menuItem(t("modeler.renameLayer"), () => renameLayer(`[data-bone="${b.id}"]`, b.name, v => { b.name = v; }, 80)),
       b.parent ? menuItem(t("modeler.detachBone"), () => commit(() => { b.parent = 0; S.cache.clear(); })) : null,
@@ -1972,7 +1974,61 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     });
     return ids;
   }
-  const faceLayers = createFaceLayerUI({t, el, getModel: () => model, commitFace: fn => commit(() => { fn(); S.faceCanvas = null; }), popover, closePopover, toast, addPictures,
+  /** Where a texture point (u, v) of the face's texture is on the face part, in model space, or null: on the face whose
+   * UVs hold it, by its corners' weights. */
+  function facePointAt([u, v]) {
+    const p = facePartOf(); if (!p) return null;
+    const m = M.objectMatrix(p), points = p.mesh.verts.map(q => X.transformPoint(m, q));
+    for (const f of p.mesh.faces) {
+      if (f.t !== model.face.texture || !f.uv) continue;
+      for (let k = 1; k + 1 < f.v.length; k++) {
+        const [a, b, c] = [0, k, k + 1].map(i => f.uv[i]), d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+        if (Math.abs(d) < 1e-12) continue;
+        const wa = ((b[1] - c[1]) * (u - c[0]) + (c[0] - b[0]) * (v - c[1])) / d, wb = ((c[1] - a[1]) * (u - c[0]) + (a[0] - c[0]) * (v - c[1])) / d, wc = 1 - wa - wb;
+        if (wa < -1e-6 || wb < -1e-6 || wc < -1e-6) continue;
+        const [pa, pb, pc] = [0, k, k + 1].map(i => points[f.v[i]]);
+        return [0, 1, 2].map(j => pa[j] * wa + pb[j] * wb + pc[j] * wc);
+      }
+    }
+    return null;
+  }
+  /** Place brow bones: on each side with a painted brow, Brow.L at its middle (the whole brow: turn it to tilt, stretch
+   * it to raise), and BrowIn.L, BrowMid.L and BrowOut.L at its inner end, middle and outer end (bend points), all face
+   * bones that pull no skin, Brow.L hanging from the head and the others from it. Bones already there move. One undo
+   * step. */
+  function placeBrowBones() {
+    const face = model.face, points = face?.brows?.points ?? {};
+    const sides = ['L', 'R'].filter(side => points[side]);
+    if (!sides.length) { toast(t("modeler.faceLayers.noBrows")); return; }
+    const head = headBone(model);
+    if (!head) { toast(t("modeler.faceLayers.noHeadBone")); return; }
+    const placed = [];
+    if (S.mode !== 'bones') setMode('bones');
+    commit(() => {
+      const brows = face.brows;
+      for (const side of sides) {
+        const [inner, middle, outer] = points[side].map(facePointAt);
+        if (!inner || !middle || !outer) continue;
+        const length = Math.hypot(...[0, 1, 2].map(k => outer[k] - inner[k])) || .1, ids = ((brows.bones ??= {})[side] ??= {});
+        const place = (role, name, at, size, parent) => {
+          let b = model.bones.find(x => x.id === ids[role]) ?? model.bones.find(x => x.name === name);
+          if (b) Object.assign(b, {head: at.slice(), tail: [at[0], at[1] + size, at[2]], parent});
+          else b = addBone(model, {name, head: at, tail: [at[0], at[1] + size, at[2]], parent});
+          setFace(b, {reach: 0}); ids[role] = b.id;
+          return b;
+        };
+        const whole = place('main', `Brow.${side}`, middle, length * .5, head.id);
+        place('in', `BrowIn.${side}`, inner, length * .25, whole.id);
+        place('mid', `BrowMid.${side}`, middle, length * .25, whole.id);
+        place('out', `BrowOut.${side}`, outer, length * .25, whole.id);
+        placed.push(side);
+      }
+      S.faceCanvas = null;
+    });
+    toast(placed.length ? t("modeler.faceLayers.placedBrows", {sides: placed.join(' + ')}) : t("modeler.faceLayers.noBrowPoints"));
+    refresh();
+  }
+  const faceLayers = createFaceLayerUI({t, el, getModel: () => model, commitFace: fn => commit(() => { fn(); S.faceCanvas = null; }), popover, closePopover, toast, addPictures, placeBrowBones,
     ensureFace: ensureLayerFace, layout: faceLayout, boneById, preview: values => { S.facePreview = values; S.faceCanvas = null; S.showTextures = true; draw(); }});
   /** How many of the face's layers (or its own texture) use texture `id`. */
   const faceTextureUses = id => !model.face ? 0 : (model.face.texture === id ? 1 : 0) + (model.face.layers ? layerTextureUses(model.face).filter(x => x === id).length : 0);

@@ -253,6 +253,79 @@ pub struct FeatureDrawing {
     pub control: Option<[usize; 2]>,
     /// StykNowdz: a layer eye's single pupil (the tutorial's one iris on its own picture), drawn at a texture point.
     pub stamp: Option<Stamp>,
+    /// StykNowdz: a layer brow's bend points (inner, middle, outer), each with its control bone ([`BendPoint`]).
+    pub bend: [Option<BendPoint>; 3],
+    /// StykNowdz: a right brow following the left brow's bones (`pairMirror`): its turn and its bends across mirror,
+    /// so both brows pinch toward the nose together.
+    pub mirror_aim: bool,
+}
+
+/// StykNowdz: one of a brow's bend points: where it is across the brow's box (0..1) and its control bone's joints (the
+/// bone and the bone it hangs from). Where the bone's tip has gone bends the brow there ([`aims`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BendPoint {
+    pub at: f64,
+    pub joints: [usize; 2],
+}
+
+/// StykNowdz: what a feature's control bones add to its pose on the stage ([`aims`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Aim {
+    /// An eye's look (-1..1, across and up).
+    pub look: [f64; 2],
+    /// A brow's raise (-1..1, as a stored raise) and turn (radians, clockwise on screen).
+    pub raise: f64,
+    pub turn: f64,
+    /// A brow's bend at its three points (inner, middle, outer): across and up, -1..1 ([`BROW_REACH`] of its length).
+    pub bend: [[f64; 2]; 3],
+}
+
+/// How far a full raise or bend moves a layer brow, in its lengths (its box's width).
+pub const BROW_REACH: f64 = 0.25;
+/// How many slices a bent brow is drawn in: each follows the bend's curve, so they meet without gaps.
+pub const BROW_SLICES: usize = 16;
+
+/// StykNowdz: how far an eye or brow control bone has turned against the bone it hangs from (radians, clockwise on
+/// screen, as figure space has y down) and how much it has stretched.
+pub fn control_turn(bone: &crate::rig::SpatialFrame, parent: &crate::rig::SpatialFrame) -> (f64, f64) {
+    let conj = |q: [f64; 4]| [-q[0], -q[1], -q[2], q[3]];
+    let turned = crate::rig::quat_rotate(crate::rig::quat_multiply(conj(parent.q), bone.q), bone.axis);
+    let (a, d) = ([bone.axis[0], bone.axis[1]], [turned[0], turned[1]]);
+    let flat = |v: [f64; 2]| v[0].abs() + v[1].abs() < 1e-9;
+    let angle = if flat(a) || flat(d) { 0.0 } else { styk_math::atan2(a[0] * d[1] - a[1] * d[0], a[0] * d[0] + a[1] * d[1]) };
+    let stretch = if bone.stretch.is_finite() && bone.stretch > 0.0 { bone.stretch } else { 1.0 };
+    (if angle.is_finite() { angle } else { 0.0 }, stretch)
+}
+
+/// StykNowdz: what each feature's control bones add on the stage, from the figure's joints (`frame`): an eye looks where
+/// its bone's tip has gone; a brow turns as its bone turns and rises as it stretches, and bends at each bend point where
+/// that point's bone's tip has gone.
+pub fn aims(plan: &FacePlan, frame: &dyn Fn(usize) -> Option<crate::rig::SpatialFrame>) -> Vec<Aim> {
+    let pair = |[bone, parent]: [usize; 2]| Some((frame(bone)?, frame(parent)?));
+    plan.features.iter().zip(&plan.drawn).map(|(f, d)| {
+        let mut aim = Aim::default();
+        if let Some((bone, parent)) = d.control.and_then(pair) {
+            if f.kind == "brow" {
+                let (turn, stretch) = control_turn(&bone, &parent);
+                aim.turn = turn;
+                aim.raise = ((stretch - 1.0) / CONTROL_REACH).clamp(-1.0, 1.0);
+            } else {
+                aim.look = control_look(&bone, &parent);
+            }
+        }
+        for (k, point) in d.bend.iter().enumerate() {
+            if let Some((bone, parent)) = point.and_then(|p| pair(p.joints)) {
+                aim.bend[k] = control_look(&bone, &parent);
+            }
+        }
+        if d.mirror_aim {
+            aim.turn = -aim.turn;
+            for bend in &mut aim.bend {
+                bend[0] = -bend[0];
+            }
+        }
+        aim
+    }).collect()
 }
 
 /// Where a single pupil goes on a layer eye: centred on `at` (a texture point, v up), its picture's painted part `crop`
@@ -323,10 +396,18 @@ impl FacePlan {
                 let crop = [crop[0].clamp(0.0, 1.0), crop[1].clamp(0.0, 1.0), crop[2].clamp(0.0, 1.0), crop[3].clamp(0.0, 1.0)];
                 (crop[2] > crop[0] && crop[3] > crop[1]).then_some(Stamp { at: [at[0].clamp(-1.0, 2.0), at[1].clamp(-1.0, 2.0)], crop, aspect })
             });
-            let control = (f.kind == "eye").then(|| record.get("control")).flatten().and_then(|c| {
+            let joints = |c: &Value| -> Option<[usize; 2]> {
                 let joint = |key: &str| c.get(key).and_then(Value::as_f64).filter(|n| n.fract() == 0.0 && *n >= 0.0 && *n <= f64::from(u32::MAX)).and_then(|n| index_of(n as u32));
                 Some([joint("bone")? as usize, joint("parent")? as usize])
-            });
+            };
+            let control = matches!(f.kind.as_str(), "eye" | "brow").then(|| record.get("control")).flatten().and_then(joints);
+            let mut bend = [None; 3];
+            if layer && f.kind == "brow" {
+                for (k, point) in record.get("bend").and_then(Value::as_arr).unwrap_or(&[]).iter().take(3).enumerate() {
+                    let at = point.get("at").and_then(Value::as_f64).filter(|a| a.is_finite());
+                    bend[k] = at.zip(joints(point)).map(|(at, joints)| BendPoint { at: at.clamp(0.0, 1.0), joints });
+                }
+            }
             drawn.push(FeatureDrawing {
                 x: num(record.get("x"), 0.5).clamp(-1.0, 2.0),
                 y: num(record.get("y"), 0.5).clamp(-1.0, 2.0),
@@ -338,6 +419,8 @@ impl FacePlan {
                 layer,
                 control,
                 stamp,
+                bend,
+                mirror_aim: f.kind == "brow" && record.get("pairMirror").and_then(Value::as_bool) == Some(true),
             });
         }
         Some(FacePlan { slot, size, features, drawn })
@@ -378,16 +461,18 @@ impl Decal {
 
 /// `composeFace`'s drawings for a pose, in drawing order, as decals: for each feature its state's drawings (an eye's
 /// white, its pupil cut to the white, then its lids), placed, turned and flipped as the composer places them; a brow
-/// raised and tilted; an extra at its opacity, and not at all when hidden. `aims` adds to each feature's look (by
-/// feature, StykNowdz: where its control bone points, [`control_look`]); empty for none.
-pub fn decals(plan: &FacePlan, values: Option<&FaceValues>, aims: &[[f64; 2]]) -> Vec<Decal> {
+/// raised and tilted; an extra at its opacity, and not at all when hidden. `aims` adds to each feature's pose (by
+/// feature, StykNowdz: what its control bones do, [`aims`]); empty for none. A layer brow raises by [`BROW_REACH`] of its
+/// length, and a bent one is drawn in [`BROW_SLICES`] slices along its bend.
+pub fn decals(plan: &FacePlan, values: Option<&FaceValues>, aims: &[Aim]) -> Vec<Decal> {
     let [width, height] = plan.size;
     let mut out = Vec::new();
     for (index, f) in plan.features.iter().enumerate() {
         let v = feature_value(&plan.features, f, values.and_then(|values| values.iter().find(|(id, _)| id == &f.id)).map(|(_, v)| v));
         let [s, look_x, look_y, raise, tilt, opacity] = v;
-        let aim = aims.get(index).copied().unwrap_or([0.0; 2]);
-        let (look_x, look_y) = ((look_x + aim[0]).clamp(-1.0, 1.0), (look_y + aim[1]).clamp(-1.0, 1.0));
+        let aim = aims.get(index).copied().unwrap_or_default();
+        let (look_x, look_y) = ((look_x + aim.look[0]).clamp(-1.0, 1.0), (look_y + aim.look[1]).clamp(-1.0, 1.0));
+        let raise = (raise + aim.raise).clamp(-1.0, 1.0);
         if f.kind == "extra" && opacity <= 0.0 {
             continue;
         }
@@ -398,7 +483,7 @@ pub fn decals(plan: &FacePlan, values: Option<&FaceValues>, aims: &[[f64; 2]]) -
         let state = drawing.states.get(s as usize).copied().unwrap_or([NO_IMAGE; 2]);
         let (fw, fh) = (at.w * width, at.h * height);
         let (cos_a, sin_a) = (styk_math::cos(at.angle.to_radians()), styk_math::sin(at.angle.to_radians()));
-        let brow = (f.kind == "brow").then(|| (raise * 0.3 * fh, (tilt * 18.0).to_radians()));
+        let brow = (f.kind == "brow").then(|| (raise * if at.layer { BROW_REACH * fw } else { 0.3 * fh }, (tilt * 18.0).to_radians() + aim.turn));
         // The composer's transform, undone: texture pixels to the box (`translate`, `rotate(-angle)`, a flip, a brow's
         // raise and tilt, then the drawing over -fw/2..fw/2, -fh/2..fh/2).
         let to_box = |u: f64, v: f64| -> [f64; 2] {
@@ -449,11 +534,51 @@ pub fn decals(plan: &FacePlan, values: Option<&FaceValues>, aims: &[[f64; 2]]) -
             if over != NO_IMAGE {
                 out.push(plain(over, 1.0));
             }
+        } else if over != NO_IMAGE && layer && f.kind == "brow" && aim.bend.iter().any(|b| b[0] != 0.0 || b[1] != 0.0) {
+            bent_brow(&mut out, over, box_of, part, &drawing.bend, &aim.bend, fw / fh);
         } else if over != NO_IMAGE {
             out.push(plain(over, if f.kind == "extra" { opacity } else { 1.0 }));
         }
     }
     out
+}
+
+/// A layer brow bent at its points, in [`BROW_SLICES`] slices across its box: each slice is the part of the brow
+/// between two cuts, moved by the bend there (straight between the bend points, held past the first and last), so
+/// neighbouring slices meet. `bend` is each point's bend (across and up, -1..1); `aspect` the box's width over height.
+fn bent_brow(out: &mut Vec<Decal>, image: u32, box_of: [f64; 6], part: [f64; 4], points: &[Option<BendPoint>; 3], bend: &[[f64; 2]; 3], aspect: f64) {
+    // Each point's offset in the box: across in its widths, down in its heights.
+    let mut at: Vec<(f64, f64, f64)> = points.iter().zip(bend).filter_map(|(p, b)| p.map(|p| (p.at, b[0] * BROW_REACH, -b[1] * BROW_REACH * aspect))).collect();
+    if at.is_empty() {
+        return;
+    }
+    at.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let offset = |s: f64| -> (f64, f64) {
+        let (first, last) = (at[0], at[at.len() - 1]);
+        if s <= first.0 {
+            return (first.1, first.2);
+        }
+        if s >= last.0 {
+            return (last.1, last.2);
+        }
+        let k = at.windows(2).position(|w| s >= w[0].0 && s <= w[1].0).unwrap_or(0);
+        let (a, b) = (at[k], at[k + 1]);
+        let r = if b.0 > a.0 { (s - a.0) / (b.0 - a.0) } else { 0.0 };
+        (a.1 + (b.1 - a.1) * r, a.2 + (b.2 - a.2) * r)
+    };
+    let [a, b, c, d, e, f] = box_of;
+    for k in 0..BROW_SLICES {
+        let (s0, s1) = (k as f64 / BROW_SLICES as f64, (k + 1) as f64 / BROW_SLICES as f64);
+        let ((dx0, dy0), (dx1, dy1)) = (offset(s0), offset(s1));
+        // Where the slice is now across the box, and how it slants: its own 0..1 across, the brow's 0..1 down.
+        let (left, width, slant) = (s0 + dx0, (s1 + dx1) - (s0 + dx0), dy1 - dy0);
+        if width < 1e-6 {
+            continue;
+        }
+        let across = [a / width, b / width, (c - left) / width];
+        let slice = [across[0], across[1], across[2], d - slant * across[0], e - slant * across[1], f - dy0 - slant * across[2]];
+        out.push(Decal { image, mask: NO_IMAGE, opacity: 1.0, box_of: slice, picture: [part[0] * (s1 - s0), part[0] * s0 + part[1], part[2], part[3]], mask_picture: WHOLE });
+    }
 }
 
 #[cfg(test)]
@@ -497,9 +622,9 @@ mod tests {
             Feature { id: "eyeR".into(), kind: "eye".into(), mirror_of: Some("eyeL".into()), states: 0 },
             Feature { id: "blush".into(), kind: "extra".into(), mirror_of: None, states: 1 },
         ];
-        let eye = FeatureDrawing { x: 0.25, y: 0.75, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, 2], [3, 4]], pupil: Some((5, 0.5, [0.25, 0.2])), layer: false, control: None, stamp: None };
-        let right = FeatureDrawing { x: 0.75, y: 0.75, w: 0.2, h: 0.1, angle: 0.0, states: Vec::new(), pupil: None, layer: false, control: None, stamp: None };
-        let blush = FeatureDrawing { x: 0.5, y: 0.5, w: 0.5, h: 0.1, angle: 0.0, states: vec![[NO_IMAGE, 6]], pupil: None, layer: false, control: None, stamp: None };
+        let eye = FeatureDrawing { x: 0.25, y: 0.75, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, 2], [3, 4]], pupil: Some((5, 0.5, [0.25, 0.2])), layer: false, control: None, stamp: None, bend: [None; 3] };
+        let right = FeatureDrawing { x: 0.75, y: 0.75, w: 0.2, h: 0.1, angle: 0.0, states: Vec::new(), pupil: None, layer: false, control: None, stamp: None, bend: [None; 3] };
+        let blush = FeatureDrawing { x: 0.5, y: 0.5, w: 0.5, h: 0.1, angle: 0.0, states: vec![[NO_IMAGE, 6]], pupil: None, layer: false, control: None, stamp: None, bend: [None; 3] };
         FacePlan { slot: 0, size: [100.0, 200.0], features, drawn: vec![eye, right, blush] }
     }
 
@@ -538,7 +663,7 @@ mod tests {
             Feature { id: "eyeR".into(), kind: "eye".into(), mirror_of: None, states: 1 },
         ];
         // The eyes' boxes: the left one over u 0.6..0.8 and v 0.6..0.7 (v up), the right one across the middle.
-        let left = FeatureDrawing { x: 0.7, y: 0.65, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, 2]], pupil: Some((5, 1.0, [0.25, 0.5])), layer: true, control: None, stamp: None };
+        let left = FeatureDrawing { x: 0.7, y: 0.65, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, 2]], pupil: Some((5, 1.0, [0.25, 0.5])), layer: true, control: None, stamp: None, bend: [None; 3] };
         let right = FeatureDrawing { x: 0.3, ..left.clone() };
         let plan = FacePlan { slot: 0, size: [100.0, 200.0], features, drawn: vec![left, right] };
         let rest = decals(&plan, None, &[]);
@@ -582,12 +707,12 @@ mod tests {
         near(control_look(&SpatialFrame { stretch: 1.25, ..still }, &still), [0.0, 0.5]);
         // Added to the stored look on the stage, held to -1..1.
         let features = vec![Feature { id: "eyeL".into(), kind: "eye".into(), mirror_of: None, states: 1 }];
-        let eye = FeatureDrawing { x: 0.5, y: 0.5, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, NO_IMAGE]], pupil: Some((5, 1.0, [0.25, 0.5])), layer: true, control: Some([3, 2]), stamp: None };
+        let eye = FeatureDrawing { x: 0.5, y: 0.5, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, NO_IMAGE]], pupil: Some((5, 1.0, [0.25, 0.5])), layer: true, control: Some([3, 2]), stamp: None, bend: [None; 3] };
         let plan = FacePlan { slot: 0, size: [100.0, 100.0], features, drawn: vec![eye] };
-        let aimed = decals(&plan, None, &[[0.5, 0.0]]);
+        let aimed = decals(&plan, None, &[Aim { look: [0.5, 0.0], ..Default::default() }]);
         let looked = decals(&plan, Some(&values(&[("eyeL", FaceValue { x: Some(0.5), ..Default::default() })])), &[]);
         assert_eq!(aimed[1].picture, looked[1].picture, "a control's look is the same as a stored one");
-        let both = decals(&plan, Some(&values(&[("eyeL", FaceValue { x: Some(0.8), ..Default::default() })])), &[[0.8, 0.0]]);
+        let both = decals(&plan, Some(&values(&[("eyeL", FaceValue { x: Some(0.8), ..Default::default() })])), &[Aim { look: [0.8, 0.0], ..Default::default() }]);
         let full = decals(&plan, Some(&values(&[("eyeL", FaceValue { x: Some(1.0), ..Default::default() })])), &[]);
         assert_eq!(both[1].picture, full[1].picture, "held to a full look");
     }
@@ -600,7 +725,7 @@ mod tests {
         // The box: u 0.6..0.8, v 0.6..0.7 on a 100 × 200 texture (20 × 20 px). The whites' middle: u 0.7, v 0.64. The
         // pupil's painted part: the middle half of its picture, square; half the box wide (10 px).
         let stamp = Stamp { at: [0.7, 0.64], crop: [0.25, 0.25, 0.75, 0.75], aspect: 1.0 };
-        let eye = FeatureDrawing { x: 0.7, y: 0.65, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, NO_IMAGE]], pupil: Some((5, 0.5, [0.25, 0.5])), layer: true, control: None, stamp: Some(stamp) };
+        let eye = FeatureDrawing { x: 0.7, y: 0.65, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, NO_IMAGE]], pupil: Some((5, 0.5, [0.25, 0.5])), layer: true, control: None, stamp: Some(stamp), bend: [None; 3] };
         let plan = FacePlan { slot: 0, size: [100.0, 200.0], features, drawn: vec![eye] };
         let picture = |d: &Decal, m: [f64; 4], uv: [f64; 2]| { let [s, t] = d.at(uv); [s * m[0] + m[1], t * m[2] + m[3]] };
         let near = |a: [f64; 2], b: [f64; 2]| assert!((a[0] - b[0]).abs() < 1e-9 && (a[1] - b[1]).abs() < 1e-9, "{a:?} != {b:?}");
@@ -627,5 +752,55 @@ mod tests {
         assert_eq!(plan.drawn[0].pupil.map(|p| p.0), Some(2), "the iris picture");
         let drawn = decals(&plan, None, &[]);
         assert_eq!(drawn.iter().map(|d| (d.image, d.mask)).collect::<Vec<_>>(), vec![(1, NO_IMAGE), (2, 1)], "the whites, then the iris cut to them");
+    }
+
+    /// StykNowdz: a brow's control bone turns it as it turns and raises it as it stretches.
+    #[test]
+    fn a_brow_control_turns_as_it_turns_and_rises_as_it_stretches() {
+        use crate::rig::SpatialFrame;
+        let still = SpatialFrame { q: [0.0, 0.0, 0.0, 1.0], axis: [0.0, -1.0, 0.0], stretch: 1.0, ..Default::default() };
+        let half = (15f64).to_radians();
+        let turned = SpatialFrame { q: [0.0, 0.0, half.sin(), half.cos()], ..still };
+        let (turn, stretch) = control_turn(&turned, &still);
+        assert!((turn - (30f64).to_radians()).abs() < 1e-12 && stretch == 1.0, "{turn} {stretch}");
+        assert_eq!(control_turn(&turned, &turned).0, 0.0, "the head turned with it");
+        // A brow with its bone (joints 1, 0): stretched to 1.25 is half a raise.
+        let features = vec![Feature { id: "browL".into(), kind: "brow".into(), mirror_of: None, states: 1 }];
+        let brow = FeatureDrawing { x: 0.5, y: 0.5, w: 0.4, h: 0.1, states: vec![[NO_IMAGE, 7]], layer: true, control: Some([1, 0]), ..Default::default() };
+        let plan = FacePlan { slot: 0, size: [100.0, 100.0], features, drawn: vec![brow] };
+        let frames = [still, SpatialFrame { stretch: 1.25, ..still }];
+        let aim = aims(&plan, &|i| frames.get(i).copied())[0];
+        assert!((aim.raise - 0.5).abs() < 1e-12 && aim.turn == 0.0, "{aim:?}");
+        // A right brow following the left's bone turns the other way.
+        let tilted = [still, SpatialFrame { q: [0.0, 0.0, half.sin(), half.cos()], ..still }];
+        assert!((aims(&plan, &|i| tilted.get(i).copied())[0].turn - (30f64).to_radians()).abs() < 1e-12);
+        let mirrored = FacePlan { drawn: vec![FeatureDrawing { mirror_aim: true, ..plan.drawn[0].clone() }], ..plan.clone() };
+        assert!((aims(&mirrored, &|i| tilted.get(i).copied())[0].turn + (30f64).to_radians()).abs() < 1e-12);
+    }
+
+    /// StykNowdz: a layer brow bent at its middle point arches there; its ends stay, and the slices meet.
+    #[test]
+    fn a_bent_brow_arches_where_its_middle_point_is_pulled_up() {
+        let features = vec![Feature { id: "browL".into(), kind: "brow".into(), mirror_of: None, states: 1 }];
+        let point = |at: f64| Some(BendPoint { at, joints: [0, 0] });
+        // The box: u 0.3..0.7, v 0.45..0.55 on a 100 × 100 texture (40 × 10 px).
+        let brow = FeatureDrawing { x: 0.5, y: 0.5, w: 0.4, h: 0.1, states: vec![[NO_IMAGE, 7]], layer: true, bend: [point(0.0), point(0.5), point(1.0)], ..Default::default() };
+        let plan = FacePlan { slot: 0, size: [100.0, 100.0], features, drawn: vec![brow] };
+        let picture = |decals: &[Decal], uv: [f64; 2]| decals.iter().find_map(|d| {
+            let [s, t] = d.at(uv);
+            ((0.0..=1.0).contains(&s) && (0.0..=1.0).contains(&t)).then(|| [s * d.picture[0] + d.picture[1], t * d.picture[2] + d.picture[3]])
+        });
+        let near = |a: Option<[f64; 2]>, b: [f64; 2]| { let a = a.expect("shown"); assert!((a[0] - b[0]).abs() < 1e-9 && (a[1] - b[1]).abs() < 1e-9, "{a:?} != {b:?}"); };
+        let rest = decals(&plan, None, &[]);
+        assert_eq!(rest.len(), 1, "unbent, one picture");
+        // The middle point pulled all the way up: a quarter of the brow's length (10 px, a box's height) up there.
+        let arched = decals(&plan, None, &[Aim { bend: [[0.0; 2], [0.0, 1.0], [0.0; 2]], ..Default::default() }]);
+        assert_eq!(arched.len(), BROW_SLICES);
+        near(picture(&arched, [0.5, 0.6]), [0.5, 0.5]);
+        assert!(picture(&arched, [0.5, 0.5]).is_none_or(|p| p[1] > 0.55), "the brow's middle has left its place");
+        near(picture(&arched, [0.3, 0.5]), [0.3, 0.5]);
+        near(picture(&arched, [0.7, 0.5]), [0.7, 0.5]);
+        // Halfway between the inner end and the middle, halfway up.
+        near(picture(&arched, [0.4, 0.55]), [0.4, 0.5]);
     }
 }

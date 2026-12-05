@@ -18,6 +18,12 @@
  * Boxes come from what is painted (`paintedBox`, on the pictures' alpha), and
  * are measured again whenever a layer or its picture changes.
  *
+ * Brows: one picture of both, and optional shapes (Angry, Sad…). Each side's
+ * brow raises, tilts and bends on the stage: a bone named Brow.L moves the whole
+ * brow (turn it to tilt, stretch it to raise), and BrowIn.L, BrowMid.L and
+ * BrowOut.L bend it at its inner end, middle and outer end, found on the
+ * painted brow (`browPoints`); Place brow bones puts them there.
+ *
  * The iris can also be the tutorial's single pupil: one iris on its own
  * picture. Measuring tells the two apart (`irisStamp`: most of its paint lies
  * outside the whites), and a single pupil is drawn, trimmed to what is painted,
@@ -28,10 +34,23 @@ export const EYE_BONE = /iris|pupil|sclera|eye ?ball|eye ?whites?/i;
 export const sideOf = name => { const m = /[._\- ](L|R)$/i.exec(String(name ?? '').trim()); return m ? m[1].toUpperCase() : null; };
 /** Whether a bone's name makes it an eye bone: Iris.L, Pupil.R, Sclera.L, Eyeball.R, EyeWhites.L… */
 export const isEyeBoneName = name => EYE_BONE.test(String(name ?? '')) && sideOf(name) !== null;
+/** Whether a bone's name makes it a brow bone (Brow.L, Eyebrow.R, BrowIn.L…). */
+export const isBrowBoneName = name => /brow/i.test(String(name ?? '')) && sideOf(name) !== null;
+/** A brow bone's part from its name: the whole brow (`main`), or its inner end, middle or outer end (BrowIn.L,
+ * Brow_Middle.R, BrowOuter.L…). */
+export function browRole(name) {
+  const stem = String(name ?? '').trim().replace(/[._\- ](L|R)$/i, '').toLowerCase();
+  if (/(in|inner)$/.test(stem) && !/brow$/.test(stem)) return 'in';
+  if (/(mid|middle)$/.test(stem)) return 'mid';
+  if (/(out|outer)$/.test(stem)) return 'out';
+  return 'main';
+}
 
 export const LID_STATES = Object.freeze(['Open', 'Half', 'Closed', 'Wink.L', 'Wink.R']);
 export const MOUTH_STATES = Object.freeze(['Rest', 'A', 'E', 'O', 'U', 'M', 'Smile', 'Frown']);
 export const EXTRAS = Object.freeze(['blush', 'sweat']);
+export const BROW_SHAPES = Object.freeze(['Angry', 'Sad', 'Surprised', 'Worried']);
+export const BROW_ROLES = Object.freeze(['main', 'in', 'mid', 'out']);
 export const DEFAULT_REACH = Object.freeze([0.3, 0.3]);
 export const DEFAULT_IRIS_SIZE = 0.5;
 export const STATE_LIMIT = 24;
@@ -78,26 +97,36 @@ export function readLayerFace(face, ids) {
     if (t !== undefined) out.texture = t; if (b) out.box = b;
     extras.push(out);
   }
+  const b = face.brows ?? {}, brows = {states: states(b.states, ['Normal', ...BROW_SHAPES]), boxes: {}, points: {}};
+  for (const side of ['L', 'R']) {
+    const box = readBox(b.boxes?.[side]); if (box) brows.boxes[side] = box;
+    const pts = b.points?.[side];
+    if (Array.isArray(pts) && pts.length === 3 && pts.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite))) brows.points[side] = pts.map(p => p.map(v => clamp(v, -1, 2)));
+    const roles = b.bones?.[side], kept = {};
+    for (const role of BROW_ROLES) if (Number.isInteger(roles?.[role]) && roles[role] > 0) kept[role] = roles[role];
+    if (Object.keys(kept).length) (brows.bones ??= {})[side] = kept;
+  }
+  if (b.pair === true) brows.pair = true;
   const names = {};
-  for (const k of ['eyeL', 'eyeR', 'mouth', ...EXTRAS]) if (typeof face.names?.[k] === 'string' && face.names[k].trim()) names[k] = face.names[k].trim().slice(0, 60);
-  return {texture: face.texture, layers: true, eyes, mouth, extras, ...(Object.keys(names).length ? {names} : {})};
+  for (const k of ['eyeL', 'eyeR', 'browL', 'browR', 'mouth', ...EXTRAS]) if (typeof face.names?.[k] === 'string' && face.names[k].trim()) names[k] = face.names[k].trim().slice(0, 60);
+  return {texture: face.texture, layers: true, eyes, brows, mouth, extras, ...(Object.keys(names).length ? {names} : {})};
 }
 
 /** A new, empty layered face on texture `texture` (the face without its eyes). */
-export const newLayerFace = (texture, names = {}) => ({texture, layers: true, eyes: {lids: [], reach: [...DEFAULT_REACH], irisSize: DEFAULT_IRIS_SIZE, boxes: {}}, mouth: {states: []}, extras: [], names});
+export const newLayerFace = (texture, names = {}) => ({texture, layers: true, eyes: {lids: [], reach: [...DEFAULT_REACH], irisSize: DEFAULT_IRIS_SIZE, boxes: {}}, brows: {states: [], boxes: {}, points: {}}, mouth: {states: []}, extras: [], names});
 
 /** Every texture a layered face uses, with how many times. */
 export function layerTextureUses(face) {
   const out = [];
   if (!face?.layers) return out;
-  out.push(face.eyes.whites, face.eyes.iris, ...face.eyes.lids.map(s => s.texture), ...face.mouth.states.map(s => s.texture), ...face.extras.map(x => x.texture));
+  out.push(face.eyes.whites, face.eyes.iris, ...face.eyes.lids.map(s => s.texture), ...(face.brows?.states ?? []).map(s => s.texture), ...face.mouth.states.map(s => s.texture), ...face.extras.map(x => x.texture));
   return out.filter(Number.isInteger);
 }
 /** Forget texture `id` wherever the face uses it (the states stay, empty). */
 export function forgetLayerTexture(face, id) {
   if (!face?.layers) return;
   for (const k of ['whites', 'iris']) if (face.eyes[k] === id) delete face.eyes[k];
-  for (const s of [...face.eyes.lids, ...face.mouth.states, ...face.extras]) if (s.texture === id) delete s.texture;
+  for (const s of [...face.eyes.lids, ...(face.brows?.states ?? []), ...face.mouth.states, ...face.extras]) if (s.texture === id) delete s.texture;
 }
 
 /** The texture of `textures` whose name best fits `wanted` (a state's name), or undefined: the same name first
@@ -125,6 +154,19 @@ export function fillFromNames(face, textures) {
   for (const s of e.lids) if (s.texture === undefined) { const t = pick([s.name], /lid|eye/i); if (t !== undefined) s.texture = t; }
   // Winks no picture was found for are left out of a new list.
   e.lids = e.lids.filter(s => s.texture !== undefined || !/^wink/i.test(s.name));
+  // Brows: Normal from a picture named Brows (or Eyebrows); a shape (Angry, Sad…) only from a brow picture named so.
+  face.brows ??= {states: [], boxes: {}, points: {}};
+  if (!face.brows.states.length) face.brows.states = [{name: 'Normal'}];
+  const normal = face.brows.states[0];
+  if (normal.texture === undefined) { const t = pick(['Brows', 'Brow', 'Eyebrows', 'Eyebrow', 'Brows Normal', 'Normal brows']); if (t !== undefined) normal.texture = t; }
+  for (const shape of BROW_SHAPES) {
+    if (face.brows.states.some(s => s.name.toLowerCase() === shape.toLowerCase() && s.texture !== undefined)) continue;
+    const t = textureNamed(textures.filter(x => /brow/i.test(x.name)), shape, null, taken);
+    if (!t) continue;
+    taken.add(t.id); filled++;
+    const s = face.brows.states.find(x => x.name.toLowerCase() === shape.toLowerCase());
+    if (s) s.texture = t.id; else if (face.brows.states.length < STATE_LIMIT) face.brows.states.push({name: shape, texture: t.id});
+  }
   if (!face.mouth.states.length) face.mouth.states = MOUTH_STATES.map(n => ({name: n}));
   for (const s of face.mouth.states) if (s.texture === undefined) { const t = pick([s.name], /mouth|lip/i); if (t !== undefined) s.texture = t; }
   for (const id of EXTRAS) {
@@ -162,6 +204,32 @@ export function paintedShare(alpha, width, height, boxes, threshold = 8) {
   }
   return all ? inside / all : 0;
 }
+/** A painted brow's inner end, middle and outer end (texture points, v up) within the u range `[u0, u1]`: down the brow's
+ * centre line (in each column, halfway between its painted top and bottom), the end nearest `middle` (the model's
+ * middle, so the nose side), the end farthest from it, and the point halfway along the line. Columns with much less
+ * paint than the brow's thickest are specks and left out. Null when nothing is painted there. */
+export function browPoints(alpha, width, height, [u0, u1], middle = .5, threshold = 8) {
+  const x0 = Math.max(0, Math.floor(u0 * width)), x1 = Math.min(width, Math.ceil(u1 * width)), columns = [];
+  for (let x = x0; x < x1; x++) {
+    let top = -1, bottom = -1, count = 0;
+    for (let y = 0; y < height; y++) if (alpha[y * width + x] > threshold) { if (top < 0) top = y; bottom = y; count++; }
+    if (count) columns.push({x, centre: (top + bottom) / 2, count});
+  }
+  if (!columns.length) return null;
+  // A speck: a column with much less paint than the brow's thickest (a brow's tapered tips stay, as thin as a fifth of it).
+  const thickest = Math.max(...columns.map(c => c.count)), line = columns.filter(c => c.count >= (thickest >= 4 ? Math.max(2, thickest * .2) : 1));
+  const at = c => [(c.x + .5) / width, 1 - (c.centre + .5) / height];
+  const points = line.map(at);
+  const nearFirst = Math.abs(points[0][0] - middle) <= Math.abs(points[points.length - 1][0] - middle);
+  if (!nearFirst) points.reverse();
+  // Halfway along the line, measured along it (in pixels, so an arch's middle is on the arch).
+  const length = [0];
+  for (let i = 1; i < points.length; i++) length.push(length[i - 1] + Math.hypot((points[i][0] - points[i - 1][0]) * width, (points[i][1] - points[i - 1][1]) * height));
+  const half = length[length.length - 1] / 2;
+  let k = length.findIndex(l => l >= half); if (k < 0) k = points.length - 1;
+  const mid = k === 0 ? points[0] : (() => { const r = (half - length[k - 1]) / ((length[k] - length[k - 1]) || 1); return [0, 1].map(j => points[k - 1][j] + (points[k][j] - points[k - 1][j]) * r); })();
+  return [points[0], mid, points[points.length - 1]];
+}
 /** The box around two boxes (either may be missing). */
 export function unionBox(a, b) {
   if (!a) return b; if (!b) return a;
@@ -193,6 +261,16 @@ export function measureLayerFace(face, alphaOf, {middle = .5, leftHigh = true} =
     face.eyes.irisStamp = true;
     face.eyes.irisCrop = [x - w / 2, 1 - y - h / 2, x + w / 2, 1 - y + h / 2];
     face.eyes.irisAspect = (w * iris.width) / (h * iris.height);
+  }
+  // Brows: each side's box around every shape there, and its three points on the first (Normal) picture.
+  face.brows ??= {states: [], boxes: {}, points: {}};
+  face.brows.boxes = {}; face.brows.points = {};
+  const normal = Number.isInteger(face.brows.states[0]?.texture) ? alphaOf(face.brows.states[0].texture) : null;
+  for (const side of ['L', 'R']) {
+    const b = face.brows.states.reduce((acc, s) => unionBox(acc, box(s.texture, sides[side])), undefined);
+    if (b) face.brows.boxes[side] = b;
+    const points = normal && browPoints(normal.alpha, normal.width, normal.height, sides[side], middle);
+    if (points) face.brows.points[side] = points;
   }
   const mouth = face.mouth.states.reduce((acc, s) => unionBox(acc, box(s.texture)), undefined);
   if (mouth) face.mouth.box = mouth; else delete face.mouth.box;
@@ -230,6 +308,23 @@ export function layerFeatures(face, srcOf, names = face.names ?? {}, controlOf =
       pupil: {...(iris ? {src: iris} : {}), ...stampOf(side, b), range: [...face.eyes.reach]}});
     const driver = eyeDriver(face, side), control = driver !== undefined && controlOf ? controlOf(driver) : null;
     if (control) features[features.length - 1].control = control;
+  }
+  // Brows: each side's brow, raised, tilted and bent by its bones (paired: the right follows the left's, mirrored).
+  const brows = face.brows ?? {states: [], boxes: {}, points: {}};
+  for (const side of ['L', 'R']) {
+    const b = brows.boxes?.[side]; if (!b || !brows.states.length) continue;
+    const id = `brow${side}`, driver = brows.pair && side === 'R' && brows.bones?.L ? 'L' : side, roles = brows.bones?.[driver] ?? {};
+    const feature = {id, kind: 'brow', name: names[id] ?? id, ...at(b), states: brows.states.map(s => ({name: s.name, ...(src(s.texture) ? {over: src(s.texture)} : {})}))};
+    const control = roles.main !== undefined && controlOf ? controlOf(roles.main) : null;
+    if (control) feature.control = control;
+    const points = brows.points?.[side];
+    const bend = points ? ['in', 'mid', 'out'].map((role, k) => {
+      const joints = roles[role] !== undefined && controlOf ? controlOf(roles[role]) : null;
+      return joints ? {at: clamp((points[k][0] - (b[0] - b[2] / 2)) / b[2], 0, 1), ...joints} : null;
+    }).filter(Boolean) : [];
+    if (bend.length) feature.bend = bend;
+    if (driver !== side && (control || bend.length)) feature.pairMirror = true;
+    features.push(feature);
   }
   if (face.mouth.box && face.mouth.states.length) features.push({id: 'mouth', kind: 'mouth', name: names.mouth ?? 'mouth', ...at(face.mouth.box),
     states: face.mouth.states.map(s => ({name: s.name, ...(src(s.texture) ? {over: src(s.texture)} : {})}))});

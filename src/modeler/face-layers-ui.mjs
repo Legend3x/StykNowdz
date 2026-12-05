@@ -1,16 +1,16 @@
 /** 3D Nowdz's small panels for a face from layers (face-layers.mjs, docs/FACE-RIG.md "Face from layers"):
- * Eyelids…, Mouth… and Blush & sweat… from the face part's right-click menu, Eye rig… from an eye bone's (a bone
- * named Iris.L, Pupil.R, Sclera.L, Eyeball.R, EyeWhites.L…).
+ * Eyelids…, Brows…, Mouth… and Blush & sweat… from the face part's right-click menu, Eye rig… from an eye bone's (a
+ * bone named Iris.L, Pupil.R, Sclera.L, Eyeball.R, EyeWhites.L…), Brow rig… from a brow bone's (Brow.L, BrowIn.R…).
  *
  * Each is a popover with one row per state: its name (click to preview it, double-click to rename) and the texture
  * it shows. Every change is one undo step and measures the face's boxes again from what is painted. The pictures are
  * painted elsewhere, on the face's UV layout (Textures › More › Save UV layout), and opened as textures. */
-import {fillFromNames, measureLayerFace, sideOf, EXTRAS, STATE_LIMIT} from './face-layers.mjs';
+import {fillFromNames, measureLayerFace, sideOf, browRole, EXTRAS, STATE_LIMIT} from './face-layers.mjs';
 
 const ALPHA_SIDE = 512, ALPHAS = 48;
 
 /** `deps`: {t, el, getModel, commitFace(fn), popover(anchor, children), closePopover, toast, ensureFace(), layout(),
- * preview(values), boneById(id), addPictures(files)}. `ensureFace()` makes the face from layers when there is none (true
+ * preview(values), boneById(id), addPictures(files), placeBrowBones()}. `ensureFace()` makes the face from layers when there is none (true
  * when there is one); `addPictures` adds image files as textures on no faces (one undo step) and gives their ids. */
 export function createFaceLayerUI(deps) {
   const {t, el} = deps;
@@ -57,7 +57,7 @@ export function createFaceLayerUI(deps) {
   /** Measure `face`'s boxes from its pictures (all of them decoded first). */
   async function measured(face) {
     const ready = new Map();
-    const ids = [face.eyes.whites, ...face.eyes.lids.map(s => s.texture), ...face.mouth.states.map(s => s.texture), ...face.extras.map(x => x.texture)].filter(Number.isInteger);
+    const ids = [face.eyes.whites, face.eyes.iris, ...face.eyes.lids.map(s => s.texture), ...(face.brows?.states ?? []).map(s => s.texture), ...face.mouth.states.map(s => s.texture), ...face.extras.map(x => x.texture)].filter(Number.isInteger);
     await Promise.all([...new Set(ids)].map(async id => { const tex = textureOf(id); if (tex) { try { ready.set(id, await alphaOf(tex.src)); } catch { /* left out */ } } }));
     return measureLayerFace(face, id => ready.get(id) ?? null, deps.layout());
   }
@@ -73,9 +73,10 @@ export function createFaceLayerUI(deps) {
   /** Measure again after a texture's picture changed (Replace image, Resolution). */
   async function remeasure() {
     const model = deps.getModel(); if (!model.face?.layers) return;
-    const before = JSON.stringify([model.face.eyes.boxes, model.face.mouth.box, model.face.extras.map(x => x.box)]);
+    const measuredOf = f => JSON.stringify([f.eyes.boxes, f.eyes.whiteBoxes, f.eyes.irisCrop, f.brows?.boxes, f.brows?.points, f.mouth.box, f.extras.map(x => x.box)]);
+    const before = measuredOf(model.face);
     const face = await measured(structuredClone(model.face));
-    if (JSON.stringify([face.eyes.boxes, face.mouth.box, face.extras.map(x => x.box)]) !== before) deps.commitFace(() => { model.face = face; });
+    if (measuredOf(face) !== before) deps.commitFace(() => { model.face = face; });
   }
 
   /** A texture picker: none, one of the model's textures (the face's own left out), or a picture to open into it. */
@@ -99,8 +100,8 @@ export function createFaceLayerUI(deps) {
       removable ? el('button', {type: 'button', class: 'modeler-button modeler-quiet modeler-layer-x', title: t("modeler.faceLayers.removeState"), 'aria-label': t("modeler.faceLayers.removeState"),
         onclick: () => change(face => { listOf(face, key).splice(i, 1); })}, '×') : null].filter(Boolean));
   }
-  /** A face's eyelid states (`lids`) or mouth shapes (`mouth`). */
-  const listOf = (face, key) => key === 'lids' ? face.eyes.lids : face.mouth.states;
+  /** A face's eyelid states (`lids`), brow shapes (`brows`) or mouth shapes (`mouth`). */
+  const listOf = (face, key) => key === 'lids' ? face.eyes.lids : key === 'brows' ? (face.brows ??= {states: [], boxes: {}, points: {}}).states : face.mouth.states;
   function rename(button, current, done) {
     const input = el('input', {type: 'text', class: 'modeler-rename', value: current, maxlength: '40', 'aria-label': t("modeler.face2d.renameState")});
     let finished = false;
@@ -144,6 +145,29 @@ export function createFaceLayerUI(deps) {
       [...eyeRows(), el('h5', {class: 'modeler-layer-sub', text: t("modeler.faceLayers.lidStates")}),
         ...lids.map((_, i) => stateRow('lids', i, {previewOf: s => ({eyeL: {s}, eyeR: {s}}), removable: lids.length > 1}))],
       [addState('lids', lids.length + 1), openAction(), matchNames()].filter(Boolean));
+  }
+  /** Brows…: the brows picture (Normal, both brows) and shapes, and Place brow bones. */
+  function brows() {
+    const states = deps.getModel().face.brows?.states ?? [];
+    return panel(t("modeler.faceLayers.brows"), t("modeler.faceLayers.browsHint"),
+      states.map((_, i) => stateRow('brows', i, {previewOf: s => ({browL: {s}, browR: {s}}), removable: i > 0})),
+      [addState('brows', states.length + 1), openAction(), matchNames(),
+        action(t("modeler.faceLayers.placeBrows"), () => deps.placeBrowBones(), t("modeler.faceLayers.placeBrowsHint"))].filter(Boolean));
+  }
+  /** Brow rig… on a brow bone: what it does (the whole brow, or a bend point), pairing the brows, Place brow bones. */
+  function browRig(bone) {
+    const face = deps.getModel().face, brows = face.brows ?? {}, side = sideOf(bone.name), role = browRole(bone.name), other = side === 'L' ? 'R' : 'L';
+    const mate = role === 'main' && brows.bones?.[other]?.main !== undefined ? deps.boneById(brows.bones[other].main) : null;
+    const actions = [
+      mate ? action(brows.pair ? t("modeler.faceLayers.unpair") : t("modeler.faceLayers.pairWith", {name: mate.name}), () => change(f => { if (f.brows.pair) delete f.brows.pair; else f.brows.pair = true; }), t("modeler.faceLayers.browPairHint")) : null,
+      action(t("modeler.faceLayers.placeBrows"), () => deps.placeBrowBones(), t("modeler.faceLayers.placeBrowsHint")),
+      action(t("modeler.faceLayers.removeBrowRig"), () => change(f => {
+        const roles = f.brows?.bones?.[side]; if (roles) { delete roles[role]; if (!Object.keys(roles).length) delete f.brows.bones[side]; }
+        if (f.brows?.bones && !Object.keys(f.brows.bones).length) delete f.brows.bones;
+        deps.closePopover(); open = null;
+      })),
+    ].filter(Boolean);
+    return panel(t("modeler.faceLayers.browRig", {name: bone.name}), t(`modeler.faceLayers.browRole.${role}`), [], actions);
   }
   function mouth() {
     const states = deps.getModel().face.mouth.states;
@@ -189,12 +213,14 @@ export function createFaceLayerUI(deps) {
   function show(kind, anchor, bone = null) {
     const model = deps.getModel(); if (!model.face?.layers) return;
     open = {kind, anchor, bone};
-    const body = kind === 'eyelids' ? eyelids() : kind === 'mouth' ? mouth() : kind === 'extras' ? extras() : eyeRig(bone);
+    const body = kind === 'eyelids' ? eyelids() : kind === 'brows' ? brows() : kind === 'mouth' ? mouth() : kind === 'extras' ? extras() : kind === 'brow' ? browRig(bone) : eyeRig(bone);
     deps.popover(anchor, body);
   }
   /** Open a panel (`kind`: eyelids, mouth, extras), making the face from layers first if there is none. */
   async function openPanel(kind, anchor) {
     if (!(await deps.ensureFace())) return;
+    // A face made before brows: Brows… starts it with its Normal picture's row.
+    if (kind === 'brows' && !deps.getModel().face.brows?.states?.length) await change(f => { (f.brows ??= {states: [], boxes: {}, points: {}}).states = [{name: 'Normal'}]; });
     await remeasure();
     show(kind, anchor);
   }
@@ -209,5 +235,16 @@ export function createFaceLayerUI(deps) {
     });
     show('eye', anchor, bone);
   }
-  return {openPanel, openEyeRig, remeasure, closed: () => { open = null; }};
+  /** Brow rig… on `bone`: by its name, it moves the whole brow (Brow.L) or bends it (BrowIn.L, BrowMid.L, BrowOut.L). */
+  async function openBrowRig(bone, anchor) {
+    const side = sideOf(bone.name), role = browRole(bone.name);
+    if (!side || !(await deps.ensureFace())) return;
+    const model = deps.getModel();
+    if (model.face.brows?.bones?.[side]?.[role] !== bone.id || !bone.face) await change(f => {
+      f.brows ??= {states: [], boxes: {}, points: {}};
+      ((f.brows.bones ??= {})[side] ??= {})[role] = bone.id;
+    }, m => { const b = m.bones.find(x => x.id === bone.id); if (b) { b.face = true; b.reach = 0; delete b.cut; } });
+    show('brow', anchor, bone);
+  }
+  return {openPanel, openEyeRig, openBrowRig, remeasure, closed: () => { open = null; }};
 }

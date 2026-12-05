@@ -50,9 +50,16 @@ export function readFace(face, textureIds = null) {
     const out = {id: f.id, kind: f.kind, name: String(f.name ?? f.id).slice(0, 60),
       x: clamp(num(f.x, .5), -1, 2), y: clamp(num(f.y, .5), -1, 2), w: clamp(num(f.w, .1), .001, 2), h: clamp(num(f.h, .1), .001, 2), angle: clamp(num(f.angle, 0), -360, 360), states};
     if (f.layer === true) { out.layer = true; out.angle = 0; } else if (typeof f.mirrorOf === 'string') out.mirrorOf = f.mirrorOf;
+    // StykNowdz: an eye's or brow's control bone (face-layers.mjs), by joint id, and the joint it hangs from; a layer
+    // brow's bend points (where each is across the box, and its bone), and whether it mirrors the left brow's bones.
+    const joints = c => Number.isInteger(c?.bone) && Number.isInteger(c?.parent) && c.bone >= 0 && c.parent >= 0 ? {bone: c.bone, parent: c.parent} : null;
+    if ((f.kind === 'eye' || f.kind === 'brow') && joints(f.control)) out.control = joints(f.control);
+    if (f.kind === 'brow' && out.layer) {
+      const bend = (Array.isArray(f.bend) ? f.bend : []).slice(0, 3).filter(p => Number.isFinite(p?.at) && joints(p)).map(p => ({at: clamp(p.at, 0, 1), ...joints(p)}));
+      if (bend.length) out.bend = bend;
+      if (f.pairMirror === true) out.pairMirror = true;
+    }
     if (f.kind === 'eye') {
-      // StykNowdz: an eye's control bone (face-layers.mjs), by joint id, and the joint it hangs from.
-      if (Number.isInteger(f.control?.bone) && Number.isInteger(f.control?.parent) && f.control.bone >= 0 && f.control.parent >= 0) out.control = {bone: f.control.bone, parent: f.control.parent};
       const pupil = image(f.pupil?.src);
       out.pupil = {...(pupil ? {src: pupil} : {}), size: clamp(num(f.pupil?.size, .45), .05, 1.5), range: [clamp(num(f.pupil?.range?.[0], .28), 0, 1), clamp(num(f.pupil?.range?.[1], .2), 0, 1)]};
       // StykNowdz: a single pupil on a layer eye, drawn at `at` (a texture point), trimmed to `crop` of its picture.
@@ -180,10 +187,14 @@ export function composeFace(ctx, recipe, images, scratch) {
   }
   ctx.restore();
 }
+/** How far a full raise moves a layer brow, in its lengths (styk-eval face.rs `BROW_REACH`). */
+export const BROW_REACH = .25;
 /** A layer feature: its box's part of pictures the texture's size; an eye's iris slides by its look, cut to the whites. */
 function composeLayer(ctx, f, W, H, images, scratch) {
   const v = f.v, fw = f.w * W, fh = f.h * H, x0 = (f.x - f.w / 2) * W, y0 = (1 - f.y - f.h / 2) * H;
   ctx.save();
+  // A brow raises (a quarter of its length at most) and tilts about its middle, its box with it (styk-eval face.rs).
+  if (f.kind === 'brow') { const cx = x0 + fw / 2, cy = y0 + fh / 2; ctx.translate(cx, cy - v.r * BROW_REACH * fw); ctx.rotate(v.a * 18 * Math.PI / 180); ctx.translate(-cx, -cy); }
   ctx.beginPath(); ctx.rect(x0, y0, fw, fh); ctx.clip();
   ctx.globalAlpha = f.kind === 'extra' ? v.o : 1;
   const draw = src => { const img = src && images.get(src); if (img) ctx.drawImage(img, 0, 0, W, H); };

@@ -143,6 +143,14 @@ export function readModel(value, {repaired = []} = {}) {
     for (const side of ['L', 'R']) if (face.eyes.bones[side] !== undefined && !model.bones.some(b => b.id === face.eyes.bones[side])) delete face.eyes.bones[side];
     if (!Object.keys(face.eyes.bones).length) delete face.eyes.bones;
   }
+  if (face?.brows?.bones) {
+    for (const side of ['L', 'R']) {
+      const roles = face.brows.bones[side]; if (!roles) continue;
+      for (const role of Object.keys(roles)) if (!model.bones.some(b => b.id === roles[role])) delete roles[role];
+      if (!Object.keys(roles).length) delete face.brows.bones[side];
+    }
+    if (!Object.keys(face.brows.bones).length) delete face.brows.bones;
+  }
   if (face) model.face = face; else delete model.face;
   for (const ref of model.references) if (ref && typeof ref === 'object') for (const k of ['flip', 'hidden', 'locked']) if (ref[k] !== true) delete ref[k];
   model.nextId = Math.max(model.nextId ?? 1, ...model.parts.map(p => p.id + 1), ...model.bones.map(b => b.id + 1), ...model.groups.map(g => g.id + 1), ...(model.folders ?? []).map(f => f.id + 1));

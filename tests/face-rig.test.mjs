@@ -67,7 +67,7 @@ test('composing: base, then each feature; pupils masked by the white, lids on to
 });
 
 // A face from layers (src/modeler/face-layers.mjs): full-size pictures painted on the face's UV layout.
-import {readLayerFace, newLayerFace, fillFromNames, textureNamed, paintedBox, measureLayerFace, layerFeatures, layerTextureUses, forgetLayerTexture, isEyeBoneName, sideOf} from '../src/modeler/face-layers.mjs';
+import {readLayerFace, newLayerFace, fillFromNames, textureNamed, paintedBox, measureLayerFace, layerFeatures, layerTextureUses, forgetLayerTexture, isEyeBoneName, sideOf, isBrowBoneName, browRole, browPoints} from '../src/modeler/face-layers.mjs';
 
 test('a layer feature shows its box’s part of a full-size picture: never turned or mirrored, its iris sliding whole', () => {
   const f = readFace({texture: 1, features: [
@@ -163,6 +163,49 @@ test('a single pupil (the tutorial’s) is told from irises painted in place, an
   composeFace(fake('face'), recipe, new Map([[PNG(1), {src: PNG(1)}], [PNG(3), {src: PNG(3), naturalWidth: 40, naturalHeight: 20}], [PNG(20), {src: PNG(20)}]]), () => fake('scratch'));
   const drawn = log.find(([c, img]) => c === 'scratch' && img.src === PNG(3));
   near(drawn[2], 7 / 20 * 40); near(drawn[3], .5 * 20); near(drawn[4], 6 / 20 * 40); near(drawn[5], .5 * 20);
+});
+
+test('brows: bones by name, the inner end, middle and outer end found on the painted brow, and the stage’s brows', () => {
+  assert.ok(isBrowBoneName('Brow.L') && isBrowBoneName('Eyebrow.R') && isBrowBoneName('BrowIn.L') && !isBrowBoneName('Brow'));
+  assert.deepEqual(['Brow.L', 'Eyebrow.R', 'BrowIn.L', 'Brow_Inner.R', 'BrowMid.L', 'BrowMiddle.R', 'BrowOut.L', 'Brow Outer.R'].map(browRole),
+    ['main', 'main', 'in', 'in', 'mid', 'mid', 'out', 'out']);
+  // A 20 × 10 picture, the left brow (the high side) an arch over columns 11..18, four rows thick: rows 3..6 at the
+  // ends, 1..4 in the middle.
+  const alpha = new Uint8Array(200), paint = (x, y) => { for (let k = -1; k <= 2; k++) alpha[(y + k) * 20 + x] = 255; };
+  [[11, 4], [12, 3], [13, 3], [14, 2], [15, 2], [16, 3], [17, 3], [18, 4]].forEach(([x, y]) => paint(x, y));
+  alpha[9 * 20 + 19] = 255; // a speck
+  const [inner, mid, outer] = browPoints(alpha, 20, 10, [.5, 1], .5);
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
+  near(inner[0], 11.5 / 20); near(outer[0], 18.5 / 20); near(inner[1], 1 - 5 / 10, 'down the middle of its thickness');
+  near(mid[0], 15 / 20); assert.ok(mid[1] > inner[1], 'the middle is on the arch, above the ends');
+  // The right brow (the low side): its inner end is the one near the middle, its high end.
+  const right = new Uint8Array(200); [[2, 4], [3, 4], [4, 4], [5, 4], [6, 4], [7, 4]].forEach(([x, y]) => { right[y * 20 + x] = 255; });
+  const [rIn, , rOut] = browPoints(right, 20, 10, [0, .5], .5);
+  near(rIn[0], 7.5 / 20); near(rOut[0], 2.5 / 20);
+  // Measured: each side's box and points; on the stage, each brow's bones by role, bend points across its box.
+  const face = {...newLayerFace(1), brows: {states: [{name: 'Normal', texture: 2}, {name: 'Angry', texture: 3}], boxes: {}, points: {}}};
+  measureLayerFace(face, id => id === 2 ? {alpha, width: 20, height: 10} : null, {middle: .5, leftHigh: true});
+  assert.ok(face.brows.boxes.L && !face.brows.boxes.R, 'only the left brow is painted');
+  face.brows.bones = {L: {main: 5, in: 6, mid: 7, out: 8}};
+  const controlOf = id => ({bone: id * 10, parent: 1});
+  const left = layerFeatures(face, id => `pic${id}`, {}, controlOf).features.find(f => f.id === 'browL');
+  assert.equal(left.kind, 'brow'); assert.equal(left.layer, true);
+  assert.deepEqual(left.states.map(s => s.over), ['pic2', 'pic3']);
+  assert.deepEqual(left.control, {bone: 50, parent: 1});
+  const b = face.brows.boxes.L;
+  assert.deepEqual(left.bend.map(p => p.bone), [60, 70, 80]);
+  near(left.bend[0].at, (inner[0] - (b[0] - b[2] / 2)) / b[2]);
+  // Paired, a right brow follows the left's bones, mirrored.
+  face.brows.boxes.R = [.25, .6, .4, .2]; face.brows.points.R = [rIn, [.25, .62], rOut]; face.brows.pair = true;
+  const right2 = layerFeatures(face, id => `pic${id}`, {}, controlOf).features.find(f => f.id === 'browR');
+  assert.deepEqual(right2.control, {bone: 50, parent: 1}); assert.equal(right2.pairMirror, true);
+  // readFace keeps them; the preview raises a brow a quarter of its length.
+  const read = readFace({texture: 1, features: [left, right2]});
+  assert.deepEqual(read.features[0].bend.map(p => p.bone), [60, 70, 80]); assert.equal(read.features[1].pairMirror, true);
+  const log = [];
+  const fake = name => new Proxy({canvas: {name}}, {get: (o, p) => p in o ? o[p] : (...args) => { if (p === 'translate') log.push(args); }, set: (o, p, v) => { o[p] = v; return true; }});
+  composeFace(fake('face'), faceRecipe({...read, features: [read.features[0]]}, {src: PNG(20), width: 100, height: 100}, {browL: {r: 1}}), new Map(), () => fake('s'));
+  near(log[0][1], ((1 - b[1] - b[3] / 2) + b[3] / 2) * 100 - .25 * b[2] * 100);
 });
 
 test('eye rig bones: each eye follows its own bone, paired eyes one bone, and the figure names the joints', async () => {
