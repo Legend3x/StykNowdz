@@ -306,7 +306,8 @@ impl FacePlan {
                 .map(|state| [if f.kind == "eye" { image(state, &["under"]) } else { None }.unwrap_or(NO_IMAGE), image(state, &["over"]).unwrap_or(NO_IMAGE)])
                 .collect();
             let pupil = (f.kind == "eye").then(|| record.get("pupil")).flatten().and_then(|pupil| {
-                let picture = image(record, &["pupil", "src"])?;
+                // `image` takes field names to try on one record, not a path: the pupil's own `src`.
+                let picture = image(pupil, &["src"])?;
                 let range = pupil.get("range");
                 Some((picture, num(pupil.get("size"), 0.45).clamp(0.05, 1.5), [num(range.and_then(|r| r.item(0)).as_ref(), 0.28).clamp(0.0, 1.0), num(range.and_then(|r| r.item(1)).as_ref(), 0.2).clamp(0.0, 1.0)]))
             });
@@ -611,5 +612,20 @@ mod tests {
         // Looking right moves it a quarter of the box (5 px) right: the whites' middle now shows its left edge.
         let looking = values(&[("eyeL", FaceValue { x: Some(1.0), ..Default::default() })]);
         near(picture(&decals(&plan, Some(&looking), &[])[1], decals(&plan, Some(&looking), &[])[1].picture, [0.7, 0.64]), [0.25, 0.5]);
+    }
+
+    /// An eye read from its record (as the stage reads it) has its pupil: the pupil's picture is the `src` of `pupil`.
+    /// (`image` tries field names on one record; it is not a path.)
+    #[test]
+    fn an_eye_read_from_its_record_keeps_its_pupil() {
+        let face = styk_doc::json::parse(br#"{"texture":0,"features":[{"id":"eyeL","kind":"eye","x":0.5,"y":0.5,"w":0.2,"h":0.1,"layer":true,
+            "states":[{"name":"Open","under":"whites"}],"pupil":{"src":"iris","size":1,"range":[0.3,0.3]}}]}"#).unwrap();
+        let textures = vec![styk_doc::json::parse(br#"{"width":100,"height":100}"#).unwrap()];
+        let names = ["whites", "iris"];
+        let mut image = |v: &Value, keys: &[&str]| keys.iter().find_map(|k| v.get(*k).and_then(Value::as_str)).and_then(|s| names.iter().position(|n| *n == s)).map(|i| i as u32 + 1);
+        let plan = FacePlan::compile(&face, &textures, &mut image, &|_| None).expect("a face");
+        assert_eq!(plan.drawn[0].pupil.map(|p| p.0), Some(2), "the iris picture");
+        let drawn = decals(&plan, None, &[]);
+        assert_eq!(drawn.iter().map(|d| (d.image, d.mask)).collect::<Vec<_>>(), vec![(1, NO_IMAGE), (2, 1)], "the whites, then the iris cut to them");
     }
 }
