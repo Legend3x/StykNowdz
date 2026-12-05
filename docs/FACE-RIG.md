@@ -123,7 +123,13 @@ new 2K texture with its colours baked in; a mirrored part is made whole first,
 so each eye has its own side of the texture. Empty slots are filled from texture
 names (`fillFromNames`: EyeWhites or Sclera, Iris or Pupil, each state's name;
 **Match names** again later), so naming pictures Closed or Wink.L is enough.
-**Open pictures…** adds image files as textures on no faces and fills the slots
+**Paint** on a row paints its picture in the Draw tab without leaving the app
+(`paintLayer`): over the face, locked (with the eye whites, and an iris painted in
+place, under eyelids and the iris), with the face's UV layout on top, so it is
+painted where it goes; an empty row gets a clear picture the face texture's size
+on no faces first (`newLayerTexture`), and a single pupil a square of its own.
+Done paints it into the texture, and 3D Nowdz measures the face again when it
+opens. **Open pictures…** adds image files as textures on no faces and fills the slots
 they are named for, and each row's picker can **Open picture…** into that slot
 (the UV editor's Open would put a picture on the part's faces instead).
 

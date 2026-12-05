@@ -217,9 +217,11 @@ export function createModelWorkspace(app) {
    * Done writes the result. A texture paints over its UV layout; a 2D face drawing paints over the face around it. */
   function paintJob(request) {
     if (request.texture) {
-      const {texture, guide} = request;
+      // A face layer (StykNowdz) also paints over the face it lies on (`below`, locked).
+      const {texture, guide, below} = request;
       return {name: interfaceText("modeler.paint.projectName", {name: texture.name}), width: texture.width, height: texture.height,
         layers: [{key: "src", name: interfaceText("modeler.paint.textureLayer"), src: texture.src}], above: guide ? {name: interfaceText("modeler.paint.guideLayer"), src: guide} : null,
+        below: below ? {name: interfaceText("modeler.paint.faceUnder"), src: below} : null,
         target: {kind: "texture", id: texture.id}, started: "modeler.paint.started"};
     }
     const {paint, target} = request;

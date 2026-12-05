@@ -378,7 +378,8 @@
   .modeler-layer-panel { display: grid; gap: var(--space-1); min-inline-size: 240px; max-inline-size: 320px; max-block-size: 60vh; overflow-y: auto; padding: var(--space-1); }
   .modeler-layer-panel .modeler-hint { margin: 0; }
   .modeler-layer-sub { margin: var(--space-1) 0 0; color: var(--text-2); font: var(--type-small); }
-  .modeler-layer-row { display: grid; grid-template-columns: minmax(5em, 1fr) minmax(7em, 1.4fr) auto; align-items: center; gap: var(--space-1); }
+  .modeler-layer-row { display: grid; grid-template-columns: minmax(5em, 1fr) minmax(7em, 1.4fr) auto auto; align-items: center; gap: var(--space-1); }
+  .modeler-layer-paint { padding-inline: var(--space-1-5); }
   .modeler-layer-name { overflow: hidden; padding: var(--space-0-5) var(--space-1); border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-1); font: var(--type-small); text-align: start; text-overflow: ellipsis; white-space: nowrap; }
   button.modeler-layer-name { cursor: pointer; }
   button.modeler-layer-name:hover { background: var(--surface-hover); }

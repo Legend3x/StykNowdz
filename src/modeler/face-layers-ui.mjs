@@ -10,7 +10,8 @@ import {fillFromNames, measureLayerFace, sideOf, browRole, EXTRAS, STATE_LIMIT} 
 const ALPHA_SIDE = 512, ALPHAS = 48;
 
 /** `deps`: {t, el, getModel, commitFace(fn), popover(anchor, children), closePopover, toast, ensureFace(), layout(),
- * preview(values), boneById(id), addPictures(files), placeBrowBones()}. `ensureFace()` makes the face from layers when there is none (true
+ * preview(values), boneById(id), addPictures(files), placeBrowBones(), canPaint, newLayerTexture(name, square),
+ * paintLayer(id, {under, square})}. `ensureFace()` makes the face from layers when there is none (true
  * when there is one); `addPictures` adds image files as textures on no faces (one undo step) and gives their ids. */
 export function createFaceLayerUI(deps) {
   const {t, el} = deps;
@@ -90,13 +91,27 @@ export function createFaceLayerUI(deps) {
     s.value = value === undefined ? '' : String(value);
     return s;
   }
-  /** One state's row: its name (click previews, double-click renames), its texture, and × when it may go. */
-  function stateRow(key, i, {previewOf, removable = true}) {
+  /** Paint…: the slot's picture opens in the Draw tab over the face (`under`: the layers under it, such as the whites);
+   * an empty slot gets a clear picture first, named `name` (a single pupil: a square of its own). */
+  const paintButton = (texture, name, assign, {under = [], square = false} = {}) => deps.canPaint ? el('button', {type: 'button', class: 'modeler-button modeler-quiet modeler-layer-paint',
+    title: t("modeler.faceLayers.paintHint"), 'aria-label': t("modeler.faceLayers.paint"), onclick: async () => {
+      let id = texture;
+      if (id === undefined) {
+        id = deps.newLayerTexture(name, square);
+        if (id === undefined) return;
+        await change(face => assign(face, id));
+      }
+      deps.closePopover(); open = null;
+      deps.paintLayer(id, {under: under.filter(Number.isInteger), square});
+    }}, t("modeler.faceLayers.paint")) : null;
+  /** One state's row: its name (click previews, double-click renames), its texture, Paint, and × when it may go. */
+  function stateRow(key, i, {previewOf, removable = true, under = []}) {
     const s = listOf(deps.getModel().face, key)[i];
     const name = el('button', {type: 'button', class: 'modeler-layer-name', title: t("modeler.faceLayers.stateHint"), onclick: () => deps.preview(previewOf(i)),
       ondblclick: e => rename(e.currentTarget, s.name, value => change(face => { listOf(face, key)[i].name = value; }))}, s.name);
     return el('div', {class: 'modeler-layer-row'}, [name,
       picker(s.texture, s.name, slot(face => listOf(face, key)[i], 'texture')),
+      paintButton(s.texture, `${t(`modeler.faceLayers.${key === 'lids' ? 'eyelids' : key}`)} ${s.name}`, (face, id) => { listOf(face, key)[i].texture = id; }, {under}),
       removable ? el('button', {type: 'button', class: 'modeler-button modeler-quiet modeler-layer-x', title: t("modeler.faceLayers.removeState"), 'aria-label': t("modeler.faceLayers.removeState"),
         onclick: () => change(face => { listOf(face, key).splice(i, 1); })}, '×') : null].filter(Boolean));
   }
@@ -129,9 +144,12 @@ export function createFaceLayerUI(deps) {
     const eyes = deps.getModel().face.eyes;
     return [
       el('div', {class: 'modeler-layer-row'}, [el('span', {class: 'modeler-layer-name', text: t("modeler.faceLayers.whites")}),
-        picker(eyes.whites, t("modeler.faceLayers.whites"), slot(f => f.eyes, 'whites'))]),
+        picker(eyes.whites, t("modeler.faceLayers.whites"), slot(f => f.eyes, 'whites')),
+        paintButton(eyes.whites, t("modeler.faceLayers.whites"), (face, id) => { face.eyes.whites = id; })].filter(Boolean)),
+      // A single pupil (or none yet) paints on a square of its own; an iris painted in place, over the face and whites.
       el('div', {class: 'modeler-layer-row'}, [el('span', {class: 'modeler-layer-name', text: t("modeler.faceLayers.iris")}),
-        picker(eyes.iris, t("modeler.faceLayers.iris"), slot(f => f.eyes, 'iris'))]),
+        picker(eyes.iris, t("modeler.faceLayers.iris"), slot(f => f.eyes, 'iris')),
+        paintButton(eyes.iris, t("modeler.faceLayers.iris"), (face, id) => { face.eyes.iris = id; }, {under: [eyes.whites], square: eyes.iris === undefined || eyes.irisStamp === true})].filter(Boolean)),
       // A single pupil (the tutorial's) sits in the middle of each eye's whites, this share of their width.
       eyes.irisStamp ? el('label', {class: 'modeler-layer-row'}, [el('span', {class: 'modeler-layer-name', text: t("modeler.faceLayers.irisSize")}),
         el('input', {type: 'number', class: 'modeler-layer-number', min: '5', max: '150', step: '5', value: String(Math.round(eyes.irisSize * 100)),
@@ -143,7 +161,8 @@ export function createFaceLayerUI(deps) {
     const lids = deps.getModel().face.eyes.lids;
     return panel(t("modeler.faceLayers.eyelids"), t("modeler.faceLayers.eyelidsHint"),
       [...eyeRows(), el('h5', {class: 'modeler-layer-sub', text: t("modeler.faceLayers.lidStates")}),
-        ...lids.map((_, i) => stateRow('lids', i, {previewOf: s => ({eyeL: {s}, eyeR: {s}}), removable: lids.length > 1}))],
+        ...lids.map((_, i) => stateRow('lids', i, {previewOf: s => ({eyeL: {s}, eyeR: {s}}), removable: lids.length > 1,
+          under: [deps.getModel().face.eyes.whites, deps.getModel().face.eyes.irisStamp ? undefined : deps.getModel().face.eyes.iris]}))],
       [addState('lids', lids.length + 1), openAction(), matchNames()].filter(Boolean));
   }
   /** Brows…: the brows picture (Normal, both brows) and shapes, and Place brow bones. */
@@ -188,7 +207,8 @@ export function createFaceLayerUI(deps) {
             if (!y) f.extras.push(y = {id}); y.texture = tex;
           };
           if (given) set(given); else change(set);
-        })]);
+        }),
+        paintButton(x?.texture, label, (f, tex) => { let y = f.extras.find(z => z.id === id); if (!y) f.extras.push(y = {id}); y.texture = tex; })].filter(Boolean));
     }), [openAction(), matchNames()]);
   }
   /** Eye rig… on an eye bone: the whites and the iris (both eyes in each picture), how far the iris moves, and pairing

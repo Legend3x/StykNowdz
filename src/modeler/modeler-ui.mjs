@@ -5,7 +5,7 @@
 import {skeletonFile, readSkeletonFile, applySkeleton} from './skeleton-file.mjs';
 import {t} from '../localization.mjs';
 import {faceCopy, reversedFace, adoptTextures, remapFaceTextures, addTexture, removeTexture, facesUsingTexture, textureFromBytes, dataUrlBytes, TEXTURE_LIMIT, withStageTextures, textureMiddle} from './uv.mjs';
-import {bakeColours as bakeFaceColours, blankTexture, overlayPicture, overlayKey, layoutPicture, TEXTURE_SIZES, newTextureSide, resizedTexture} from './texture-picture.mjs';
+import {bakeColours as bakeFaceColours, blankTexture, canvasOf, overlayPicture, overlayKey, layoutPicture, TEXTURE_SIZES, newTextureSide, resizedTexture} from './texture-picture.mjs';
 import {unwrapParts} from './unwrap.mjs';
 import {createUVEditor} from './uv-editor.mjs';
 import * as M from './mesh.mjs';
@@ -2028,8 +2028,45 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     toast(placed.length ? t("modeler.faceLayers.placedBrows", {sides: placed.join(' + ')}) : t("modeler.faceLayers.noBrowPoints"));
     refresh();
   }
+  /** A new clear picture for a face layer, on no faces (one undo step): the face texture's size, or a square for a
+   * single pupil. Its id, or undefined. */
+  function newLayerTexture(name, square = false) {
+    const face = model.textures?.find(x => x.id === model.face?.texture);
+    if (!face) return undefined;
+    let id;
+    commit(() => {
+      if ((model.textures?.length ?? 0) >= TEXTURE_LIMIT) throw Object.assign(new RangeError(t("modeler.uv.tooMany", {limit: TEXTURE_LIMIT})), {modelerMessage: true});
+      const [width, height] = square ? [512, 512] : [face.width, face.height];
+      id = addTexture(model, {name, src: canvasOf(width, height).toDataURL('image/png'), width, height}).id;
+    });
+    return id;
+  }
+  /** Paint… on a face layer: its picture opens in the Draw tab over the face (and the layers `under` it, such as the
+   * eye whites), locked, with the face's UV layout on top, so it is painted where it goes; a single pupil (`square`)
+   * opens on its own. Done paints it into the texture; the face is measured again when 3D Nowdz opens. */
+  async function paintLayer(id, {under = [], square = false} = {}) {
+    const tex = model.textures?.find(x => x.id === id), face = model.textures?.find(x => x.id === model.face?.texture);
+    if (!tex || !face || !onPaintTexture) return;
+    if (S.modal) cancelModal();
+    S.keepDraft = true;
+    let below = null, guide = null, middle;
+    if (!square) {
+      const c = canvasOf(tex.width, tex.height), g = c.getContext('2d');
+      for (const src of [face.src, ...under.map(u => model.textures.find(x => x.id === u)?.src)].filter(Boolean)) {
+        const img = new Image(); img.src = src;
+        try { await img.decode(); g.drawImage(img, 0, 0, tex.width, tex.height); } catch { /* left out */ }
+      }
+      below = c.toDataURL('image/png');
+      guide = layoutPicture(model, {id: face.id, width: tex.width, height: tex.height});
+      middle = textureMiddle(model.parts.filter(q => q.visible !== false).map(q => { const m = M.objectMatrix(q); return {mesh: q.mesh, points: q.mesh.verts.map(v => X.transformPoint(m, v))}; }), face.id) ?? undefined;
+    }
+    onPaintTexture({texture: {id: tex.id, name: tex.name, src: tex.src, width: tex.width, height: tex.height, middle}, guide, below});
+  }
   const faceLayers = createFaceLayerUI({t, el, getModel: () => model, commitFace: fn => commit(() => { fn(); S.faceCanvas = null; }), popover, closePopover, toast, addPictures, placeBrowBones,
+    canPaint: Boolean(onPaintTexture), newLayerTexture, paintLayer,
     ensureFace: ensureLayerFace, layout: faceLayout, boneById, preview: values => { S.facePreview = values; S.faceCanvas = null; S.showTextures = true; draw(); }});
+  // Back from painting a face layer (or opening a model whose pictures changed): the face is measured again.
+  if (model.face?.layers) queueMicrotask(() => faceLayers.remeasure());
   /** How many of the face's layers (or its own texture) use texture `id`. */
   const faceTextureUses = id => !model.face ? 0 : (model.face.texture === id ? 1 : 0) + (model.face.layers ? layerTextureUses(model.face).filter(x => x === id).length : 0);
   /** A texture is going: a face on it goes with it, and layers showing it are left empty. */

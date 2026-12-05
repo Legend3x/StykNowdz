@@ -622,9 +622,9 @@ mod tests {
             Feature { id: "eyeR".into(), kind: "eye".into(), mirror_of: Some("eyeL".into()), states: 0 },
             Feature { id: "blush".into(), kind: "extra".into(), mirror_of: None, states: 1 },
         ];
-        let eye = FeatureDrawing { x: 0.25, y: 0.75, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, 2], [3, 4]], pupil: Some((5, 0.5, [0.25, 0.2])), layer: false, control: None, stamp: None, bend: [None; 3] };
-        let right = FeatureDrawing { x: 0.75, y: 0.75, w: 0.2, h: 0.1, angle: 0.0, states: Vec::new(), pupil: None, layer: false, control: None, stamp: None, bend: [None; 3] };
-        let blush = FeatureDrawing { x: 0.5, y: 0.5, w: 0.5, h: 0.1, angle: 0.0, states: vec![[NO_IMAGE, 6]], pupil: None, layer: false, control: None, stamp: None, bend: [None; 3] };
+        let eye = FeatureDrawing { x: 0.25, y: 0.75, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, 2], [3, 4]], pupil: Some((5, 0.5, [0.25, 0.2])), layer: false, control: None, stamp: None, bend: [None; 3], mirror_aim: false };
+        let right = FeatureDrawing { x: 0.75, y: 0.75, w: 0.2, h: 0.1, angle: 0.0, states: Vec::new(), pupil: None, layer: false, control: None, stamp: None, bend: [None; 3], mirror_aim: false };
+        let blush = FeatureDrawing { x: 0.5, y: 0.5, w: 0.5, h: 0.1, angle: 0.0, states: vec![[NO_IMAGE, 6]], pupil: None, layer: false, control: None, stamp: None, bend: [None; 3], mirror_aim: false };
         FacePlan { slot: 0, size: [100.0, 200.0], features, drawn: vec![eye, right, blush] }
     }
 
@@ -663,7 +663,7 @@ mod tests {
             Feature { id: "eyeR".into(), kind: "eye".into(), mirror_of: None, states: 1 },
         ];
         // The eyes' boxes: the left one over u 0.6..0.8 and v 0.6..0.7 (v up), the right one across the middle.
-        let left = FeatureDrawing { x: 0.7, y: 0.65, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, 2]], pupil: Some((5, 1.0, [0.25, 0.5])), layer: true, control: None, stamp: None, bend: [None; 3] };
+        let left = FeatureDrawing { x: 0.7, y: 0.65, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, 2]], pupil: Some((5, 1.0, [0.25, 0.5])), layer: true, control: None, stamp: None, bend: [None; 3], mirror_aim: false };
         let right = FeatureDrawing { x: 0.3, ..left.clone() };
         let plan = FacePlan { slot: 0, size: [100.0, 200.0], features, drawn: vec![left, right] };
         let rest = decals(&plan, None, &[]);
@@ -707,7 +707,7 @@ mod tests {
         near(control_look(&SpatialFrame { stretch: 1.25, ..still }, &still), [0.0, 0.5]);
         // Added to the stored look on the stage, held to -1..1.
         let features = vec![Feature { id: "eyeL".into(), kind: "eye".into(), mirror_of: None, states: 1 }];
-        let eye = FeatureDrawing { x: 0.5, y: 0.5, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, NO_IMAGE]], pupil: Some((5, 1.0, [0.25, 0.5])), layer: true, control: Some([3, 2]), stamp: None, bend: [None; 3] };
+        let eye = FeatureDrawing { x: 0.5, y: 0.5, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, NO_IMAGE]], pupil: Some((5, 1.0, [0.25, 0.5])), layer: true, control: Some([3, 2]), stamp: None, bend: [None; 3], mirror_aim: false };
         let plan = FacePlan { slot: 0, size: [100.0, 100.0], features, drawn: vec![eye] };
         let aimed = decals(&plan, None, &[Aim { look: [0.5, 0.0], ..Default::default() }]);
         let looked = decals(&plan, Some(&values(&[("eyeL", FaceValue { x: Some(0.5), ..Default::default() })])), &[]);
@@ -725,7 +725,7 @@ mod tests {
         // The box: u 0.6..0.8, v 0.6..0.7 on a 100 × 200 texture (20 × 20 px). The whites' middle: u 0.7, v 0.64. The
         // pupil's painted part: the middle half of its picture, square; half the box wide (10 px).
         let stamp = Stamp { at: [0.7, 0.64], crop: [0.25, 0.25, 0.75, 0.75], aspect: 1.0 };
-        let eye = FeatureDrawing { x: 0.7, y: 0.65, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, NO_IMAGE]], pupil: Some((5, 0.5, [0.25, 0.5])), layer: true, control: None, stamp: Some(stamp), bend: [None; 3] };
+        let eye = FeatureDrawing { x: 0.7, y: 0.65, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, NO_IMAGE]], pupil: Some((5, 0.5, [0.25, 0.5])), layer: true, control: None, stamp: Some(stamp), bend: [None; 3], mirror_aim: false };
         let plan = FacePlan { slot: 0, size: [100.0, 200.0], features, drawn: vec![eye] };
         let picture = |d: &Decal, m: [f64; 4], uv: [f64; 2]| { let [s, t] = d.at(uv); [s * m[0] + m[1], t * m[2] + m[3]] };
         let near = |a: [f64; 2], b: [f64; 2]| assert!((a[0] - b[0]).abs() < 1e-9 && (a[1] - b[1]).abs() < 1e-9, "{a:?} != {b:?}");
