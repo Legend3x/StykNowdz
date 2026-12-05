@@ -270,6 +270,7 @@ test('a face from layers reaches the stage: its pictures go with the figure and 
   const e = sceneWith(read);
   assert.deepEqual(e.face.features.map(f => [f.id, f.layer]), [['eyeL', true], ['eyeR', true]]);
   assert.equal(e.face.features[0].states[0].under, REAL_PNG, 'the figure carries the pictures');
+  assert.equal(e.face.features[0].pupil?.src, REAL_PNG, 'and the iris');
   e.setFaceValues({eyeL: {x: 1}});
   assert.equal(e.faceValues().eyeL.x, 1); assert.equal(e.faceValues().eyeR?.x ?? 0, 0, 'each eye looks on its own');
 });

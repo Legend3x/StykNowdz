@@ -157,6 +157,36 @@ fn a_2d_face_draws_its_drawings_over_the_head_and_hides_an_extra_at_rest() {
     assert_eq!(waiting, waiting_plain);
 }
 
+/// A 2×2 picture whose left column is `left` and right column `right`, as a PNG data URL.
+fn picture_columns(left: [u8; 4], right: [u8; 4]) -> String {
+    let mut png = Vec::new();
+    let image = image::RgbaImage::from_fn(2, 2, |x, _| image::Rgba(if x == 0 { left } else { right }));
+    image.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
+    format!("data:image/png;base64,{}", base64(&png))
+}
+
+#[test]
+fn a_layer_eye_shows_its_iris_cut_to_the_whites_where_the_texture_is() {
+    // StykNowdz face from layers: pictures the texture's size. Every face of the fixture shows texture point (0.25,
+    // 0.25), so the whole head shows one point of each layer: the left column of a two-column picture.
+    let (white, blue, clear) = ([255, 255, 255, 255], [0, 0, 255, 255], [0, 0, 0, 0]);
+    let eye = |x: f64, w: f64, whites: &str, iris: &str| format!(
+        "{{\"texture\":0,\"features\":[{{\"id\":\"eyeL\",\"kind\":\"eye\",\"layer\":true,\"x\":{x},\"y\":0.5,\"w\":{w},\"h\":1,\"angle\":0,\"states\":[{{\"name\":\"Open\",\"under\":\"{whites}\"}}],\"pupil\":{{\"src\":\"{iris}\",\"size\":1,\"range\":[0.3,0.3]}}}}]}}");
+    let (plain, _) = frame(Some(MAGENTA), true);
+    let painted = pixels(&plain).filter(|&p| p == MAGENTA).count();
+    let shown = |face: &str, colour: [u8; 4]| pixels(&frame_with_face(Some(MAGENTA), Some(face), true).0).filter(|&p| p == colour).count();
+    // The whole texture: the iris over the whites.
+    assert_eq!(shown(&eye(0.5, 1.0, &picture(white), &picture(blue)), blue), painted, "the iris shows over the whites");
+    // Clear whites: the iris is cut away, and the texture shows.
+    assert_eq!(shown(&eye(0.5, 1.0, &picture(clear), &picture(blue)), MAGENTA), painted, "no whites, no iris");
+    // A box over u 0..1/3: the point is at three quarters of the box, but still the left column of every layer. The
+    // whites there are opaque (their right column is clear), so the iris shows: the whites are read where the texture is.
+    let whites = picture_columns(white, clear);
+    assert_eq!(shown(&eye(1.0 / 6.0, 1.0 / 3.0, &whites, &picture(blue)), blue), painted, "the whites are read where the texture is");
+    // A box over u 0.5..1 leaves the point out: the texture shows.
+    assert_eq!(shown(&eye(0.75, 0.5, &picture(white), &picture(blue)), MAGENTA), painted, "outside its box an eye shows nothing");
+}
+
 #[test]
 fn an_overlay_texture_shows_over_the_faces_colours_by_its_opacity() {
     let (plain, _) = frame(None, true);
