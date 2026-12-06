@@ -317,3 +317,26 @@ test('a face from layers reaches the stage: its pictures go with the figure and 
   e.setFaceValues({eyeL: {x: 1}});
   assert.equal(e.faceValues().eyeL.x, 1); assert.equal(e.faceValues().eyeR?.x ?? 0, 0, 'each eye looks on its own');
 });
+
+test('an eye-rigged face opens the face panel from its badge, its eye states listed there', {skip: !engineBuilt}, async () => {
+  // The eye rig makes the iris bones face controls; the badge still opens the face panel (where the states are picked),
+  // and the Face controls switch shows the joints.
+  const {addBone} = await import('../src/modeler/armature.mjs');
+  const {faceBadges} = await import('../src/face-badges.mjs');
+  const {rigControlIsFace} = await import('../src/rig-control-details.mjs');
+  const model = emptyModel(), face = addTexture(model, {name: 'Face', src: REAL_PNG, width: 1, height: 1});
+  const whites = addTexture(model, {name: 'EyeWhites', src: REAL_PNG, width: 1, height: 1});
+  const mesh = Mesh.cloneMesh(cube(1)); for (const f of mesh.faces) { f.uv = [[0, 0], [1, 0], [1, 1], [0, 1]]; f.t = face.id; }
+  addPart(model, {name: 'Face', mesh});
+  const head = addBone(model, {name: 'Head', head: [0, -.5, 0], tail: [0, .5, 0]});
+  const left = addBone(model, {name: 'Iris.L', head: [.2, .1, .5], tail: [.2, .3, .5], parent: head.id}), right = addBone(model, {name: 'Iris.R', head: [-.2, .1, .5], tail: [-.2, .3, .5], parent: head.id});
+  left.face = right.face = true; left.reach = right.reach = 0;
+  model.face = {...newLayerFace(face.id), eyes: {whites: whites.id, lids: [{name: 'Open'}, {name: 'Half'}, {name: 'Closed'}], reach: [.3, .3], boxes: {L: [.75, .6, .2, .1], R: [.25, .6, .2, .1]}, bones: {L: left.id, R: right.id}}};
+  const e = sceneWith(readModel(JSON.parse(JSON.stringify(model))));
+  const g = [...e.geometry.objects.values()].find(o => o?.obj);
+  assert.ok(g.segments.some(s => rigControlIsFace(s.seg)), 'the eye bones are face controls');
+  const [badge] = faceBadges(e, p => ({x: p.x, y: p.y}));
+  assert.equal(badge?.painted, true, 'the badge opens the face panel');
+  assert.equal(badge.joints, true);
+  assert.deepEqual(e.face.features.find(f => f.kind === 'eye').states.map(s => s.name), ['Open', 'Half', 'Closed'], 'the panel lists the eye states');
+});
