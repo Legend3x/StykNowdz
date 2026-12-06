@@ -1,0 +1,148 @@
+/**
+ * Layout view's scene (StykNowdz; docs/LAYOUT-VIEW.md): the camera, the layers and the 3D figures placed in 3D, as the
+ * stage's camera sees them. Pure functions: what to draw and where, never an edit.
+ *
+ * Space: x right and y up (the stage's y turned over), z toward the camera at rest, in units of the camera's distance
+ * from the stage at rest (the stage's distance for its lens, `stageDistance`, in its Zoom), so the stage is the plane
+ * z = 0 and the camera at rest is 1 in front of it. A layer at Distance `d` (its parallax response `1 / d`,
+ * layer-distance.mjs) is the plane z = 1 - d. Its card is its artwork, scaled by `d` about the point that keeps it where
+ * the camera sees it: the stage's camera then sees every card exactly as the stage draws it (styk_eval::parallax). The
+ * sky (response 0) is infinitely far: its card stands at SKY_DISTANCE, centred on the camera.
+ *
+ * The camera circles the centre of its view on the stage by its Swing and Tilt, as the 3D Nowdz viewport's camera
+ * circles its target by yaw and pitch (src/modeler/viewport.mjs cameraFrame), and stands `1 / push` from it (Dolly).
+ */
+import {stageDistance, pushOf, DEFAULT_LENS, SWING_LIMIT, PUSH_MAX} from '../pivot/background.mjs';
+import {distanceOf, responseOf, NEAREST, FARTHEST} from '../layer-distance.mjs';
+
+/** Where the sky's card stands (Distance), beyond the farthest a layer's slider reaches. */
+export const SKY_DISTANCE = FARTHEST * 1.25;
+/** A card shows this much more than the camera sees of its layer at rest, so a camera move stays on it. */
+export const CARD_MARGIN = 1.5;
+/** The most pixels a card's or a figure's picture has on its longer side. */
+export const PICTURE_PIXELS = 1024;
+/** A 3D figure's picture reaches this much beyond the farthest point of its model from its root, for poses that stretch. */
+export const FIGURE_MARGIN = 1.3;
+
+const DEGREE = Math.PI / 180;
+const num = (value, fallback) => Number.isFinite(Number(value)) && value !== null && value !== undefined ? Number(value) : fallback;
+
+/** The scene camera of a frame (its record, or null for none) on a `canvas` (`[width, height]`): what Layout view
+ * places it by. A missing camera is the default one: centred, Zoom 1, no Dolly, Swing or Tilt. */
+export function sceneCamera(camera, canvas) {
+  const c = camera ?? {};
+  const lens = num(c._stykLens, DEFAULT_LENS), scale = num(c.scale, 1), dolly = num(c._stykDolly, 0);
+  const push = pushOf(dolly, lens, canvas);
+  return {
+    // The world point at the centre of its view, and the world units it stands from the stage at rest.
+    centre: [canvas[0] / 2 + num(c.x, 0), canvas[1] / 2 + num(c.y, 0)],
+    unit: stageDistance(lens, canvas) * scale,
+    scale, lens, push, dolly,
+    angle: num(c.angle_rad, 0),
+    swing: num(c._stykSwing, 0), tilt: num(c._stykTilt, 0),
+  };
+}
+
+/** The world point `[x, y]` of artwork on a layer at distance `d` whose camera-at-rest view is centred on `anchor`, in
+ * Layout space (see the module comment), for a camera `cam` (sceneCamera). */
+function place([x, y], d, anchor, cam) {
+  const [cx, cy] = cam.centre, u = cam.unit;
+  return [(cx + d * (x - anchor[0])) / u, -(cy + d * (y - anchor[1])) / u, 1 - d];
+}
+
+/** Where a layer's artwork is in the camera's view at rest (the world point it shows at the centre of the view), for a
+ * layer with parallax `response` and `reference` (the camera position at which it sits where it was drawn): the stage
+ * (1) under the camera, the sky (0) where it was drawn, others between (styk_eval::parallax::resolve). */
+function anchorOf(response, reference, cam, canvas) {
+  const base = [canvas[0] / 2 + reference[0], canvas[1] / 2 + reference[1]];
+  return [base[0] + response * (cam.centre[0] - base[0]), base[1] + response * (cam.centre[1] - base[1])];
+}
+
+/** The Distance a layer stands at in Layout view (`parallax` its `_styk.layers.byId[id].parallax`): 1 without parallax
+ * (it moves with the stage), SKY_DISTANCE for the sky. */
+export function layerDistance(parallax) {
+  if (!parallax?.enabled) return 1;
+  const d = distanceOf(num(parallax.x, 1));
+  return d === Infinity ? SKY_DISTANCE : d;
+}
+
+/** The camera as the Layout view draws it: where it looks (`target`, the centre of its view on the stage), how far it
+ * stands (`dist`), its Swing and Tilt as a yaw and pitch, its own axes, its eye, and the corners of what it sees on the
+ * stage (top left, top right, bottom right, bottom left). */
+export function placeCamera(cam, canvas) {
+  const target = [cam.centre[0] / cam.unit, -cam.centre[1] / cam.unit, 0];
+  const yaw = cam.swing * DEGREE, pitch = cam.tilt * DEGREE, dist = 1 / cam.push;
+  const back = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
+  const right = [Math.cos(yaw), 0, -Math.sin(yaw)];
+  const up = [back[1] * right[2] - back[2] * right[1], back[2] * right[0] - back[0] * right[2], back[0] * right[1] - back[1] * right[0]];
+  const eye = target.map((v, i) => v + back[i] * dist);
+  // What it sees on the stage: the canvas in its Zoom, narrowed by its Dolly, turned by its rotation (y down in the world).
+  const [w, h] = [canvas[0] * cam.scale / cam.push / cam.unit / 2, canvas[1] * cam.scale / cam.push / cam.unit / 2];
+  const [s, c] = [Math.sin(cam.angle), Math.cos(cam.angle)];
+  const corner = (x, y) => { const [wx, wy] = [x * c - y * s, x * s + y * c]; return target.map((v, i) => v + right[i] * wx - up[i] * wy); };
+  return {target, dist, yaw, pitch, back, right, up, eye, corners: [corner(-w, -h), corner(w, -h), corner(w, h), corner(-w, h)]};
+}
+
+/**
+ * The scene Layout view draws, from what the interface reads of the document at the playhead:
+ * - `canvas`: `[width, height]`; `camera`: the frame's camera record or null;
+ * - `layers`: `{id, name, visible, locked, parallax}` of the layers back to front (editor.getLayers(), kind 'layer');
+ * - `figures`: the 3D figures `{uid, layer, root: [x, y], reach}` (reach: the farthest its model goes from its root).
+ * Hidden layers, and their figures, are left out. Each card has the world rectangle its picture shows (`region`) and its
+ * corners in Layout space (`tl`, `tr`, `bl`); each figure the world square its picture shows and its root's place.
+ */
+export function layoutScene({canvas, camera, layers, figures = []}) {
+  const cam = sceneCamera(camera, canvas);
+  const shown = layers.filter(layer => layer.visible !== false);
+  const cards = shown.map((layer, order) => {
+    const response = layer.parallax?.enabled ? num(layer.parallax.x, 1) : 1;
+    const reference = layer.parallax?.enabled ? [num(layer.parallax.reference?.x, 0), num(layer.parallax.reference?.y, 0)] : [0, 0];
+    const distance = layerDistance(layer.parallax);
+    const anchor = anchorOf(response, reference, cam, canvas);
+    // The camera's view at rest of the layer: the canvas in the camera's Zoom, turned by its rotation, with a margin.
+    const [s, c] = [Math.abs(Math.sin(cam.angle)), Math.abs(Math.cos(cam.angle))];
+    const [vw, vh] = [canvas[0] * c + canvas[1] * s, canvas[0] * s + canvas[1] * c].map(v => v * cam.scale * CARD_MARGIN);
+    const region = {x: anchor[0] - vw / 2, y: anchor[1] - vh / 2, width: vw, height: vh};
+    const at = (x, y) => place([x, y], distance, anchor, cam);
+    return {id: layer.id, name: layer.name ?? layer.id, order, locked: Boolean(layer.locked), distance, sky: distance === SKY_DISTANCE && response === 0,
+      anchor, region, tl: at(region.x, region.y), tr: at(region.x + vw, region.y), bl: at(region.x, region.y + vh), br: at(region.x + vw, region.y + vh)};
+  });
+  const byId = new Map(cards.map(card => [card.id, card]));
+  const people = figures.filter(f => byId.has(f.layer) && f.reach > 0).map(f => {
+    const card = byId.get(f.layer), reach = f.reach * FIGURE_MARGIN;
+    return {uid: f.uid, layer: f.layer, distance: card.distance, root: f.root, at: place(f.root, card.distance, card.anchor, cam),
+      // Half its picture's side in Layout space, as its layer's card scales it.
+      half: reach * card.distance / cam.unit, region: {x: f.root[0] - reach, y: f.root[1] - reach, width: 2 * reach, height: 2 * reach}};
+  });
+  return {cam, camera: placeCamera(cam, canvas), cards, figures: people};
+}
+
+/** The pixels a picture of `region` gets: no more than PICTURE_PIXELS on its longer side, and no more than its world
+ * size; `scale` takes world units to them. */
+export function pictureSize(region, limit = PICTURE_PIXELS) {
+  const scale = Math.min(1, limit / Math.max(region.width, region.height, 1e-9));
+  return {scale, width: Math.max(1, Math.round(region.width * scale)), height: Math.max(1, Math.round(region.height * scale))};
+}
+
+/** The Distance a card dragged to Layout depth `z` stands at, as the layer would store it (its response, rounded as a
+ * typed Distance is, never nearer than NEAREST). Past SKY_DISTANCE it stays at SKY_DISTANCE: the sky is a choice made
+ * in the Distance panel. */
+export function distanceAtDepth(z) {
+  const distance = Math.min(SKY_DISTANCE, Math.max(NEAREST, 1 - z));
+  return distanceOf(responseOf(distance));
+}
+
+/** How fast a drag swings the camera in Layout view (degrees a pixel), and dollies it (a pixel up pushes in by e^(1/DOLLY_PIXELS)). */
+export const SWING_PER_PIXEL = .25, DOLLY_PIXELS = 240;
+
+/** The camera values a drag of the camera in Layout view gives, from the camera `start` (sceneCamera) when the drag began,
+ * moved `dx`, `dy` pixels: swung round the stage (right and up), or with `dolly` moved toward it (up) or away (down).
+ * Held to the camera panel's limits; only what the drag changes, rounded as typed values are: what `setCameraValues`
+ * stores. */
+export function cameraDrag(start, dx, dy, dolly, canvas, {swingLimit = SWING_LIMIT, pushLimit = PUSH_MAX} = {}) {
+  const round = v => Math.round(v * 100) / 100, clamp = v => Math.max(-swingLimit, Math.min(swingLimit, v));
+  if (!dolly) return {_stykSwing: round(clamp(start.swing + dx * SWING_PER_PIXEL)), _stykTilt: round(clamp(start.tilt - dy * SWING_PER_PIXEL))};
+  const push = Math.max(1 / pushLimit, Math.min(pushLimit, start.push * Math.exp(-dy / DOLLY_PIXELS)));
+  const stage = stageDistance(start.lens, canvas);
+  return {_stykDolly: round(stage - stage / push)};
+}

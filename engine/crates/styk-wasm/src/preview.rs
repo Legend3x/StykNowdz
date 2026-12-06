@@ -447,6 +447,26 @@ impl Previews {
     /// again); 2: the engine holds another revision (or no document, or no engine was adopted).
     #[allow(clippy::too_many_arguments)]
     pub fn composite(&mut self, revision: f64, tick: u32, x: i32, y: i32, width: u32, height: u32, matrix: &[f64]) -> Result<u32, JsError> {
+        self.composite_of(revision, tick, x, y, width, height, matrix, None)
+    }
+
+    /// StykNowdz, Layout view (src/layout/layout-pictures.mjs): [`Self::composite`] of only some objects
+    /// (`ExportFrames::layout_composite`). With a `uid` of 0 or more, that 3D figure alone, turned `turn_right` degrees
+    /// to the right of the scene camera's view and `turn_up` up over it; else the card of `layer` (every layer's when
+    /// empty): its objects that are not 3D figures. Answers as [`Self::composite`] does.
+    #[allow(clippy::too_many_arguments)]
+    pub fn layout_picture(&mut self, revision: f64, tick: u32, layer: &str, uid: i32, turn_right: f64, turn_up: f64, x: i32, y: i32, width: u32, height: u32, matrix: &[f64]) -> Result<u32, JsError> {
+        if !turn_right.is_finite() || !turn_up.is_finite() {
+            return Err(js_error("a Layout view turn is two finite angles"));
+        }
+        let layer = (!layer.is_empty()).then(|| layer.to_string());
+        let uid = u32::try_from(uid).ok();
+        self.composite_of(revision, tick, x, y, width, height, matrix, Some((layer, uid, [turn_right, turn_up])))
+    }
+
+    /// [`Self::composite`], or with `layout` (a layer, a 3D figure and its turn) [`Self::layout_picture`].
+    #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+    fn composite_of(&mut self, revision: f64, tick: u32, x: i32, y: i32, width: u32, height: u32, matrix: &[f64], layout: Option<(Option<String>, Option<u32>, [f64; 2])>) -> Result<u32, JsError> {
         const SIDE: u32 = 1024;
         const MAX_PIXELS: u64 = 64 << 20;
         let matrix: [f64; 6] = matrix.try_into().map_err(|_| js_error("a composite transform has six numbers"))?;
@@ -470,7 +490,10 @@ impl Previews {
         if pictures.frames.images_pending() > 0 {
             return Ok(WAIT);
         }
-        let list = pictures.frames.composite(tick);
+        let list = match &layout {
+            None => pictures.frames.composite(tick),
+            Some((layer, uid, turn)) => pictures.frames.layout_composite(tick, layer.as_deref(), *uid, *turn),
+        };
         pictures.images.ensure(&list, &pictures.frames.generation().prepared.doc, &assets).map_err(js_error)?;
         self.raster.set_drawing_grid(DrawingGrid::Destination);
         self.raster.set_paint_context(styk_render::paint::PaintContext::Native);

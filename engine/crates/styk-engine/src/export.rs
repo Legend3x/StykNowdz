@@ -220,6 +220,22 @@ impl ExportFrames {
         Arc::new(styk_eval::drawlist::encode_with(&prepared.doc, &self.generation.assets, &scene, &overrides))
     }
 
+    /// StykNowdz, Layout view (src/layout/, [`styk_eval::layout`]): the artwork of `tick` as [`Self::composite`] draws
+    /// it, of only some objects. With a `uid`, that 3D figure alone, turned as a camera `turn` degrees to the right of the
+    /// scene camera's view and up over it sees it; else a layer's card: the objects of `layer` (every layer's without
+    /// one) that are not 3D figures. Layers the document hides stay out. Evaluated on the calling thread: a worker's.
+    pub fn layout_composite(&self, tick: u32, layer: Option<&str>, uid: Option<u32>, turn: [f64; 2]) -> Arc<styk_eval::drawlist::DrawList> {
+        let prepared = &self.generation.prepared;
+        let frame = prepared.evaluate(tick as f64);
+        let doc = &prepared.doc;
+        let scene = styk_eval::geometry::build_turned(doc, &frame, if uid.is_some() { styk_eval::layout::turn(turn) } else { None });
+        let shown = styk_eval::layout::shown(doc, &frame, layer, uid);
+        let hidden_layers = crate::frames::hidden_slots(&self.generation, &frame, &[]);
+        let hidden: Vec<bool> = shown.iter().enumerate().map(|(slot, &shown)| !shown || hidden_layers.get(slot).copied().unwrap_or(false)).collect();
+        let overrides = styk_eval::drawlist::Overrides { hidden: &hidden, background: Some(0), bypass_effects: true, ..Default::default() };
+        Arc::new(styk_eval::drawlist::encode_with(doc, &self.generation.assets, &scene, &overrides))
+    }
+
     /// Decodes every image and drawing cel of the document on the engine's workers.
     pub fn decode_images(&self) {
         self.decode_images_since(None);

@@ -367,6 +367,10 @@ src/layer-parallax.mjs	engine	styk-eval::parallax	partial	Rust: per-slot offsets
 src/layer-sheet.mjs	engine	styk-eval	partial	Rust: sampling and editing the sheet (styk_eval, styk-edit sheet.rs); the JavaScript keeps sheetKeyAt, sheetKeyTimes and the validation open, save and paste run
 src/layer-timeline.mjs	ui	-	stays	
 src/layers.mjs	engine	styk-eval	partial	Rust: layer order and membership (applyLayerOrder); layer commands and validation still JS
+src/layout/layout-pictures.mjs	ui	-	stays	StykNowdz: Layout view's pictures of each layer and 3D figure, drawn by the engine's preview worker (docs/LAYOUT-VIEW.md)
+src/layout/layout-scene.mjs	ui	-	stays	StykNowdz: Layout view's scene, the camera, layers and 3D figures placed in 3D (docs/LAYOUT-VIEW.md)
+src/layout/layout-session.mjs	ui	-	stays	StykNowdz: Layout view's switching, orbiting and its three edits (docs/LAYOUT-VIEW.md)
+src/layout/layout-view.mjs	ui	-	stays	StykNowdz: Layout view, the scene in 3D over the stage (docs/LAYOUT-VIEW.md)
 src/lazy-payload.mjs	ui	-	stays	the editor view's picture fields: a getter that asks the engine for the text on first read (styk_doc::payload names it), and the copies that keep it unread
 src/lazy-table.mjs	ui	-	stays	the read view's tables, whose records the interface fetches from the engine's session when it reads them
 src/library-drag.mjs	ui	-	stays	

@@ -113,6 +113,8 @@ export default Object.freeze({
   "chrome.jointCount": "0 joints",
   "chrome.paths": "Paths",
   "chrome.effects": "Effects",
+  "chrome.layout": "Layout",
+  "chrome.layoutView": "Layout view: the scene in 3D",
   "chrome.handles": "Handles",
   "chrome.highlight": "Highlight",
   "chrome.reducedPreview": "Reduced preview",

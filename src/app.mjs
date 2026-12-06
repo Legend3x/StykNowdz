@@ -39,6 +39,7 @@ import { loadEngine } from "./engine/engine.mjs";
 import { useEngine, prepareOpen } from "./engine/engine-open.mjs";
 import { engineDocument } from "./engine/engine-document.mjs";
 import { engineComposite } from "./engine/engine-composite.mjs";
+import { createLayoutView } from "./layout/layout-view.mjs";
 import { markAppBounds } from "./engine/engine-edit-bounds.mjs";
 import {DrawingController} from './drawing-controller.mjs';
 import { ROW as TIMELINE_ROW, HEADER as TIMELINE_RULER } from "./layer-timeline.mjs";
@@ -6145,6 +6146,9 @@ async function init() {
     // Automatic draws with a finger only in the touch interface; Always also does on a desktop layout.
     fingerDrawing:()=>{const mode=state.settings.fingerDraw;return mode==='auto'&&!touchMode?.active?'never':mode;}});
   window.styk.drawing=drawingController;
+  // Layout view (StykNowdz, docs/LAYOUT-VIEW.md): the scene in 3D over the stage until Back to stage; it edits only at the end of a drag.
+  window.styk.layout=createLayoutView({stage:viewport,button:$('layout-button'),editor,toast,isPlaying:()=>Boolean(state.playing),pause:()=>pause(),onEdit:()=>{requestRender();queueUI();},onLayer:()=>queueUI(),
+    allowed:()=>!state.home&&!drawingController?.active&&!builderMode?.active,pictureSource:{document:(report,revision,check)=>engineDocument({stage:state.renderer,report,revision,check}),engine:()=>state.renderer?.engineSide?.engine,current:()=>({report:editor.report,revision:editor.revision,tick:editor.tick})}});
   // Draw's quick bar is the stage header's tool options until Draw declares option descriptors (M7b): the same
   // element, re-parented once out of #viewport with its handlers and sliders.
   stageHead.adopt(drawingController.quickBar);

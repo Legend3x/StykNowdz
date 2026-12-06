@@ -13,13 +13,13 @@ the old module is deleted; **stays** not engine logic. Shares are of the engine 
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `styk-doc` | 2 | 20 KiB | 1 | 1 | 0 | 0 | 0 | 0 % | 14 % | 0 % |
 | `styk-drawing` | 36 | 169 KiB | 9 | 7 | 8 | 0 | 12 | 27 % | 23 % | 4 % |
-| `styk-edit` | 96 | 610 KiB | 22 | 14 | 1 | 4 | 55 | 66 % | 10 % | 62 % |
+| `styk-edit` | 96 | 611 KiB | 22 | 14 | 1 | 4 | 55 | 66 % | 10 % | 62 % |
 | `styk-engine` | 24 | 31 KiB | 6 | 0 | 0 | 0 | 18 | 56 % | 0 % | 56 % |
-| `styk-eval` | 83 | 350 KiB | 13 | 32 | 2 | 2 | 34 | 29 % | 53 % | 16 % |
+| `styk-eval` | 83 | 353 KiB | 13 | 32 | 2 | 2 | 34 | 29 % | 53 % | 16 % |
 | `styk-export` | 16 | 80 KiB | 10 | 2 | 0 | 0 | 4 | 0 % | 6 % | 0 % |
 | `styk-formats` | 56 | 726 KiB | 21 | 7 | 1 | 22 | 5 | 66 % | 8 % | 7 % |
 | `styk-render` | 52 | 78 KiB | 5 | 1 | 0 | 0 | 46 | 33 % | 28 % | 33 % |
-| **Total** | 365 | 2065 KiB | 87 | 64 | 12 | 28 | 174 | 52 % | 18 % | 26 % |
+| **Total** | 365 | 2068 KiB | 87 | 64 | 12 | 28 | 174 | 52 % | 18 % | 26 % |
 
 ## Engine modules
 
@@ -559,6 +559,10 @@ Interface: stays in JS.
 | `src/keyframe-easing-view.mjs` |  | stays |  |
 | `src/layer-distance.mjs` |  | stays | Distance from camera as a parallax response (StykNowdz) |
 | `src/layer-timeline.mjs` |  | stays |  |
+| `src/layout/layout-pictures.mjs` |  | stays | StykNowdz: Layout view's pictures of each layer and 3D figure, drawn by the engine's preview worker (docs/LAYOUT-VIEW.md) |
+| `src/layout/layout-scene.mjs` |  | stays | StykNowdz: Layout view's scene, the camera, layers and 3D figures placed in 3D (docs/LAYOUT-VIEW.md) |
+| `src/layout/layout-session.mjs` |  | stays | StykNowdz: Layout view's switching, orbiting and its three edits (docs/LAYOUT-VIEW.md) |
+| `src/layout/layout-view.mjs` |  | stays | StykNowdz: Layout view, the scene in 3D over the stage (docs/LAYOUT-VIEW.md) |
 | `src/lazy-payload.mjs` |  | stays | the editor view's picture fields: a getter that asks the engine for the text on first read (styk_doc::payload names it), and the copies that keep it unread |
 | `src/lazy-table.mjs` |  | stays | the read view's tables, whose records the interface fetches from the engine's session when it reads them |
 | `src/library-drag.mjs` |  | stays |  |

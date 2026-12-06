@@ -1,0 +1,81 @@
+//! StykNowdz, Layout view (src/layout/): the pictures it draws the scene with. A layer's card is the artwork of the
+//! layer as the fill's composite draws it, without 3D figures; a 3D figure is drawn alone, turned to the Layout view's
+//! angle. Drawing them reads the document and changes nothing.
+
+use std::path::Path;
+use std::sync::OnceLock;
+use std::time::Instant;
+
+use styk_engine::{Budgets, Engine};
+
+fn clock() -> f64 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_secs_f64() * 1000.0
+}
+
+/// Five 2D figures and generated effects, on one layer.
+const FLAT: &str = "engine/crates/styk-eval/tests/fixtures/generators/explosions.json";
+/// One 3D figure (uid 1) on the only layer, `layer-1`.
+const SPATIAL: &str = "engine/crates/styk-eval/tests/fixtures/picking-bounds/spatial-perspective.json";
+
+fn open(path: &str) -> Engine {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..").join(path);
+    let engine = Engine::new(clock, Budgets::for_device(None));
+    engine.open(&std::fs::read(&file).unwrap(), "json", "test").unwrap();
+    engine
+}
+
+fn list(list: &styk_eval::drawlist::DrawList) -> String {
+    format!("{list:?}")
+}
+
+#[test]
+fn a_card_of_every_layer_without_3d_figures_is_the_fills_composite() {
+    let engine = open(FLAT);
+    let frames = engine.export_frames(0).unwrap();
+    for tick in [0, 7, 20] {
+        let composite = frames.composite(tick);
+        assert!(!composite.prims.is_empty(), "tick {tick} draws something");
+        assert_eq!(list(&frames.layout_composite(tick, None, None, [0.0, 0.0])), list(&composite), "tick {tick}");
+    }
+}
+
+#[test]
+fn a_card_shows_only_its_own_layer() {
+    let engine = open(FLAT);
+    let frames = engine.export_frames(0).unwrap();
+    let layer = engine.generation().unwrap().prepared.doc.layers.as_ref().map(|layers| layers.default_layer.clone());
+    if let Some(layer) = layer {
+        assert_eq!(list(&frames.layout_composite(3, Some(&layer), None, [0.0, 0.0])), list(&frames.composite(3)), "everything is on the default layer");
+    }
+    assert!(frames.layout_composite(3, Some("no-such-layer"), None, [0.0, 0.0]).prims.is_empty(), "a layer with nothing on it draws nothing");
+}
+
+#[test]
+fn a_3d_figure_stays_off_its_layers_card_and_is_drawn_alone_turned_to_the_layout_view() {
+    let engine = open(SPATIAL);
+    let frames = engine.export_frames(0).unwrap();
+    assert!(frames.layout_composite(0, Some("layer-1"), None, [0.0, 0.0]).prims.is_empty(), "the only object is a 3D figure");
+    let front = frames.layout_composite(0, None, Some(1), [0.0, 0.0]);
+    assert!(!front.prims.is_empty());
+    assert_eq!(list(&front), list(&frames.composite(0)), "unturned, it is drawn as the stage draws it");
+    let side = frames.layout_composite(0, None, Some(1), [90.0, 0.0]);
+    let above = frames.layout_composite(0, None, Some(1), [0.0, 60.0]);
+    assert_ne!(list(&side), list(&front), "seen from the side it is turned");
+    assert_ne!(list(&above), list(&front), "seen from above it is turned");
+    assert!(frames.layout_composite(0, None, Some(99), [0.0, 0.0]).prims.is_empty(), "no such figure");
+}
+
+#[test]
+fn drawing_layout_pictures_changes_nothing() {
+    let engine = open(SPATIAL);
+    let generation = engine.generation().unwrap();
+    let frames = engine.export_frames(0).unwrap();
+    let before = list(&frames.composite(1));
+    for turn in [[45.0, 0.0], [180.0, 30.0], [-90.0, -80.0]] {
+        frames.layout_composite(1, None, Some(1), turn);
+        frames.layout_composite(1, Some("layer-1"), None, turn);
+    }
+    assert_eq!(list(&frames.composite(1)), before, "the stage's drawing is as it was");
+    assert_eq!(engine.generation().unwrap().revision, generation.revision, "the document is the same revision");
+}

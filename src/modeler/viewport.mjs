@@ -59,10 +59,12 @@ export function referenceCorners(ref, aspect) {
 
 /** Draw an image on a flat quad in the scene. A flat view maps it with one affine
  * transform; a perspective view in small pieces (drawn opaque on a scratch canvas,
- * then laid on at the image's opacity, so the pieces' seams don't show). */
+ * then laid on at the image's opacity, so the pieces' seams don't show). Layout view
+ * (src/layout/layout-view.mjs) draws its cards and figures with it too: an image, a
+ * canvas or an ImageBitmap. */
 let scratch = null;
-function drawImagePlane(ctx, frame, img, {tl, tr, bl}, opacity) {
-  const iw = img.naturalWidth, ih = img.naturalHeight, n = frame.ortho ? 1 : 12;
+export function drawImagePlane(ctx, frame, img, {tl, tr, bl}, opacity) {
+  const iw = img.naturalWidth ?? img.width, ih = img.naturalHeight ?? img.height, n = frame.ortho ? 1 : 12;
   const across = sub(tr, tl), down = sub(bl, tl), at = (u, v) => frame.project(add(tl, add(scale(across, u), scale(down, v))));
   const grid = [];
   for (let j = 0; j <= n; j++) { const row = []; for (let i = 0; i <= n; i++) row.push(at(i / n, j / n)); grid.push(row); }

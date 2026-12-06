@@ -124,7 +124,7 @@ pub fn resolve(doc: &Document, frame: &Frame, travel: Option<&Camera>) -> Option
 /// The uid at the root of each joined object's chain, by the joined object's uid.
 /// Chains are followed as the editor does: a dangling join ends a chain at the first
 /// object, and a cycle stops once it is longer than the frame.
-fn join_roots(frame: &Frame) -> HashMap<u32, u32> {
+pub(crate) fn join_roots(frame: &Frame) -> HashMap<u32, u32> {
     let objects = &frame.objects;
     let mut out = HashMap::new();
     if !objects.iter().any(|o| o.join.is_some()) {

@@ -772,7 +772,7 @@ pub fn segment_pose(obj: &Object, seg: &crate::doc::Segment, i: usize) -> (f64, 
 }
 
 #[allow(clippy::too_many_arguments)]
-fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure_slot: u32, fig: &Figure, root: [f64; 2], ik: Option<&crate::ik::Solution>, measure: Measure, render_output: bool, cancelled: &(dyn Fn() -> bool + Sync), spare: Option<Built>) -> Built {
+fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure_slot: u32, fig: &Figure, root: [f64; 2], ik: Option<&crate::ik::Solution>, measure: Measure, render_output: bool, cancelled: &(dyn Fn() -> bool + Sync), spare: Option<Built>, swing: Option<crate::parallax::Swing>) -> Built {
     let obj = &frame.objects[slot];
     let n = fig.segments.len();
     let scale = obj.scale;
@@ -1166,7 +1166,7 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
             colors: fig.mesh_colors.iter().map(|&c| object_rgb(c, obj.color, obj.color_transition.as_deref())).collect(),
             face: obj.face.as_deref(),
             squash,
-            swing: crate::parallax::swing_at(doc, frame),
+            swing,
         };
         if let Some(mut mesh) = crate::spatial::evaluate_mesh(mesh_plan, &|i| frames.get(i).copied().flatten(), context) {
             let mut levels: Vec<f64> = items.iter().map(|it| it.z).collect();
@@ -1794,7 +1794,13 @@ pub fn build_reusing(doc: &Document, frame: &Frame, spares: &mut SceneSpares) ->
 /// the plain build.
 #[doc(hidden)]
 pub fn build_spared(doc: &Document, frame: &Frame, spares: &mut SceneSpares, stream: bool) -> Scene {
-    build_core_spared(doc, frame, None, Measure::Off, true, None, None, &|| false, stream, Some(spares)).expect("an uncancelled build gives a scene")
+    build_core_spared(doc, frame, None, Measure::Off, true, None, None, &|| false, stream, Some(spares), None).expect("an uncancelled build gives a scene")
+}
+
+/// StykNowdz, Layout view: [`build`] with 3D figures turned by `turn` instead of the scene camera's swing
+/// ([`crate::layout::turn`]).
+pub fn build_turned(doc: &Document, frame: &Frame, turn: Option<crate::parallax::Swing>) -> Scene {
+    build_core_spared(doc, frame, None, Measure::Off, true, None, None, &|| false, STREAM, None, turn).expect("an uncancelled build gives a scene")
 }
 
 /// Builds the scene for an evaluated frame.
@@ -1895,11 +1901,11 @@ pub fn build_only_measured_cancellable(doc: &Document, frame: &Frame, slots: &[u
 }
 
 fn build_core_checked(doc: &Document, frame: &Frame, needed: Option<&[bool]>, measure: Measure, render_output: bool, memory: Option<&mut BuildMemory>, same_as: Option<&Scene>, cancelled: &(dyn Fn() -> bool + Sync), stream: bool) -> Option<Scene> {
-    build_core_spared(doc, frame, needed, measure, render_output, memory, same_as, cancelled, stream, None)
+    build_core_spared(doc, frame, needed, measure, render_output, memory, same_as, cancelled, stream, None, None)
 }
 
 #[allow(clippy::too_many_arguments)]
-fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, measure: Measure, render_output: bool, mut memory: Option<&mut BuildMemory>, same_as: Option<&Scene>, cancelled: &(dyn Fn() -> bool + Sync), stream: bool, lend: Option<&mut SceneSpares>) -> Option<Scene> {
+fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, measure: Measure, render_output: bool, mut memory: Option<&mut BuildMemory>, same_as: Option<&Scene>, cancelled: &(dyn Fn() -> bool + Sync), stream: bool, lend: Option<&mut SceneSpares>, turn: Option<crate::parallax::Swing>) -> Option<Scene> {
     let count = frame.objects.len();
     if let Some(memory) = memory.as_deref_mut() {
         memory.begin(count, measure, doc.version);
@@ -2004,8 +2010,10 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
         }
         Some(root)
     };
-    // StykNowdz: a swing of the camera turns 3D figures' meshes, so a kept build is one made with the same swing.
-    let swing = crate::parallax::swing_at(doc, frame).map_or([0; 6], |s| s.bits());
+    // StykNowdz: a swing of the camera (or the Layout view's `turn`, which takes its place) turns 3D figures' meshes, so a
+    // kept build is one made with the same swing.
+    let swung = turn.or_else(|| crate::parallax::swing_at(doc, frame));
+    let swing = swung.map_or([0; 6], |s| s.bits());
     // Builds object `i` over the objects of the levels before its own (`built`), in the buffers of `spare` where it has one.
     let make_with = |i: usize, built: &[Option<Arc<Built>>], figures: &[Arc<Figure>], spare: Option<Built>| -> Option<(usize, Arc<Built>, Option<Kept>)> {
         if cancelled() { return None; }
@@ -2045,7 +2053,7 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
         if let Some(kept) = reuse(previous, i, &frame.objects[i], fig, fig_of[i], root, swing, ik) {
             return Some((i, kept, None));
         }
-        let built = Arc::new(build_object(doc, doc.version, frame, i, fig_of[i], fig, root, ik, measure, render_output, cancelled, spare));
+        let built = Arc::new(build_object(doc, doc.version, frame, i, fig_of[i], fig, root, ik, measure, render_output, cancelled, spare, swung));
         Some((i, built.clone(), previous.map(|_| Kept::new(&frame.objects[i], fig, fig_of[i], root, swing, ik.cloned(), built))))
     };
     // A frame without joins built for no memory and not in parallel is built and spliced one object at a time, in draw order: each object
