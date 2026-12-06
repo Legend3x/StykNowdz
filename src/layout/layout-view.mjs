@@ -9,19 +9,41 @@
  */
 import {cameraFrame, drawImagePlane, insidePolygon} from '../modeler/viewport.mjs';
 import {createLayoutSession} from './layout-session.mjs';
-import {distanceAtDepth} from './layout-scene.mjs';
-import {createLayoutPictures} from './layout-pictures.mjs';
+import {distanceAtDepth, jointPlaces, turnVector, unturnVector} from './layout-scene.mjs';
+import {createLayoutPictures, TURN_STEP} from './layout-pictures.mjs';
+import {createSpatialGizmo, drawRotationGizmo, startRotationGizmo, rotateGizmo, figureScreen} from '../spatial-gizmo.mjs';
+import {spatialControlMode} from '../spatial-controls.mjs';
 import {distanceText} from '../layer-distance.mjs';
 import {t as interfaceText} from '../localization.mjs';
 
 const COLORS = Object.freeze({background: '#1d2027', grid: 'rgba(255,255,255,.06)', stage: 'rgba(255,255,255,.35)', card: 'rgba(255,255,255,.18)',
-  cardActive: '#ff8a1f', camera: '#5fb3ff', cameraBody: 'rgba(95,179,255,.25)', label: 'rgba(255,255,255,.8)', figure: 'rgba(255,255,255,.12)'});
+  cardActive: '#ff8a1f', camera: '#5fb3ff', cameraBody: 'rgba(95,179,255,.25)', label: 'rgba(255,255,255,.8)', figure: 'rgba(255,255,255,.12)',
+  joint: '#ffffff', jointSelected: '#ff8a1f', bone: 'rgba(255,255,255,.55)'});
+/** A joint is picked within this many pixels. */
+const JOINT_PICK = 8;
 /** A press moves this many pixels before it is a drag (less is a click). */
 const CLICK = 4;
 /** Orbit speed: radians a pixel. */
 const ORBIT = .008;
 
 const add = (a, b) => a.map((v, i) => v + b[i]);
+/** The turn a 3D figure's picture is drawn at for Layout view's camera, in the pictures' steps, so joints and rings sit on it. */
+const pictureTurn = view => [view.yaw, view.pitch].map(a => Math.round(a * 180 / Math.PI / TURN_STEP) * TURN_STEP);
+
+/** The 3D joints of the figure `uid` on show (the stage's geometry, editor.geometry), in figure space as the stage shows it:
+ * `{joint, origin, parent}`, with its object; null when it is not a posable 3D figure. */
+function figureJoints(editor, uid) {
+  const g = [...(editor.geometry?.objects?.values() ?? [])].find(o => o?.obj?.unique_id === uid);
+  if (!g?.obj || !g.fig) return null;
+  const shown = figureScreen(g.fig, g.obj), byId = new Map(g.fig.segments.map((s, i) => [s.segment_id, i]));
+  const joints = [];
+  g.segments.forEach((s, joint) => {
+    if (!s?.spatialFrame?.origin || s.static) return;
+    const parent = byId.get(s.seg?._stykRig?.spatial?.parent);
+    joints.push({joint, origin: shown.screen(s.spatialFrame.origin), parent: parent ?? -1});
+  });
+  return joints.length ? {object: g.obj, joints} : null;
+}
 const scaled = (a, k) => a.map(v => v * k);
 
 /**
@@ -54,7 +76,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
   const canvas = root.querySelector('canvas'), readout = root.querySelector('.layout-readout');
   const ctx = canvas.getContext('2d');
 
-  let shownKey = '', dirty = true, frameRequest = 0, hits = [], press = null;
+  let shownKey = '', dirty = true, frameRequest = 0, hits = [], press = null, gizmo = null;
   const session = createLayoutSession({editor, onChange: () => { dirty = true; }});
   const pictures = createLayoutPictures({...pictureSource, onReady: () => { dirty = true; }});
 
@@ -120,6 +142,32 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
       }
     }
     pictures.keep(shown);
+    // 3D figures' joints, on their pictures (front of everything, so they can be picked), and the selected joint's rings.
+    const turn = pictureTurn(session.view);
+    gizmo = null;
+    for (const figure of scene.figures) {
+      const found = figureJoints(editor, figure.uid);
+      if (!found) continue;
+      const places = jointPlaces({figure, unit: scene.cam.unit, joints: found.joints, scale: found.object.scale ?? 1, turn, right: frame.right, up: frame.up});
+      const at = new Map(places.map(p => [p.joint, project(p.at)]));
+      ctx.save(); ctx.strokeStyle = COLORS.bone; ctx.lineWidth = 1.5;
+      for (const p of places) {
+        const a = at.get(p.joint), b = at.get(p.parent);
+        if (a?.ok && b?.ok) { ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(a.x, a.y); ctx.stroke(); }
+      }
+      for (const p of places) {
+        const a = at.get(p.joint);
+        if (!a?.ok) continue;
+        const selected = editor.selectedUid === figure.uid && editor.selectedJoint === p.joint;
+        ctx.fillStyle = selected ? COLORS.jointSelected : COLORS.joint;
+        ctx.beginPath(); ctx.arc(a.x, a.y, selected ? 5.5 : 3.5, 0, Math.PI * 2); ctx.fill();
+        picked.push({kind: 'joint', uid: figure.uid, joint: p.joint, layer: figure.layer, point: a, depth: Infinity});
+        if (selected && editor.getSpatialPose?.())
+          gizmo = createSpatialGizmo(editor, null, {turn: v => turnVector(turn, v), unturn: v => unturnVector(turn, v), center: {x: a.x, y: a.y}});
+      }
+      ctx.restore();
+    }
+    if (gizmo) drawRotationGizmo(ctx, gizmo);
     // The scene camera: its pyramid onto what it sees on the stage.
     const camera = scene.camera, eye = project(camera.eye), corners = camera.corners.map(project);
     if (eye.ok && corners.every(p => p.ok)) {
@@ -139,6 +187,8 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
   function hitAt(x, y) {
     const camera = hits.find(hit => hit.kind === 'camera' && Math.hypot(hit.point.x - x, hit.point.y - y) <= 14);
     if (camera) return camera;
+    const joint = hits.filter(hit => hit.kind === 'joint').map(hit => ({hit, d: Math.hypot(hit.point.x - x, hit.point.y - y)})).filter(({d}) => d <= JOINT_PICK).sort((a, b) => a.d - b.d)[0];
+    if (joint) return joint.hit;
     return hits.filter(hit => hit.points && insidePolygon(hit.points.map(p => [p.x, p.y]), x, y)).sort((a, b) => b.depth - a.depth)[0] ?? null;
   }
 
@@ -147,7 +197,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     if (!session.active) return;
     if (!allowed()) { close(); return; }
     place();
-    const key = [editor.revision, editor.tick, editor.activeLayerId, editor.layerRevision, canvas.width, canvas.height].join('|');
+    const key = [editor.revision, editor.tick, editor.activeLayerId, editor.layerRevision, editor.selectedUid, editor.selectedJoint, canvas.width, canvas.height].join('|');
     if (dirty || key !== shownKey) {
       dirty = false; shownKey = key;
       try { hits = paint(); } catch (error) { console.warn('Layout view could not draw', error); }
@@ -199,10 +249,23 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
   const pointer = event => { const r = canvas.getBoundingClientRect(); return [event.clientX - r.left, event.clientY - r.top]; };
   canvas.addEventListener('pointerdown', event => {
     if (press) return;
-    const [x, y] = pointer(event), hit = event.button === 0 ? hitAt(x, y) : null;
+    const [x, y] = pointer(event);
     canvas.setPointerCapture?.(event.pointerId);
+    // The selected joint's rings come first, as on the stage: a press on them turns the joint at once.
+    const rings = event.button === 0 && gizmo ? startRotationGizmo(gizmo, {x, y}) : null;
+    if (rings) {
+      if (isPlaying()) pause();
+      if (session.beginPose()) {
+        press = {id: event.pointerId, x, y, last: [x, y], mode: 'pose', rings, moved: true};
+        event.preventDefault();
+        return;
+      }
+      toast(interfaceText('layoutView.figureLocked'));
+    }
+    const hit = event.button === 0 ? hitAt(x, y) : null;
     let mode = event.button === 2 || (event.button !== 2 && event.shiftKey && !hit) ? 'pan' : 'orbit';
     if (hit?.kind === 'camera') mode = event.shiftKey ? 'dolly' : 'swing';
+    else if (hit?.kind === 'joint') mode = 'joint';
     else if (hit?.kind === 'card') mode = 'card';
     else if (hit?.kind === 'figure') mode = 'figure';
     press = {id: event.pointerId, x, y, last: [x, y], mode, hit, moved: false};
@@ -212,6 +275,10 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     if (!press || event.pointerId !== press.id) return;
     const [x, y] = pointer(event), dx = x - press.last[0], dy = y - press.last[1];
     press.last = [x, y];
+    if (press.mode === 'pose') {
+      session.movePose(rotateGizmo(press.rings, {x, y}, event.shiftKey), spatialControlMode(editor) === 'figure');
+      return;
+    }
     if (!press.moved && Math.hypot(x - press.x, y - press.y) < CLICK) return;
     if (!press.moved) {
       press.moved = true;
@@ -226,7 +293,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
       }
     }
     const frame = cameraFrame(session.view, canvas.clientWidth, canvas.clientHeight);
-    if (press.mode === 'orbit' || press.mode === 'figure') session.orbit(-dx * ORBIT, dy * ORBIT);
+    if (press.mode === 'orbit' || press.mode === 'figure' || press.mode === 'joint') session.orbit(-dx * ORBIT, dy * ORBIT);
     else if (press.mode === 'pan') { const k = frame.unitsPerPixel(session.view.target); session.pan(dx * k, dy * k, frame.right, frame.up); }
     else if (press.mode === 'swing' || press.mode === 'dolly') {
       session.moveCamera(x - press.x, y - press.y, press.mode === 'dolly');
@@ -248,6 +315,11 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     if (!press || (event && event.pointerId !== press.id)) return;
     const done = press;
     press = null;
+    if (!done.moved && commit && done.mode === 'joint') {
+      if (session.selectJoint(done.hit.uid, done.hit.joint)) { session.pick(done.hit.layer); onLayer(done.hit.layer); }
+      dirty = true;
+      return;
+    }
     if (!done.moved && commit && (done.mode === 'card' || done.mode === 'figure')) {
       if (session.pick(done.hit.layer)) onLayer(done.hit.layer);
       dirty = true;

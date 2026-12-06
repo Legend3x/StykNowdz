@@ -2,12 +2,17 @@
 // work. The 3D placement is checked against what the stage's camera sees; the session against a real engine editor.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {layoutScene, sceneCamera, placeCamera, layerDistance, distanceAtDepth, cameraDrag, pictureSize, SKY_DISTANCE, PICTURE_PIXELS} from '../src/layout/layout-scene.mjs';
+import {layoutScene, sceneCamera, placeCamera, layerDistance, distanceAtDepth, cameraDrag, pictureSize, turnVector, unturnVector, jointPlaces, SKY_DISTANCE, PICTURE_PIXELS} from '../src/layout/layout-scene.mjs';
 import {createLayoutSession, spatialFigures, LAYOUT_VIEWS} from '../src/layout/layout-session.mjs';
 import {createLayoutPictures, pictureKey, pictureMatrix, TURN_STEP} from '../src/layout/layout-pictures.mjs';
 import {stageDistance, pushOf} from '../src/pivot/background.mjs';
 import {responseOf} from '../src/layer-distance.mjs';
 import {ownedEditorFor} from './support/owned-editor.mjs';
+import {engineBuilt} from './support/engine-node.mjs';
+import {emptyModel, addPart} from '../src/modeler/model.mjs';
+import {baseCharacter} from '../src/modeler/primitives.mjs';
+import {baseCharacterSkeleton} from '../src/modeler/armature.mjs';
+import {modelDocument} from '../src/modeler/export-figure.mjs';
 
 const near = (a, b, tolerance = 1e-9) => assert.ok(Math.abs(a - b) <= tolerance, `${a} != ${b}`);
 const CANVAS = [960, 540];
@@ -135,6 +140,27 @@ test('pictures come one at a time, the newest wish for a slot first, and all go 
   assert.equal(asked.length, 4);
 });
 
+test('a figure turned to Layout view’s angle turns as the engine turns it, and its joints sit on its picture', () => {
+  // The same turns styk_eval::parallax tests: 30° to the right, the front (toward the viewer) goes left, the right side comes forward.
+  const front = turnVector([30, 0], [0, 0, 10]);
+  near(front[0], -5, 1e-12); near(front[2], 10 * Math.cos(Math.PI / 6), 1e-12);
+  const over = turnVector([0, 30], [0, 0, 10]);
+  near(over[1], 5, 1e-12);
+  const top = turnVector([0, 30], [0, -10, 0]);
+  assert.ok(top[2] > 0, 'from above, the top comes toward the viewer');
+  for (const turn of [[0, 0], [35, 20], [180, -60], [-90, 89.9]]) {
+    const v = [3, -4, 12], back = unturnVector(turn, turnVector(turn, v));
+    v.forEach((x, i) => near(back[i], x, 1e-9));
+    const t = turnVector(turn, v);
+    near(Math.hypot(...t), 13, 1e-9);
+  }
+  // A joint at the root sits at the figure's place; one 10 to the right, at Distance 2, 2 × 10 × scale / unit along right.
+  const figure = {at: [1, 2, -1], distance: 2}, right = [1, 0, 0], up = [0, 1, 0];
+  const places = jointPlaces({figure, unit: 100, joints: [{joint: 0, origin: [0, 0, 0], parent: -1}, {joint: 1, origin: [10, -5, 0], parent: 0}], scale: -1.5, turn: [0, 0], right, up});
+  assert.deepEqual(places[0], {joint: 0, parent: -1, at: [1, 2, -1]});
+  near(places[1].at[0], 1 + 10 * 1.5 * 2 / 100); near(places[1].at[1], 2 + 5 * 1.5 * 2 / 100); near(places[1].at[2], -1);
+});
+
 // The session against a real editor whose engine owns the document.
 function fixture() {
   const e = ownedEditorFor({demo: false, layerTimeline: true});
@@ -253,4 +279,70 @@ test('a click on a card makes its layer the active layer without an edit; 2D fig
   assert.deepEqual(spatialFigures(e), []);
   session.leave();
   assert.equal(session.pick(other), false, 'not in Layout view');
+});
+
+/** A 3D Nowdz character on the stage, on its own layer. */
+function hero() {
+  const model = emptyModel(); model.name = 'Hero';
+  for (const part of baseCharacter()) addPart(model, part);
+  baseCharacterSkeleton(model);
+  const e = ownedEditorFor({demo: false, layerTimeline: true, propertyChannels: true});
+  e.importFigure(modelDocument(model).document, {position: {x: 400, y: 400}});
+  const uid = e.selectedUid, head = e.figure.segments.findIndex(s => s.name === 'Head');
+  return {e, uid, head, layer: e.layerForUid(uid)};
+}
+
+test('a 3D figure is a Layout view figure, standing on its layer', {skip: !engineBuilt}, () => {
+  const {e, uid, layer} = hero();
+  const [figure] = spatialFigures(e);
+  assert.equal(figure.uid, uid); assert.equal(figure.layer, layer);
+  assert.ok(figure.reach > 0);
+  const session = createLayoutSession({editor: e});
+  session.enter();
+  assert.equal(session.scene().figures[0].uid, uid);
+  session.leave();
+});
+
+test('a joint turned with its rings in Layout view poses live, is one undo step, and goes back when dropped', {skip: !engineBuilt}, () => {
+  const {e, uid, head, layer} = hero();
+  const session = createLayoutSession({editor: e});
+  session.enter();
+  e.select(null);
+  const before = snapshot(e);
+  assert.equal(session.beginPose(), false, 'no 3D joint selected');
+  assert.equal(session.selectJoint(uid, head), true);
+  const selected = snapshot(e), pose = e.getSpatialPose();
+  assert.deepEqual(selected.document, before.document, 'selecting edits nothing');
+  assert.equal(selected.undo, before.undo);
+  // Dropped (Escape): back exactly as it was.
+  assert.equal(session.beginPose(), true);
+  session.movePose({...pose, turn: pose.turn + .5});
+  assert.notEqual(e.getSpatialPose().turn, pose.turn, 'the pose shows live');
+  assert.equal(session.cancel(), true);
+  assert.deepEqual(e.serialize(), selected.document); assert.equal(e._undo.length, selected.undo);
+  // Leaving Layout view in the middle of it: the same.
+  session.beginPose(); session.movePose({...pose, pitch: pose.pitch + .3});
+  session.leave();
+  assert.deepEqual(e.serialize(), selected.document); assert.equal(e._undo.length, selected.undo);
+  session.enter();
+  // A press on the rings without a move edits nothing.
+  session.beginPose();
+  assert.equal(session.commit(), null);
+  assert.deepEqual(e.serialize(), selected.document); assert.equal(e._undo.length, selected.undo);
+  // Turned and let go: one step, which undo takes back exactly.
+  session.beginPose();
+  session.movePose({...pose, turn: pose.turn + .2}); session.movePose({...pose, turn: pose.turn + .4});
+  assert.equal(session.commit(), 'pose');
+  assert.ok(Math.abs(e.getSpatialPose().turn - (pose.turn + .4)) < 1e-9);
+  assert.equal(e._undo.length, selected.undo + 1);
+  e.undo();
+  assert.deepEqual(e.serialize(), selected.document);
+  // A locked layer's figure is not posed.
+  e.setLayerLocked(layer, true);
+  e.select(uid, head);
+  const locked = snapshot(e);
+  assert.equal(session.beginPose(), false);
+  session.movePose({...pose, turn: 1});
+  assert.equal(session.commit(), null);
+  assert.deepEqual(snapshot(e), locked);
 });

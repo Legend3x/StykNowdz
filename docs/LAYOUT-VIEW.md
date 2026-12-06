@@ -24,8 +24,10 @@ Layout view takes the pointer and the keys over it. The stage's own keys (tools,
 | Swing and tilt the camera | Drag the camera | The camera's Swing and Tilt |
 | Dolly the camera | Shift-drag the camera | The camera's Dolly |
 | Make a layer active | Click its card or a 3D figure on it | The active layer, as the Layers panel does |
+| Select a 3D joint | Click its dot on a 3D figure | The selection, as a click on the stage makes it |
+| Pose a 3D joint | Drag its rotation rings (Shift: finer) | The figure's pose, the whole figure's in the Figure mode of the 3D rig panel |
 
-An edit happens once, when the drag ends, with the same command the Distance panel or the camera panel uses (`setLayerParallax`, `setCameraValues`): one undo step. While the drag goes on, only Layout view shows the new value. Escape, leaving Layout view or a lost pointer in the middle of a drag drops it. A locked layer, or the locked Camera layer, is not moved; Layout view says so. A drag stops playback first, so it edits the frame on show; a camera with keys is set at the playhead, as the camera panel sets it.
+An edit happens once, when the drag ends, with the same command the Distance panel or the camera panel uses (`setLayerParallax`, `setCameraValues`): one undo step. A pose is turned as the stage's rings turn it (`spatial-gizmo.mjs`, `setSpatialPose`), live inside the editor's drag (`beginDrag`), and becomes one undo step when you let go (`commitDrag`); Escape, leaving Layout view or a lost pointer put it back as it was (`cancelDrag`), and a press without a move edits nothing. While the drag goes on, only Layout view shows the new value. Escape, leaving Layout view or a lost pointer in the middle of a drag drops it. A locked layer, or the locked Camera layer, is not moved; Layout view says so. A drag stops playback first, so it edits the frame on show; a camera with keys is set at the playhead, as the camera panel sets it.
 
 ## How the scene is placed
 
@@ -36,6 +38,7 @@ An edit happens once, when the drag ends, with the same command the Distance pan
 - A card shows 1.5 times what the camera sees of its layer at rest, so you see what lies just outside the shot.
 - The camera circles the centre of its view on the stage by its Swing and Tilt, as the 3D Nowdz viewport's camera circles its target by yaw and pitch (`cameraFrame` in `src/modeler/viewport.mjs`), and stands `1 / push` from it (Dolly). Its pyramid ends on what it sees on the stage.
 - A 3D figure stands at its root on its layer's card, as big as the card scales it. It faces the way the camera at rest looks: a Swing moves the camera, not the figure.
+- A 3D figure's joints are its bones' origins (the stage's geometry, `spatialFrame.origin`) shown as the stage shows the figure (`figureScreen`), turned as its picture is (`turnVector`, the engine's `Swing::turn` with no camera rotation, in the pictures' 5° steps) and laid on the picture (`jointPlaces`). The selected joint's rings are the stage's, turned the same way (`createSpatialGizmo` with a `view`).
 
 Cards are flat planes that face the camera at rest. The stage draws a swung camera's layers as cards that keep facing it (docs/camera-motion.md, Swing and Tilt), so a swung camera's view in Layout view differs slightly from the stage's at the card edges.
 
@@ -50,6 +53,7 @@ Pictures are at most 1,024 pixels on their longer side. One is drawn at a time, 
 
 ## Not yet
 
-- Posing 3D figures from Layout view (bone handles in 3D) is the next phase.
+- Joints and rings ignore a 3D figure's own perspective (the 3D rig panel's Perspective): with a strong one, they sit slightly off the picture.
+- Posing by dragging a joint (IK) is the stage's; Layout view turns joints with their rings.
 - A 3D figure turns about its root, and parts joined to it are drawn on its layer's card.
 - Effects are not drawn in Layout view.

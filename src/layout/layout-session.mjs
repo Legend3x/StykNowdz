@@ -7,8 +7,11 @@
  * - a layer's card dragged nearer or farther: its Distance from camera (`setLayerParallax`, as the Distance panel sets it);
  * - the camera swung round the stage, or dollied toward it: its Swing and Tilt, or Dolly (`setCameraValues`, as the
  *   camera panel sets them).
- * While a drag goes on, only Layout view shows the new value; leaving Layout view, Escape or a lost pointer drops it.
- * A click on a card or a 3D figure makes its layer the active layer, as the Layers panel does.
+ * - a 3D figure's joint turned with its rotation rings: its pose (`setSpatialPose` in the editor's drag, as the stage's
+ *   rings do, `commitDrag` at the end).
+ * While a drag goes on, only Layout view shows the new value (a pose shows live, as on the stage, inside the editor's
+ * drag); leaving Layout view, Escape or a lost pointer drops it (`cancelDrag` puts a pose back). A click on a card or a
+ * 3D figure makes its layer the active layer, as the Layers panel does; a click on a joint selects it, as on the stage.
  */
 import {layoutScene, sceneCamera, layerDistance, cameraDrag} from './layout-scene.mjs';
 import {responseOf} from '../layer-distance.mjs';
@@ -69,10 +72,12 @@ export function createLayoutSession({editor, onChange = () => {}}) {
     changed();
   }
 
-  /** Drops a drag in progress without editing anything. */
+  /** Drops a drag in progress without editing anything (a pose goes back as it was). */
   function cancel() {
     if (!drag) return false;
+    const done = drag;
     drag = null;
+    if (done.kind === 'pose') editor.cancelDrag();
     changed();
     return true;
   }
@@ -144,9 +149,13 @@ export function createLayoutSession({editor, onChange = () => {}}) {
     commit() {
       // A drag never lands in another document (a project switched to while it went on) or on a layer that went away.
       const done = drag?.document === editor._documentToken && (drag.kind !== 'card' || layers().some(l => l.id === drag.id && !l.locked)) ? drag : null;
+      if (drag?.kind === 'pose' && !(done && done.moved)) { cancel(); return null; }
       drag = null;
       let edited = null;
-      if (done?.kind === 'card' && done.distance !== undefined && Math.abs(done.distance - done.start) > 1e-9) {
+      if (done?.kind === 'pose') {
+        editor.commitDrag();
+        edited = 'pose';
+      } else if (done?.kind === 'card' && done.distance !== undefined && Math.abs(done.distance - done.start) > 1e-9) {
         const response = responseOf(done.distance);
         editor.setLayerParallax(done.id, {enabled: true, x: response, y: response});
         edited = 'distance';
@@ -160,6 +169,29 @@ export function createLayoutSession({editor, onChange = () => {}}) {
       }
       changed();
       return edited;
+    },
+    /** A click on a 3D figure's joint: it becomes the stage's selection, as a click on it there makes it. */
+    selectJoint(uid, joint) {
+      if (!active || drag) return false;
+      editor.select(uid, joint);
+      changed();
+      return editor.selectedUid === uid && editor.selectedJoint === joint;
+    },
+    /** Starts turning the selected 3D joint, in the editor's drag. Refused (false) on a locked layer, without a 3D
+     * joint selected, or when the editor will not start the drag. */
+    beginPose() {
+      if (!active || drag || !editor.getSpatialPose?.()) return false;
+      if (editor.getLayer(editor.layerForUid(editor.selectedUid))?.locked) return false;
+      if (!editor.beginDrag('Rotate articulated joint')) return false;
+      drag = {kind: 'pose', document: editor._documentToken, moved: false};
+      return true;
+    },
+    /** The turning joint's pose now (`{bend, turn, pitch}`, the rings' answer), the whole figure's when `wholeFigure`. */
+    movePose(pose, wholeFigure = false) {
+      if (drag?.kind !== 'pose' || !pose) return;
+      editor.setSpatialPose(pose, {wholeFigure});
+      drag.moved = true;
+      changed();
     },
     /** A click on a card or a 3D figure: its layer becomes the active layer. */
     pick(layerId) {

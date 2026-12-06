@@ -13,22 +13,31 @@ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
 
 const axisRotation=(i,a)=>[...axes[i].map(v=>v*Math.sin(a/2)),Math.cos(a/2)];
 
-export function createSpatialGizmo(editor,project){
+/** A 3D figure's figure space as the stage shows it, unscaled (x right, y down, z toward the viewer): its rotation and
+ * mirror, as styk_eval::spatial::evaluate_mesh turns its points; `back` undoes it. */
+export function figureScreen(figure,object){
+ const angle=animationRotation(figure,object),cs=Math.cos(angle),sn=Math.sin(angle),mirror=object.image_text_flags?-1:1,sign=object.scale<0?-1:1;
+ return {screen:v=>[(v[0]*cs-v[1]*mirror*sn)*sign,(v[0]*sn+v[1]*mirror*cs)*sign,v[2]],back:v=>[(v[0]*cs+v[1]*sn)*sign,(-v[0]*sn+v[1]*cs)*sign*mirror,v[2]]};
+}
+/** The rotation rings of the selected 3D joint, centred where `project` puts it. Layout view (src/layout/) passes `view`:
+ * the figure turned to its angle (`turn`, `unturn`: a vector seen from there and back) and the joint's place on its
+ * canvas (`center`). */
+export function createSpatialGizmo(editor,project,view=null){
  const pose=editor.getSpatialPose();if(!pose)return null;
  const motion=editor.getSpatialMotion?.();if(motion&&(motion.type!=='hinge'||motion.max<=motion.min))return null;
  const shape=editor.geometry.objects.get(editor.selectedSlot)?.segments[editor.selectedJoint];if(!shape?.spatialFrame)return null;
  const axis=normalize(editor.figure.segments[editor.selectedJoint]?._stykRig?.spatial?.motion?.axis??axes[2]);
  const q=motion?spatialAxisQuaternion(axis,motion.applied):spatialQuaternion(pose.bend,pose.turn,pose.pitch),world=shape.spatialFrame.q,parent=quatMultiply(world,inverse(q));
- const angle=animationRotation(editor.figure,editor.object),cs=Math.cos(angle),sn=Math.sin(angle),mirror=editor.object.image_text_flags?-1:1,sign=editor.object.scale<0?-1:1;
- const screen=v=>[(v[0]*cs-v[1]*mirror*sn)*sign,(v[0]*sn+v[1]*mirror*cs)*sign,v[2]];
- const fromScreen=v=>quatRotate(inverse(parent),[(v[0]*cs+v[1]*sn)*sign,(-v[0]*sn+v[1]*cs)*sign*mirror,v[2]]);
+ const shown=figureScreen(editor.figure,editor.object);
+ const screen=view?v=>view.turn(shown.screen(v)):shown.screen;
+ const fromScreen=v=>quatRotate(inverse(parent),shown.back(view?view.unturn(v):v));
  let rings;
  if(motion){
   const i=axis.reduce((best,n,k)=>Math.abs(n)>Math.abs(axis[best])?k:best,0),hint=axes[(i+1)%3],d=dot(axis,hint);
   const u=normalize(hint.map((n,k)=>n-axis[k]*d)),v=cross(axis,u);
   rings=[{axis:i,color:['#ee727c','#65d7a0','#74adff'][i],u:screen(quatRotate(world,u)),v:screen(quatRotate(world,v))}];
  }else rings=axes.map((_,i)=>({axis:i,color:['#ee727c','#65d7a0','#74adff'][i],u:screen(quatRotate(world,axes[(i+1)%3])),v:screen(quatRotate(world,axes[(i+2)%3]))}));
- return {center:project(shape.start),radius:RADIUS,pose:motion?{bend:motion.value,turn:0,pitch:0}:pose,q,fromScreen,rings,...(motion?{motion}:{}),label:shape.seg?.name||interfaceText('errors.validationLabels.jointRotation')};
+ return {center:view?.center??project(shape.start),radius:RADIUS,pose:motion?{bend:motion.value,turn:0,pitch:0}:pose,q,fromScreen,rings,...(motion?{motion}:{}),label:shape.seg?.name||interfaceText('errors.validationLabels.jointRotation')};
 }
 export const ringPoint=(ring,t,radius=RADIUS)=>ring.u.map((v,i)=>(v*Math.cos(t)+ring.v[i]*Math.sin(t))*radius);
 export function drawRotationGizmo(ctx,gizmo){

@@ -15,7 +15,7 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 - Layer parallax is now Distance from camera: set how far a layer is from the stage, from Sky to right in front of the camera, and camera pans move it to match. Existing projects look the same.
 - The camera has a Dolly and a Lens, as in Blender: move it toward the stage and nearer layers rush past while faraway ones barely change. A wider lens makes the same move more dramatic.
 - Swing and Tilt the camera around the stage: the stage stays in frame while far layers slide one way, near layers the other, and 3D figures turn so you see them from the side or from above.
-- Layout view shows your scene in 3D: orbit around the camera, your layers and 3D figures, drag a layer nearer or farther, and swing or dolly the camera. Find it as Layout in the stage header.
+- Layout view shows your scene in 3D: orbit around the camera, your layers and 3D figures, drag a layer nearer or farther, swing or dolly the camera, and pose 3D figures from any angle. Find it as Layout in the stage header.
 - 3D Nowdz textures can be 1K, 2K or 4K: pick a Resolution in the Texture menu for sharper painted lines up close.
 - 3D Nowdz models can hold 32 textures, and Delete texture in the Texture menu frees one up.
 - Build a face the way 2D eye rigs are made in Blender: paint the eye whites, iris, eyelids, mouth shapes, blush and sweat as textures, then pick them from the face's right-click menu. A single pupil picture works for both eyes, and pictures named Wink.L or Wink.R make winks.

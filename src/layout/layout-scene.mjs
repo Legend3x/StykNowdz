@@ -146,3 +146,32 @@ export function cameraDrag(start, dx, dy, dolly, canvas, {swingLimit = SWING_LIM
   const stage = stageDistance(start.lens, canvas);
   return {_stykDolly: round(stage - stage / push)};
 }
+
+/** A vector of a 3D figure (x right, y down, z toward the viewer) turned as Layout view seen `turn` degrees to the right
+ * of the scene camera's view and up over it sees it: styk_eval::parallax::Swing::turn with no camera rotation, so its
+ * joints sit on the picture the engine draws (styk_eval::layout::turn). `untilt` undoes it. */
+export function turnVector([yaw, pitch], [x, y, z]) {
+  const [ys, yc] = [Math.sin(yaw * DEGREE), Math.cos(yaw * DEGREE)], [ps, pc] = [Math.sin(pitch * DEGREE), Math.cos(pitch * DEGREE)];
+  const u = x * yc - z * ys, z1 = x * ys + z * yc;
+  return [u, y * pc + z1 * ps, -y * ps + z1 * pc];
+}
+export function unturnVector([yaw, pitch], [u, v, w]) {
+  const [ys, yc] = [Math.sin(yaw * DEGREE), Math.cos(yaw * DEGREE)], [ps, pc] = [Math.sin(pitch * DEGREE), Math.cos(pitch * DEGREE)];
+  const y = v * pc - w * ps, z1 = v * ps + w * pc;
+  return [u * yc + z1 * ys, y, -u * ys + z1 * yc];
+}
+
+/**
+ * Where a 3D figure's joints are in Layout space, on its picture: `figure` as layoutScene places it (`at`, `distance`),
+ * `unit` the scene camera's (sceneCamera), `joints` the joints `{joint, origin, parent}` in figure space as the stage
+ * shows the figure (figureScreen), `scale` the object's scale (its size), `turn` the picture's turn, and `right`, `up`
+ * Layout view's camera axes (the picture faces it). A joint's place is its point turned, scaled as its layer's card is,
+ * and laid on the picture: x along `right`, y down along `up`.
+ */
+export function jointPlaces({figure, unit, joints, scale, turn, right, up}) {
+  const k = Math.abs(scale) * figure.distance / unit;
+  return joints.map(({joint, origin, parent}) => {
+    const [x, y] = turnVector(turn, origin);
+    return {joint, parent, at: figure.at.map((v, i) => v + (right[i] * x - up[i] * y) * k)};
+  });
+}

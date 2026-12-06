@@ -17726,11 +17726,11 @@
   },
   "errors.validationLabels.jointRotation": {
     "locations": [
-      "src/spatial-gizmo.mjs:31",
-      "src/spatial-gizmo.mjs:45",
+      "src/spatial-gizmo.mjs:40",
+      "src/spatial-gizmo.mjs:54",
       "src/validation-labels.mjs:62"
     ],
-    "context": "return {center:project(shape.start),radius:RADIUS,pose:motion?{bend:motion.value,turn:0,pitch:0}:pose,q,fromScreen,rings,...(motion?{motion}:{}),label:shape.seg"
+    "context": "return {center:view?.center??project(shape.start),radius:RADIUS,pose:motion?{bend:motion.value,turn:0,pitch:0}:pose,q,fromScreen,rings,...(motion?{motion}:{}),l"
   },
   "errors.validationLabels.jointX": {
     "locations": [
@@ -24139,49 +24139,55 @@
   },
   "layoutView.back": {
     "locations": [
-      "src/layout/layout-view.mjs:49"
+      "src/layout/layout-view.mjs:71"
     ],
     "context": "<button type=\"button\" class=\"ui-button\" data-variant=\"outline\" data-size=\"sm\" data-layout-back>${interfaceText('layoutView.back')}</button>"
   },
   "layoutView.camera": {
     "locations": [
-      "src/layout/layout-view.mjs:131"
+      "src/layout/layout-view.mjs:179"
     ],
     "context": "ctx.fillStyle = COLORS.camera; ctx.font = '12px system-ui, sans-serif'; ctx.fillText(interfaceText('layoutView.camera'), eye.x + 12, eye.y - 10);"
   },
   "layoutView.cameraLocked": {
     "locations": [
-      "src/layout/layout-view.mjs:223"
+      "src/layout/layout-view.mjs:290"
     ],
     "context": "toast(press.mode === 'card' ? interfaceText('layoutView.locked', {name: press.hit.card.name}) : interfaceText('layoutView.cameraLocked'));"
   },
   "layoutView.distance": {
     "locations": [
-      "src/layout/layout-view.mjs:244"
+      "src/layout/layout-view.mjs:311"
     ],
     "context": "readoutText(interfaceText('layoutView.distance', {name: card.name, value: distanceText(distance)}));"
   },
+  "layoutView.figureLocked": {
+    "locations": [
+      "src/layout/layout-view.mjs:263"
+    ],
+    "context": "toast(interfaceText('layoutView.figureLocked'));"
+  },
   "layoutView.hint": {
     "locations": [
-      "src/layout/layout-view.mjs:51"
+      "src/layout/layout-view.mjs:73"
     ],
     "context": "<p class=\"layout-hint\">${interfaceText('layoutView.hint')}</p>"
   },
   "layoutView.locked": {
     "locations": [
-      "src/layout/layout-view.mjs:223"
+      "src/layout/layout-view.mjs:290"
     ],
     "context": "toast(press.mode === 'card' ? interfaceText('layoutView.locked', {name: press.hit.card.name}) : interfaceText('layoutView.cameraLocked'));"
   },
   "layoutView.title": {
     "locations": [
-      "src/layout/layout-view.mjs:45"
+      "src/layout/layout-view.mjs:67"
     ],
     "context": "root.setAttribute('aria-label', interfaceText('layoutView.title'));"
   },
   "layoutView.views": {
     "locations": [
-      "src/layout/layout-view.mjs:47"
+      "src/layout/layout-view.mjs:69"
     ],
     "context": "<div class=\"layout-bar\" role=\"toolbar\" aria-label=\"${interfaceText('layoutView.views')}\">"
   },
