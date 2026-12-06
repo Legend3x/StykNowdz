@@ -170,14 +170,14 @@ test('a card dragged nearer shows only in Layout view until the drag ends, then 
   assert.equal(session.beginCard(far), true);
   for (const distance of [1.8, 1.5, 1.25]) {
     session.moveCard(distance);
-    assert.equal(session.scene().cards.find(c => c.id === far).distance, distance, 'Layout view shows the drag');
+    near(session.scene().cards.find(c => c.id === far).distance, distance, 1e-9);
     assert.deepEqual(snapshot(e), before, 'the document has not changed yet');
   }
   assert.equal(session.commit(), 'distance');
   assert.equal(e.getLayer(far).parallax.x, .8); assert.equal(e.getLayer(far).parallax.y, .8);
   assert.equal(e._undo.length, before.undo + 1, 'one step');
   e.undo();
-  assert.equal(e.serialize(), before.document, 'undo puts it back exactly');
+  assert.deepEqual(e.serialize(), before.document, 'undo puts it back exactly');
 });
 
 test('leaving Layout view, Escape or a lost pointer in the middle of a drag edits nothing', () => {
@@ -216,7 +216,7 @@ test('the camera dragged round the stage, or toward it, is one undoable step; lo
   assert.ok(e.evaluatedFrame.camera._stykDolly > 0);
   assert.equal(e.evaluatedFrame.camera._stykSwing, 15, 'a dolly keeps the swing');
   e.undo(); e.undo();
-  assert.equal(e.serialize(), before.document);
+  assert.deepEqual(e.serialize(), before.document);
   e.setLayerLocked(far, true); e.setLayerLocked('camera', true);
   const locked = snapshot(e);
   assert.equal(session.beginCard(far), false);

@@ -29,6 +29,11 @@ fn list(list: &styk_eval::drawlist::DrawList) -> String {
     format!("{list:?}")
 }
 
+/// A picture with no object in it (it still has the list's background and frame entries): a layer nobody is on.
+fn nothing(frames: &styk_engine::export::ExportFrames, tick: u32) -> String {
+    list(&frames.layout_composite(tick, Some("no-such-layer"), None, [0.0, 0.0]))
+}
+
 #[test]
 fn a_card_of_every_layer_without_3d_figures_is_the_fills_composite() {
     let engine = open(FLAT);
@@ -48,22 +53,23 @@ fn a_card_shows_only_its_own_layer() {
     if let Some(layer) = layer {
         assert_eq!(list(&frames.layout_composite(3, Some(&layer), None, [0.0, 0.0])), list(&frames.composite(3)), "everything is on the default layer");
     }
-    assert!(frames.layout_composite(3, Some("no-such-layer"), None, [0.0, 0.0]).prims.is_empty(), "a layer with nothing on it draws nothing");
+    assert_ne!(nothing(&frames, 3), list(&frames.composite(3)), "a layer with nothing on it draws none of the figures");
+    assert_eq!(nothing(&frames, 3), list(&frames.layout_composite(3, None, Some(99), [0.0, 0.0])), "nor does a figure that is not there");
 }
 
 #[test]
 fn a_3d_figure_stays_off_its_layers_card_and_is_drawn_alone_turned_to_the_layout_view() {
     let engine = open(SPATIAL);
     let frames = engine.export_frames(0).unwrap();
-    assert!(frames.layout_composite(0, Some("layer-1"), None, [0.0, 0.0]).prims.is_empty(), "the only object is a 3D figure");
+    assert_eq!(list(&frames.layout_composite(0, Some("layer-1"), None, [0.0, 0.0])), nothing(&frames, 0), "the only object is a 3D figure");
     let front = frames.layout_composite(0, None, Some(1), [0.0, 0.0]);
-    assert!(!front.prims.is_empty());
+    assert_ne!(list(&front), nothing(&frames, 0));
     assert_eq!(list(&front), list(&frames.composite(0)), "unturned, it is drawn as the stage draws it");
     let side = frames.layout_composite(0, None, Some(1), [90.0, 0.0]);
     let above = frames.layout_composite(0, None, Some(1), [0.0, 60.0]);
     assert_ne!(list(&side), list(&front), "seen from the side it is turned");
     assert_ne!(list(&above), list(&front), "seen from above it is turned");
-    assert!(frames.layout_composite(0, None, Some(99), [0.0, 0.0]).prims.is_empty(), "no such figure");
+    assert_eq!(list(&frames.layout_composite(0, None, Some(99), [0.0, 0.0])), nothing(&frames, 0), "no such figure");
 }
 
 #[test]

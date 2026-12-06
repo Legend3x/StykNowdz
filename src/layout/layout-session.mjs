@@ -51,7 +51,7 @@ export function createLayoutSession({editor, onChange = () => {}}) {
   /** The scene now, with what a drag in progress shows instead of the document's values. */
   function scene() {
     const shown = layers().map(layer => drag?.kind === 'card' && drag.id === layer.id && drag.distance !== undefined
-      ? {...layer, parallax: {...(layer.parallax ?? {}), enabled: true, x: 1 / drag.distance, y: 1 / drag.distance, reference: layer.parallax?.reference ?? {x: 0, y: 0}}}
+      ? {...layer, parallax: {...(layer.parallax ?? {}), enabled: true, x: responseOf(drag.distance), y: responseOf(drag.distance), reference: layer.parallax?.reference ?? {x: 0, y: 0}}}
       : layer);
     const camera = drag?.kind === 'camera' && drag.values ? {...(cameraRecord() ?? {}), ...drag.values} : cameraRecord();
     return layoutScene({canvas: canvas(), camera, layers: shown, figures: spatialFigures(editor)});
