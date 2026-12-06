@@ -6,6 +6,7 @@ import {layoutScene, sceneCamera, placeCamera, layerDistance, distanceAtDepth, c
 import {createLayoutSession, spatialFigures, LAYOUT_VIEWS} from '../src/layout/layout-session.mjs';
 import {createLayoutPictures, pictureKey, pictureMatrix, TURN_STEP} from '../src/layout/layout-pictures.mjs';
 import {stageDistance, pushOf} from '../src/pivot/background.mjs';
+import {responseOf} from '../src/layer-distance.mjs';
 import {ownedEditorFor} from './support/owned-editor.mjs';
 
 const near = (a, b, tolerance = 1e-9) => assert.ok(Math.abs(a - b) <= tolerance, `${a} != ${b}`);
@@ -175,7 +176,8 @@ test('a card dragged nearer shows only in Layout view until the drag ends, then 
   assert.equal(session.beginCard(far), true);
   for (const distance of [1.8, 1.5, 1.25]) {
     session.moveCard(distance);
-    near(session.scene().cards.find(c => c.id === far).distance, distance, 1e-9);
+    // Exactly what the drag will store: the Distance rounded as the panel stores it.
+    near(session.scene().cards.find(c => c.id === far).distance, 1 / responseOf(distance), 1e-12);
     assert.deepEqual(snapshot(e), before, 'the document has not changed yet');
   }
   assert.equal(session.commit(), 'distance');
