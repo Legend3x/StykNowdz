@@ -119,7 +119,7 @@ export function createLayoutSession({editor, onChange = () => {}}) {
     beginCard(id) {
       const layer = layers().find(l => l.id === id);
       if (!active || !layer || layer.locked) return false;
-      drag = {kind: 'card', id, start: layerDistance(layer.parallax), distance: undefined};
+      drag = {kind: 'card', id, start: layerDistance(layer.parallax), distance: undefined, document: editor._documentToken};
       return true;
     },
     /** The dragged card's Distance now (shown in Layout view only). */
@@ -131,7 +131,7 @@ export function createLayoutSession({editor, onChange = () => {}}) {
     /** Starts dragging the scene camera. Refused (false) while the Camera layer is locked. */
     beginCamera() {
       if (!active || editor.getLayer('camera')?.locked) return false;
-      drag = {kind: 'camera', start: sceneCamera(cameraRecord(), canvas()), values: null};
+      drag = {kind: 'camera', start: sceneCamera(cameraRecord(), canvas()), values: null, document: editor._documentToken};
       return true;
     },
     /** The dragged camera, moved `dx`, `dy` pixels since the drag began (`dolly`: toward the stage instead of round it). */
@@ -142,7 +142,8 @@ export function createLayoutSession({editor, onChange = () => {}}) {
     },
     /** Ends the drag: one edit when it changed something, none otherwise. Answers what it edited. */
     commit() {
-      const done = drag;
+      // A drag never lands in another document (a project switched to while it went on) or on a layer that went away.
+      const done = drag?.document === editor._documentToken && (drag.kind !== 'card' || layers().some(l => l.id === drag.id && !l.locked)) ? drag : null;
       drag = null;
       let edited = null;
       if (done?.kind === 'card' && done.distance !== undefined && Math.abs(done.distance - done.start) > 1e-9) {

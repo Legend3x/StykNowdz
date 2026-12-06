@@ -120,13 +120,18 @@ test('pictures come one at a time, the newest wish for a slot first, and all go 
   assert.ok(stale, 'the last picture stands in while the new frame\'s comes');
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(asked.length, 3); assert.equal(closed.length, 1, 'the picture it replaced is let go');
+  // Another project with the same revision and playhead: its pictures are its own.
+  now = {...now, document: {}};
+  pictures.picture('card:a', {layer: 'a', region});
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(asked.length, 4, 'another document is drawn again'); assert.equal(closed.length, 2);
   pictures.keep(new Set(['card:a']));
-  assert.equal(pictures.size, 1); assert.equal(closed.length, 2, 'a figure no longer on show is let go');
+  assert.equal(pictures.size, 1); assert.equal(closed.length, 3, 'a figure no longer on show is let go');
   pictures.close();
-  assert.equal(pictures.size, 0); assert.equal(closed.length, 3);
+  assert.equal(pictures.size, 0); assert.equal(closed.length, 4);
   assert.equal(pictures.picture('card:a', {layer: 'a', region}), null, 'closed: nothing is asked for');
   await new Promise(resolve => setTimeout(resolve, 20));
-  assert.equal(asked.length, 3);
+  assert.equal(asked.length, 4);
 });
 
 // The session against a real editor whose engine owns the document.
@@ -196,6 +201,12 @@ test('leaving Layout view, Escape or a lost pointer in the middle of a drag edit
   assert.equal(session.commit(), null, 'a press that did not move edits nothing');
   session.beginCamera();
   assert.equal(session.commit(), null);
+  // A drag that began in another document (a project switched to meanwhile) lands nowhere.
+  session.beginCard(far); session.moveCard(3);
+  const token = e._documentToken;
+  e._documentToken = {};
+  assert.equal(session.commit(), null);
+  e._documentToken = token;
   session.leave();
   assert.deepEqual(snapshot(e), before);
 });
