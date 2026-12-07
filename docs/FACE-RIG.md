@@ -58,7 +58,13 @@ and `faceValues` are `src/editor-face.mjs`):
 
 - `setFaceValues(patch, {linked})` changes values on the selected figure as one
   undo step, or as part of a `beginDrag`/`commitDrag` gesture. With `linked`, a
-  change also applies to the features mirroring or mirrored by it.
+  change also applies to the features mirroring or mirrored by it, and to a
+  side linked with it (`link`): a face from layers links its right eye with its
+  left when the eye rig pairs them (`eyes.pair`), and its right brow with its
+  left when the brow rig does (`brows.pair`), a brow's tilt turned the other way
+  so both tilt alike. Unpaired sides stay apart. The face panel's Both sides
+  together shows linked sides as one row (Eyes, Brows), and each unlinked side
+  under its own name (Left eye, Right eye).
 - `blinkFace(closed)` keys the eyes closed at the playhead and back to their
   state two frames on, leaving the playhead where it was.
 - `resetFace()` puts the face back to rest; `faceValues()` reads what shows now.

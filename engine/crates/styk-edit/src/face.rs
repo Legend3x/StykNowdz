@@ -16,8 +16,9 @@ impl Editor {
 
     /// `setFaceValues(patch, {label, linked})`: changes some face values on the selected figure (`{eyeL: {s: 2}}`), one
     /// undo step or part of the gesture in progress. `linked` copies each change onto the features that show the same
-    /// drawings (a mirrored eye or brow), whose look the drawing turns so equal values look the same way. False when the
-    /// cleaned values are what the pose already has.
+    /// drawings (a mirrored eye or brow), whose look the drawing turns so equal values look the same way, and onto a
+    /// side linked with it (StykNowdz: a face from layers' paired eyes or brows, `face::linked_with`), a brow's tilt
+    /// turned the other way so the two tilt alike. False when the cleaned values are what the pose already has.
     pub(crate) fn set_face_values(&mut self, patch: &Value, options: &Value) -> Result<bool, EditError> {
         let Some((slot, object, features)) = self.selected_face()? else { return Ok(false) };
         let Some(patch) = face::parse_values(Some(patch)) else { return Ok(false) };
@@ -29,11 +30,16 @@ impl Editor {
                 let Some(feature) = features.iter().find(|f| &f.id == id) else { continue };
                 let source = face::drawings_of(&features, feature).id.clone();
                 for other in &features {
-                    if other.id == feature.id || patch.iter().any(|(p, _)| p == &other.id) || face::drawings_of(&features, other).id != source || other.kind != feature.kind {
+                    let linked = face::linked_with(feature, other);
+                    if other.id == feature.id || patch.iter().any(|(p, _)| p == &other.id) || (face::drawings_of(&features, other).id != source && !linked) || other.kind != feature.kind {
                         continue;
                     }
                     if !changes.iter().any(|(c, _)| c == &other.id) {
-                        changes.push((other.id.clone(), *v));
+                        let mut copy = *v;
+                        if linked && feature.kind == "brow" {
+                            copy.a = copy.a.map(|a| -a);
+                        }
+                        changes.push((other.id.clone(), copy));
                     }
                 }
             }

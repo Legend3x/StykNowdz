@@ -137,6 +137,9 @@ pub struct Feature {
     pub mirror_of: Option<String>,
     /// How many states its drawings have.
     pub states: usize,
+    /// StykNowdz: the feature it is linked with (`link`, a face from layers' paired right eye or brow: its left), which a
+    /// linked change sets too ([`linked_with`]).
+    pub link: Option<String>,
 }
 
 /// `readFace` for what the commands need: the features with their kinds, mirrors and state counts. `None` without a
@@ -151,7 +154,8 @@ pub fn read_features(face: &Value) -> Option<Vec<Feature>> {
             continue;
         }
         let states = f.get("states").and_then(Value::as_arr).map_or(0, |s| s.len().min(FACE_STATES));
-        features.push(Feature { id: id.into(), kind: kind.into(), mirror_of: f.get("mirrorOf").and_then(Value::as_str).map(str::to_string), states });
+        let link = matches!(kind, "eye" | "brow").then(|| f.get("link").and_then(Value::as_str).map(str::to_string)).flatten();
+        features.push(Feature { id: id.into(), kind: kind.into(), mirror_of: f.get("mirrorOf").and_then(Value::as_str).map(str::to_string), states, link });
     }
     // A mirror shows another feature of the same kind that is not itself a mirror.
     let snapshot = features.clone();
@@ -162,8 +166,20 @@ pub fn read_features(face: &Value) -> Option<Vec<Feature>> {
                 f.mirror_of = None;
             }
         }
+        // A link is with another feature of the same kind that is not itself linked.
+        if let Some(with) = f.link.clone() {
+            let ok = snapshot.iter().find(|g| g.id == with).is_some_and(|g| g.id != f.id && g.kind == f.kind && g.link.is_none());
+            if !ok {
+                f.link = None;
+            }
+        }
     }
     (!features.is_empty()).then_some(features)
+}
+
+/// Whether `a` and `b` are linked sides (one's `link` names the other): a linked change sets both.
+pub fn linked_with(a: &Feature, b: &Feature) -> bool {
+    a.link.as_deref() == Some(b.id.as_str()) || b.link.as_deref() == Some(a.id.as_str())
 }
 
 /// `drawingsOf`: the feature whose drawings `f` shows.
@@ -590,6 +606,22 @@ mod tests {
     }
 
     #[test]
+    fn a_paired_side_is_linked_with_its_other_side_and_a_broken_link_is_dropped() {
+        let face = styk_doc::json::parse(br#"{"texture":0,"features":[
+            {"id":"eyeL","kind":"eye","states":[{},{}]},{"id":"eyeR","kind":"eye","states":[{},{}],"link":"eyeL"},
+            {"id":"browL","kind":"brow","states":[{}]},{"id":"browR","kind":"brow","states":[{}],"link":"eyeL"},
+            {"id":"mouth","kind":"mouth","states":[{}],"link":"eyeL"},{"id":"eyeX","kind":"eye","states":[{}],"link":"eyeR"}]}"#).unwrap();
+        let features = read_features(&face).unwrap();
+        let get = |id: &str| features.iter().find(|f| f.id == id).unwrap();
+        assert_eq!(get("eyeR").link.as_deref(), Some("eyeL"));
+        assert!(linked_with(get("eyeL"), get("eyeR")) && linked_with(get("eyeR"), get("eyeL")));
+        assert_eq!(get("browR").link, None, "a brow is not linked with an eye");
+        assert_eq!(get("mouth").link, None, "a mouth has no side");
+        assert_eq!(get("eyeX").link, None, "not with a side that is itself linked");
+        assert!(!linked_with(get("eyeL"), get("browL")));
+    }
+
+    #[test]
     fn between_keys_states_hold_and_numbers_tween() {
         let a = values(&[("eyeL", FaceValue { x: Some(-1.0), ..Default::default() })]);
         let b = values(&[("eyeL", FaceValue { x: Some(1.0), ..Default::default() }), ("mouth", FaceValue { s: Some(1.0), ..Default::default() })]);
@@ -604,8 +636,8 @@ mod tests {
     #[test]
     fn values_are_cleaned_against_the_face() {
         let features = vec![
-            Feature { id: "eyeL".into(), kind: "eye".into(), mirror_of: None, states: 3 },
-            Feature { id: "eyeR".into(), kind: "eye".into(), mirror_of: Some("eyeL".into()), states: 0 },
+            Feature { id: "eyeL".into(), kind: "eye".into(), mirror_of: None, states: 3, link: None },
+            Feature { id: "eyeR".into(), kind: "eye".into(), mirror_of: Some("eyeL".into()), states: 0, link: None },
         ];
         let stored = values(&[("eyeR", FaceValue { s: Some(1.6), x: Some(4.0), y: Some(0.0), ..Default::default() }), ("ghost", FaceValue { s: Some(1.0), ..Default::default() })]);
         let clean = clean_values(&features, &stored).unwrap();
@@ -618,9 +650,9 @@ mod tests {
 
     fn face_plan() -> FacePlan {
         let features = vec![
-            Feature { id: "eyeL".into(), kind: "eye".into(), mirror_of: None, states: 2 },
-            Feature { id: "eyeR".into(), kind: "eye".into(), mirror_of: Some("eyeL".into()), states: 0 },
-            Feature { id: "blush".into(), kind: "extra".into(), mirror_of: None, states: 1 },
+            Feature { id: "eyeL".into(), kind: "eye".into(), mirror_of: None, states: 2, link: None },
+            Feature { id: "eyeR".into(), kind: "eye".into(), mirror_of: Some("eyeL".into()), states: 0, link: None },
+            Feature { id: "blush".into(), kind: "extra".into(), mirror_of: None, states: 1, link: None },
         ];
         let eye = FeatureDrawing { x: 0.25, y: 0.75, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, 2], [3, 4]], pupil: Some((5, 0.5, [0.25, 0.2])), layer: false, control: None, stamp: None, bend: [None; 3], mirror_aim: false };
         let right = FeatureDrawing { x: 0.75, y: 0.75, w: 0.2, h: 0.1, angle: 0.0, states: Vec::new(), pupil: None, layer: false, control: None, stamp: None, bend: [None; 3], mirror_aim: false };
@@ -659,8 +691,8 @@ mod tests {
     #[test]
     fn a_layer_shows_its_part_of_a_picture_the_textures_size_and_its_iris_slides() {
         let features = vec![
-            Feature { id: "eyeL".into(), kind: "eye".into(), mirror_of: None, states: 1 },
-            Feature { id: "eyeR".into(), kind: "eye".into(), mirror_of: None, states: 1 },
+            Feature { id: "eyeL".into(), kind: "eye".into(), mirror_of: None, states: 1, link: None },
+            Feature { id: "eyeR".into(), kind: "eye".into(), mirror_of: None, states: 1, link: None },
         ];
         // The eyes' boxes: the left one over u 0.6..0.8 and v 0.6..0.7 (v up), the right one across the middle.
         let left = FeatureDrawing { x: 0.7, y: 0.65, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, 2]], pupil: Some((5, 1.0, [0.25, 0.5])), layer: true, control: None, stamp: None, bend: [None; 3], mirror_aim: false };
@@ -706,7 +738,7 @@ mod tests {
         // Stretched to 1.25 of its length: a quarter of its length up, half a look.
         near(control_look(&SpatialFrame { stretch: 1.25, ..still }, &still), [0.0, 0.5]);
         // Added to the stored look on the stage, held to -1..1.
-        let features = vec![Feature { id: "eyeL".into(), kind: "eye".into(), mirror_of: None, states: 1 }];
+        let features = vec![Feature { id: "eyeL".into(), kind: "eye".into(), mirror_of: None, states: 1, link: None }];
         let eye = FeatureDrawing { x: 0.5, y: 0.5, w: 0.2, h: 0.1, angle: 0.0, states: vec![[1, NO_IMAGE]], pupil: Some((5, 1.0, [0.25, 0.5])), layer: true, control: Some([3, 2]), stamp: None, bend: [None; 3], mirror_aim: false };
         let plan = FacePlan { slot: 0, size: [100.0, 100.0], features, drawn: vec![eye] };
         let aimed = decals(&plan, None, &[Aim { look: [0.5, 0.0], ..Default::default() }]);
@@ -721,7 +753,7 @@ mod tests {
     /// the eye's whites are, sliding by its look and cut to the whites.
     #[test]
     fn a_single_pupil_sits_in_the_middle_of_the_whites_and_slides() {
-        let features = vec![Feature { id: "eyeL".into(), kind: "eye".into(), mirror_of: None, states: 1 }];
+        let features = vec![Feature { id: "eyeL".into(), kind: "eye".into(), mirror_of: None, states: 1, link: None }];
         // The box: u 0.6..0.8, v 0.6..0.7 on a 100 × 200 texture (20 × 20 px). The whites' middle: u 0.7, v 0.64. The
         // pupil's painted part: the middle half of its picture, square; half the box wide (10 px).
         let stamp = Stamp { at: [0.7, 0.64], crop: [0.25, 0.25, 0.75, 0.75], aspect: 1.0 };
@@ -765,7 +797,7 @@ mod tests {
         assert!((turn - (30f64).to_radians()).abs() < 1e-12 && stretch == 1.0, "{turn} {stretch}");
         assert_eq!(control_turn(&turned, &turned).0, 0.0, "the head turned with it");
         // A brow with its bone (joints 1, 0): stretched to 1.25 is half a raise.
-        let features = vec![Feature { id: "browL".into(), kind: "brow".into(), mirror_of: None, states: 1 }];
+        let features = vec![Feature { id: "browL".into(), kind: "brow".into(), mirror_of: None, states: 1, link: None }];
         let brow = FeatureDrawing { x: 0.5, y: 0.5, w: 0.4, h: 0.1, states: vec![[NO_IMAGE, 7]], layer: true, control: Some([1, 0]), ..Default::default() };
         let plan = FacePlan { slot: 0, size: [100.0, 100.0], features, drawn: vec![brow] };
         let frames = [still, SpatialFrame { stretch: 1.25, ..still }];
@@ -781,7 +813,7 @@ mod tests {
     /// StykNowdz: a layer brow bent at its middle point arches there; its ends stay, and the slices meet.
     #[test]
     fn a_bent_brow_arches_where_its_middle_point_is_pulled_up() {
-        let features = vec![Feature { id: "browL".into(), kind: "brow".into(), mirror_of: None, states: 1 }];
+        let features = vec![Feature { id: "browL".into(), kind: "brow".into(), mirror_of: None, states: 1, link: None }];
         let point = |at: f64| Some(BendPoint { at, joints: [0, 0] });
         // The box: u 0.3..0.7, v 0.45..0.55 on a 100 × 100 texture (40 × 10 px).
         let brow = FeatureDrawing { x: 0.5, y: 0.5, w: 0.4, h: 0.1, states: vec![[NO_IMAGE, 7]], layer: true, bend: [point(0.0), point(0.5), point(1.0)], ..Default::default() };

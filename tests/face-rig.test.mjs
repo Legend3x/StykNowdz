@@ -340,3 +340,34 @@ test('an eye-rigged face opens the face panel from its badge, its eye states lis
   assert.equal(badge.joints, true);
   assert.deepEqual(e.face.features.find(f => f.kind === 'eye').states.map(s => s.name), ['Open', 'Half', 'Closed'], 'the panel lists the eye states');
 });
+
+test('Both sides together sets a face from layers’ two eyes (and brows) as one only when the eye rig pairs them', {skip: !engineBuilt}, async () => {
+  const {addBone} = await import('../src/modeler/armature.mjs');
+  const scene = pair => {
+    const model = emptyModel(), face = addTexture(model, {name: 'Face', src: REAL_PNG, width: 1, height: 1});
+    const mesh = Mesh.cloneMesh(cube(1)); for (const f of mesh.faces) { f.uv = [[0, 0], [1, 0], [1, 1], [0, 1]]; f.t = face.id; }
+    addPart(model, {name: 'Face', mesh});
+    const head = addBone(model, {name: 'Head', head: [0, -.5, 0], tail: [0, .5, 0]});
+    const left = addBone(model, {name: 'Iris.L', head: [.2, .1, .5], tail: [.2, .3, .5], parent: head.id}), right = addBone(model, {name: 'Iris.R', head: [-.2, .1, .5], tail: [-.2, .3, .5], parent: head.id});
+    left.face = right.face = true; left.reach = right.reach = 0;
+    model.face = {...newLayerFace(face.id), eyes: {lids: [{name: 'Open'}, {name: 'Half'}, {name: 'Closed'}], reach: [.3, .3], boxes: {L: [.75, .6, .2, .1], R: [.25, .6, .2, .1]}, bones: {L: left.id, R: right.id}, ...(pair ? {pair: true} : {})},
+      brows: {states: [{name: 'Normal'}], boxes: {L: [.75, .4, .2, .05], R: [.25, .4, .2, .05]}, points: {}, ...(pair ? {pair: true} : {})}};
+    return sceneWith(readModel(JSON.parse(JSON.stringify(model))));
+  };
+  const paired = scene(true);
+  assert.equal(paired.face.features.find(f => f.id === 'eyeR').link, 'eyeL', 'the paired right eye is linked with the left');
+  assert.equal(paired.face.features.find(f => f.id === 'browR').link, 'browL');
+  const undo = paired._undo.length;
+  paired.setFaceValues({eyeL: {s: 1}}, {linked: true});
+  assert.equal(paired.faceValues().eyeR.s, 1, 'one click sets both eyes');
+  assert.equal(paired._undo.length, undo + 1, 'as one step');
+  paired.setFaceValues({browL: {a: .5, r: .25}}, {linked: true});
+  assert.equal(paired.faceValues().browR.r, .25, 'both brows raise');
+  assert.equal(paired.faceValues().browR.a, -.5, 'and tilt alike (the other side turns the other way)');
+  paired.setFaceValues({eyeL: {s: 2}}, {linked: false});
+  assert.equal(paired.faceValues().eyeR.s, 1, 'with Both sides together off, one side');
+  const apart = scene(false);
+  assert.equal(apart.face.features.find(f => f.id === 'eyeR').link, undefined, 'unpaired eyes are not linked');
+  apart.setFaceValues({eyeL: {s: 1}}, {linked: true});
+  assert.equal(apart.faceValues().eyeR.s ?? 0, 0, 'unpaired, one click sets one eye');
+});

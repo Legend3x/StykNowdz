@@ -308,6 +308,8 @@ export function layerFeatures(face, srcOf, names = face.names ?? {}, controlOf =
       pupil: {...(iris ? {src: iris} : {}), ...stampOf(side, b), range: [...face.eyes.reach]}});
     const driver = eyeDriver(face, side), control = driver !== undefined && controlOf ? controlOf(driver) : null;
     if (control) features[features.length - 1].control = control;
+    // Paired eyes (the eye rig's pair): the right is linked with the left, so Both sides together sets them as one.
+    if (face.eyes.pair && side === 'R' && face.eyes.boxes.L) features[features.length - 1].link = 'eyeL';
   }
   // Brows: each side's brow, raised, tilted and bent by its bones (paired: the right follows the left's, mirrored).
   const brows = face.brows ?? {states: [], boxes: {}, points: {}};
@@ -324,6 +326,8 @@ export function layerFeatures(face, srcOf, names = face.names ?? {}, controlOf =
     }).filter(Boolean) : [];
     if (bend.length) feature.bend = bend;
     if (driver !== side && (control || bend.length)) feature.pairMirror = true;
+    // Paired brows (the brow rig's pair): the right is linked with the left, so Both sides together sets them as one.
+    if (brows.pair && side === 'R' && brows.boxes?.L) feature.link = 'browL';
     features.push(feature);
   }
   if (face.mouth.box && face.mouth.states.length) features.push({id: 'mouth', kind: 'mouth', name: names.mouth ?? 'mouth', ...at(face.mouth.box),

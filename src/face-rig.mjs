@@ -50,6 +50,8 @@ export function readFace(face, textureIds = null) {
     const out = {id: f.id, kind: f.kind, name: String(f.name ?? f.id).slice(0, 60),
       x: clamp(num(f.x, .5), -1, 2), y: clamp(num(f.y, .5), -1, 2), w: clamp(num(f.w, .1), .001, 2), h: clamp(num(f.h, .1), .001, 2), angle: clamp(num(f.angle, 0), -360, 360), states};
     if (f.layer === true) { out.layer = true; out.angle = 0; } else if (typeof f.mirrorOf === 'string') out.mirrorOf = f.mirrorOf;
+    // StykNowdz: a side linked with another (a face from layers' paired eye or brow): Both sides together sets them as one.
+    if (typeof f.link === 'string' && (f.kind === 'eye' || f.kind === 'brow')) out.link = f.link;
     // StykNowdz: an eye's or brow's control bone (face-layers.mjs), by joint id, and the joint it hangs from; a layer
     // brow's bend points (where each is across the box, and its bone), and whether it mirrors the left brow's bones.
     const joints = c => Number.isInteger(c?.bone) && Number.isInteger(c?.parent) && c.bone >= 0 && c.parent >= 0 ? {bone: c.bone, parent: c.parent} : null;
@@ -75,6 +77,11 @@ export function readFace(face, textureIds = null) {
   for (const f of features) if (f.mirrorOf !== undefined) {
     const source = features.find(g => g.id === f.mirrorOf);
     if (!source || source === f || source.kind !== f.kind || source.mirrorOf !== undefined || source.layer) delete f.mirrorOf;
+  }
+  // A link is with another feature of the same kind that is not itself linked (styk_eval::face::read_features).
+  for (const f of features) if (f.link !== undefined) {
+    const other = features.find(g => g.id === f.link);
+    if (!other || other === f || other.kind !== f.kind || other.link !== undefined) delete f.link;
   }
   return features.length ? {texture: face.texture, features} : null;
 }

@@ -88,7 +88,8 @@ export class FacePanel {
     if (eyes.length) parts.push(this.lookPad(eyes, values));
     // Paired sides show once while linked (the side drawn first), named for both; sides listed apart are named for their side
     // (a face from layers names its eyes and brows eyeL, eyeR, browL, browR: the figure's own left and right).
-    const shown = list => this.linked ? list.filter(f => !f.mirrorOf || !list.some(g => g.id === f.mirrorOf)) : list;
+    const partner = f => f.mirrorOf ?? f.link;
+    const shown = list => this.linked ? list.filter(f => !partner(f) || !list.some(g => g.id === partner(f))) : list;
     const label = (f, list, both) => shown(list).length > 1 ? sideName(f) : this.linked && list.length > 1 ? interfaceText(both) : f.name;
     for (const f of shown(eyes)) parts.push(this.states(f, values[f.id], face, label(f, eyes, 'spatialControls.face2d.eyes')));
     if (eyes.length) parts.push(h('div', {class: 'face-panel-row'}, [h('button', {type: 'button', class: 'ui-button', 'data-size': 'sm', text: interfaceText('spatialControls.face2d.blink'), title: interfaceText('spatialControls.face2d.blinkHint'), onclick: () => this.blink(eyes)})]));
