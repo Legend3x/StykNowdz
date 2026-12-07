@@ -24139,55 +24139,55 @@
   },
   "layoutView.back": {
     "locations": [
-      "src/layout/layout-view.mjs:71"
+      "src/layout/layout-view.mjs:57"
     ],
     "context": "<button type=\"button\" class=\"ui-button\" data-variant=\"outline\" data-size=\"sm\" data-layout-back>${interfaceText('layoutView.back')}</button>"
   },
   "layoutView.camera": {
     "locations": [
-      "src/layout/layout-view.mjs:179"
+      "src/layout/layout-view.mjs:165"
     ],
     "context": "ctx.fillStyle = COLORS.camera; ctx.font = '12px system-ui, sans-serif'; ctx.fillText(interfaceText('layoutView.camera'), eye.x + 12, eye.y - 10);"
   },
   "layoutView.cameraLocked": {
     "locations": [
-      "src/layout/layout-view.mjs:290"
+      "src/layout/layout-view.mjs:276"
     ],
     "context": "toast(press.mode === 'card' ? interfaceText('layoutView.locked', {name: press.hit.card.name}) : interfaceText('layoutView.cameraLocked'));"
   },
   "layoutView.distance": {
     "locations": [
-      "src/layout/layout-view.mjs:311"
+      "src/layout/layout-view.mjs:297"
     ],
     "context": "readoutText(interfaceText('layoutView.distance', {name: card.name, value: distanceText(distance)}));"
   },
   "layoutView.figureLocked": {
     "locations": [
-      "src/layout/layout-view.mjs:263"
+      "src/layout/layout-view.mjs:249"
     ],
     "context": "toast(interfaceText('layoutView.figureLocked'));"
   },
   "layoutView.hint": {
     "locations": [
-      "src/layout/layout-view.mjs:73"
+      "src/layout/layout-view.mjs:59"
     ],
     "context": "<p class=\"layout-hint\">${interfaceText('layoutView.hint')}</p>"
   },
   "layoutView.locked": {
     "locations": [
-      "src/layout/layout-view.mjs:290"
+      "src/layout/layout-view.mjs:276"
     ],
     "context": "toast(press.mode === 'card' ? interfaceText('layoutView.locked', {name: press.hit.card.name}) : interfaceText('layoutView.cameraLocked'));"
   },
   "layoutView.title": {
     "locations": [
-      "src/layout/layout-view.mjs:67"
+      "src/layout/layout-view.mjs:53"
     ],
     "context": "root.setAttribute('aria-label', interfaceText('layoutView.title'));"
   },
   "layoutView.views": {
     "locations": [
-      "src/layout/layout-view.mjs:69"
+      "src/layout/layout-view.mjs:55"
     ],
     "context": "<div class=\"layout-bar\" role=\"toolbar\" aria-label=\"${interfaceText('layoutView.views')}\">"
   },
@@ -33374,87 +33374,111 @@
   },
   "spatialControls.face2d.blink": {
     "locations": [
-      "src/face-panel.mjs:73"
+      "src/face-panel.mjs:82"
     ],
     "context": "if (eyes.length) parts.push(h('div', {class: 'face-panel-row'}, [h('button', {type: 'button', class: 'ui-button', 'data-size': 'sm', text: interfaceText('spatia"
   },
   "spatialControls.face2d.blinkHint": {
     "locations": [
-      "src/face-panel.mjs:73"
+      "src/face-panel.mjs:82"
     ],
     "context": "if (eyes.length) parts.push(h('div', {class: 'face-panel-row'}, [h('button', {type: 'button', class: 'ui-button', 'data-size': 'sm', text: interfaceText('spatia"
   },
+  "spatialControls.face2d.browL": {
+    "locations": [
+      "src/face-panel.mjs:31"
+    ],
+    "context": "browL: () => interfaceText('spatialControls.face2d.browL'), browR: () => interfaceText('spatialControls.face2d.browR')};"
+  },
+  "spatialControls.face2d.browR": {
+    "locations": [
+      "src/face-panel.mjs:31"
+    ],
+    "context": "browL: () => interfaceText('spatialControls.face2d.browL'), browR: () => interfaceText('spatialControls.face2d.browR')};"
+  },
   "spatialControls.face2d.brows": {
     "locations": [
-      "src/face-panel.mjs:75"
+      "src/face-panel.mjs:84"
     ],
-    "context": "const name = this.linked && brows.length > 1 ? interfaceText('spatialControls.face2d.brows') : f.name, v = values[f.id];"
+    "context": "const name = label(f, brows, 'spatialControls.face2d.brows'), v = values[f.id];"
   },
   "spatialControls.face2d.close": {
     "locations": [
-      "src/face-panel.mjs:35"
+      "src/face-panel.mjs:42"
     ],
     "context": "h('button', {type: 'button', class: 'ui-icon-button face-panel-close', 'aria-label': interfaceText('spatialControls.face2d.close'), title: interfaceText('spatia"
   },
+  "spatialControls.face2d.eyeL": {
+    "locations": [
+      "src/face-panel.mjs:30"
+    ],
+    "context": "const SIDES = {eyeL: () => interfaceText('spatialControls.face2d.eyeL'), eyeR: () => interfaceText('spatialControls.face2d.eyeR'),"
+  },
+  "spatialControls.face2d.eyeR": {
+    "locations": [
+      "src/face-panel.mjs:30"
+    ],
+    "context": "const SIDES = {eyeL: () => interfaceText('spatialControls.face2d.eyeL'), eyeR: () => interfaceText('spatialControls.face2d.eyeR'),"
+  },
   "spatialControls.face2d.eyes": {
     "locations": [
-      "src/face-panel.mjs:72"
+      "src/face-panel.mjs:81"
     ],
-    "context": "for (const f of shown(eyes)) parts.push(this.states(f, values[f.id], face, this.linked && eyes.length > 1 ? interfaceText('spatialControls.face2d.eyes') : f.nam"
+    "context": "for (const f of shown(eyes)) parts.push(this.states(f, values[f.id], face, label(f, eyes, 'spatialControls.face2d.eyes')));"
   },
   "spatialControls.face2d.linked": {
     "locations": [
-      "src/face-panel.mjs:89"
+      "src/face-panel.mjs:98"
     ],
     "context": "h('span', {text: interfaceText('spatialControls.face2d.linked')})]),"
   },
   "spatialControls.face2d.look": {
     "locations": [
-      "src/face-panel.mjs:111",
-      "src/face-panel.mjs:125"
+      "src/face-panel.mjs:120",
+      "src/face-panel.mjs:134"
     ],
     "context": "const v = values[eyes[0].id], dot = h('span', {class: 'face-panel-dot'}), pad = h('div', {class: 'face-panel-pad', role: 'slider', tabindex: '0', 'aria-label': "
   },
   "spatialControls.face2d.lookHint": {
     "locations": [
-      "src/face-panel.mjs:111"
+      "src/face-panel.mjs:120"
     ],
     "context": "const v = values[eyes[0].id], dot = h('span', {class: 'face-panel-dot'}), pad = h('div', {class: 'face-panel-pad', role: 'slider', tabindex: '0', 'aria-label': "
   },
   "spatialControls.face2d.noFace": {
     "locations": [
-      "src/face-panel.mjs:65"
+      "src/face-panel.mjs:72"
     ],
     "context": "const editor = this.editor; if (!this.select()) { this.body.replaceChildren(h('p', {class: 'face-panel-hint', text: interfaceText('spatialControls.face2d.noFace"
   },
   "spatialControls.face2d.raise": {
     "locations": [
-      "src/face-panel.mjs:77"
+      "src/face-panel.mjs:86"
     ],
     "context": "this.slider(interfaceText('spatialControls.face2d.raise'), v.r, -1, 1, r => this.set({[f.id]: {r}}, 'Raise brows')),"
   },
   "spatialControls.face2d.reset": {
     "locations": [
-      "src/face-panel.mjs:90"
+      "src/face-panel.mjs:99"
     ],
     "context": "h('button', {type: 'button', class: 'ui-button', 'data-size': 'sm', 'data-variant': 'ghost', text: interfaceText('spatialControls.face2d.reset'), onclick: () =>"
   },
   "spatialControls.face2d.shown": {
     "locations": [
-      "src/face-panel.mjs:84"
+      "src/face-panel.mjs:93"
     ],
     "context": "this.slider(interfaceText('spatialControls.face2d.shown'), values[f.id].o, 0, 1, o => this.set({[f.id]: {o}}, 'Show extra')),"
   },
   "spatialControls.face2d.tilt": {
     "locations": [
-      "src/face-panel.mjs:78"
+      "src/face-panel.mjs:87"
     ],
     "context": "this.slider(interfaceText('spatialControls.face2d.tilt'), v.a, -1, 1, a => this.set({[f.id]: {a}}, 'Tilt brows'))]));"
   },
   "spatialControls.face2d.title": {
     "locations": [
-      "src/face-panel.mjs:32",
-      "src/face-panel.mjs:34"
+      "src/face-panel.mjs:39",
+      "src/face-panel.mjs:41"
     ],
     "context": "const panel = this.panel = h('div', {class: 'ui-popover face-panel', popover: 'auto', role: 'dialog', 'aria-label': interfaceText('spatialControls.face2d.title'"
   },

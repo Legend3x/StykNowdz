@@ -15,6 +15,8 @@
  */
 import {layoutScene, sceneCamera, layerDistance, cameraDrag} from './layout-scene.mjs';
 import {responseOf} from '../layer-distance.mjs';
+import {figureScreen} from '../spatial-gizmo.mjs';
+import {spatialPoint} from '../rig-spatial.mjs';
 
 const DEGREE = Math.PI / 180;
 /** The views a key or a button jumps to: Front (as the camera sees it), Side (from the right), Top. */
@@ -36,6 +38,23 @@ export function spatialFigures(editor) {
     }
     return [{uid: object.unique_id, layer: editor.layerForUid(object.unique_id), root: [object.root_x, object.root_y], reach: reach * Math.abs(object.scale ?? 1)}];
   });
+}
+
+/** The 3D joints of the figure `uid` on show (the stage's geometry, editor.geometry), posed, in figure space as the stage
+ * shows it: `{joint, origin, parent}`, with its object; null when it is not a posable 3D figure. A joint is its bone's
+ * origin (`_stykRig.spatial.origin`, at rest) where the bone's frame puts it (`spatialPoint`: the pose, the figure's turn). */
+export function figureJoints(editor, uid) {
+  const g = [...(editor.geometry?.objects?.values() ?? [])].find(o => o?.obj?.unique_id === uid);
+  if (!g?.obj || !g.fig) return null;
+  const shown = figureScreen(g.fig, g.obj), byId = new Map(g.fig.segments.map((s, i) => [s.segment_id, i]));
+  const joints = [];
+  g.segments.forEach((s, joint) => {
+    const rest = s?.seg?._stykRig?.spatial?.origin;
+    if (!s?.spatialFrame || !Array.isArray(rest) || s.static) return;
+    const parent = byId.get(s.seg._stykRig.spatial.parent);
+    joints.push({joint, origin: shown.screen(spatialPoint(s.spatialFrame, rest)), parent: parent ?? -1});
+  });
+  return joints.length ? {object: g.obj, joints} : null;
 }
 
 /**

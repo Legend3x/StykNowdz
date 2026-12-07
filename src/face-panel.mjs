@@ -26,6 +26,13 @@ const h = (tag, props = {}, children = []) => {
   return node;
 };
 
+/** A feature's own name, or for a face from layers' eye or brow (`eyeL`, `browR`) the side it is: Left eye, Right brow. */
+const SIDES = {eyeL: () => interfaceText('spatialControls.face2d.eyeL'), eyeR: () => interfaceText('spatialControls.face2d.eyeR'),
+  browL: () => interfaceText('spatialControls.face2d.browL'), browR: () => interfaceText('spatialControls.face2d.browR')};
+function sideName(f) {
+  return Object.hasOwn(SIDES, f.id) ? SIDES[f.id]() : f.name;
+}
+
 export class FacePanel {
   constructor({editor, changed = () => {}}) {
     Object.assign(this, {editor, changed, uid: null, linked: true});
@@ -67,12 +74,14 @@ export class FacePanel {
     const eyes = of('eye'), brows = of('brow'), mouths = of('mouth'), extras = of('extra');
     const parts = [];
     if (eyes.length) parts.push(this.lookPad(eyes, values));
-    // Paired sides show once while linked (the side drawn first).
+    // Paired sides show once while linked (the side drawn first), named for both; sides listed apart are named for their side
+    // (a face from layers names its eyes and brows eyeL, eyeR, browL, browR: the figure's own left and right).
     const shown = list => this.linked ? list.filter(f => !f.mirrorOf || !list.some(g => g.id === f.mirrorOf)) : list;
-    for (const f of shown(eyes)) parts.push(this.states(f, values[f.id], face, this.linked && eyes.length > 1 ? interfaceText('spatialControls.face2d.eyes') : f.name));
+    const label = (f, list, both) => shown(list).length > 1 ? sideName(f) : this.linked && list.length > 1 ? interfaceText(both) : f.name;
+    for (const f of shown(eyes)) parts.push(this.states(f, values[f.id], face, label(f, eyes, 'spatialControls.face2d.eyes')));
     if (eyes.length) parts.push(h('div', {class: 'face-panel-row'}, [h('button', {type: 'button', class: 'ui-button', 'data-size': 'sm', text: interfaceText('spatialControls.face2d.blink'), title: interfaceText('spatialControls.face2d.blinkHint'), onclick: () => this.blink(eyes)})]));
     for (const f of shown(brows)) {
-      const name = this.linked && brows.length > 1 ? interfaceText('spatialControls.face2d.brows') : f.name, v = values[f.id];
+      const name = label(f, brows, 'spatialControls.face2d.brows'), v = values[f.id];
       parts.push(h('div', {class: 'face-panel-group'}, [h('span', {class: 'face-panel-label', text: name}),
         this.slider(interfaceText('spatialControls.face2d.raise'), v.r, -1, 1, r => this.set({[f.id]: {r}}, 'Raise brows')),
         this.slider(interfaceText('spatialControls.face2d.tilt'), v.a, -1, 1, a => this.set({[f.id]: {a}}, 'Tilt brows'))]));

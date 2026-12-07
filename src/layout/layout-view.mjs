@@ -8,10 +8,10 @@
  * own camera or a picture that came.
  */
 import {cameraFrame, drawImagePlane, insidePolygon} from '../modeler/viewport.mjs';
-import {createLayoutSession} from './layout-session.mjs';
+import {createLayoutSession, figureJoints} from './layout-session.mjs';
 import {distanceAtDepth, jointPlaces, turnVector, unturnVector} from './layout-scene.mjs';
 import {createLayoutPictures, TURN_STEP} from './layout-pictures.mjs';
-import {createSpatialGizmo, drawRotationGizmo, startRotationGizmo, rotateGizmo, figureScreen} from '../spatial-gizmo.mjs';
+import {createSpatialGizmo, drawRotationGizmo, startRotationGizmo, rotateGizmo} from '../spatial-gizmo.mjs';
 import {spatialControlMode} from '../spatial-controls.mjs';
 import {distanceText} from '../layer-distance.mjs';
 import {t as interfaceText} from '../localization.mjs';
@@ -30,20 +30,6 @@ const add = (a, b) => a.map((v, i) => v + b[i]);
 /** The turn a 3D figure's picture is drawn at for Layout view's camera, in the pictures' steps, so joints and rings sit on it. */
 const pictureTurn = view => [view.yaw, view.pitch].map(a => Math.round(a * 180 / Math.PI / TURN_STEP) * TURN_STEP);
 
-/** The 3D joints of the figure `uid` on show (the stage's geometry, editor.geometry), in figure space as the stage shows it:
- * `{joint, origin, parent}`, with its object; null when it is not a posable 3D figure. */
-function figureJoints(editor, uid) {
-  const g = [...(editor.geometry?.objects?.values() ?? [])].find(o => o?.obj?.unique_id === uid);
-  if (!g?.obj || !g.fig) return null;
-  const shown = figureScreen(g.fig, g.obj), byId = new Map(g.fig.segments.map((s, i) => [s.segment_id, i]));
-  const joints = [];
-  g.segments.forEach((s, joint) => {
-    if (!s?.spatialFrame?.origin || s.static) return;
-    const parent = byId.get(s.seg?._stykRig?.spatial?.parent);
-    joints.push({joint, origin: shown.screen(s.spatialFrame.origin), parent: parent ?? -1});
-  });
-  return joints.length ? {object: g.obj, joints} : null;
-}
 const scaled = (a, k) => a.map(v => v * k);
 
 /**

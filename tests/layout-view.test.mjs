@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {layoutScene, sceneCamera, placeCamera, layerDistance, distanceAtDepth, cameraDrag, pictureSize, turnVector, unturnVector, jointPlaces, SKY_DISTANCE, PICTURE_PIXELS} from '../src/layout/layout-scene.mjs';
-import {createLayoutSession, spatialFigures, LAYOUT_VIEWS} from '../src/layout/layout-session.mjs';
+import {createLayoutSession, spatialFigures, figureJoints, LAYOUT_VIEWS} from '../src/layout/layout-session.mjs';
 import {createLayoutPictures, pictureKey, pictureMatrix, TURN_STEP} from '../src/layout/layout-pictures.mjs';
 import {stageDistance, pushOf} from '../src/pivot/background.mjs';
 import {responseOf} from '../src/layer-distance.mjs';
@@ -345,4 +345,29 @@ test('a joint turned with its rings in Layout view poses live, is one undo step,
   session.movePose({...pose, turn: 1});
   assert.equal(session.commit(), null);
   assert.deepEqual(snapshot(e), locked);
+});
+
+test('a posed 3D figure’s joints in Layout view are where the stage shows them, seen from the camera', {skip: !engineBuilt}, () => {
+  const {e, uid} = hero();
+  // Posed: a bone with bones hanging from it (not the root) turned, so the joints below it are away from where they rest.
+  const segments = e.figure.segments, parentOf = s => s._stykRig?.spatial?.parent;
+  const limb = segments.findIndex((s, i) => i > 0 && s._stykRig?.spatial && parentOf(s) !== undefined && segments.some(c => parentOf(c) === s.segment_id));
+  assert.ok(limb > 0);
+  e.select(uid, limb);
+  const pose = e.getSpatialPose();
+  e.setSpatialPose({...pose, turn: pose.turn + .6, bend: pose.bend + .4});
+  const session = createLayoutSession({editor: e});
+  session.enter();
+  const scene = session.scene(), [figure] = scene.figures, found = figureJoints(e, uid);
+  assert.ok(found.joints.length > 3);
+  const places = jointPlaces({figure, unit: scene.cam.unit, joints: found.joints, scale: found.object.scale ?? 1, turn: [0, 0], right: [1, 0, 0], up: [0, 1, 0]});
+  const g = [...e.geometry.objects.values()].find(o => o?.obj?.unique_id === uid);
+  for (const p of places) {
+    const shape = g.segments[p.joint], seen = seenOnStage(p.at, scene);
+    near(seen[0], shape.start.x, 1e-6); near(seen[1], shape.start.y, 1e-6);
+  }
+  // Where the joints were drawn before: the bones' origins at rest, which a posed figure's joints are not.
+  const atRest = found.joints.filter(j => Math.hypot(...j.origin.map((v, i) => v - g.segments[j.joint].seg._stykRig.spatial.origin[i])) > 1e-6);
+  assert.ok(atRest.length > 0, 'posed joints are away from where they rest');
+  session.leave();
 });
