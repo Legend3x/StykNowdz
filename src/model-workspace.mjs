@@ -51,6 +51,10 @@ async function paintCel(editor, pixels, width, height) {
   editor.commitDrawingPixels(target, tiles, "Place texture");
 }
 
+/** Whether a pointer press is down now: the face panel, asked for by a press, opens when it ends (FacePanel.show). */
+let pressing = false;
+for (const [type, down] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false]]) globalThis.addEventListener?.(type, () => { pressing = down; }, true);
+
 export function createModelWorkspace(app) {
   const {toast, notify, status, fail, pause, finishCurrentEdit, syncShell, requestRender, queueUI, scheduleRecovery, saveNative,
     bandSession, selection, isLocked, invalidateHandles} = app;
@@ -208,9 +212,10 @@ export function createModelWorkspace(app) {
   // to 3D Nowdz; Cancel goes back unchanged. The animation itself is never touched.
   // ---------- Face panel (docs/FACE-RIG.md): a 2D face posed from its badge ----------
   let facePanel = null;
-  async function showFacePanel(uid, at) {
+  async function showFacePanel(uid, at, {afterPress = false} = {}) {
     if (!facePanel) { const {FacePanel} = await import("./modeler/workspace-parts.mjs"); facePanel ??= new FacePanel({editor: app.editor, changed: () => { invalidateHandles(); requestRender(); queueUI(); }}); }
-    facePanel.editor = app.editor; facePanel.show(uid, at);
+    // Opened by a press (the badge): it waits for the press to end, unless it already has (the panel's code came late).
+    facePanel.editor = app.editor; facePanel.show(uid, at, {afterPress: afterPress && pressing});
   }
   let paintRequest = null, paintSession = null;
   /** What a paint request opens: the layers to paint (bottom first), a locked picture under and over them, and where

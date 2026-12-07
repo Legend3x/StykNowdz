@@ -25072,19 +25072,19 @@
   },
   "modeler.draftCouldNotOpen": {
     "locations": [
-      "src/model-workspace.mjs:195"
+      "src/model-workspace.mjs:199"
     ],
     "context": "notify(interfaceText(\"modeler.draftCouldNotOpen\"), \"modeler.draftCouldNotOpen\", {});"
   },
   "modeler.draftKept": {
     "locations": [
-      "src/model-workspace.mjs:151"
+      "src/model-workspace.mjs:155"
     ],
     "context": "else if (unfinished) notify(interfaceText(\"modeler.draftKept\"), \"modeler.draftKept\", {});"
   },
   "modeler.draftResumed": {
     "locations": [
-      "src/model-workspace.mjs:200"
+      "src/model-workspace.mjs:204"
     ],
     "context": "if (draft && !quiet) notify(interfaceText(\"modeler.draftResumed\"), \"modeler.draftResumed\", {});"
   },
@@ -25164,7 +25164,7 @@
   "modeler.editModel": {
     "locations": [
       "src/application-menu.mjs:31",
-      "src/model-workspace.mjs:358",
+      "src/model-workspace.mjs:363",
       "src/ui/command-catalog.mjs:224"
     ],
     "context": "messageTuple(['model-edit', 'depth', interfaceText(\"modeler.editModel\"), '', !editor.figure?._styk?.modelSource], {2: {key: \"modeler.editModel\", params: {}}}),"
@@ -25343,7 +25343,7 @@
   },
   "modeler.face2d.aroundLayer": {
     "locations": [
-      "src/model-workspace.mjs:229"
+      "src/model-workspace.mjs:234"
     ],
     "context": "below: paint.reference ? {name: interfaceText(\"modeler.face2d.aroundLayer\"), src: paint.reference} : null, target, started: \"modeler.face2d.paintStarted\"};"
   },
@@ -25479,13 +25479,13 @@
   },
   "modeler.face2d.paintSaved": {
     "locations": [
-      "src/model-workspace.mjs:340"
+      "src/model-workspace.mjs:345"
     ],
     "context": "if (keep) notify(interfaceText(session.target.kind === \"texture\" ? \"modeler.paint.saved\" : \"modeler.face2d.paintSaved\"), session.target.kind === \"texture\" ? \"mo"
   },
   "modeler.face2d.paintStarted": {
     "locations": [
-      "src/model-workspace.mjs:229"
+      "src/model-workspace.mjs:234"
     ],
     "context": "below: paint.reference ? {name: interfaceText(\"modeler.face2d.aroundLayer\"), src: paint.reference} : null, target, started: \"modeler.face2d.paintStarted\"};"
   },
@@ -26063,8 +26063,8 @@
   },
   "modeler.finishBuildFirst": {
     "locations": [
-      "src/model-workspace.mjs:63",
-      "src/model-workspace.mjs:115"
+      "src/model-workspace.mjs:67",
+      "src/model-workspace.mjs:119"
     ],
     "context": "if (app.builderMode?.active) { toast(interfaceText(\"modeler.finishBuildFirst\"), \"modeler.finishBuildFirst\", {}); return; }"
   },
@@ -27004,7 +27004,7 @@
   },
   "modeler.modelAdded": {
     "locations": [
-      "src/model-workspace.mjs:185"
+      "src/model-workspace.mjs:189"
     ],
     "context": "notify(interfaceText(\"modeler.modelAdded\", params), \"modeler.modelAdded\", params);"
   },
@@ -27028,7 +27028,7 @@
   },
   "modeler.modelUpdated": {
     "locations": [
-      "src/model-workspace.mjs:178"
+      "src/model-workspace.mjs:182"
     ],
     "context": "notify(interfaceText(\"modeler.modelUpdated\", {name: figure.name}), \"modeler.modelUpdated\", {name: figure.name});"
   },
@@ -27235,7 +27235,7 @@
   },
   "modeler.notAModel": {
     "locations": [
-      "src/model-workspace.mjs:128"
+      "src/model-workspace.mjs:132"
     ],
     "context": "if (editing && !canEditModel()) { toast(interfaceText(\"modeler.notAModel\"), \"modeler.notAModel\", {}); return; }"
   },
@@ -27453,20 +27453,20 @@
   },
   "modeler.paint.faceUnder": {
     "locations": [
-      "src/model-workspace.mjs:224"
+      "src/model-workspace.mjs:229"
     ],
     "context": "below: below ? {name: interfaceText(\"modeler.paint.faceUnder\"), src: below} : null,"
   },
   "modeler.paint.finishFirst": {
     "locations": [
-      "src/model-workspace.mjs:64",
-      "src/model-workspace.mjs:116"
+      "src/model-workspace.mjs:68",
+      "src/model-workspace.mjs:120"
     ],
     "context": "if (bandSession() === \"paint\") { toast(interfaceText(\"modeler.paint.finishFirst\"), \"modeler.paint.finishFirst\", {}); return; }"
   },
   "modeler.paint.guideLayer": {
     "locations": [
-      "src/model-workspace.mjs:223"
+      "src/model-workspace.mjs:228"
     ],
     "context": "layers: [{key: \"src\", name: interfaceText(\"modeler.paint.textureLayer\"), src: texture.src}], above: guide ? {name: interfaceText(\"modeler.paint.guideLayer\"), sr"
   },
@@ -27505,14 +27505,14 @@
   },
   "modeler.paint.projectName": {
     "locations": [
-      "src/model-workspace.mjs:222",
-      "src/model-workspace.mjs:228"
+      "src/model-workspace.mjs:227",
+      "src/model-workspace.mjs:233"
     ],
     "context": "return {name: interfaceText(\"modeler.paint.projectName\", {name: texture.name}), width: texture.width, height: texture.height,"
   },
   "modeler.paint.saved": {
     "locations": [
-      "src/model-workspace.mjs:340"
+      "src/model-workspace.mjs:345"
     ],
     "context": "if (keep) notify(interfaceText(session.target.kind === \"texture\" ? \"modeler.paint.saved\" : \"modeler.face2d.paintSaved\"), session.target.kind === \"texture\" ? \"mo"
   },
@@ -27524,13 +27524,13 @@
   },
   "modeler.paint.started": {
     "locations": [
-      "src/model-workspace.mjs:225"
+      "src/model-workspace.mjs:230"
     ],
     "context": "target: {kind: \"texture\", id: texture.id}, started: \"modeler.paint.started\"};"
   },
   "modeler.paint.textureLayer": {
     "locations": [
-      "src/model-workspace.mjs:223"
+      "src/model-workspace.mjs:228"
     ],
     "context": "layers: [{key: \"src\", name: interfaceText(\"modeler.paint.textureLayer\"), src: texture.src}], above: guide ? {name: interfaceText(\"modeler.paint.guideLayer\"), sr"
   },
@@ -33374,13 +33374,13 @@
   },
   "spatialControls.face2d.blink": {
     "locations": [
-      "src/face-panel.mjs:82"
+      "src/face-panel.mjs:94"
     ],
     "context": "if (eyes.length) parts.push(h('div', {class: 'face-panel-row'}, [h('button', {type: 'button', class: 'ui-button', 'data-size': 'sm', text: interfaceText('spatia"
   },
   "spatialControls.face2d.blinkHint": {
     "locations": [
-      "src/face-panel.mjs:82"
+      "src/face-panel.mjs:94"
     ],
     "context": "if (eyes.length) parts.push(h('div', {class: 'face-panel-row'}, [h('button', {type: 'button', class: 'ui-button', 'data-size': 'sm', text: interfaceText('spatia"
   },
@@ -33398,7 +33398,7 @@
   },
   "spatialControls.face2d.brows": {
     "locations": [
-      "src/face-panel.mjs:84"
+      "src/face-panel.mjs:96"
     ],
     "context": "const name = label(f, brows, 'spatialControls.face2d.brows'), v = values[f.id];"
   },
@@ -33422,56 +33422,56 @@
   },
   "spatialControls.face2d.eyes": {
     "locations": [
-      "src/face-panel.mjs:81"
+      "src/face-panel.mjs:93"
     ],
     "context": "for (const f of shown(eyes)) parts.push(this.states(f, values[f.id], face, label(f, eyes, 'spatialControls.face2d.eyes')));"
   },
   "spatialControls.face2d.linked": {
     "locations": [
-      "src/face-panel.mjs:98"
+      "src/face-panel.mjs:110"
     ],
     "context": "h('span', {text: interfaceText('spatialControls.face2d.linked')})]),"
   },
   "spatialControls.face2d.look": {
     "locations": [
-      "src/face-panel.mjs:120",
-      "src/face-panel.mjs:134"
+      "src/face-panel.mjs:132",
+      "src/face-panel.mjs:146"
     ],
     "context": "const v = values[eyes[0].id], dot = h('span', {class: 'face-panel-dot'}), pad = h('div', {class: 'face-panel-pad', role: 'slider', tabindex: '0', 'aria-label': "
   },
   "spatialControls.face2d.lookHint": {
     "locations": [
-      "src/face-panel.mjs:120"
+      "src/face-panel.mjs:132"
     ],
     "context": "const v = values[eyes[0].id], dot = h('span', {class: 'face-panel-dot'}), pad = h('div', {class: 'face-panel-pad', role: 'slider', tabindex: '0', 'aria-label': "
   },
   "spatialControls.face2d.noFace": {
     "locations": [
-      "src/face-panel.mjs:72"
+      "src/face-panel.mjs:84"
     ],
     "context": "const editor = this.editor; if (!this.select()) { this.body.replaceChildren(h('p', {class: 'face-panel-hint', text: interfaceText('spatialControls.face2d.noFace"
   },
   "spatialControls.face2d.raise": {
     "locations": [
-      "src/face-panel.mjs:86"
+      "src/face-panel.mjs:98"
     ],
     "context": "this.slider(interfaceText('spatialControls.face2d.raise'), v.r, -1, 1, r => this.set({[f.id]: {r}}, 'Raise brows')),"
   },
   "spatialControls.face2d.reset": {
     "locations": [
-      "src/face-panel.mjs:99"
+      "src/face-panel.mjs:111"
     ],
     "context": "h('button', {type: 'button', class: 'ui-button', 'data-size': 'sm', 'data-variant': 'ghost', text: interfaceText('spatialControls.face2d.reset'), onclick: () =>"
   },
   "spatialControls.face2d.shown": {
     "locations": [
-      "src/face-panel.mjs:93"
+      "src/face-panel.mjs:105"
     ],
     "context": "this.slider(interfaceText('spatialControls.face2d.shown'), values[f.id].o, 0, 1, o => this.set({[f.id]: {o}}, 'Show extra')),"
   },
   "spatialControls.face2d.tilt": {
     "locations": [
-      "src/face-panel.mjs:87"
+      "src/face-panel.mjs:99"
     ],
     "context": "this.slider(interfaceText('spatialControls.face2d.tilt'), v.a, -1, 1, a => this.set({[f.id]: {a}}, 'Tilt brows'))]));"
   },

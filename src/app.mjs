@@ -2271,7 +2271,7 @@ overlay.addEventListener(
         // With swap choices (mouths, eyes) the badge opens their menu; with face joints only it shows or hides them.
         // A 2D face (a 3D Nowdz model's painted face) opens the face panel.
         if(badge.painted){const box=viewport.getBoundingClientRect(),sx=box.width/(viewport.clientWidth||box.width),sy=box.height/(viewport.clientHeight||box.height);
-          editor.select(badge.uid,-1);canvasHandleView.invalidate();requestRender();void models.showFacePanel(badge.uid,{x:box.left+(badge.x+12)*sx,y:box.top+(badge.y-10)*sy});return;}
+          editor.select(badge.uid,-1);canvasHandleView.invalidate();requestRender();void models.showFacePanel(badge.uid,{x:box.left+(badge.x+12)*sx,y:box.top+(badge.y-10)*sy},{afterPress:true});return;}
         if(badge.choices){const box=viewport.getBoundingClientRect(),sx=box.width/(viewport.clientWidth||box.width),sy=box.height/(viewport.clientHeight||box.height);
           const items=faceMenuItems(editor,badge.uid,{text:interfaceText,changed:()=>{canvasHandleView.invalidate();requestRender();}});
           canvasHandleView.invalidate();requestRender();showCommandMenu(items,{left:box.left+badge.x*sx,bottom:box.top+(badge.y+10)*sy,invoker:viewport},{label:interfaceText("spatialControls.faceMenu"),labelKey:"spatialControls.faceMenu"});return;}

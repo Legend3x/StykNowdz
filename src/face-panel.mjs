@@ -41,15 +41,27 @@ export class FacePanel {
     panel.append(h('header', {class: 'ui-popover-head'}, [h('strong', {class: 'ui-popover-title', text: interfaceText('spatialControls.face2d.title')}),
       h('button', {type: 'button', class: 'ui-icon-button face-panel-close', 'aria-label': interfaceText('spatialControls.face2d.close'), title: interfaceText('spatialControls.face2d.close'), text: '×', onclick: () => this.close()})]), this.body);
     panel.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') this.close(); });
-    panel.addEventListener('toggle', e => { if (e.newState === 'closed') { this.finishDrag(); this.uid = null; } });
+    // A close that a reopen overtook (a press on the badge while open: light dismiss, then show) leaves it as it is.
+    panel.addEventListener('toggle', e => { if (e.newState === 'closed' && !this.open) { this.finishDrag(); this.uid = null; } });
     document.body.append(panel);
   }
   get open() { return this.panel.matches(':popover-open'); }
-  /** Open for a figure, beside a point on screen ({x, y} in client pixels). */
-  show(uid, at) {
-    this.uid = uid; this.render();
-    if (!this.open) this.panel.showPopover();
-    placeFloating(this.panel, new DOMRect(at.x, at.y, 1, 1), {side: 'right', align: 'start'});
+  /** Open for a figure, beside a point on screen ({x, y} in client pixels). `afterPress`: asked for while a press is down
+   * (the badge on the stage opens it on pointerdown). It opens when the press ends, because a popover shown during a
+   * press is light-dismissed by that press's pointerup outside it: it would close as it opened. */
+  show(uid, at, {afterPress = false} = {}) {
+    const open = () => {
+      this.uid = uid; this.render();
+      if (!this.open) this.panel.showPopover();
+      placeFloating(this.panel, new DOMRect(at.x, at.y, 1, 1), {side: 'right', align: 'start'});
+    };
+    if (!afterPress) { open(); return; }
+    const pending = this.pending = {};
+    const ended = () => {
+      removeEventListener('pointerup', ended, true); removeEventListener('pointercancel', ended, true);
+      setTimeout(() => { if (this.pending === pending) { this.pending = null; open(); } });
+    };
+    addEventListener('pointerup', ended, true); addEventListener('pointercancel', ended, true);
   }
   close() { if (this.open) this.panel.hidePopover(); }
   /** Bring the panel in line with the playhead (after seeking, undo…). */
