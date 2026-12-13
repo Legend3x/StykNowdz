@@ -236,6 +236,11 @@
   .modeler-paint-field input[type="range"] { inline-size: 76px; }
   .modeler-paint-value { min-inline-size: 2.6em; font-variant-numeric: tabular-nums; color: var(--text-1); }
   .modeler-paint-note { color: var(--text-2); }
+  /* Paint mode (Texture Paint): the colour to paint and the model's own colours as swatches. */
+  .modeler-paint-colour { inline-size: 32px; block-size: 24px; padding: 0; border: 1px solid var(--line-control); border-radius: var(--radius-sm); background: none; cursor: pointer; }
+  .modeler-paint-swatches { display: inline-flex; flex-wrap: wrap; gap: 3px; }
+  .modeler-paint-swatch { inline-size: 18px; block-size: 18px; padding: 0; border: 1px solid var(--line-control); border-radius: var(--radius-sm); background: var(--swatch); cursor: pointer; }
+  .modeler-paint-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--accent-text-strong); }
   .modeler-paint-bar .modeler-paint-toggle { inline-size: auto; padding-inline: 8px; gap: 5px; }
   .modeler-paint-bar .modeler-paint-toggle svg { inline-size: 16px; block-size: 16px; }
   .modeler-paint-bar .modeler-spacer { flex: 1; }

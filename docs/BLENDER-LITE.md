@@ -45,6 +45,8 @@ docs/SPATIAL-MESHES.md and docs/RIG-CONSTRAINTS.md).
   smoothly from point to point (see Weight colours). Bones mode sets the skeleton's rest shape: the
   mesh doesn't follow, as in Blender. Posing happens on the Animate stage, or
   as a preview with Pose (see Pose mode). New bones start loose (see Layers).
+- **Paint**: paint straight on the model; the paint lands on its textures,
+  across seams and from part to part (see Texture Paint).
 
 ### Layers
 
@@ -781,9 +783,15 @@ them back. Figures made by older versions keep theirs in `modelSource`.
   vertical symmetry line on the model's middle as the texture lays it out (the
   median u of the corners on world X = 0, `textureMiddle` in uv.mjs), so
   mirror painting copies one eye onto the other where the UVs put it.
+- A texture painted here before with more than one layer (or one with Texture
+  Paint's "3D paint" layer) opens with those layers instead, in order, with
+  their names and hidden ones hidden (`texture.layers`, below).
 - The band shows Cancel and Done for it (the `paint` band session). Done reads
-  the Texture layer's pixels over the image's rectangle, writes them as PNG into
-  the draft's texture, closes the paint project without asking and goes back to
+  every drawing layer of the paint project but the locked pictures around them
+  (`paintLayers`: layers added while painting count too), lays the shown ones
+  over one another (texture-paint.mjs `composite`, normal blending) into the
+  texture's picture, writes it as PNG into the draft's texture, closes the
+  paint project without asking and goes back to
   the project the model belongs to, reopening 3D Nowdz (editing the same figure
   when it was placed). Cancel does the same without the pixels. The animation is
   never touched; a placed figure changes only with Update figure, as always.
@@ -801,12 +809,104 @@ them back. Figures made by older versions keep theirs in `modelSource`.
   texture of a picture it no longer draws, and its context when the window
   (or 3D Nowdz) closes (depth-pass.mjs `release`). The
   model's other textures show as they are. Every quarter second it checks the
-  Texture layer's revision and, only when that changed, reads its pixels again
-  (the same pixels Done keeps). Drag turns it, the wheel zooms, a double-click
+  paint layers' revisions and visibility and, only when one changed, lays them
+  over one another again (the same picture Done keeps). Drag turns it, the wheel zooms, a double-click
   faces it front on again, its title bar moves it and Hide folds it to that
   bar. It shows only while the paint project is open in the Draw tab and goes
   with Done, Cancel or the tab. The 2D face's drawn features and the UV guide
   aren't in it.
+- **Layers kept with the texture** (`texture.layers`, read by uv.mjs
+  `readTextureLayers`): when Done finds more than one layer, or one from Texture
+  Paint, it keeps them with the texture, bottom first, each `{name, src, hidden,
+  paint3d}` (`src` left out for an empty layer), with `layersMark`, the mark of
+  the picture they make (texture-paint.mjs `pictureMark`, FNV-1a over the data
+  URL). With one plain layer it keeps none. The model always uses the picture
+  itself (`src`): the layers are only for painting again. When the picture is
+  changed some other way (Blender, Replace image, Resize) the mark no longer
+  matches, and the layers are set aside (texture-paint-ui.mjs `layersOf`) and
+  dropped at the next paint. Undo keeps layer pictures in the history's image
+  pool like any other picture. Before, Done kept only the Texture layer:
+  anything painted on a layer added in the Draw tab was lost.
+
+### Texture Paint
+
+(src/modeler/texture-paint.mjs, the painting; src/modeler/texture-paint-ui.mjs,
+the mode; tests/modeler-texture-paint.test.mjs.)
+
+Paint mode (the fourth mode button, Blender's Texture Paint mode) paints on the
+model in the view; the paint lands on its textures. It is projection painting,
+as Blender's:
+
+- **A dab is a circle on the screen.** It paints a texel when the point of the
+  model that texel covers, through its face's UVs, shows inside the circle
+  (`circleTexels`): every texel is carried through the model to the screen
+  (`frame.project`), so a stroke runs across UV seams and from part to part with
+  no break, and paints the model as it looks. Only the texels the circle's
+  square can reach are visited: a projective map takes the square to a
+  quadrilateral on the texture, found from its four corners.
+- **What shows** (`depthWindow`, `seenAt`): the faces the view drew last
+  (`S.polys`, split into the triangles it drew, `paintSurface`) are rasterized
+  under the brush, nearest kept per pixel, nearness `k` being 1/distance in
+  perspective and depth in orthographic views (both affine on the screen). A
+  texel is seen when it is no farther than that pixel's nearest surface at the
+  texel's own place, give or take a pixel and a half of that surface's slope,
+  so texels on the edge between two faces aren't lost to the neighbour. Faces
+  without a texture hide what is behind them too. **Seen only** off, the brush
+  also paints what is hidden behind other surfaces; **X-ray** on, it reaches
+  every surface under the circle, front and back, as the view shows them all.
+- **Mirror painting** adds a ball around the spot under the brush mirrored
+  across x = 0 (`sphereTexels`), on every textured face, drawn or not, that
+  faces the mirrored viewer (`facesMirroredViewer`; all of them in X-ray), as
+  the other side usually faces away. It is not hidden by what is in front of
+  it there. A Mirror part's two halves share their UVs (unless Mirror U), so
+  painting one side already shows on both.
+- **A stroke** (`createStroke`) remembers each texel as the stroke found it and
+  the most paint it has had: Draw paints at most Strength over a stroke however
+  often the brush passes (Blender without Accumulate), the colour laid over the
+  old texel with straight alpha. Dabs fall Size/5 apart (paint-stroke.mjs
+  `spacedDabs`), Falloff as the weight brush, a pen's pressure scaling Strength
+  (Pen strength, on) and Size (Pen size, off). Lifting the brush is one undo
+  step that holds only the changed pictures (modeler-ui.mjs `textureCommit`, a
+  `{"textures": …}` step, as weight strokes have their own); Esc during a
+  stroke puts it back (`cancelStroke`). Pictures no undo step or model names
+  any more leave the history's image pool (`pruneImages`), as every stroke
+  makes a new picture.
+- **Bleed** (`bleed`): after each dab, texels within 2 (or texture size / 512)
+  of the dab that no face covers (`coverageOf`, made once per texture while the
+  parts stay the same) take the colour of the nearest covered texel, so
+  filtering never mixes the old colour in along a seam.
+- **Tools** (the rail): Draw; Soften (towards the average of the covered texels
+  around, premultiplied, building up); Smear (each texel takes what the surface
+  showed where the brush was a moment ago, read before any is written); Erase
+  (takes opacity away; only on the 3D paint layer or an overlay texture, as a
+  plain texture would get holes: refused there with a message); Fill (the piece
+  under the click, `pieceOf`, every texel of it); Sample (the colour shown
+  under the click; a face without a texture gives its palette colour). The bar
+  has the colour (a colour well and the model's palette as swatches), Size,
+  Strength, Falloff, Seen only, Pen strength and size, and Mirror painting. F
+  sizes the brush in the view, Shift+F its strength, S (or Shift+X) samples
+  under the pointer. Keys that change the model do nothing in Paint mode.
+- **The pictures** (`load`): entering Paint mode reads every texture the shown
+  parts wear into pixels; leaving it lets them go (the view keeps the painted
+  canvas until the model's own picture has loaded, so nothing flashes; any
+  changed picture now keeps showing the one before until it loads). While
+  painting, each is drawn from a canvas updated dab by dab (`textureVersion`
+  raised, so the view uploads it again), and the view shows textures whatever
+  View > Textures says. An overlay texture and the face texture are composed
+  again as they are painted.
+- **Layers**: a texture with layers from the Draw tab (`layersOf`) gets the
+  paint on a layer of its own, "3D paint" (`paint3d: true`), made on top the
+  first time; the picture is the layers over one another, the ones under and
+  over it flattened once on the way in. The panel says so. Without layers the
+  texture itself is painted, and stale layers are dropped.
+- **No texture yet**: the panel counts the shown parts without one and offers
+  **Unwrap and add a texture** (`prepareForPaint`: Smart UV Project on those
+  parts, one new texture with their colours baked in, one undo step); faces
+  without UVs on a textured part are counted and left to the UV editor. Each
+  worn texture also has a button to paint it in the Draw tab.
+- Speed: on a 9,000-triangle sphere with a 2048 texture, a dab of Size 60 takes
+  about 8 ms and one of Size 150 about 45 ms (the texels it visits, each carried
+  to the screen); the surface is made once a stroke.
 
 ## Data integrity
 

@@ -28,6 +28,7 @@ import {GRADIENT_TYPES, MIRROR_WAYS, gradientFactor, gradientWeight, invertWeigh
 import {startStroke, startDab, paintPoint, pointsAround, dabAverage, weightAt, clearPainted, paintedCount, mirrorBone, PAINT_MODES, BLENDS, invertedBrush, handOffOn, groupWeightIn} from './weight-paint.mjs';
 import {remapStoredWeights, normalizeStoredWeights, setStoredWeights, clearStoredWeights, storedWeights} from './weight-manager.mjs';
 import {pointerSample, spacedDabs, facesViewer, smearSource} from './paint-stroke.mjs';
+import {createTexturePainting, layersOf} from './texture-paint-ui.mjs';
 import {autoNormalizeOn, isGroupLocked, setGroupLock, vertexGroups, groupOf, groupName, addGroup, renameGroup, removeGroup} from './vertex-groups.mjs';
 import {poseFrames, posedBy, posedMesh, posedPoint, turnBone, axisAngle, isPosed} from './pose.mjs';
 import {defaultCamera, cameraFrame, VIEWS, paint, pickPolygon, insidePolygon, segmentPixelDistance, VIEW_COLORS, openOf, referenceCorners} from './viewport.mjs';
@@ -110,7 +111,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   const imagePool = new Map(), imageKeys = new Map();
   const imageKey = src => { let key = imageKeys.get(src); if (!key) { key = `pool:${imageKeys.size + 1}`; imageKeys.set(src, key); imagePool.set(key, src); } return key; };
   /** Every image a model holds, as [object, key] pairs: textures and the 2D face's drawings. */
-  const imageSlots = m => [...(m.textures ?? []).map(tex => [tex, 'src']),
+  const imageSlots = m => [...(m.textures ?? []).flatMap(tex => [[tex, 'src'], ...(tex.layers ?? []).filter(l => l.src).map(l => [l, 'src'])]),
     ...(m.face?.features ?? []).flatMap(f => [...(f.states ?? []).flatMap(st => ['under', 'over'].filter(k => st[k]).map(k => [st, k])), ...(f.pupil?.src ? [[f.pupil, 'src']] : [])])];
   const snapshot = () => {
     const slots = imageSlots(model), sources = slots.map(([o, k]) => o[k]);
@@ -144,6 +145,38 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   // points as they are now for redo. A step for a whole model is a snapshot, as before.
   const where = () => ({parts: [...S.parts], active: S.active, verts: [...S.verts], bones: [...S.bones], mode: S.mode});
   const isWeightStep = entry => entry.startsWith('{"weights":');
+  // A texture paint stroke's undo step holds only the pictures it changed ({"textures": …}): each texture's picture and
+  // layers as pool keys, as they were.
+  const isTextureStep = entry => entry.startsWith('{"textures":');
+  const textureState = ids => ids.flatMap(id => { const tex = model.textures?.find(x => x.id === id); return tex ? [[id, {src: imageKey(tex.src),
+    ...(tex.layers ? {layers: tex.layers.map(l => ({...l, ...(l.src ? {src: imageKey(l.src)} : {})})), layersMark: tex.layersMark} : {})}]] : []; });
+  const textureStep = (ids, at) => JSON.stringify({textures: textureState(ids), ...at});
+  const textureStepNow = entry => textureStep(JSON.parse(entry).textures.map(([id]) => id), where());
+  function restoreTextures(entry) {
+    const v = JSON.parse(entry);
+    for (const [id, state] of v.textures) {
+      const tex = model.textures?.find(x => x.id === id); if (!tex) continue;
+      tex.src = imagePool.get(state.src) ?? tex.src;
+      if (state.layers) { tex.layers = state.layers.map(l => ({...l, ...(l.src ? {src: imagePool.get(l.src) ?? l.src} : {})})); tex.layersMark = state.layersMark; }
+      else { delete tex.layers; delete tex.layersMark; }
+    }
+    S.parts = new Set(v.parts); S.active = v.active; S.verts = new Set(v.verts); S.bones = new Set(v.bones); S.mode = v.mode; S.faceCanvas = null; refresh();
+  }
+  /** Run `fn`, which changes only the pictures of textures `ids`, as one undo step (Texture Paint's strokes). */
+  function textureCommit(ids, fn) {
+    const before = textureStep(ids, where());
+    S.lastOp = null; fn();
+    S.undo.push(before); if (S.undo.length > 120) S.undo.shift(); S.redo = []; S.faceCanvas = null; pruneImages(); refresh();
+  }
+  /** Forget pictures no undo step and nothing in the model names any more (painting makes a new picture a stroke). */
+  let prunedAt = 0;
+  function pruneImages() {
+    if (imagePool.size < prunedAt + 32) return;
+    const keep = new Set(imageSlots(model).map(([o, k]) => o[k]));
+    for (const entry of [...S.undo, ...S.redo]) for (const m of entry.matchAll(/"(pool:\d+)"/g)) keep.add(m[1]);
+    for (const [key, src] of imagePool) if (!keep.has(key) && !keep.has(src)) { imagePool.delete(key); imageKeys.delete(src); }
+    prunedAt = imagePool.size;
+  }
   const weightStep = (points, at) => JSON.stringify({weights: points, ...at});
   function strokeUndo(d) {
     return weightStep([...d.parts].map(([id, state]) => [id, [...state.before]]).filter(([, list]) => list.length), d.where);
@@ -157,8 +190,8 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     for (const [id, list] of v.weights) { const q = model.parts.find(p => p.id === id); if (!q) continue; for (const [i, pairs] of list) { if (pairs) setStoredWeights(q.mesh, i, pairs); else clearStoredWeights(q.mesh, [i]); } }
     S.parts = new Set(v.parts); S.active = v.active; S.verts = new Set(v.verts); S.bones = new Set(v.bones); S.mode = v.mode; S.cache.clear(); syncRefs(); refresh();
   }
-  const undo = () => { if (!S.undo.length) return; S.lastOp = null; const entry = S.undo.pop(); if (isWeightStep(entry)) { S.redo.push(weightStepNow(entry)); restoreWeights(entry); } else { S.redo.push(snapshot()); restore(entry); } };
-  const redo = () => { if (!S.redo.length) return; S.lastOp = null; const entry = S.redo.pop(); if (isWeightStep(entry)) { S.undo.push(weightStepNow(entry)); restoreWeights(entry); } else { S.undo.push(snapshot()); restore(entry); } };
+  const undo = () => { if (!S.undo.length) return; S.lastOp = null; const entry = S.undo.pop(); if (isWeightStep(entry)) { S.redo.push(weightStepNow(entry)); restoreWeights(entry); } else if (isTextureStep(entry)) { S.redo.push(textureStepNow(entry)); restoreTextures(entry); } else { S.redo.push(snapshot()); restore(entry); } };
+  const redo = () => { if (!S.redo.length) return; S.lastOp = null; const entry = S.redo.pop(); if (isWeightStep(entry)) { S.undo.push(weightStepNow(entry)); restoreWeights(entry); } else if (isTextureStep(entry)) { S.undo.push(textureStepNow(entry)); restoreTextures(entry); } else { S.undo.push(snapshot()); restore(entry); } };
   const touch = (partId = null) => { if (partId) S.cache.delete(partId); else S.cache.clear(); refresh(); };
   let finished = false;
 
@@ -221,7 +254,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     const badge = el('span', {class: 'modeler-title-badge'}); badge.append(glyph('ws-model'));
     header.replaceChildren(...[
       el('strong', {class: 'modeler-title'}, [badge, t("modeler.title")]),
-      segmented([['object', t("modeler.objectMode"), t("modeler.objectModeHint")], ['edit', t("modeler.editMode"), t("modeler.editModeHint")], ['bones', t("modeler.bonesMode"), t("modeler.bonesModeHint")]], S.mode, setMode),
+      segmented([['object', t("modeler.objectMode"), t("modeler.objectModeHint")], ['edit', t("modeler.editMode"), t("modeler.editModeHint")], ['bones', t("modeler.bonesMode"), t("modeler.bonesModeHint")], ['paint', t("modeler.paintMode"), t("modeler.paintModeHint")]], S.mode, setMode),
       S.mode === 'edit' ? segmented([['vert', t("modeler.vertices"), '1'], ['edge', t("modeler.edges"), '2'], ['face', t("modeler.faces"), '3']], S.selectMode, m => { S.selectMode = m; refresh(); }) : null,
       el('span', {class: 'modeler-gap'}),
       ...[['grab', t("modeler.move"), 'G', t("modeler.moveHint")], ['rotate', t("modeler.rotate"), 'R', t("modeler.rotateHint")], ['scale', t("modeler.scale"), 'S', t("modeler.scaleHint")]].map(([kind, label, key, title]) => {
@@ -1003,6 +1036,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   }
   /** The rail and the options bar, for the tool in hand (hidden unless painting). */
   function renderPaintTools() {
+    if (texPaint.active()) { texPaint.render(); return; }
     const on = paintingNow(), B = brush();
     paintRail.hidden = paintBar.hidden = !on;
     stage.classList.toggle('modeler-painting', on);
@@ -1388,20 +1422,22 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   }
   /** F / Shift+F: size or strength follows the pointer's distance from the circle's middle; a click or
    * Enter keeps it, Esc or a right-click puts it back (as in Blender). */
+  /** The brush F and Shift+F size: Paint mode's, else the weight brush. */
+  const activeBrush = () => (texPaint.active() ? texPaint.brush() : brush());
   function startBrushResize(kind) {
-    const B = brush(), at = S.pointer ?? {x: canvas.clientWidth / 2, y: canvas.clientHeight / 2};
+    const B = activeBrush(), at = S.pointer ?? {x: canvas.clientWidth / 2, y: canvas.clientHeight / 2};
     S.brushResize = {kind, at, was: kind === 'radius' ? B.radius : B.strength};
     setStatus(); draw();
   }
   function moveBrushResize(p) {
-    const R = S.brushResize, B = brush(), d = Math.hypot(p.x - R.at.x, p.y - R.at.y);
+    const R = S.brushResize, B = activeBrush(), d = Math.hypot(p.x - R.at.x, p.y - R.at.y);
     if (R.kind === 'radius') B.radius = Math.round(Math.max(2, Math.min(400, d)));
     else B.strength = Math.round(Math.max(.02, Math.min(1, d / 200)) * 50) / 50;
     draw();
   }
   function endBrushResize(keep) {
     const R = S.brushResize; if (!R) return;
-    if (!keep) brush()[R.kind === 'radius' ? 'radius' : 'strength'] = R.was;
+    if (!keep) activeBrush()[R.kind === 'radius' ? 'radius' : 'strength'] = R.was;
     S.brushResize = null; renderProps(); setStatus(); draw();
   }
   function drawBrush(ctx) {
@@ -1538,6 +1574,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       const plain = !bone && !multi && activeGroup() !== null ? {id: S.group, name: nameOfGroup(S.group)} : null;
       if (bone || multi || plain) blocks.push(section(t("modeler.weightPaint"), weightPaintTools(bone ?? multi ?? plain)));
     }
+    if (S.mode === 'paint') blocks.push(section(t("modeler.texPaint.title"), texPaint.panel()));
     // Blender tools, where the desktop app can run Blender's engine.
     if (desktop()?.runBlenderEngine && S.mode === 'object') blocks.push(section(t("modeler.blenderTools"), blenderTools(p)));
     if (desktop()?.runBlenderEngine && S.mode === 'edit' && p) blocks.push(section(t("modeler.blenderTools"), blenderEditTools(p)));
@@ -1570,7 +1607,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     const text = m?.tweak ? t(S.mode !== 'bones' ? "modeler.dragStatus" : m.stretch ? "modeler.stretchStatus" : m.kind === 'rotate' ? "modeler.bendStatus" : "modeler.dragStatus")
       : TRANSFORMS.includes(m?.kind) ? t(m.kind === 'shear' ? "modeler.shearStatus" : "modeler.transformStatus") + (m.axisName ? ` · ${t("modeler.lockedTo", {axis: m.axisName})}` : '') + (m.typed ? ` · ${t("modeler.typedValue", {value: m.typed})}` : '')
       : m?.kind === 'inset' ? t("modeler.insetStatus") : m?.kind === 'bevel' ? t("modeler.bevelStatus", {width: m.width.toFixed(3), segments: m.segments}) : m?.kind === 'knife' ? t("modeler.knifeStatus", {count: m.path.length}) : m?.kind === 'loopcut' ? t("modeler.loopCutStatus", {count: m.cuts}) : m?.kind === 'loopslide' ? t("modeler.loopSlideStatus") : m?.kind === 'slide' ? t("modeler.edgeSlideStatus")
-      : S.mode === 'edit' ? t("modeler.editStatus") : S.mode === 'bones' && S.posing && !paintingNow() ? t("modeler.poseStatus") : paintingNow() ? t("modeler.paintStatus", {bone: model.bones.find(b => S.bones.has(b.id))?.name ?? ''}) : S.mode === 'bones' ? t("modeler.bonesStatus") : t("modeler.objectStatus");
+      : S.mode === 'edit' ? t("modeler.editStatus") : S.mode === 'paint' ? t("modeler.texPaint.status") : S.mode === 'bones' && S.posing && !paintingNow() ? t("modeler.poseStatus") : paintingNow() ? t("modeler.paintStatus", {bone: model.bones.find(b => S.bones.has(b.id))?.name ?? ''}) : S.mode === 'bones' ? t("modeler.bonesStatus") : t("modeler.objectStatus");
     // Soft select: its radius, which the scroll wheel changes while moving.
     status.textContent = m?.target?.soft ? `${text} · ${t("modeler.softStatus", {radius: fmt(S.softRadius)})}` : text;
   }
@@ -1580,6 +1617,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     // Hidden points can't stay selected.
     const hide = S.mode === 'edit' ? activePart()?.mesh.vdata?.hide : null;
     if (hide && S.verts.size) for (const v of S.verts) if (hide[v]) S.verts.delete(v);
+    texPaint.sync();
     renderHeader(); renderOutliner(); renderPalette(); renderProps(); setStatus(); syncUVBar(); draw();
   }
   /** Edit mode H / Shift+H / Alt+H, as Blender: hide the selection, hide everything
@@ -1638,13 +1676,14 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     }
     const look = toonSettings(model);
     const toon = S.toonPreview && !showWeights ? {shadows: look.shadows, turn: look.turn, height: look.height, size: look.size, strength: look.strength} : null;
-    S.polys = paint(ctx, frame, items, {xray: S.xray, wire: S.wire, references: model.references.filter(r => !r.hidden), selectedReference: S.ref, refImages: S.refImages, showGrid: S.grid, toon, depth: S.depth, textures: S.showTextures ? textureImages() : null}).filter(poly => !poly.item.hull);
+    S.polys = paint(ctx, frame, items, {xray: S.xray, wire: S.wire, references: model.references.filter(r => !r.hidden), selectedReference: S.ref, refImages: S.refImages, showGrid: S.grid, toon, depth: S.depth, textures: S.showTextures || S.mode === 'paint' ? textureImages() : null}).filter(poly => !poly.item.hull);
     drawAllWires(ctx);
     if (S.mode === 'object') drawObjectOutline(ctx);
     if (S.mode === 'edit') { drawCage(ctx); drawLineEnds(ctx); }
     if (S.mode === 'bones') drawOrigin(ctx);
     if (S.mode === 'bones' || S.showBones) drawBones(ctx);
     if (paintingNow()) drawBrush(ctx);
+    if (texPaint.active()) texPaint.overlay(ctx);
     if (S.modal?.kind === 'loopcut' && S.modal.ring) drawRing(ctx, S.modal.ring, S.modal.cuts);
     if (S.modal?.kind === 'knife') drawKnife(ctx);
     if (S.modal?.box) drawBox(ctx, S.modal.box);
@@ -1904,7 +1943,9 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     S.keepDraft = true;
     // The model's middle across the texture, for the symmetry line (the parts shown, as the guide draws them).
     const middle = textureMiddle(model.parts.filter(q => q.visible !== false).map(q => { const m = M.objectMatrix(q); return {mesh: q.mesh, points: q.mesh.verts.map(v => X.transformPoint(m, v))}; }), tex.id);
-    onPaintTexture({texture: {id: tex.id, name: tex.name, src: tex.src, width: tex.width, height: tex.height, middle}, guide: uvGuide(tex)});
+    // Its layers from the Draw tab come back as they were, while they still make its picture.
+    const layers = layersOf(tex);
+    onPaintTexture({texture: {id: tex.id, name: tex.name, src: tex.src, width: tex.width, height: tex.height, middle, ...(layers ? {layers} : {})}, guide: uvGuide(tex)});
   }
 
   // ---------- 2D face (docs/FACE-RIG.md) ----------
@@ -2065,6 +2106,26 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   const faceLayers = createFaceLayerUI({t, el, getModel: () => model, commitFace: fn => commit(() => { fn(); S.faceCanvas = null; }), popover, closePopover, toast, addPictures, placeBrowBones,
     canPaint: Boolean(onPaintTexture), newLayerTexture, paintLayer,
     ensureFace: ensureLayerFace, layout: faceLayout, boneById, preview: values => { S.facePreview = values; S.faceCanvas = null; S.showTextures = true; draw(); }});
+  // ---------- Paint mode (texture-paint-ui.mjs, docs/BLENDER-LITE.md "Texture Paint") ----------
+  /** The shown parts as the view draws them (Paint mode is never posed). */
+  const shownItems = () => model.parts.filter(q => q.visible !== false && q.mesh.faces.length && !hiddenBySwap(model, q)).map(q => { const mesh = evaluated(q); return {mesh, restMesh: mesh, partId: q.id}; });
+  /** Unwrap and add a texture: the shown parts without any texture are laid out (Smart UV Project) and share a new
+   * texture with their colours baked in, so they look the same until painted. One undo step. */
+  function prepareForPaint() {
+    const bare = model.parts.filter(q => q.visible !== false && !hiddenBySwap(model, q) && q.mesh.faces.length && !q.mesh.faces.some(f => f.t !== undefined && f.uv?.length === f.v.length));
+    if (!bare.length) return;
+    const targets = bare.map(wholeTarget);
+    const ok = commit(() => {
+      if ((model.textures?.length ?? 0) >= TEXTURE_LIMIT) throw Object.assign(new RangeError(t("modeler.uv.tooMany", {limit: TEXTURE_LIMIT})), {modelerMessage: true});
+      unwrapParts('smart', targets);
+      const tex = addTexture(model, {name: t("modeler.uv.textureName", {n: (model.textures?.length ?? 0) + 1}), ...bakeColours(targets)});
+      for (const {mesh, p} of targets) { for (const f of mesh.faces) f.t = tex.id; S.cache.delete(p.id); }
+      return true;
+    });
+    if (ok) toast(t("modeler.texPaint.prepared", {count: bare.length}));
+  }
+  const texPaint = createTexturePainting({t, el, iconButton, button, getModel: () => model, S, rail: paintRail, bar: paintBar, stage, frame: () => frame, polys: () => S.polys,
+    items: shownItems, draw, refresh, renderProps, setStatus, toast, textureCommit, prepare: prepareForPaint, drawTab: onPaintTexture ? id => paintTexture(id) : null});
   // Back from painting a face layer (or opening a model whose pictures changed): the face is measured again.
   if (model.face?.layers) queueMicrotask(() => faceLayers.remeasure());
   /** How many of the face's layers (or its own texture) use texture `id`. */
@@ -2423,7 +2484,15 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   function setMode(mode) {
     if (S.modal) cancelModal();
     if (mode === 'edit' && !activePart()) { toast(t("modeler.selectAPartToEdit")); return; }
+    // Paint mode (texture-paint-ui.mjs) reads the textures' pictures on the way in and lets them go on the way out.
+    if (S.mode === 'paint' && mode !== 'paint') {
+      // The painted pictures keep showing until the model's own have loaded.
+      for (const [id, picture] of texPaint.canvases()) { const entry = S.texImages.get(id); if (entry && !(entry.img.complete && entry.img.naturalWidth)) entry.fallback = picture; }
+      texPaint.leave();
+    }
+    const entering = mode === 'paint' && S.mode !== 'paint';
     S.mode = mode; S.hover = null; S.connect = null;
+    if (entering) texPaint.enter();
     if (mode === 'edit') S.verts = new Set();
     // Leaving the Bones tab puts every posed bone back.
     if (mode !== 'bones') { S.posing = false; S.pose = new Map(); }
@@ -3644,19 +3713,26 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     const ready = new Map();
     for (const tex of model.textures ?? []) {
       let entry = S.texImages.get(tex.id);
-      if (!entry || entry.src !== tex.src) { const img = new Image(); img.onload = draw; img.src = tex.src; entry = {src: tex.src, img}; S.texImages.set(tex.id, entry); }
-      if (entry.img.complete && entry.img.naturalWidth) ready.set(tex.id, entry.img);
+      // A changed picture (painted, undone) keeps showing the one before until it has loaded, so nothing flashes.
+      if (!entry || entry.src !== tex.src) { const img = new Image(); img.onload = draw; img.src = tex.src; entry = {src: tex.src, img, fallback: entry?.img.complete && entry.img.naturalWidth ? entry.img : entry?.fallback ?? null}; S.texImages.set(tex.id, entry); }
+      if (entry.img.complete && entry.img.naturalWidth) { ready.set(tex.id, entry.img); entry.fallback = null; }
+      else if (entry.fallback) ready.set(tex.id, entry.fallback);
     }
+    // Paint mode: the pictures being painted, as painted so far.
+    const painting = texPaint.canvases();
+    for (const [id, picture] of painting) ready.set(id, picture);
     for (const id of S.texImages.keys()) if (!(model.textures ?? []).some(tex => tex.id === id)) S.texImages.delete(id);
     // An overlay texture shows over its faces' colours, as on the stage (texture-picture.mjs); remade when they change.
     for (const tex of model.textures ?? []) {
       if (!tex.overlay || !ready.has(tex.id)) continue;
-      const entry = S.texImages.get(tex.id), key = overlayKey(model, tex);
+      const entry = S.texImages.get(tex.id), key = overlayKey(model, tex) + (painting.has(tex.id) ? `:paint${painting.get(tex.id).textureVersion}` : '');
       if (entry.overlayKey !== key) { entry.overlay = overlayPicture(model, tex, ready.get(tex.id)); entry.overlayKey = key; }
       ready.set(tex.id, entry.overlay);
     }
     // The 2D face's texture shows the face drawn on it.
-    const id = model.face?.texture; if (id !== undefined && ready.has(id)) { const face = composedFace(ready.get(id)); if (face) ready.set(id, face); }
+    const id = model.face?.texture;
+    if (painting.has(id) && S.faceCanvasPainted !== painting.get(id).textureVersion) { S.faceCanvas = null; S.faceCanvasPainted = painting.get(id).textureVersion; }
+    if (id !== undefined && ready.has(id)) { const face = composedFace(ready.get(id)); if (face) ready.set(id, face); }
     return ready;
   }
   function syncRefs() {
@@ -3812,6 +3888,8 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     }
     // Bones mode: drag the orange origin dot to move it.
     if (e.button === 0 && S.mode === 'bones' && !S.posing && !paintingNow() && nearOrigin(p)) { drag = {kind: 'origin', before: snapshot(), through: originOf(model).slice(), moved: false}; return; }
+    // Paint mode: a stroke is one undo step; Fill and Sample act on the click.
+    if (e.button === 0 && texPaint.active()) { if (texPaint.down(p, e) === 'stroke') drag = {kind: 'texpaint'}; return; }
     // Weight painting: a stroke is one undo step; Ctrl paints the other way (Add ↔ Remove).
     // While painting, Shift+click picks another bone to paint.
     // Select points: a click picks a point (Shift adds or drops one), a drag picks the points seen in its box
@@ -3847,8 +3925,9 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     if (S.modal?.kind === 'knife' && !drag) { S.modal.hover = knifeSnap(p.x, p.y, e.ctrlKey || e.metaKey); draw(); return; }
     if (S.modal?.kind === 'slide') { S.modal.mouse = p; applyEdgeSlide(); return; }
     if (S.brushResize) { moveBrushResize(p); return; }
-    if (!drag) { if (paintingNow() || S.connect) draw(); return; }
+    if (!drag) { if (paintingNow() || texPaint.active() || S.connect) draw(); return; }
     if (drag.kind === 'paint') { paintTo(drag, pointerSample(p, e), drag.invert); return; }
+    if (drag.kind === 'texpaint') { texPaint.move(p, e); return; }
     if (drag.kind === 'pointbox') { if (drag.end || Math.hypot(p.x - drag.start.x, p.y - drag.start.y) >= 4) { drag.end = p; draw(); } return; }
     if (drag.kind === 'gradient') { drag.end = p; draw(); return; }
     if (drag.kind === 'pose') { poseDrag(drag, p); return; }
@@ -3868,6 +3947,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     if (!drag) return;
     const d = drag; drag = null;
     if (d.kind === 'pose') { renderProps(); return; }
+    if (d.kind === 'texpaint') { texPaint.up(); return; }
     if (d.kind === 'origin') { if (d.moved) { S.lastOp = null; S.undo.push(d.before); if (S.undo.length > 120) S.undo.shift(); S.redo = []; refresh(); } return; }
     // A right-click that doesn't move (a right-drag orbits) opens the menu for what is under the pointer.
     if (d.kind === 'orbit' && d.button === 2 && (({x, y}) => Math.hypot(x - d.start.x, y - d.start.y))(local(e)) < 4) { viewMenu(d.start, e); return; }
@@ -3951,6 +4031,9 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     else if (paintingNow() && !e.altKey && key === 'x' && ctrl && !e.shiftKey) fillWeights(S.pointer);
     else if (paintingNow() && !e.altKey && key === 'x' && e.shiftKey && !ctrl) sampleWeight(S.pointer);
     else if (paintingNow() && brush().points && key === 'a' && !ctrl && !e.shiftKey) selectAllPaintPoints(!e.altKey);
+    // Paint mode: F size, Shift+F strength, S (or Shift+X) picks the colour under the pointer, Esc drops the stroke.
+    else if (texPaint.active() && !e.altKey && key === 'f' && !ctrl) startBrushResize(e.shiftKey ? 'strength' : 'radius');
+    else if (texPaint.active() && texPaint.key(e, key, ctrl)) { /* used */ }
     else if (ctrl && key === 's' && !e.shiftKey && !e.altKey) saveProgress();
     else if (ctrl && key === 'z') e.shiftKey ? redo() : undo();
     // Alt+Z: X-ray, as in Blender (select and see points on the far side too).
@@ -3971,6 +4054,8 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     else if (ctrl && (key === '+' || key === '=')) { if (S.mode === 'edit' && activePart()) { S.verts = M.growSelection(activePart().mesh, S.verts); refresh(); } }
     else if (ctrl && key === 'x' && S.mode === 'edit') dissolve();
     else if (ctrl) handled = false;
+    // Paint mode has no tools that change the model's shape: only the view's keys work.
+    else if (texPaint.active() && !(e.code ?? '').startsWith('Numpad') && !['.', '?', 'Escape'].includes(key)) handled = false;
     else if (key === 'Tab') setMode(S.mode === 'edit' ? 'object' : 'edit');
     else if (key === 'g') startTransform('grab');
     else if (key === 'r') startTransform('rotate');

@@ -224,8 +224,11 @@ export function createModelWorkspace(app) {
     if (request.texture) {
       // A face layer (StykNowdz) also paints over the face it lies on (`below`, locked).
       const {texture, guide, below} = request;
+      // Its layers as last painted here (and Texture Paint's "3D paint"), else its picture as one layer.
+      const layers = texture.layers?.length ? texture.layers.map((l, i) => ({key: `layer${i}`, name: l.name, src: l.src ?? null, hidden: Boolean(l.hidden), paint3d: Boolean(l.paint3d)}))
+        : [{key: "src", name: interfaceText("modeler.paint.textureLayer"), src: texture.src}];
       return {name: interfaceText("modeler.paint.projectName", {name: texture.name}), width: texture.width, height: texture.height,
-        layers: [{key: "src", name: interfaceText("modeler.paint.textureLayer"), src: texture.src}], above: guide ? {name: interfaceText("modeler.paint.guideLayer"), src: guide} : null,
+        layers, above: guide ? {name: interfaceText("modeler.paint.guideLayer"), src: guide} : null,
         below: below ? {name: interfaceText("modeler.paint.faceUnder"), src: below} : null,
         target: {kind: "texture", id: texture.id}, started: "modeler.paint.started"};
     }
@@ -253,14 +256,20 @@ export function createModelWorkspace(app) {
           if (picture.src) await paintCel(editor, await picturePixels(picture.src, width, height), width, height);
           return created.id;
         };
-        if (job.below) editor.setLayerLocked(await layer(job.below), true);
+        // The locked pictures around the layers (`fixed`) are never read back; layers from Texture Paint stay marked as its.
+        const fixed = new Set(), paint3d = new Set();
+        if (job.below) { const id = await layer(job.below); editor.setLayerLocked(id, true); fixed.add(id); }
         const layers = [];
-        for (const entry of job.layers) layers.push({key: entry.key, id: await layer(entry)});
-        if (job.above) editor.setLayerLocked(await layer(job.above), true);
+        for (const entry of job.layers) {
+          const id = await layer(entry); layers.push({key: entry.key, id});
+          if (entry.hidden) editor.setLayerVisible(id, false);
+          if (entry.paint3d) paint3d.add(id);
+        }
+        if (job.above) { const id = await layer(job.above); editor.setLayerLocked(id, true); fixed.add(id); }
         // The empty layer every new project starts with has no place here.
         for (const id of blankLayers) if (!made.has(id)) try { editor.deleteLayer(id); } catch { /* keep it */ }
         editor.setActiveLayer(layers.at(-1).id);
-        paintSession = {tab, origin, name, layers, target: job.target, width, height, draftKey, editing, typeId};
+        paintSession = {tab, origin, name, layers, fixed, paint3d, target: job.target, width, height, draftKey, editing, typeId};
         if (previewModel) startPaintPreview(paintSession, structuredClone(previewModel));
         editor.markSaved();
         app.fit();
@@ -284,7 +293,7 @@ export function createModelWorkspace(app) {
     const {ModelPreview} = await import("./modeler/workspace-parts.mjs");
     if (paintSession !== session) return;
     const preview = new ModelPreview({model, textureId: session.target.id, width: session.width, height: session.height, text: (key) => interfaceText(key)});
-    let seen = -1, busy = false;
+    let seen = null, busy = false;
     const look = async () => {
       if (paintSession !== session) { stopPaintPreview(); return; }
       const here = app.projects.tabs.activeId === session.tab && Boolean(app.drawingController?.active);
@@ -292,12 +301,13 @@ export function createModelWorkspace(app) {
       if (!here || busy) return;
       busy = true;
       try {
-        const target = app.editor.drawingTarget(session.layers[0].id, 0);
-        if (!target?.figure) return;
-        const store = (await app.editor.drawingResources.surface(target.figure)).store;
-        if (paintSession !== session || store.revision === seen) return;
-        seen = store.revision;
-        preview.update(store.readRect(0, 0, session.width, session.height));
+        // A texture is every layer painted (layers added here included), over one another.
+        const layers = paintLayers(session), stores = [];
+        for (const l of layers) stores.push(l.figure ? (await app.editor.drawingResources.surface(l.figure)).store : null);
+        const key = layers.map((l, i) => `${l.id}:${l.visible}:${stores[i]?.revision ?? '-'}`).join('|');
+        if (paintSession !== session || key === seen) return;
+        seen = key;
+        preview.update(session.target.kind === "texture" ? (await mergedLayers(session, layers, stores)).data : stores[0]?.readRect(0, 0, session.width, session.height) ?? new Uint8ClampedArray(session.width * session.height * 4));
       } catch { /* the layer is changing hands: next time */ } finally { busy = false; }
     };
     paintPreview = {preview, timer: setInterval(look, 250)};
@@ -307,9 +317,49 @@ export function createModelWorkspace(app) {
     if (!paintPreview) return;
     clearInterval(paintPreview.timer); paintPreview.preview.destroy(); paintPreview = null;
   }
+  /** A paint session's layers, bottom first: every drawing layer of its project but the locked pictures around them
+   * (layers added while painting included). Each {id, name, visible, figure (null while empty), paint3d}. */
+  function paintLayers(session) {
+    const editor = app.editor;
+    return (editor.report._styk.layers?.order ?? []).filter((id) => !session.fixed?.has(id)).flatMap((id) => {
+      let target;
+      try { target = editor.drawingTarget(id, 0); } catch { return []; }
+      const layer = editor.getLayer(id);
+      return [{id, name: layer?.name ?? "", visible: layer?.visible !== false, figure: target.figure ?? null, paint3d: Boolean(session.paint3d?.has(id))}];
+    });
+  }
+  /** The layers' pixels over one another (texture-paint.mjs composite), hidden ones left out: {width, height, data}. */
+  async function mergedLayers(session, layers, stores) {
+    const {composite} = await import("./modeler/workspace-parts.mjs"), {width, height} = session;
+    const out = {width, height, data: new Uint8ClampedArray(width * height * 4)};
+    composite(out, layers.map((l, i) => (stores[i] ? {width, height, data: stores[i].readRect(0, 0, width, height), hidden: !l.visible} : null)));
+    return out;
+  }
+  /** Done on a texture: its picture is every layer over one another, and the layers are kept with it (named, hidden or
+   * not, each a picture or none) when there is more than one, or one from Texture Paint, so they open as they were. */
+  async function paintedTexture(session) {
+    const layers = paintLayers(session), stores = [];
+    for (const l of layers) stores.push(l.figure ? (await app.editor.drawingResources.surface(l.figure)).store : null);
+    const merged = await mergedLayers(session, layers, stores), src = await encodeDrawingPNG(merged.data, session.width, session.height);
+    const kept = [];
+    for (const [i, l] of layers.entries()) {
+      const pixels = stores[i]?.readRect(0, 0, session.width, session.height);
+      let any = false; if (pixels) for (let k = 3; k < pixels.length; k += 4) if (pixels[k]) { any = true; break; }
+      kept.push({name: l.name, ...(any ? {src: await encodeDrawingPNG(pixels, session.width, session.height)} : {}), ...(l.visible ? {} : {hidden: true}), ...(l.paint3d ? {paint3d: true} : {})});
+    }
+    const {pictureMark} = await import("./modeler/workspace-parts.mjs");
+    return kept.length > 1 || kept.some((l) => l.paint3d) ? {src, layers: kept, layersMark: pictureMark(src)} : {src};
+  }
   /** Write painted images into the kept 3D Nowdz draft: a texture, or a 2D face drawing (an empty layer removes it). */
   function applyPainted(model, target, images) {
-    if (target.kind === "texture") { const texture = model?.textures?.find((t) => t.id === target.id); if (texture && images.src) texture.src = images.src; return Boolean(texture); }
+    if (target.kind === "texture") {
+      const texture = model?.textures?.find((t) => t.id === target.id);
+      if (texture && images.src) {
+        texture.src = images.src;
+        if (images.layers) Object.assign(texture, {layers: images.layers, layersMark: images.layersMark}); else { delete texture.layers; delete texture.layersMark; }
+      }
+      return Boolean(texture);
+    }
     const feature = model?.face?.features?.find((f) => f.id === target.feature);
     if (!feature) return false;
     if (target.kind === "pupil") { if (feature.pupil) { if (images.src) feature.pupil.src = images.src; else delete feature.pupil.src; } return true; }
@@ -324,8 +374,8 @@ export function createModelWorkspace(app) {
     try {
       if (keep) {
         finishCurrentEdit(); await app.drawingController?.barrier();
-        const images = {};
-        for (const layer of session.layers) {
+        const images = session.target.kind === "texture" ? await paintedTexture(session) : {};
+        if (session.target.kind !== "texture") for (const layer of session.layers) {
           const target = app.editor.drawingTarget(layer.id, 0);
           if (!target.figure) { images[layer.key] = null; continue; }
           const surface = await app.editor.drawingResources.surface(target.figure), pixels = surface.store.readRect(0, 0, session.width, session.height);

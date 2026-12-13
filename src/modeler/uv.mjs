@@ -161,7 +161,7 @@ export function readTextures(model) {
     if (textures.length >= TEXTURE_LIMIT || !t || !Number.isInteger(t.id) || t.id <= 0 || seen.has(t.id) || typeof t.src !== 'string' || !DATA_URL.test(t.src)) continue;
     const w = Math.round(Number(t.width)), h = Math.round(Number(t.height));
     if (!(w >= 1 && h >= 1 && w <= TEXTURE_MAX_SIDE && h <= TEXTURE_MAX_SIDE)) continue;
-    seen.add(t.id); textures.push({id: t.id, name: String(t.name ?? 'Texture').slice(0, 120) || 'Texture', src: t.src, width: w, height: h, ...(t.overlay === true ? {overlay: true} : {})});
+    seen.add(t.id); textures.push({id: t.id, name: String(t.name ?? 'Texture').slice(0, 120) || 'Texture', src: t.src, width: w, height: h, ...(t.overlay === true ? {overlay: true} : {}), ...readTextureLayers(t)});
   }
   if (textures.length) model.textures = textures; else delete model.textures;
   for (const part of model.parts ?? []) for (const f of part.mesh?.faces ?? []) {
@@ -169,6 +169,18 @@ export function readTextures(model) {
     if (uvOk) f.uv = f.uv.map(p => [p[0], p[1]]); else delete f.uv;
     if (!(Number.isInteger(f.t) && seen.has(f.t))) delete f.t;
   }
+}
+/** The most layers a texture keeps from the Draw tab. */
+export const TEXTURE_LAYER_LIMIT = 64;
+/** A texture's layers from the Draw tab (Paint texture, and Texture Paint's "3D paint" layer), bottom first: each
+ * {name, src (a picture, or none for an empty layer), hidden, paint3d}. They are kept with `layersMark`, the mark of
+ * the picture they make (texture-paint.mjs pictureMark): when the picture changes some other way they no longer
+ * match and are set aside (texture-paint-ui.mjs layersOf). Bad entries are dropped; none left, no layers. */
+function readTextureLayers(t) {
+  if (!Array.isArray(t.layers) || typeof t.layersMark !== 'string') return {};
+  const layers = t.layers.slice(0, TEXTURE_LAYER_LIMIT).filter(l => l && typeof l === 'object' && (l.src === undefined || (typeof l.src === 'string' && DATA_URL.test(l.src))))
+    .map(l => ({name: String(l.name ?? 'Layer').slice(0, 120) || 'Layer', ...(l.src ? {src: l.src} : {}), ...(l.hidden === true ? {hidden: true} : {}), ...(l.paint3d === true ? {paint3d: true} : {})}));
+  return layers.length ? {layers, layersMark: t.layersMark.slice(0, 64)} : {};
 }
 /** The next free texture id. */
 export const nextTextureId = model => Math.max(0, ...(model.textures ?? []).map(t => t.id)) + 1;

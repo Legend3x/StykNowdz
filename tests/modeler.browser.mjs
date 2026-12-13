@@ -1,8 +1,8 @@
 /**
  * Browser test of the 3D Nowdz workspace (src/modeler/modeler-ui.mjs): the
  * Start > Examples models, numbers typed during a move, rotate or scale (as in
- * Blender: G Z 0.5, R 90, S 1.5), and Inset and Bevel staying adjustable in the
- * Adjust Last Operation panel.
+ * Blender: G Z 0.5, R 90, S 1.5), Inset and Bevel staying adjustable in the
+ * Adjust Last Operation panel, and painting on the model in Paint mode.
  * Serve the repository (node scripts/serve.mjs --port 47832) and run
  * `node tests/modeler.browser.mjs`; STYK_URL overrides the address.
  */
@@ -766,6 +766,53 @@ try {
     assert.deepEqual(fromEnd.picked, {bone: String(end.id), end: 'tail'});
     assert.deepEqual({head: fromEnd.head, parent: fromEnd.parent, along: fromEnd.along}, {head: fromEnd.from.tail, parent: fromEnd.from.id, along: 1}, 'from the end it continues the bone');
   });
+  await step('Paint mode: Unwrap and add a texture, a stroke paints what shows (X-ray the back too), one undo each', async () => {
+    const at = await page.evaluate(async () => {
+      if (m.state.posing) button('Stop posing')?.click();
+      m.setMode('object'); m.state.parts = new Set();
+      for (const q of m.model.parts) q.visible = false;
+      m.refresh(); m.addPrimitive('sphere'); await wait(100);
+      m.setMode('paint'); await wait(50);
+      button('Unwrap and add a texture').click(); await wait(800);
+      const q = m.model.parts.at(-1), v = q.mesh.verts, middle = [0, 1, 2].map(k => v.reduce((s, p) => s + p[k], 0) / v.length + (q.position?.[k] ?? 0));
+      window.texelsOf = async (rgb, src) => {
+        const img = new Image(); img.src = src; await img.decode();
+        const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+        const d = g.getImageData(0, 0, c.width, c.height).data; let n = 0;
+        for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - rgb[0]) < 8 && Math.abs(d[i + 1] - rgb[1]) < 8 && Math.abs(d[i + 2] - rgb[2]) < 8) n++;
+        return n;
+      };
+      m.state.texBrush.colour = '#ff0000';
+      return {centre: m.screenPoint(middle), textures: m.model.textures?.length ?? 0, src: m.model.textures.at(-1).src};
+    });
+    assert.equal(at.textures > 0, true, 'the sphere got a texture');
+    const stroke = async (y) => {
+      await page.mouse.move(at.centre.x - 50, y); await page.mouse.down();
+      for (let i = 0; i <= 10; i++) await page.mouse.move(at.centre.x - 50 + i * 10, y);
+      await page.mouse.up(); await page.waitForTimeout(300);
+    };
+    await stroke(at.centre.y);
+    const painted = await page.evaluate(async () => {
+      const red = await texelsOf([255, 0, 0], m.model.textures.at(-1).src);
+      return {red, step: m.state.undo.at(-1).slice(0, 12)};
+    });
+    assert.ok(painted.red > 500, `the stroke painted the texture (${painted.red} texels)`);
+    assert.equal(painted.step, '{"textures":', 'one undo step holding only the picture');
+    // X-ray: the same stroke lower down reaches the back as well, so it paints about twice as much.
+    await page.evaluate(async () => { m.state.xray = true; m.state.texBrush.colour = '#0000ff'; m.refresh(); await wait(100); });
+    await stroke(at.centre.y + 40);
+    const back = await page.evaluate(async () => {
+      m.state.xray = false; m.refresh();
+      const blue = await texelsOf([0, 0, 255], m.model.textures.at(-1).src);
+      window.dispatchEvent(new KeyboardEvent('keydown', {key: 'z', ctrlKey: true, bubbles: true})); await wait(200);
+      window.dispatchEvent(new KeyboardEvent('keydown', {key: 'z', ctrlKey: true, bubbles: true})); await wait(200);
+      return {blue, undone: await texelsOf([255, 0, 0], m.model.textures.at(-1).src)};
+    });
+    assert.ok(back.blue > painted.red * 1.4, `X-ray painted front and back (${back.blue} texels against ${painted.red})`);
+    assert.equal(back.undone, 0, 'two undos take both strokes off');
+    await page.evaluate(() => { m.setMode('object'); });
+  });
+
   await step('Face sets: Juniper\'s swap sets in Layers, Look at the face, Starter face, then picked from the face badge on the stage', async () => {
     const result = await page.evaluate(async () => {
       if (m.state.posing) button('Stop posing')?.click();
