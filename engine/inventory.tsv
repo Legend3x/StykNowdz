@@ -399,6 +399,7 @@ src/modeler/face-layers-ui.mjs	ui	-	stays	StykNowdz: 3D Nowdz's panels for a fac
 src/modeler/face-layers.mjs	ui	-	stays	StykNowdz: 3D Nowdz's face from layers, the tutorial way of rigging 2D eyes (docs/FACE-RIG.md)
 src/modeler/face-sets.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md)
 src/modeler/gltf-format.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md)
+src/modeler/history-images.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md)
 src/modeler/layers.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md)
 src/modeler/matrix.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md)
 src/modeler/mesh.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md)

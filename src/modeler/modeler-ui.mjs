@@ -29,6 +29,7 @@ import {startStroke, startDab, paintPoint, pointsAround, dabAverage, weightAt, c
 import {remapStoredWeights, normalizeStoredWeights, setStoredWeights, clearStoredWeights, storedWeights} from './weight-manager.mjs';
 import {pointerSample, spacedDabs, facesViewer, smearSource} from './paint-stroke.mjs';
 import {createTexturePainting, layersOf} from './texture-paint-ui.mjs';
+import {createImagePool} from './history-images.mjs';
 import {autoNormalizeOn, isGroupLocked, setGroupLock, vertexGroups, groupOf, groupName, addGroup, renameGroup, removeGroup} from './vertex-groups.mjs';
 import {poseFrames, posedBy, posedMesh, posedPoint, turnBone, axisAngle, isPosed} from './pose.mjs';
 import {defaultCamera, cameraFrame, VIEWS, paint, pickPolygon, insidePolygon, segmentPixelDistance, VIEW_COLORS, openOf, referenceCorners} from './viewport.mjs';
@@ -107,9 +108,8 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   const listeners = new AbortController(), signal = listeners.signal;
 
   // ---------- history ----------
-  // Texture images are large: undo steps hold a short key for each, and each image is kept once here.
-  const imagePool = new Map(), imageKeys = new Map();
-  const imageKey = src => { let key = imageKeys.get(src); if (!key) { key = `pool:${imageKeys.size + 1}`; imageKeys.set(src, key); imagePool.set(key, src); } return key; };
+  // Texture images are large: undo steps hold a short key for each, and each image is kept once (history-images.mjs).
+  const imagePool = createImagePool(), imageKey = imagePool.key;
   /** Every image a model holds, as [object, key] pairs: textures and the 2D face's drawings. */
   const imageSlots = m => [...(m.textures ?? []).flatMap(tex => [[tex, 'src'], ...(tex.layers ?? []).filter(l => l.src).map(l => [l, 'src'])]),
     ...(m.face?.features ?? []).flatMap(f => [...(f.states ?? []).flatMap(st => ['under', 'over'].filter(k => st[k]).map(k => [st, k])), ...(f.pupil?.src ? [[f.pupil, 'src']] : [])])];
@@ -119,8 +119,12 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     try { return JSON.stringify({model, parts: [...S.parts], active: S.active, verts: [...S.verts], bones: [...S.bones], mode: S.mode}); }
     finally { slots.forEach(([o, k], i) => { o[k] = sources[i]; }); }
   };
+  /** Whether a history value is a picture (a texture without one is dropped when the model is read again). */
+  const isPicture = src => typeof src === 'string' && src.startsWith('data:image/');
   const restore = text => {
     const v = JSON.parse(text); for (const [o, k] of imageSlots(v.model)) o[k] = imagePool.get(o[k]) ?? o[k];
+    // A texture the history can't give a picture keeps the one it has now rather than lose it.
+    for (const tex of v.model.textures ?? []) if (!isPicture(tex.src)) { const now = model.textures?.find(x => x.id === tex.id)?.src; if (isPicture(now)) tex.src = now; }
     model = v.model; S.parts = new Set(v.parts); S.active = v.active; S.verts = new Set(v.verts); S.bones = new Set(v.bones); S.mode = v.mode; S.cache.clear(); syncRefs(); refresh();
   };
   /** Run a change as one undo step. A change that would break a mesh is
@@ -156,7 +160,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     const v = JSON.parse(entry);
     for (const [id, state] of v.textures) {
       const tex = model.textures?.find(x => x.id === id); if (!tex) continue;
-      tex.src = imagePool.get(state.src) ?? tex.src;
+      const src = imagePool.get(state.src); if (isPicture(src)) tex.src = src;
       if (state.layers) { tex.layers = state.layers.map(l => ({...l, ...(l.src ? {src: imagePool.get(l.src) ?? l.src} : {})})); tex.layersMark = state.layersMark; }
       else { delete tex.layers; delete tex.layersMark; }
     }
@@ -174,7 +178,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     if (imagePool.size < prunedAt + 32) return;
     const keep = new Set(imageSlots(model).map(([o, k]) => o[k]));
     for (const entry of [...S.undo, ...S.redo]) for (const m of entry.matchAll(/"(pool:\d+)"/g)) keep.add(m[1]);
-    for (const [key, src] of imagePool) if (!keep.has(key) && !keep.has(src)) { imagePool.delete(key); imageKeys.delete(src); }
+    imagePool.prune(keep);
     prunedAt = imagePool.size;
   }
   const weightStep = (points, at) => JSON.stringify({weights: points, ...at});
@@ -4099,7 +4103,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
    * coming back carries straight on, and (in memory only, never stored) the undo history. */
   function draftNow({history = true} = {}) {
     const where = {mode: S.mode, selectMode: S.selectMode, active: S.active, parts: [...S.parts], verts: [...S.verts], uv: uvEditor.open};
-    return {model: structuredClone(model), camera: structuredClone(S.camera), where, ...(history ? {history: {undo: S.undo, redo: S.redo, images: [...imagePool]}} : {})};
+    return {model: structuredClone(model), camera: structuredClone(S.camera), where, ...(history ? {history: {undo: S.undo, redo: S.redo, images: imagePool.entries()}} : {})};
   }
   // ---------- saving progress ----------
   // The unfinished model is kept with the project: every few seconds after a change
@@ -4147,7 +4151,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   if (!model.parts.length) S.camera = defaultCamera();
   if (draft?.camera) S.camera = {...S.camera, ...draft.camera};
   if (draft?.history) {
-    for (const [key, src] of draft.history.images ?? []) { imagePool.set(key, src); imageKeys.set(src, key); }
+    imagePool.load(draft.history.images);
     S.undo = draft.history.undo ?? []; S.redo = draft.history.redo ?? [];
   }
   if (draft?.where?.uv) toggleUVEditor(true);

@@ -870,7 +870,12 @@ as Blender's:
   `{"textures": …}` step, as weight strokes have their own); Esc during a
   stroke puts it back (`cancelStroke`). Pictures no undo step or model names
   any more leave the history's image pool (`pruneImages`), as every stroke
-  makes a new picture.
+  makes a new picture. The pool (history-images.mjs) numbers its keys from a
+  counter that only goes up: numbering by how many pictures it held made a new
+  picture take the key of one still in use once pictures had been forgotten,
+  so undo gave textures the wrong picture or none, and reading the model again
+  dropped them. Undo also never gives a texture something that is not a
+  picture: it keeps the one it has (`isPicture`).
 - **Bleed** (`bleed`): after each dab, texels within 2 (or texture size / 512)
   of the dab that no face covers (`coverageOf`, made once per texture while the
   parts stay the same) take the colour of the nearest covered texel, so
