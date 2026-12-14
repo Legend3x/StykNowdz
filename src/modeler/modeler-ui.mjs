@@ -106,6 +106,8 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   const S = {facePreview: {}, faceImages: new Map(), faceCanvas: null, faceFeature: undefined, mode: 'object', posing: false, pose: new Map(), skeletonOpen: true, openLines: new Set(), connect: null, second: null, selectMode: 'vert', parts: new Set(), active: model.parts[0]?.id ?? null, verts: new Set(), bones: new Set(), boneEnd: null,
     depth: createDepthPass(), camera: defaultCamera(), showTextures: true, texImages: new Map(), xray: false, wire: false, grid: true, toonPreview: Boolean(model.toon?.shadows || model.parts.some(q => q.outline?.on)), soft: false, softRadius: .25, softFalloff: 'smooth', showBones: false, weights: false, modal: null, hover: null, polys: [], undo: [], redo: [], cache: new Map(), refImages: new Map()};
   const listeners = new AbortController(), signal = listeners.signal;
+  // Told when the open popover closes (the face panels, which set it once they exist).
+  let popoverClosed = null;
 
   // ---------- history ----------
   // Texture images are large: undo steps hold a short key for each, and each image is kept once (history-images.mjs).
@@ -701,10 +703,20 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
         oninput: e => { before ??= snapshot(); const v = Number(e.target.value); shown.textContent = format(v); preview(v); S.cache.clear(); draw(); },
         onchange: () => { if (before === null) return; S.lastOp = null; S.undo.push(before); if (S.undo.length > 120) S.undo.shift(); S.redo = []; before = null; touch(); }}), shown]);
   };
-  const colorRow = (selected, onpick) => el('div', {class: 'modeler-swatch-row'}, model.palette.map((c, i) => {
+  /** The palette as swatches to pick from. With `add`, a + after them opens a colour picker: the colour chosen joins
+   * the palette (one undo step; one already there is picked instead) and is picked. */
+  const colorRow = (selected, onpick, {add = false} = {}) => el('div', {class: 'modeler-swatch-row'}, [...model.palette.map((c, i) => {
     const b = el('button', {type: 'button', class: 'modeler-swatch', 'aria-pressed': String(i === selected), title: t("modeler.outlineColorIndex", {index: i + 1}), onclick: () => onpick(i)}, [el('span', {class: 'modeler-swatch-fill'})]);
     b.firstChild.style.background = hex(c); return b;
-  }));
+  }), add && model.palette.length < 64 ? addColorSwatch(onpick) : null].filter(Boolean));
+  function addColorSwatch(onpick) {
+    const input = el('input', {type: 'color', value: '#c8c8c8', class: 'modeler-color-input', 'aria-label': t("modeler.addColor"), onchange: e => {
+      const rgb = rgbOf(e.target.value), found = model.palette.findIndex(c => c.every((v, k) => v === rgb[k]));
+      if (found >= 0) { onpick(found); return; }
+      if (commit(() => { model.palette.push(rgb); return true; })) onpick(model.palette.length - 1);
+    }});
+    return el('div', {class: 'modeler-swatch-wrap'}, [el('button', {type: 'button', class: 'modeler-swatch modeler-swatch-add', title: t("modeler.addColor"), 'aria-label': t("modeler.addColor"), onclick: () => input.click()}, '+'), input]);
+  }
   /** The darkest palette colour, for new outlines. */
   const inkColor = () => model.palette.reduce((best, c, i) => c[0] + c[1] + c[2] < model.palette[best].reduce((a, v) => a + v, 0) ? i : best, 0);
   const setOutline = (targets, on) => { if (on) S.toonPreview = true; commit(() => { for (const q of targets) q.outline = {...(q.outline ?? {thickness: OUTLINE_DEFAULTS.thickness, color: inkColor()}), on}; }); };
@@ -847,7 +859,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   /** The colour new parts (text, tubes) are made in. */
   function newPartColor() {
     const E = engineSettings();
-    return [el('span', {class: 'modeler-label', text: t("modeler.newPartColor")}), colorRow(E.color, i => { E.color = i; renderProps(); })];
+    return [el('span', {class: 'modeler-label', text: t("modeler.newPartColor")}), colorRow(E.color, i => { E.color = i; renderProps(); }, {add: true})];
   }
   /** Edit mode: a tube through the selected row of points. */
   function blenderEditTools(p) {
@@ -2132,6 +2144,8 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     items: shownItems, draw, refresh, renderProps, setStatus, toast, textureCommit, prepare: prepareForPaint, drawTab: onPaintTexture ? id => paintTexture(id) : null});
   // Back from painting a face layer (or opening a model whose pictures changed): the face is measured again.
   if (model.face?.layers) queueMicrotask(() => faceLayers.remeasure());
+  // A face panel closed (by Esc or a press outside it) stays closed: changing the face later doesn't bring it back.
+  popoverClosed = () => faceLayers.closed();
   /** How many of the face's layers (or its own texture) use texture `id`. */
   const faceTextureUses = id => !model.face ? 0 : (model.face.texture === id ? 1 : 0) + (model.face.layers ? layerTextureUses(model.face).filter(x => x === id).length : 0);
   /** A texture is going: a face on it goes with it, and layers showing it are left empty. */
@@ -3320,7 +3334,9 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   function rename(p) {
     const row = outliner.querySelector(`[data-part="${p.id}"] .modeler-name`); if (!row) return;
     const input = el('input', {type: 'text', class: 'modeler-rename', value: p.name, maxlength: '120'});
-    const finish = ok => { if (ok && input.value.trim()) commit(() => { p.name = input.value.trim(); }); else refresh(); };
+    // Once only: Esc cancels and redraws the list, and the box going away must not then keep the name.
+    let done = false;
+    const finish = ok => { if (done) return; done = true; const v = input.value.trim(); if (ok && v && v !== p.name) commit(() => { p.name = v; }); else refresh(); };
     input.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); });
     input.addEventListener('blur', () => finish(true));
     row.replaceWith(input); input.select();
@@ -3756,7 +3772,8 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     if (r.right > hostBox.right - 8) pop.style.left = `${Math.max(8, hostBox.right - 8 - r.width - hostBox.left)}px`;
     if (r.bottom > hostBox.bottom - 8) pop.style.top = `${Math.max(8, box.top - hostBox.top - 4 - r.height)}px`;
   }
-  function closePopover() { pop?.remove(); pop = null; }
+  /** Close the open popover (a menu or a panel such as Eyelids…), telling the panel it is no longer open. */
+  function closePopover() { if (!pop) return; pop.remove(); pop = null; popoverClosed?.(); }
   /** A question in the middle of the viewport (Enter answers yes, Esc no), so it can't
    * end up off screen or under a message along the bottom of the window. */
   let confirmBox = null;
@@ -3856,6 +3873,8 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   // ---------- pointer ----------
   const local = e => { const box = canvas.getBoundingClientRect(); return {x: e.clientX - box.left, y: e.clientY - box.top}; };
   let drag = null;
+  // A press anywhere in 3D Nowdz outside the open popover closes it, as a press in the view always did.
+  root.addEventListener('pointerdown', e => { if (pop && !pop.contains(e.target)) closePopover(); }, {signal, capture: true});
   canvas.addEventListener('pointerdown', e => {
     closePopover(); canvas.focus();
     const p = local(e); S.pointer = p;
@@ -3984,9 +4003,12 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
 
   // ---------- keyboard ----------
   const typing = e => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target?.tagName ?? '') && e.target.type !== 'checkbox' && e.target.type !== 'range';
+  // Keys typed in a box go to the box first (Enter finishes a rename there), then stop at the modeler, so the app's
+  // shortcuts never see them. (Stopping them here, on the way down, kept every box from seeing its own keys.)
+  root.addEventListener('keydown', e => { if (!typing(e)) return; if (e.key === 'Escape') e.target.blur(); e.stopPropagation(); }, {signal});
   window.addEventListener('keydown', e => {
     if (!root.isConnected) return;
-    if (typing(e)) { if (e.key === 'Escape') e.target.blur(); e.stopPropagation(); return; }
+    if (typing(e)) return;
     // The controls card takes the keyboard while it is open: Esc closes it, Tab and Enter work its buttons.
     if (controls) { if (e.key === 'Escape') { e.preventDefault(); closeControls(); } e.stopPropagation(); return; }
     if (confirmBox) {

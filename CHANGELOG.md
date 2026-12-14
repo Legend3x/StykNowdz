@@ -25,6 +25,7 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 - 3D Nowdz's Bones mode shows the model with its textures, and the weight colours only while weight painting.
 - Paint straight on your 3D Nowdz models: Paint mode puts the paint on the model's texture where you see it, across seams, with Draw, Soften, Smear, Erase, Fill and Sample. It works with X-ray to paint the back too, and Mirror painting does both sides at once.
 - Layers you paint on a texture in the Draw tab are kept, so it opens with the same layers next time.
+- Colour for new parts in 3D Nowdz has a + to add any colour you like.
 - Mark seams in 3D Nowdz so Unwrap cuts sleeves, legs and hair strands open into flat strips, and Follow Active Quads straightens them into neat grids. The UV editor can also align points in a row or column.
 - Report a bug from the Help menu or Settings: it opens a bug report on the StykNowdz GitHub page with your version, computer and recent error messages already filled in.
 
@@ -40,6 +41,8 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 - 3D Nowdz no longer keeps old copies of changed textures in graphics memory, which could slow things down with big textures.
 - If a texture or 2D face drawing can't be opened for painting, you go back to 3D Nowdz instead of being left in an empty project.
 - Painting a texture in the Draw tab no longer loses what you painted on layers you added there: Done keeps every layer.
+- Pressing Enter finishes renaming a part, bone or folder in 3D Nowdz, and Esc cancels it.
+- Menus and panels in 3D Nowdz, such as Eyelids, close when you click anywhere outside them and no longer reopen on their own.
 
 ## [1.7.0]
 

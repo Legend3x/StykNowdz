@@ -766,6 +766,20 @@ try {
     assert.deepEqual(fromEnd.picked, {bone: String(end.id), end: 'tail'});
     assert.deepEqual({head: fromEnd.head, parent: fromEnd.parent, along: fromEnd.along}, {head: fromEnd.from.tail, parent: fromEnd.from.id, along: 1}, 'from the end it continues the bone');
   });
+  await step('Renaming in Layers: Enter keeps the name, Esc puts it back; a press outside a menu closes it', async () => {
+    await page.evaluate(() => { m.setMode('object'); m.addPrimitive('cube'); });
+    const row = page.locator('[data-part] .modeler-name').last();
+    await row.dblclick(); await page.keyboard.press('Control+a'); await page.keyboard.type('Jacket'); await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(() => m.model.parts.at(-1).name), 'Jacket');
+    assert.equal(await page.locator('.modeler-rename').count(), 0, 'the box is gone');
+    await page.locator('[data-part] .modeler-name').last().dblclick(); await page.keyboard.type('Nope'); await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => m.model.parts.at(-1).name), 'Jacket', 'Esc keeps the old name');
+    await page.evaluate(() => document.querySelector('.modeler-outliner .modeler-icon-button')?.click());
+    assert.equal(await page.locator('.modeler-popover').count(), 1, 'the + menu opened');
+    await page.locator('[data-part] .modeler-name').last().click();
+    assert.equal(await page.locator('.modeler-popover').count(), 0, 'a press in Layers closed it');
+  });
+
   await step('Paint mode: Unwrap and add a texture, a stroke paints what shows (X-ray the back too), one undo each', async () => {
     const at = await page.evaluate(async () => {
       if (m.state.posing) button('Stop posing')?.click();

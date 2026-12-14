@@ -122,8 +122,10 @@ with no placing:
 Right-click the face part (`facePart`, a part named Face or Head) for
 **Eyelids…** (the eye whites and iris first, then the eyelid states),
 **Brows…**, **Mouth…** and **Blush & sweat…**: small panels with a row per
-state, its name (click previews it, double-click renames) and the texture it
-shows. The first one opened makes the face: on the texture most of the part's
+state, its name (click previews it, double-click renames; Enter keeps, Esc puts
+back) and the texture it shows. A panel closes on Esc or a press anywhere in 3D
+Nowdz outside it, and stays closed: changing the face afterwards (painting a
+picture, Replace image) doesn't open it again. The first one opened makes the face: on the texture most of the part's
 faces show, or, with none, the part is laid out for a face (`faceUnwrap`) on a
 new 2K texture with its colours baked in; a mirrored part is made whole first,
 so each eye has its own side of the texture. Empty slots are filled from texture

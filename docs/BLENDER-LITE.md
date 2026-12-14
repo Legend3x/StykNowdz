@@ -363,7 +363,9 @@ Blender's own tools, run inside 3D Nowdz with no Blender window (desktop app):
 smooth to relax points, and Displace bumps with a Clouds, Cells, Marble or Grain
 pattern), **3D text**, and in Edit mode a **Tube** through a selected row of
 points (closed loops make rings; Taper thins it towards the end). Each is one
-undo step.
+undo step. **Colour for new parts** picks the colour they are made in from the
+model's palette; its **+** opens a colour picker, and the colour chosen joins the
+palette (one undo step; a colour already there is picked instead).
 
 - The engine is `desktop/blender/styk_engine.py`, run by
   `desktop/blender-engine.cjs`: on Windows it is Python 3.13 with Blender's

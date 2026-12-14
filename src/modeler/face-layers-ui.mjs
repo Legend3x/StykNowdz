@@ -232,9 +232,10 @@ export function createFaceLayerUI(deps) {
 
   function show(kind, anchor, bone = null) {
     const model = deps.getModel(); if (!model.face?.layers) return;
-    open = {kind, anchor, bone};
     const body = kind === 'eyelids' ? eyelids() : kind === 'brows' ? brows() : kind === 'mouth' ? mouth() : kind === 'extras' ? extras() : kind === 'brow' ? browRig(bone) : eyeRig(bone);
+    // Opening closes whatever popover was open (which says `closed`), so the panel is marked open after.
     deps.popover(anchor, body);
+    open = {kind, anchor, bone};
   }
   /** Open a panel (`kind`: eyelids, mouth, extras), making the face from layers first if there is none. */
   async function openPanel(kind, anchor) {
