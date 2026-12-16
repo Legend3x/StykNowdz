@@ -575,6 +575,7 @@ Interface: stays in JS.
 | `src/message-error-core.mjs` |  | stays |  |
 | `src/model-workspace.mjs` |  | stays | StykNowdz: the Model tab (3D Nowdz, Paint texture, the face panel) wired into the app |
 | `src/modeler/armature.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
+| `src/modeler/attachments.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
 | `src/modeler/blender-engine.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
 | `src/modeler/blender-link.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
 | `src/modeler/depth-pass.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |

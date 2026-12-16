@@ -388,6 +388,7 @@ src/media-image-worker.mjs	engine	styk-edit	js
 src/message-error-core.mjs	ui	-	stays	
 src/model-workspace.mjs	ui	-	stays	StykNowdz: the Model tab (3D Nowdz, Paint texture, the face panel) wired into the app
 src/modeler/armature.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md)
+src/modeler/attachments.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md)
 src/modeler/blender-engine.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md)
 src/modeler/blender-link.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md)
 src/modeler/depth-pass.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md)

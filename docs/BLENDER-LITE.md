@@ -1553,6 +1553,54 @@ frame's pose in one undo step, and keys like any pose. Between eased keys a
 choice switches at the next key instead of growing or shrinking
 (geometry.mjs `evaluatedNativeFrame`; the tweener's Push likewise).
 
+### Attachments
+
+Props such as a sword and its sheath are modelled with the character, in a
+top-level folder in Layers named **Attachments** or **Accessories**
+(src/modeler/attachments.mjs). Each part or folder directly inside it is one
+prop (Sword, Sheath). Two bone names give a prop what it needs, and nothing
+else is set up:
+
+- **Handle**: where a hand holds the prop. Its head is the grip and it points
+  the way the prop points out of the hand (a sword's Handle runs from the grip
+  toward the blade). Handle.001, Handle 2 and the like count too.
+- **Mouth** (optional): where another prop slots in, at a sheath's opening.
+
+A Handle or Mouth belongs to the prop it lies in: a Handle to the prop that
+surrounds it most closely, a Mouth to the outer of the props passing through it
+(the sheath, not the sword sheathed in it), each prop taking at most one of
+each. A bone dragged onto a prop's Handle or Mouth in Bones belongs to that prop
+whatever lies nearest. Face bones are never a prop's.
+
+Where a prop starts is where it was put: a prop through another prop's Mouth
+starts in that prop (the sword "In Sheath") and rides the bone that prop rides;
+any other rides the body bone nearest its Handle (or its middle without one), a
+prop by the hips the hips rather than a thigh ("On Hips"). A prop with a Handle
+can also go in each hand: the body's bones named hand or palm (not fingers),
+labelled Left hand or Right hand by their side. In a hand the Handle's head sits
+halfway along the hand bone and the prop points out the front of the fist
+(`gripOf`; up, for a hand pointing forward), turned the shortest way from how it
+was modelled.
+
+On the stage (export-figure.mjs) the props stay part of the character's figure,
+so they hide behind and in front of the body correctly and keep its toon
+shading, outlines and textures. A prop's parts and its Handle and Mouth bones
+leave the skin and the skeleton (a bone below one hangs from the bone above it);
+each place is a hidden choice bone like a swap choice (`Prop <part or folder> ›
+<place>`, `_stykPoseChoice` with the prop's name as its group, plus
+`_stykAttachment: {prop, place}`) from the bone it rides to the grip and along
+the Handle, carrying a copy of the prop's parts whole. Where it was modelled
+shows first and the hands start hidden. The inspector's **Choices** picks each
+prop's place in a frame (or Hidden), one undo step that keys like any pose, so
+the sword leaves the sheath without moving it. The shown place has a handle:
+pose it like any bone to turn the prop in the hand. Props aren't in the face
+badge or its menu. A model with nothing but props goes to the stage whole.
+
+Not yet: in 3D Nowdz's Pose preview a prop still bends with the bones near it;
+the sword "In Sheath" stays at the hips when the sheath goes to a hand; a prop
+can't be handed to another figure on the stage, or saved to the library on its
+own.
+
 ### Face from layers and eye rig
 
 Right-click the face part (named Face or Head) for **Eyelids…**, **Mouth…**

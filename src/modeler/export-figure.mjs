@@ -17,6 +17,8 @@ import {MESH_LIMITS} from '../spatial-mesh.mjs';
 import {readFace} from '../face-rig.mjs';
 import {layerFeatures} from './face-layers.mjs';
 import {createObject, createFrame} from '../demo.mjs';
+import {attachmentsOf, attachmentPlaces, propBoneIds} from './attachments.mjs';
+import {transformMesh} from './mesh.mjs';
 
 export const PIXELS_PER_UNIT = 100;
 /** Model space (Y up, +Z toward the front view) → figure space (Y down, +Z
@@ -36,8 +38,16 @@ const problem = message => Object.assign(new Error(message), {modelerMessage: tr
  * the definition's ID inside the returned document.
  */
 export function modelToFigure(source, {figureTypeId = 1, previous = null} = {}) {
-  const model = readModel(source), parts = evaluateModel(model);
-  if (!parts.length) throw problem('Add at least one visible part before adding the model to your animation.');
+  const model = readModel(source), evaluated = evaluateModel(model);
+  if (!evaluated.length) throw problem('Add at least one visible part before adding the model to your animation.');
+  // Attachments (attachments.mjs): props in the Attachments folder stay out of the skin and become choices
+  // of their own. A model that is nothing but props goes to the stage whole, as any model.
+  let props = attachmentsOf(model, evaluated);
+  const propParts = new Set(props.flatMap(p => p.parts));
+  if (evaluated.every(x => propParts.has(x.part))) { props = []; propParts.clear(); }
+  const parts = evaluated.filter(x => !propParts.has(x.part));
+  // The character's skeleton and skin leave the props' Handle and Mouth bones out (bones below one move up past it).
+  const propBones = propBoneIds(props), skin = propBones.size ? withoutBones(model, propBones) : model;
   const segments = [];
   // Re-editing a figure keeps each joint's ID (matched by name), so its poses in
   // every frame survive Editor.replaceFigureDefinition; new joints get fresh IDs.
@@ -57,12 +67,12 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null} = {}) 
   rotation._stykRig = {spatial: {parent: 0, origin: [0, 0, 0], tip: [0, 0, 0], turn: figureTurn.segment_id, pitch: figureTilt.segment_id}};
   const surfaceX = push(0, 30, 0, 'Surface X'), surfaceY = push(0, 30, Math.PI / 2, 'Surface Y');
   // Without a skeleton the whole model follows one Body bone.
-  let bones = boneOrder(model);
+  let bones = boneOrder(skin);
   if (!bones.length) {
     const ys = parts.flatMap(p => p.mesh.verts.map(v => v[1]));
     const temp = {...model, bones: [], nextId: model.nextId};
     addBone(temp, {name: 'Body', head: [0, Math.min(...ys), 0], tail: [0, Math.max(...ys), 0]});
-    bones = temp.bones; model.bones = temp.bones;
+    bones = temp.bones; skin.bones = temp.bones;
   }
   // Everything is placed relative to the model's origin: the point the figure
   // stands on and turns about (the Figure rotation joint at [0, 0, 0]).
@@ -88,9 +98,22 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null} = {}) 
   // time by giving the others no length (rig-pose-choices.mjs, `_stykPoseChoice`).
   const choiceSegment = new Map(), hiddenChoices = new Set(), groupNames = new Set();
   const unique = (name, taken) => { let out = name, n = 2; while (taken.has(out)) out = `${name} ${n++}`; taken.add(out); return out; };
-  const evaluatedOf = new Map(parts.map(x => [x.part, x.mesh]));
+  const evaluatedOf = new Map(evaluated.map(x => [x.part, x.mesh]));
+  // A hidden choice bone hanging from `attached`, from `from` to `to` (model space): what one swap choice or prop place rides.
+  const choiceBone = (attached, name, from, to, group, label, extra = {}) => {
+    const origin = place(from), tip = place(to), length = Math.hypot(...[0, 1, 2].map(k => tip[k] - origin[k]));
+    const turn = push(0, 0, 0, `${name} turn`), tilt = push(0, 0, 0, `${name} tilt`);
+    const d = [0, 1].map(k => tip[k] - origin[k]), flat = Math.hypot(d[0], d[1]);
+    const seg = segment(idFor(name), attached.segment_id, length, flat > 1e-6 ? Math.atan2(d[1], d[0]) : -Math.PI / 2, name, {aux_code: 0, flags: 0, is_static: false,
+      _stykRig: {spatial: {parent: attached.segment_id, origin, tip, turn: turn.segment_id, pitch: tilt.segment_id}},
+      _stykPoseChoice: {group, label, shown: length, hidden: 0}, ...extra});
+    segments.push(seg);
+    return seg;
+  };
   for (const {set, choices, shown} of swapSets(model)) {
-    const attached = boneSegment.get(set.bone) ?? boneSegment.get(headBone(model)?.id) ?? boneSegment.get(bones[0].id);
+    // A swap set inside the Attachments folder belongs to a prop, which shows whole.
+    if (choices.some(c => c.parts.some(q => propParts.has(q)))) continue;
+    const attached = boneSegment.get(set.bone) ?? boneSegment.get(headBone(skin)?.id) ?? boneSegment.get(bones[0].id);
     const group = unique(String(set.name).slice(0, 72) || 'Face', groupNames), labels = new Set();
     for (const choice of choices) {
       const meshes = choice.parts.map(q => evaluatedOf.get(q)).filter(Boolean), points = meshes.flatMap(m => m.verts);
@@ -98,15 +121,30 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null} = {}) 
       const lo = [0, 1, 2].map(k => Math.min(...points.map(q => q[k]))), hi = [0, 1, 2].map(k => Math.max(...points.map(q => q[k])));
       const centre = lo.map((v, k) => (v + hi[k]) / 2), size = Math.max(.02, ...hi.map((v, k) => v - lo[k]));
       // Named by the set and the choice's part or folder, not their names, so renaming keeps every frame's choice.
-      const label = unique(String(choice.label).slice(0, 72) || 'Choice', labels), name = `Swap ${set.id} › ${choice.key}`;
-      const origin = place(centre), tip = place([centre[0], centre[1] + size / 2, centre[2]]), length = Math.hypot(...[0, 1, 2].map(k => tip[k] - origin[k]));
-      const turn = push(0, 0, 0, `${name} turn`), tilt = push(0, 0, 0, `${name} tilt`);
-      const seg = segment(idFor(name), attached.segment_id, length, -Math.PI / 2, name, {aux_code: 0, flags: 0, is_static: false,
-        _stykRig: {spatial: {parent: attached.segment_id, origin, tip, turn: turn.segment_id, pitch: tilt.segment_id}},
-        _stykPoseChoice: {group, label, shown: length, hidden: 0}});
-      segments.push(seg);
+      const label = unique(String(choice.label).slice(0, 72) || 'Choice', labels);
+      const seg = choiceBone(attached, `Swap ${set.id} › ${choice.key}`, centre, [centre[0], centre[1] + size / 2, centre[2]], group, label);
       choiceSegment.set(choice.key, seg);
       if (choice.key !== shown) hiddenChoices.add(seg.segment_id);
+    }
+  }
+  // Props: one choice per place a prop can be (where it was modelled, then each hand), each riding its own hidden bone
+  // from the bone it hangs on. The bone turns about the grip and points the way the prop does, so posing it turns the
+  // prop in the hand. Named by the prop's part or folder and the place, so renaming keeps every frame's choice.
+  const propSurfaces = [];
+  for (const {prop, places} of attachmentPlaces(props, bones)) {
+    const group = unique(prop.name.slice(0, 72) || 'Prop', groupNames), labels = new Set();
+    const reach = prop.handle ? Math.max(.02, Math.hypot(...[0, 1, 2].map(k => prop.handle.tail[k] - prop.handle.head[k]))) : Math.max(.02, Math.min(.5, prop.box.size / 2));
+    for (const at of places) {
+      const attached = boneSegment.get(at.bone);
+      if (!attached) continue;
+      const label = unique(at.label.slice(0, 72), labels);
+      const seg = choiceBone(attached, `Prop ${prop.key} › ${at.key}`, at.pivot, at.pivot.map((v, k) => v + at.direction[k] * reach), group, label,
+        {_stykAttachment: {prop: prop.key, place: at.key}});
+      if (!at.shown) hiddenChoices.add(seg.segment_id);
+      for (const part of prop.parts) {
+        const mesh = evaluatedOf.get(part);
+        if (mesh) propSurfaces.push({part, mesh: at.matrix ? transformMesh(mesh, at.matrix) : mesh, direct: seg.segment_id});
+      }
     }
   }
   // The mesh: every part's triangles, in part order, skinned to the bones.
@@ -148,15 +186,23 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null} = {}) 
     const count = indices.length / 3 - start;
     if (count) { if (noShadow) flat.push(groups.length); groups.push({name: String(name).slice(0, 256), start, count}); }
   };
+  // A part and its ink outline (an inverted hull sharing the part's skin, never shaded).
+  function addPart(part, mesh, weights, direct) {
+    const name = part.name || 'Part';
+    addSurface(mesh, weights, name, part.shadows === false, direct);
+    const outline = partOutline(part, model.palette.length);
+    if (outline) addSurface(outlineHull(mesh, outline.thickness, outline.color, outline), weights, `${name} outline`, true, direct);
+  }
   for (const {part, mesh} of parts) {
     // The final, modified surface must be valid too (mirror and smooth included).
     assertValidMesh(mesh, `Adding part “${part.name}”`, {paletteSize: model.palette.length});
     const choice = swapChoiceOf(model, part), direct = choice ? choiceSegment.get(choice.key)?.segment_id ?? null : null;
-    const skin = direct ? null : partWeights(model, mesh, part), name = part.name || 'Part';
-    addSurface(mesh, skin, name, part.shadows === false, direct);
-    // Its ink outline: an inverted hull sharing the part's skin, never shaded.
-    const outline = partOutline(part, model.palette.length);
-    if (outline) addSurface(outlineHull(mesh, outline.thickness, outline.color, outline), skin, `${name} outline`, true, direct);
+    const weights = direct ? null : partWeights(skin, mesh, part);
+    addPart(part, mesh, weights, direct);
+  }
+  for (const {part, mesh, direct} of propSurfaces) {
+    assertValidMesh(mesh, `Adding part “${part.name}”`, {paletteSize: model.palette.length});
+    addPart(part, mesh, null, direct);
   }
   if (positions.length / 3 > MESH_LIMITS.vertices) throw problem(`The model has ${positions.length / 3} vertices after smoothing; the limit is ${MESH_LIMITS.vertices}. Lower Smooth on some parts, or use a Decimate modifier in Blender on detailed ones.`);
   if (indices.length / 3 > MESH_LIMITS.triangles) throw problem(`The model has ${indices.length / 3} triangles after smoothing; the limit is ${MESH_LIMITS.triangles}. Lower Smooth on some parts, or use a Decimate modifier in Blender on detailed ones.`);
@@ -170,7 +216,14 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null} = {}) 
       ...(skinningMethod(model) === 'linear' ? {skinning: 'linear'} : {}),
       // The 2D face (docs/FACE-RIG.md) draws on its texture's slot, when that texture is shown.
       ...faceOf(model, textureSlot, meshTextures, boneSegment)}, modelSource: source}};
-  return {figure, hiddenChoices, stats: {vertices: positions.length / 3, triangles: indices.length / 3, bones: bones.length, parts: parts.length}};
+  return {figure, hiddenChoices, stats: {vertices: positions.length / 3, triangles: indices.length / 3, bones: bones.length, parts: parts.length, props: props.map(p => p.name)}};
+}
+
+/** The model with `ids` left out of its bones: a bone below one hangs from the nearest bone left above it. */
+function withoutBones(model, ids) {
+  const byId = new Map(model.bones.map(b => [b.id, b]));
+  const up = id => { let p = id, guard = 0; while (ids.has(p) && guard++ < 256) p = byId.get(p)?.parent ?? 0; return p; };
+  return {...model, bones: model.bones.filter(b => !ids.has(b.id)).map(b => (ids.has(b.parent) ? {...b, parent: up(b.parent)} : b))};
 }
 
 /** A placed figure's lengths with the swap choices that aren't shown first given no length. */

@@ -14,7 +14,8 @@ import {poseChoiceGroups} from './rig-pose-choices.mjs';
  * states are picked, and the Face controls switch shows those joints. */
 const RADIUS = 9, OFFSET = {x: 15, y: -15};
 const segmentId = segment => Number(segment.seg?.segment_id ?? segment.id ?? segment.index + 1);
-const onFace = seg => rigControlIsFace(seg) || Boolean(seg?._stykPoseChoice);
+// A prop's places (3D Nowdz attachments) are picked in the inspector's Choices, not from the face.
+const onFace = seg => rigControlIsFace(seg) || Boolean(seg?._stykPoseChoice && !seg._stykAttachment);
 
 /** Where each figure's badge sits on screen: beside the joint its face controls hang from. */
 export function faceBadges(editor, project, {hidden} = {}) {
@@ -44,7 +45,7 @@ export function faceBadges(editor, project, {hidden} = {}) {
     const at = project(point);
     if (!Number.isFinite(at?.x) || !Number.isFinite(at?.y)) continue;
     out.push({uid, x: at.x + OFFSET.x, y: at.y + OFFSET.y, shown: rigFaceShown(editor, uid), joints: g.segments.some(s => rigControlIsFace(s.seg)),
-      choices: g.segments.some(s => s.seg?._stykPoseChoice)});
+      choices: g.segments.some(s => onFace(s.seg) && s.seg?._stykPoseChoice)});
   }
   return out;
 }
@@ -82,7 +83,7 @@ export function toggleFaceControls(editor, uid) {
  * choice selects the figure and changes its pose in this frame (one undo step). */
 export function faceMenuItems(editor, uid, {text, changed = () => {}} = {}) {
   if (editor.selectedUid !== uid) editor.select(uid, -1);
-  const groups = poseChoiceGroups(editor.figure, editor.object).filter(g => g.kind === 'visibility'), items = [];
+  const groups = poseChoiceGroups(editor.figure, editor.object).filter(g => g.kind === 'visibility' && !g.choices.some(c => editor.figure.segments[c.index]?._stykAttachment)), items = [];
   for (const group of groups) {
     if (items.length) items.push(null);
     items.push({label: group.name});

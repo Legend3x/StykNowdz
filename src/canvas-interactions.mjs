@@ -14,6 +14,8 @@ let figureMetadata = new WeakMap(), topologyMetadata = new WeakMap(), topologyEp
 const attachmentMetadata = new WeakMap();
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const segmentId = segment => Number(segment.seg?.segment_id ?? segment.id ?? segment.index + 1);
+/** Whether a bone is drawn with any length (a pose choice not shown has none). */
+const shownLength = segment => Boolean(segment.start && segment.end && Math.hypot(segment.end.x - segment.start.x, segment.end.y - segment.start.y) > 1e-6);
 
 /** Clear on definition/topology changes and history/load, never ordinary pose,
  * view or selection changes. Definitions can be edited in place by the builder.
@@ -347,8 +349,9 @@ export function getPivotHandles(geometry, {
       const id = segmentId(segment), joined = Boolean(joinedVertices?.has(id));
       if (rigControlIsDetail(segment.seg) && !showDetailed && !builder && !attaching &&
           !joined && !(uid === selectedUid && index === selectedJoint)) continue;
-      // A swap choice's bone has no handle: the face badge picks the choice.
-      if (segment.seg?._stykPoseChoice && !builder && !attaching && !joined) continue;
+      // A swap choice's bone has no handle: the face badge picks the choice. A prop's place shows its handle while it is
+      // the one shown, to turn the prop in the hand (3D Nowdz attachments).
+      if (segment.seg?._stykPoseChoice && !builder && !attaching && !joined && !(segment.seg._stykAttachment && shownLength(segment))) continue;
       // Face controls stay hidden until the figure's face badge opens them.
       if (rigControlIsFace(segment.seg) && !faceShown && !builder && !attaching &&
           !joined && !(uid === selectedUid && index === selectedJoint)) continue;

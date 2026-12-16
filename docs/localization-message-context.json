@@ -33712,8 +33712,8 @@
   },
   "spatialControls.hideFaceJoints": {
     "locations": [
-      "src/face-badges.mjs:94",
-      "src/face-badges.mjs:95"
+      "src/face-badges.mjs:95",
+      "src/face-badges.mjs:96"
     ],
     "context": "items.push(null, {label: shown ? text?.('spatialControls.hideFaceJoints') ?? 'Hide face joints' : text?.('spatialControls.showFaceJoints') ?? 'Show face joints'"
   },
@@ -33974,8 +33974,8 @@
   },
   "spatialControls.showFaceJoints": {
     "locations": [
-      "src/face-badges.mjs:94",
-      "src/face-badges.mjs:95"
+      "src/face-badges.mjs:95",
+      "src/face-badges.mjs:96"
     ],
     "context": "items.push(null, {label: shown ? text?.('spatialControls.hideFaceJoints') ?? 'Hide face joints' : text?.('spatialControls.showFaceJoints') ?? 'Show face joints'"
   },
