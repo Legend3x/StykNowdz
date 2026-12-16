@@ -387,11 +387,11 @@ pub(super) fn spatial_mesh(figure: &Value) -> Result<(), EditError> {
             end = start.unwrap() + span.unwrap();
         }
     }
-    nowdz_mesh(mesh, count, triangles)
+    nowdz_mesh(mesh, count, triangles, figure)
 }
 
 /// The fields 3D Nowdz adds to a mesh (StykNowdz, src/spatial-mesh.mjs): what each must hold to open.
-fn nowdz_mesh(mesh: V, count: usize, triangles: usize) -> Result<(), EditError> {
+fn nowdz_mesh(mesh: V, count: usize, triangles: usize, figure: &Value) -> Result<(), EditError> {
     // Dual-quaternion skinning unless the mesh says "linear".
     let skinning = get(mesh, "skinning");
     if !missing(skinning) && text(skinning) != Some("linear") {
