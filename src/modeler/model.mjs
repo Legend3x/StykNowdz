@@ -8,6 +8,7 @@ import {faceCopy, reversedFace, flipFace, textured, readTextures} from './uv.mjs
 import {readFace} from '../face-rig.mjs';
 import {readLayerFace} from './face-layers.mjs';
 import {readStoredWeights} from './weight-manager.mjs';
+import {readModelGlow} from './glow.mjs';
 import {readGroups, syncGroups} from './vertex-groups.mjs';
 
 export const MODEL_VERSION = 1;
@@ -87,6 +88,8 @@ export function readModel(value, {repaired = []} = {}) {
     if (part.clip !== undefined) part.clip = part.clip !== false;
   }
   if (model.toon !== undefined && (!model.toon || typeof model.toon !== 'object')) delete model.toon;
+  // Glowing marks' colour (glow.mjs); the colours picked are kept with each texture.
+  readModelGlow(model);
   model.bones = Array.isArray(model.bones) ? model.bones : [];
   // Models saved with Automatic weights off (before bone layers) open with their bones loose:
   // the same thing, only painted points move.

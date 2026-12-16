@@ -352,6 +352,8 @@ export function getPivotHandles(geometry, {
       // A swap choice's bone has no handle: the face badge picks the choice. A prop's place shows its handle while it is
       // the one shown, to turn the prop in the hand (3D Nowdz attachments).
       if (segment.seg?._stykPoseChoice && !builder && !attaching && !joined && !(segment.seg._stykAttachment && shownLength(segment))) continue;
+      // A 3D Nowdz figure's Glow control is set in the inspector's Choices, never dragged.
+      if (segment.seg?._stykGlow && !builder) continue;
       // Face controls stay hidden until the figure's face badge opens them.
       if (rigControlIsFace(segment.seg) && !faceShown && !builder && !attaching &&
           !joined && !(uid === selectedUid && index === selectedJoint)) continue;

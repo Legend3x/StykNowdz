@@ -121,6 +121,14 @@ corner depths) and mapped to window depths with the editor's expression
 `0.9995 - 0.999 * (z - zMin) / range` (`styk_draw::window_depth`): smaller is nearer,
 an equal depth keeps the later face. Onion skins draw every face in their tint.
 
+A textured face (StykNowdz) is followed, at its own depth, by what is laid over
+it as `F_TEXTURE` decals (mode 1): a 2D face's drawings (`face.rs`), then a 3D
+Nowdz figure's glowing marks (`glow.rs`). A glowing face's texture gets its marks'
+glow picture at the glow's strength and their white-hot core from past half of
+it, both mapped over the whole texture (`glow::WHOLE_TEXTURE`) and never shaded.
+The glow is the stretch of the mesh's control bone past its rest length
+(`MeshPlan::glow`, `MeshGeometry::glow`); an onion skin draws neither.
+
 ### Raster entries (`LayerKind::Raster`)
 
 The editor draws an object or movieclip instance that holds depth-tested faces from

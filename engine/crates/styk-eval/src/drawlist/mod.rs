@@ -723,6 +723,44 @@ impl Ctx<'_> {
                             });
                         }
                     }
+                    // Glowing marks (StykNowdz, crate::glow): over the faces that show their texture, at their depth and
+                    // never shaded, as a decal the texture's shape: the marks in the glow colour, then their white-hot core.
+                    if let Some(glow) = mesh.glow.as_ref().filter(|_| drawn) {
+                        for layer in glow.marks.iter().filter(|l| mesh.images.get(t) == Some(&l.image)) {
+                            let uv = &mesh.uvs[t * 6..t * 6 + 6];
+                            let m = crate::glow::WHOLE_TEXTURE;
+                            let st = [0, 1, 2].map(|k| {
+                                let (u, v) = (uv[k * 2] as f64, uv[k * 2 + 1] as f64);
+                                [(m[0] * u + m[1] * v + m[2]) as f32, (m[3] * u + m[4] * v + m[5]) as f32]
+                            });
+                            let p = v.map(|v| [mesh.positions[v * 2], mesh.positions[v * 2 + 1]]);
+                            let (d, w) = (v.map(|v| mesh.depth[v]), v.map(|v| mesh.w.get(v).copied().unwrap_or(1.0)));
+                            for (image, opacity) in [(layer.color, layer.color_opacity), (layer.core, layer.core_opacity)] {
+                                if opacity <= 0.0 || image == crate::spatial::NO_IMAGE {
+                                    continue;
+                                }
+                                let Some(picture) = self.assets.image(image).filter(|e| e.valid) else { continue };
+                                let row = out.paints.len() as u32;
+                                out.paints.push([st[0][0], st[0][1], st[1][0], st[1][1]]);
+                                out.paints.push([st[2][0], st[2][1], w[0], w[1]]);
+                                out.paints.push([w[2], picture.layer as f32, 0.0, 1.0]);
+                                out.paints.push(picture.uv());
+                                out.paints.push(crate::face::WHOLE.map(|x| x as f32));
+                                out.paints.push([-1.0, opacity, 0.0, 0.0]);
+                                out.paints.push([0.0; 4]);
+                                out.paints.push(crate::face::WHOLE.map(|x| x as f32));
+                                out.prims.push(Prim {
+                                    kind: K_TRI | F_DEPTH | F_TEXTURE,
+                                    group: 0,
+                                    color: rgba8([0, 0, 0], 0.0),
+                                    paint: NO_PAINT,
+                                    a: [p[0][0], p[0][1], p[1][0], p[1][1]],
+                                    b: [p[2][0], p[2][1], d[0], d[1]],
+                                    c: [d[2], z_min, range, f32::from_bits(row)],
+                                });
+                            }
+                        }
+                    }
                 }
                 continue;
             }

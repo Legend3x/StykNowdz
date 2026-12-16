@@ -28,6 +28,9 @@ import {GRADIENT_TYPES, MIRROR_WAYS, gradientFactor, gradientWeight, invertWeigh
 import {startStroke, startDab, paintPoint, pointsAround, dabAverage, weightAt, clearPainted, paintedCount, mirrorBone, PAINT_MODES, BLENDS, invertedBrush, handOffOn, groupWeightIn} from './weight-paint.mjs';
 import {remapStoredWeights, normalizeStoredWeights, setStoredWeights, clearStoredWeights, storedWeights} from './weight-manager.mjs';
 import {pointerSample, spacedDabs, facesViewer, smearSource} from './paint-stroke.mjs';
+import {createGlowMarks} from './glow-ui.mjs';
+import {glowImages} from './glow-images.mjs';
+import {hasGlow} from './glow.mjs';
 import {createTexturePainting, layersOf} from './texture-paint-ui.mjs';
 import {createImagePool} from './history-images.mjs';
 import {autoNormalizeOn, isGroupLocked, setGroupLock, vertexGroups, groupOf, groupName, addGroup, renameGroup, removeGroup} from './vertex-groups.mjs';
@@ -1917,6 +1920,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       item(t("modeler.uv.saveImage"), t("modeler.uv.saveImageHint"), saveTextureFile, {disabled: !tex}),
       item(t("modeler.uv.saveLayout"), t("modeler.uv.saveLayoutHint"), saveLayoutFile, {disabled: !tex}),
       item(t("modeler.uv.overlay"), t("modeler.uv.overlayHint"), () => setOverlay(!tex?.overlay), {disabled: !tex, role: 'menuitemcheckbox', 'aria-checked': String(Boolean(tex?.overlay))}),
+      item(t("modeler.glow.item"), t("modeler.glow.itemHint"), () => glowMarks.open(anchor), {disabled: !tex}),
       tex ? menuLine() : null,
       tex ? el('div', {class: 'modeler-menu-sizes', role: 'group', 'aria-label': t("modeler.uv.resolution"), title: t("modeler.uv.resolutionHint")}, [
         el('span', {text: t("modeler.uv.resolution")}),
@@ -2140,6 +2144,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     });
     if (ok) toast(t("modeler.texPaint.prepared", {count: bare.length}));
   }
+  const glowMarks = createGlowMarks({t, el, getModel: () => model, currentTexture, popover, isOpen: node => Boolean(pop?.contains(node)), commit, toast});
   const texPaint = createTexturePainting({t, el, iconButton, button, getModel: () => model, S, rail: paintRail, bar: paintBar, stage, frame: () => frame, polys: () => S.polys,
     items: shownItems, draw, refresh, renderProps, setStatus, toast, textureCommit, prepare: prepareForPaint, drawTab: onPaintTexture ? id => paintTexture(id) : null});
   // Back from painting a face layer (or opening a model whose pictures changed): the face is measured again.
@@ -4160,7 +4165,13 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     finishing = true;
     // Only WebP textures wait for converting; otherwise the model is handed over at once.
     const copy = structuredClone(model), converting = copy.textures?.some(texture => texture.src?.startsWith('data:image/webp;'));
-    try { onDone?.(converting ? await withStageTextures(copy) : copy); finished = true; close(); }
+    try {
+      const stage = converting ? await withStageTextures(copy) : copy;
+      // Glowing marks: their pictures are made now, from the textures as last painted (glow-images.mjs).
+      let glow = null;
+      if (hasGlow(stage)) try { glow = await glowImages(stage); } catch (error) { console.warn('3D Nowdz: the glowing marks could not be made', error); toast(t("modeler.glow.failed")); }
+      onDone?.(stage, {glow}); finished = true; close();
+    }
     catch (error) { toast(error.modelerMessage ? error.message : (error.message || t("modeler.couldNotAdd"))); }
     finally { finishing = false; }
   }

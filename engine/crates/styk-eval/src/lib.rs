@@ -14,6 +14,7 @@ pub mod face;
 pub mod squash;
 pub mod follow;
 pub mod geometry;
+pub mod glow;
 pub mod ik;
 pub mod layout;
 pub mod live;

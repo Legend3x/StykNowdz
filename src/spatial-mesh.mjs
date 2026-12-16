@@ -6,9 +6,9 @@ import {messageError} from './localized-error.mjs';
 import {spatialBone} from './rig-spatial.mjs';
 
 export const MESH_LIMITS=Object.freeze({vertices:200000,triangles:400000,colors:1024,groups:1024});
-// The last seven are StykNowdz's (3D Nowdz models): shading, textures, a 2D face and the skinning method.
+// The last eight are StykNowdz's (3D Nowdz models): shading, textures, a 2D face, the skinning method and glowing marks.
 const KEYS=new Set(['positions','bones','weights','indices','colors','materials','basis','z','views','viewVertices','viewPoints','groups',
-  'toon','normals','textures','uvs','textureIndex','face','skinning']);
+  'toon','normals','textures','uvs','textureIndex','face','skinning','glow']);
 export const MESH_TEXTURES=32,MESH_TEXTURE_SIDE=4096;
 const TEXTURE_URL=/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 const spatialMeshOf=figure=>figure?._styk?.spatialMesh;
@@ -72,11 +72,11 @@ export function validateSpatialMesh(figure){
       end=g.start+g.count;
     }
   }
-  validateNowdzMesh(m,count,triangles,fail);
+  validateNowdzMesh(m,count,triangles,fail,figure);
 }
 
 /** The fields 3D Nowdz adds to a mesh (StykNowdz), checked as the engine checks them (styk-edit load/figure.rs). */
-function validateNowdzMesh(m,count,triangles,fail){
+function validateNowdzMesh(m,count,triangles,fail,figure){
   // Dual-quaternion skinning unless the mesh says 'linear'.
   if(m.skinning!==undefined&&m.skinning!=='linear')fail("errors.spatialMesh.invalid3dMesh", {});
   // Custom shading normals: xyz per vertex in figure space, all zero for vertices that use the smooth normal of their faces.
@@ -103,4 +103,12 @@ function validateNowdzMesh(m,count,triangles,fail){
   // A 2D face (docs/FACE-RIG.md) draws on one of the textures; the rest of it is read by the face rig.
   if(m.face!==undefined&&!(m.face&&typeof m.face==='object'&&!Array.isArray(m.face)&&Number.isInteger(m.face.texture)&&m.face.texture>=0&&m.face.texture<(m.textures?.length??0)))
     fail("errors.spatialMesh.invalid3dMeshTextures", {});
+  // Glowing marks (docs/BLENDER-LITE.md): a joint of the figure that sets the glow, and per texture the marks' pictures.
+  if(m.glow!==undefined){
+    const g=m.glow,ids=new Set(figure.segments?.map(s=>s.segment_id)),picture=v=>v===undefined||(typeof v==='string'&&TEXTURE_URL.test(v));
+    const ok=g&&typeof g==='object'&&!Array.isArray(g)&&Object.keys(g).every(k=>['control','marks'].includes(k))&&Number.isInteger(g.control)&&ids.has(g.control)&&
+      Array.isArray(g.marks)&&g.marks.length>=1&&g.marks.length<=MESH_TEXTURES&&g.marks.every(k=>k&&typeof k==='object'&&!Array.isArray(k)&&
+        Object.keys(k).every(key=>['texture','src','core'].includes(key))&&Number.isInteger(k.texture)&&k.texture>=0&&k.texture<(m.textures?.length??0)&&picture(k.src)&&picture(k.core));
+    if(!ok)fail("errors.spatialMesh.invalid3dMeshTextures", {});
+  }
 }

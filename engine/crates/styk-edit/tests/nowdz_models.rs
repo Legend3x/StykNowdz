@@ -42,6 +42,8 @@ fn a_mesh_with_the_fields_3d_nowdz_adds_opens() {
     assert_eq!(opens(&[("toon", r#"{"light":[0.3,0.5,1],"threshold":0.2,"strength":0.5}"#)]), Ok(()));
     assert_eq!(opens(&[("textures", &textures), ("uvs", &uvs), ("textureIndex", &index)]), Ok(()));
     assert_eq!(opens(&[("textures", &textures), ("uvs", &uvs), ("textureIndex", &index), ("face", r#"{"texture":0,"features":[]}"#)]), Ok(()));
+    let glow = format!(r#"{{"control":3,"marks":[{{"texture":0,"src":"{PNG}","core":"{PNG}"}}]}}"#);
+    assert_eq!(opens(&[("textures", &textures), ("uvs", &uvs), ("textureIndex", &index), ("glow", &glow)]), Ok(()));
 }
 
 #[test]
@@ -63,6 +65,15 @@ fn each_field_3d_nowdz_adds_is_checked_as_the_interface_checks_it() {
     refused(&[("textures", r#"[{"src":"https://example.com/a.png","width":1,"height":1}]"#), ("uvs", &uvs), ("textureIndex", &index)], "errors.spatialMesh.invalid3dMeshTextures");
     refused(&[("textures", &textures), ("uvs", &uvs), ("textureIndex", &index), ("face", r#"{"texture":1}"#)], "errors.spatialMesh.invalid3dMeshTextures");
     refused(&[("face", r#"{"texture":0}"#)], "errors.spatialMesh.invalid3dMeshTextures");
+    // Glowing marks: a joint of the figure, and pictures of a texture it has.
+    let glow = |control: &str, marks: &str| format!(r#"{{"control":{control},"marks":{marks}}}"#);
+    let marks = format!(r#"[{{"texture":0,"src":"{PNG}"}}]"#);
+    let with = |glow: String| vec![("textures".to_string(), textures.clone()), ("uvs".into(), uvs.clone()), ("textureIndex".into(), index.clone()), ("glow".into(), glow)];
+    for bad in [glow("99", &marks), glow("3", "[]"), glow("3", &format!(r#"[{{"texture":1,"src":"{PNG}"}}]"#)), glow("3", r#"[{"texture":0,"src":"https://example.com/a.png"}]"#), glow("3", &format!(r#"[{{"texture":0,"src":"{PNG}","shine":1}}]"#))] {
+        let fields = with(bad);
+        refused(&fields.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect::<Vec<_>>(), "errors.spatialMesh.invalid3dMeshTextures");
+    }
+    refused(&[("glow", &glow("3", &marks))], "errors.spatialMesh.invalid3dMeshTextures");
     refused(&[("shine", "1")], "errors.spatialMesh.invalid3dMesh");
 }
 

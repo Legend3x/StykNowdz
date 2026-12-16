@@ -165,14 +165,14 @@ export function createModelWorkspace(app) {
       },
       // Paint texture: 3D Nowdz closes keeping its model, and the texture opens in the Draw tab.
       onPaintTexture: (request) => { paintRequest = request; modelerApi?.requestClose(); },
-      onDone: (finished) => {
+      onDone: (finished, {glow = null} = {}) => {
         // Reference images are background for modeling: they never go into the scene. The figure keeps them
         // (`_styk.modelReferences`, empty for none) for editing the model again.
         const references = finished.references ?? [], model = {...finished, references: []};
         const withReferences = (figure) => ({...figure, _styk: {...figure._styk, modelReferences: references}});
         if (editing) {
           const previous = app.editor.report.figure_types.find((f) => f.figure_type_id === typeId);
-          const {figure, hiddenChoices} = modelToFigure(model, {figureTypeId: typeId, previous});
+          const {figure, hiddenChoices} = modelToFigure(model, {figureTypeId: typeId, previous, glow});
           // A moved origin moves the root handle, never the model: the engine shifts each placed figure back by as much
           // (in figure space; it turns and sizes it as each pose is).
           const from = previous?._styk?.modelSource?.origin ?? [0, 0, 0], to = model.origin ?? [0, 0, 0];
@@ -181,7 +181,7 @@ export function createModelWorkspace(app) {
           app.editor.replaceFigureDefinition(typeId, withReferences(figure), {label: "Edit 3D model", moveOrigin, newLengths: [...hiddenChoices].map(id => [id, 0])});
           notify(interfaceText("modeler.modelUpdated", {name: figure.name}), "modeler.modelUpdated", {name: figure.name});
         } else {
-          const {document: incoming, stats} = modelDocument(model);
+          const {document: incoming, stats} = modelDocument(model, {glow});
           app.editor.importFigure({...incoming, figure_types: incoming.figure_types.map(withReferences)});
           // Its arms and legs start with IK on (unpinned, so nothing moves): drag a hand or foot and the limb follows.
           if (limbHandles(app.editor.figure).length) app.editor.setSpatialLimbsIK(true);

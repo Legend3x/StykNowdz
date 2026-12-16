@@ -678,6 +678,10 @@ impl Loader {
                     if let Some(face) = source.get("face") {
                         mesh.face = crate::face::FacePlan::compile(face, &textures, &mut |value, keys| self.image(value, keys), &|id| plan.index_of.get(&id).copied()).map(Arc::new);
                     }
+                    // Glowing marks (StykNowdz): their pictures are images of the document too.
+                    if let Some(glow) = source.get("glow") {
+                        mesh.glow = crate::glow::GlowPlan::compile(glow, &mut |value, keys| self.image(value, keys), &|id| plan.index_of.get(&id).copied()).map(Arc::new);
+                    }
                 }
                 Some(Arc::new(mesh))
             }

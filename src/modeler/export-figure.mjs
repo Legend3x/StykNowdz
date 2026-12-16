@@ -37,7 +37,7 @@ const problem = message => Object.assign(new Error(message), {modelerMessage: tr
  * Build the figure definition. Returns {figure, stats}. `figureTypeId` is
  * the definition's ID inside the returned document.
  */
-export function modelToFigure(source, {figureTypeId = 1, previous = null} = {}) {
+export function modelToFigure(source, {figureTypeId = 1, previous = null, glow = null} = {}) {
   const model = readModel(source), evaluated = evaluateModel(model);
   if (!evaluated.length) throw problem('Add at least one visible part before adding the model to your animation.');
   // Attachments (attachments.mjs): props in the Attachments folder stay out of the skin and become choices
@@ -207,6 +207,7 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null} = {}) 
   if (positions.length / 3 > MESH_LIMITS.vertices) throw problem(`The model has ${positions.length / 3} vertices after smoothing; the limit is ${MESH_LIMITS.vertices}. Lower Smooth on some parts, or use a Decimate modifier in Blender on detailed ones.`);
   if (indices.length / 3 > MESH_LIMITS.triangles) throw problem(`The model has ${indices.length / 3} triangles after smoothing; the limit is ${MESH_LIMITS.triangles}. Lower Smooth on some parts, or use a Decimate modifier in Blender on detailed ones.`);
   segments.forEach((s, i) => { s.z_order = i + 1; });
+  const {glowMesh, poseChoices} = glowOf(glow, textureSlot, bones, boneSegment, groupNames, unique, idFor, push, place, segments);
   const figure = {figure_type_id: figureTypeId, name: String(model.name || '3D model').slice(0, 250), segments, segment_count: segments.length, polyfills: [], image_assets: [], text_assets: [],
     _styk: {colorMode: 'segments', spatialMesh: {positions, bones: meshBones, weights, indices, colors, materials, basis: [0, surfaceX.segment_id, surfaceY.segment_id], groups,
       ...(toon.shadows ? {toon: {light: [...toonLight(toon.turn, toon.height)], threshold: toonThreshold(toon.size), strength: toon.strength, flat}} : {}),
@@ -215,7 +216,9 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null} = {}) 
       // Preserve Volume off: the stage blends bones linearly, as the Pose preview does (skinning.mjs).
       ...(skinningMethod(model) === 'linear' ? {skinning: 'linear'} : {}),
       // The 2D face (docs/FACE-RIG.md) draws on its texture's slot, when that texture is shown.
-      ...faceOf(model, textureSlot, meshTextures, boneSegment)}, modelSource: source}};
+      ...faceOf(model, textureSlot, meshTextures, boneSegment),
+      ...(glowMesh ? {glow: glowMesh} : {})},
+    ...(poseChoices ? {poseChoices} : {}), modelSource: source}};
   return {figure, hiddenChoices, stats: {vertices: positions.length / 3, triangles: indices.length / 3, bones: bones.length, parts: parts.length, props: props.map(p => p.name)}};
 }
 
@@ -236,14 +239,40 @@ export function withChoicesHidden(figure, object, hidden) {
 }
 
 /** A one-figure document for Editor.importFigure. */
-export function modelDocument(model) {
-  const {figure, stats, hiddenChoices} = modelToFigure(model);
+export function modelDocument(model, {glow = null} = {}) {
+  const {figure, stats, hiddenChoices} = modelToFigure(model, {glow});
   const object = withChoicesHidden(figure, createObject(figure, 1, 0, 0), hiddenChoices);
   return {document: {figure_types: [figure], keyframes: [createFrame([object])]}, stats};
 }
 
 /* How far a placed figure's root moves when its model's origin moves is the engine's (`replaceFigureDefinition`'s
  * `moveOrigin`, styk-edit topology.rs `origin_shift`): 3D Nowdz gives it the move in figure space (`toFigure`). */
+
+/** Glowing marks for the stage (docs/BLENDER-LITE.md, "Glowing marks"; drawn by the engine's styk-eval glow.rs): `glow`
+ * holds each texture's marks pictures by texture id ({src, core}, made at Done by glow-images.mjs), kept for the textures the
+ * mesh shows. They get one Glow control for the figure: a hidden bone whose length is the glow (its rest length off, twice
+ * it full), so it keys and tweens like any length, picked in the inspector's Choices from Off to Full. */
+export const GLOW_LEVELS = Object.freeze([['Off', 0], ['Low', .25], ['Medium', .5], ['High', .75], ['Full', 1]]);
+const GLOW_REACH = 30;
+function glowOf(glow, textureSlot, bones, boneSegment, groupNames, unique, idFor, push, place, segments) {
+  const marks = [];
+  for (const [id, pictures] of Object.entries(glow ?? {})) {
+    const slot = textureSlot.get(Number(id));
+    if (!(slot >= 0) || !(pictures?.src || pictures?.core)) continue;
+    marks.push({texture: slot, ...(pictures.src ? {src: pictures.src} : {}), ...(pictures.core ? {core: pictures.core} : {})});
+  }
+  const attached = bones.length ? boneSegment.get(bones[0].id) : null;
+  if (!marks.length || !attached) return {glowMesh: null, poseChoices: null};
+  marks.sort((a, b) => a.texture - b.texture);
+  const name = 'Glow control', origin = place(bones[0].head), tip = [origin[0], origin[1] - GLOW_REACH, origin[2]];
+  const turn = push(0, 0, 0, `${name} turn`), tilt = push(0, 0, 0, `${name} tilt`);
+  const control = segment(idFor(name), attached.segment_id, GLOW_REACH, -Math.PI / 2, name, {aux_code: 0, flags: 0, is_static: false,
+    _stykRig: {spatial: {parent: attached.segment_id, origin, tip, turn: turn.segment_id, pitch: tilt.segment_id}}, _stykGlow: true});
+  segments.push(control);
+  const group = unique('Glow', groupNames);
+  const choices = GLOW_LEVELS.map(([label, amount], i) => ({id: i + 1, label, angles: [], lengths: [[control.segment_id, GLOW_REACH * (1 + amount)]]}));
+  return {glowMesh: {control: control.segment_id, marks}, poseChoices: [{name: group, choices}]};
+}
 
 /** The model's 2D face for the stage mesh: drawing on its texture's slot (only when that texture is shown). */
 function faceOf(model, slots, textures, boneSegment = new Map()) {

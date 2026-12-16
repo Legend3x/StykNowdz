@@ -1,0 +1,118 @@
+//! Glowing marks (StykNowdz, docs/BLENDER-LITE.md "Glowing marks"): a 3D Nowdz figure's marks, picked by colour on its
+//! textures, light up as one per figure: the anime power-up cue. The mesh's `glow` names a control bone and, for each
+//! texture with marks, two pictures the texture's shape: the marks in the glow colour with a soft fringe, and their
+//! white-hot core. The control bone's stretch is the glow (its rest length is off, twice it full), so it keys and tweens
+//! with the pose like any length. Drawn over the faces that show the texture, at their depth and never shaded
+//! (drawlist, as a 2D face's decals): the colour by the glow, the core from past half of it.
+
+use styk_doc::Value;
+
+use crate::spatial::NO_IMAGE;
+
+/// At most this many textures with marks (the mesh's textures: `MESH_TEXTURES`).
+pub const GLOW_MARKS: usize = crate::spatial::MESH_TEXTURES;
+
+/// A mesh's glow, compiled: the control bone's index among the figure's joints, and per texture slot its two pictures as
+/// document images.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct GlowPlan {
+    pub control: usize,
+    pub marks: Vec<GlowMarks>,
+}
+
+/// One texture's marks: the slot that shows it, the marks in their glow colour and their white-hot core.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GlowMarks {
+    pub slot: usize,
+    pub color: u32,
+    pub core: u32,
+}
+
+impl GlowPlan {
+    /// `glow: {control, marks: [{texture, src, core}]}`, its pictures turned into document images by `image` (a record and
+    /// the key path of its data URL); `index_of` finds the control bone by its id. `None` when nothing in it can draw.
+    pub fn compile(glow: &Value, image: &mut dyn FnMut(&Value, &[&str]) -> Option<u32>, index_of: &dyn Fn(u32) -> Option<u32>) -> Option<GlowPlan> {
+        let control = index_of(glow.get("control")?.as_f64()? as u32)? as usize;
+        let marks: Vec<GlowMarks> = glow.get("marks")?.as_arr()?.iter().take(GLOW_MARKS).filter_map(|m| {
+            let slot = m.get("texture")?.as_f64()?;
+            (slot >= 0.0 && slot < GLOW_MARKS as f64).then_some(())?;
+            Some(GlowMarks { slot: slot as usize, color: image(m, &["src"]).unwrap_or(NO_IMAGE), core: image(m, &["core"]).unwrap_or(NO_IMAGE) })
+        }).filter(|m| m.color != NO_IMAGE || m.core != NO_IMAGE).collect();
+        (!marks.is_empty()).then_some(GlowPlan { control, marks })
+    }
+}
+
+/// How much a figure glows (0 to 1) from its control bone's stretch: rest length is off, twice it full.
+pub fn strength(stretch: f64) -> f64 {
+    if stretch.is_finite() { (stretch - 1.0).clamp(0.0, 1.0) } else { 0.0 }
+}
+
+/// How much the white-hot core shows at a glow: nothing up to half, all of it at full (smoothly).
+pub fn core(strength: f64) -> f64 {
+    let t = ((strength - 0.5) / 0.5).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// A posed mesh's glow: per texture picture (document image), the colour and core pictures and the opacity each draws at.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GlowDraw {
+    pub marks: Vec<GlowLayer>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GlowLayer {
+    /// The texture's document image: the faces that show it glow.
+    pub image: u32,
+    pub color: u32,
+    pub core: u32,
+    pub color_opacity: f32,
+    pub core_opacity: f32,
+}
+
+/// The glow of a pose at `strength`, its textures' document images by slot; `None` when nothing glows.
+pub fn draw(plan: &GlowPlan, texture_images: &[u32], strength: f64) -> Option<GlowDraw> {
+    if strength <= 0.0 {
+        return None;
+    }
+    let core_opacity = core(strength) as f32;
+    let marks: Vec<GlowLayer> = plan.marks.iter().filter_map(|m| {
+        let image = texture_images.get(m.slot).copied().filter(|&i| i != NO_IMAGE)?;
+        Some(GlowLayer { image, color: m.color, core: m.core, color_opacity: strength as f32, core_opacity })
+    }).collect();
+    (!marks.is_empty()).then_some(GlowDraw { marks })
+}
+
+/// A whole texture's box as a 2D face decal maps it (`face::Decal::box_of`): texture coordinates (v up) to the
+/// picture's (top to bottom).
+pub const WHOLE_TEXTURE: [f64; 6] = [1.0, 0.0, 0.0, 0.0, -1.0, 1.0];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_glow_is_the_control_bones_stretch_past_its_rest_length() {
+        assert_eq!(strength(1.0), 0.0, "rest length: off");
+        assert_eq!(strength(0.4), 0.0);
+        assert_eq!(strength(1.5), 0.5);
+        assert_eq!(strength(2.0), 1.0, "twice: full");
+        assert_eq!(strength(3.0), 1.0);
+        assert_eq!(strength(f64::NAN), 0.0);
+        assert_eq!((core(0.5), core(1.0)), (0.0, 1.0), "the core shows past half");
+        assert!(core(0.75) > 0.4 && core(0.75) < 0.6);
+    }
+
+    #[test]
+    fn a_plan_keeps_marks_with_a_picture_and_draws_those_whose_texture_is_shown() {
+        let glow = styk_doc::json::parse(br#"{"control":7,"marks":[{"texture":0,"src":"a","core":"b"},{"texture":1,"src":"x"},{"texture":40,"src":"c"},{"texture":2}]}"#).unwrap();
+        let mut next: u32 = 10;
+        let mut image = |v: &Value, keys: &[&str]| v.get(keys[0]).and_then(Value::as_str).map(|_| { next += 1; next });
+        let plan = GlowPlan::compile(&glow, &mut image, &|id| (id == 7).then_some(3)).unwrap();
+        assert_eq!(plan, GlowPlan { control: 3, marks: vec![GlowMarks { slot: 0, color: 11, core: 12 }, GlowMarks { slot: 1, color: 13, core: NO_IMAGE }] });
+        assert!(GlowPlan::compile(&glow, &mut |_, _| None, &|_| Some(0)).is_none(), "no pictures: nothing to draw");
+        assert!(GlowPlan::compile(&glow, &mut image, &|_| None).is_none(), "no control bone");
+        assert_eq!(draw(&plan, &[100, 101], 0.0), None, "off");
+        let full = draw(&plan, &[100, NO_IMAGE], 1.0).unwrap();
+        assert_eq!(full.marks, vec![GlowLayer { image: 100, color: 11, core: 12, color_opacity: 1.0, core_opacity: 1.0 }], "a slot with no picture doesn't glow");
+    }
+}

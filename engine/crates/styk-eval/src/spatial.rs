@@ -292,6 +292,8 @@ pub struct MeshGeometry {
     pub shadow: Option<(u16, f32)>,
     /// A 2D face (StykNowdz): the document image it is painted on and its drawings for this pose.
     pub face: Option<Arc<crate::face::FaceDraw>>,
+    /// Glowing marks (StykNowdz): what glows on this pose and how much, drawn over the faces that show each texture.
+    pub glow: Option<Arc<crate::glow::GlowDraw>>,
     pub w: Vec<f32>,
 }
 
@@ -472,6 +474,7 @@ impl Faces {
             shadow: None,
             overlays: Vec::new(),
             face: None,
+            glow: None,
             bounds: visible.then_some(self.bounds),
             z_min: self.range[0],
             z_max: self.range[1],
@@ -572,6 +575,9 @@ pub struct MeshPlan {
     /// A 2D face painted on one of the mesh's textures (StykNowdz `face`; [`crate::face`]), set where the document is
     /// loaded with its drawings as document images.
     pub face: Option<Arc<crate::face::FacePlan>>,
+    /// Glowing marks (StykNowdz `glow`; [`crate::glow`]), set where the document is loaded with their pictures as
+    /// document images.
+    pub glow: Option<Arc<crate::glow::GlowPlan>>,
 }
 
 /// `toonPlan` (StykNowdz src/spatial-mesh.mjs): the light as a unit vector, the lit/shadow cut-off, the shadow
@@ -714,6 +720,7 @@ impl MeshPlan {
             toon: ToonPlan::compile(mesh, triangles),
             normals: if mesh.get("toon").is_some() { custom_normals(mesh, vertices) } else { None },
             face: None,
+            glow: None,
             uvs,
             texture_slots,
             texture_images: Vec::new(),
@@ -1215,6 +1222,11 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
         let aims = crate::face::aims(plan_face, frame);
         Some(Arc::new(crate::face::FaceDraw { image, decals: crate::face::decals(plan_face, face, &aims) }))
     });
+    // Glowing marks: as much as the control bone is stretched past its rest length.
+    geometry.glow = plan.glow.as_ref().and_then(|glow| {
+        let strength = crate::glow::strength(frame(glow.control).map_or(1.0, |f| f.stretch));
+        crate::glow::draw(glow, &plan.texture_images, strength).map(Arc::new)
+    });
     Some(geometry)
 }
 
@@ -1659,6 +1671,40 @@ mod tests {
         assert_eq!(m.images, vec![NO_IMAGE, 9, 7]);
         assert_eq!(&m.uvs[0..6], &[6.0, 7.0, 8.0, 9.0, 10.0, 11.0]);
         assert_eq!(&m.uvs[12..18], &[0.0, 1.0, 2.0, 3.0, 4.0, 5.0]);
+    }
+
+    #[test]
+    fn a_glow_control_stretched_past_its_rest_length_lights_the_marks_of_the_texture_shown() {
+        let plan = MeshPlan {
+            vertices: 3,
+            triangles: 1,
+            positions: vec![0.0, 0.0, 10.0, 10.0, 0.0, 10.0, 0.0, 10.0, 10.0],
+            slots: vec![0; 12],
+            weights: (0..12).map(|i| if i % 4 == 0 { 1.0 } else { 0.0 }).collect(),
+            counts: vec![1; 3],
+            bones: vec![0],
+            indices: vec![0, 1, 2],
+            materials: vec![0],
+            palette: vec![[200, 100, 50]],
+            basis: [0, 1, 2],
+            view_slot: vec![u32::MAX; 3],
+            uvs: vec![0.0, 0.0, 1.0, 0.0, 0.0, 1.0],
+            texture_slots: vec![0],
+            texture_images: vec![100],
+            glow: Some(Arc::new(crate::glow::GlowPlan { control: 1, marks: vec![crate::glow::GlowMarks { slot: 0, color: 11, core: 12 }] })),
+            ..Default::default()
+        };
+        let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
+        let glow = |stretch: f64| {
+            let (still, control) = (frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0), frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], stretch));
+            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing: None };
+            evaluate_mesh(&plan, &|i| Some(if i == 1 { control } else { still }), context).unwrap().glow
+        };
+        assert!(glow(1.0).is_none(), "at rest length nothing glows");
+        let lit = glow(1.75).expect("three quarters");
+        assert_eq!((lit.marks[0].image, lit.marks[0].color, lit.marks[0].core), (100, 11, 12));
+        assert!((lit.marks[0].color_opacity - 0.75).abs() < 1e-6);
+        assert!((lit.marks[0].core_opacity as f64 - crate::glow::core(0.75)).abs() < 1e-6);
     }
 
     #[test]

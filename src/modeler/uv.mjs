@@ -14,6 +14,7 @@
  * old face at that point, by mean value interpolation over the old face. A
  * face that lies in no old face (fill, bridge, the sides of an extrusion)
  * starts without UVs. */
+import {readTextureGlow} from './glow.mjs';
 // Local vector helpers: mesh.mjs imports this module, so it can't import them back.
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -161,7 +162,7 @@ export function readTextures(model) {
     if (textures.length >= TEXTURE_LIMIT || !t || !Number.isInteger(t.id) || t.id <= 0 || seen.has(t.id) || typeof t.src !== 'string' || !DATA_URL.test(t.src)) continue;
     const w = Math.round(Number(t.width)), h = Math.round(Number(t.height));
     if (!(w >= 1 && h >= 1 && w <= TEXTURE_MAX_SIDE && h <= TEXTURE_MAX_SIDE)) continue;
-    seen.add(t.id); textures.push({id: t.id, name: String(t.name ?? 'Texture').slice(0, 120) || 'Texture', src: t.src, width: w, height: h, ...(t.overlay === true ? {overlay: true} : {}), ...readTextureLayers(t)});
+    seen.add(t.id); textures.push({id: t.id, name: String(t.name ?? 'Texture').slice(0, 120) || 'Texture', src: t.src, width: w, height: h, ...(t.overlay === true ? {overlay: true} : {}), ...readTextureLayers(t), ...readTextureGlow(t)});
   }
   if (textures.length) model.textures = textures; else delete model.textures;
   for (const part of model.parts ?? []) for (const f of part.mesh?.faces ?? []) {

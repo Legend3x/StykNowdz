@@ -382,6 +382,11 @@
   /* A face from layers (face-layers-ui.mjs): a compact row per state, its name and the texture it shows. */
   .modeler-layer-panel { display: grid; gap: var(--space-1); min-inline-size: 240px; max-inline-size: 320px; max-block-size: 60vh; overflow-y: auto; padding: var(--space-1); }
   .modeler-layer-panel .modeler-hint { margin: 0; }
+  /* Glowing marks (glow-ui.mjs): the texture with its marks lit, beside the glow colour. */
+  .modeler-glow-row { display: flex; align-items: center; gap: var(--space-2); }
+  .modeler-glow-preview { inline-size: 160px; block-size: 160px; border-radius: var(--radius-sm); background: var(--surface-sunken); }
+  .modeler-glow-colour { display: grid; gap: var(--space-1); }
+  .modeler-glow-panel .modeler-color-input.modeler-glow-color { position: static; opacity: 1; pointer-events: auto; inline-size: 44px; block-size: 28px; padding: 0; }
   .modeler-layer-sub { margin: var(--space-1) 0 0; color: var(--text-2); font: var(--type-small); }
   .modeler-layer-row { display: grid; grid-template-columns: minmax(5em, 1fr) minmax(7em, 1.4fr) auto auto; align-items: center; gap: var(--space-1); }
   .modeler-layer-paint { padding-inline: var(--space-1-5); }

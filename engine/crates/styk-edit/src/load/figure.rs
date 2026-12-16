@@ -233,10 +233,10 @@ fn at(elements: Elements, index: usize) -> Option<Value> {
 
 /// `validateSpatialMesh(figure)` (src/spatial-mesh.mjs).
 pub(super) fn spatial_mesh(figure: &Value) -> Result<(), EditError> {
-    // The last seven are StykNowdz's (3D Nowdz models): shading, textures, a 2D face and the skinning method.
-    const KEYS: [&str; 19] = [
+    // The last eight are StykNowdz's (3D Nowdz models): shading, textures, a 2D face, the skinning method and glowing marks.
+    const KEYS: [&str; 20] = [
         "positions", "bones", "weights", "indices", "colors", "materials", "basis", "z", "views", "viewVertices", "viewPoints", "groups",
-        "toon", "normals", "textures", "uvs", "textureIndex", "face", "skinning",
+        "toon", "normals", "textures", "uvs", "textureIndex", "face", "skinning", "glow",
     ];
     let mesh = path(Some(figure), &["_styk", "spatialMesh"]);
     if missing(mesh) {
@@ -454,6 +454,30 @@ fn nowdz_mesh(mesh: V, count: usize, triangles: usize) -> Result<(), EditError> 
     let face = get(mesh, "face");
     if !missing(face) && !(is_record(face) && integer_in(get(face, "texture"), 0.0, len(textures) as f64 - 1.0)) {
         return fail("errors.spatialMesh.invalid3dMeshTextures");
+    }
+    // Glowing marks (StykNowdz, styk_eval::glow): a control joint and, per texture, the marks' pictures (either may be left out).
+    let glow = get(mesh, "glow");
+    if !missing(glow) {
+        let ids: Vec<f64> = items(get(Some(figure), "segments")).iter().filter_map(|s| num(get(Some(s), "segment_id"))).collect();
+        let picture = |m: Option<&Value>, key: &str| missing(get(m, key)) || text(get(m, key)).is_some_and(texture_url);
+        let marks = get(glow, "marks");
+        let ok = is_record(glow)
+            && entries(glow).iter().all(|(key, _)| ["control", "marks"].contains(&&**key))
+            && integer_in(get(glow, "control"), 1.0, 1e9)
+            && num(get(glow, "control")).is_some_and(|id| ids.contains(&id))
+            && is_array(marks)
+            && (1..=styk_eval::glow::GLOW_MARKS).contains(&len(marks))
+            && items(marks).iter().all(|m| {
+                let m = Some(m);
+                is_record(m)
+                    && entries(m).iter().all(|(key, _)| ["texture", "src", "core"].contains(&&**key))
+                    && integer_in(get(m, "texture"), 0.0, len(textures) as f64 - 1.0)
+                    && picture(m, "src")
+                    && picture(m, "core")
+            });
+        if !ok {
+            return fail("errors.spatialMesh.invalid3dMeshTextures");
+        }
     }
     Ok(())
 }

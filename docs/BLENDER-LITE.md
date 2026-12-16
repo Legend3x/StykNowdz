@@ -1553,6 +1553,36 @@ frame's pose in one undo step, and keys like any pose. Between eased keys a
 choice switches at the next key instead of growing or shrinking
 (geometry.mjs `evaluatedNativeFrame`; the tweener's Push likewise).
 
+### Glowing marks
+
+Marks painted on a model's textures, such as a character's power markings, can
+glow on the stage: the anime power-up cue (src/modeler/glow.mjs). **Texture ▾ ›
+Glowing marks…** in the UV editor shows the texture's main colours as swatches
+(near shades counted as one, none under 0.15% of the picture); pressing one
+makes that colour glow (up to eight a texture, kept as `texture.glow.picks`),
+and a small picture shows the texture dimmed with what glows lit. **Glow
+colour** is one for the model (`model.glow.color`); left alone it is the first
+colour picked made bright and vivid, dark purples leaning toward violet. Each
+change is one undo step; **Stop glowing** clears the texture's picks.
+
+A pixel glows by how near it is to a colour picked: all of it within 28 (RGB
+distance), fading out over 18 more, so smoothed edges glow too and black
+outlines stay out of dark purple marks. At Done (glow-images.mjs) each texture
+with picks gets two pictures its shape, at most 1024 pixels a side: the marks in
+the glow colour with a soft fringe a little past their edges, and their
+white-hot core. They are made then, from the texture as last painted, so a
+colour painted over no longer glows.
+
+On the stage (export-figure.mjs) the mesh's `glow` names a hidden **Glow
+control** bone (`_stykGlow`, no handle) and each texture slot's pictures. The
+bone's length is the glow: its rest length is off and twice it full, so it keys
+and tweens like any length. The inspector's **Choices** sets it, Off, Low,
+Medium, High or Full (`_styk.poseChoices`, group Glow), and between keys the
+glow fades. The engine (styk-eval glow.rs, docs/engine/spatial.md) lays the
+pictures over the faces that show each texture, at their depth and never shaded:
+the colour at the glow's strength, then the core, which shows from past half and
+is all there at Full. The rest of the figure is as it was.
+
 ### Attachments
 
 Props such as a sword and its sheath are modelled with the character, in a
