@@ -27,6 +27,7 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 - Layers you paint on a texture in the Draw tab are kept, so it opens with the same layers next time.
 - Colour for new parts in 3D Nowdz has a + to add any colour you like.
 - Make painted marks glow, like a power-up: in 3D Nowdz pick the marks' colours under Texture › Glowing marks, then turn Glow from Off to Full in the Choices section on the stage. The marks brighten and turn white-hot at full.
+- Capes, coat tails and hair can sway: set a bone's Sway in 3D Nowdz to Soft, Medium or Stiff, and on the stage it swings behind the character's moves and settles on its own.
 - Give characters props like a sword and sheath: model them in a folder named Attachments and add a bone named Handle where the hand holds each one. On the stage, pick In sheath, Left hand or Right hand for each prop in the Choices section.
 - Mark seams in 3D Nowdz so Unwrap cuts sleeves, legs and hair strands open into flat strips, and Follow Active Quads straightens them into neat grids. The UV editor can also align points in a row or column.
 - Report a bug from the Help menu or Settings: it opens a bug report on the StykNowdz GitHub page with your version, computer and recent error messages already filled in.

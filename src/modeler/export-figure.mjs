@@ -11,7 +11,7 @@ import {assertValidMesh} from './topology.mjs';
 import {outlineHull, partOutline, toonSettings} from './toon.mjs';
 import {toonLight, toonThreshold, inkColor} from '../toon-shading.mjs';
 import {evaluateModel, readModel} from './model.mjs';
-import {boneOrder, partWeights, addBone, headBone, skinningMethod} from './armature.mjs';
+import {boneOrder, partWeights, addBone, headBone, skinningMethod, swayOf} from './armature.mjs';
 import {originOf, swapSets, swapChoiceOf} from './layers.mjs';
 import {MESH_LIMITS} from '../spatial-mesh.mjs';
 import {readFace} from '../face-rig.mjs';
@@ -90,7 +90,9 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
     const flat = Math.hypot(d[0], d[1]), s = segment(idFor(bone.name), parentBone, full, flat > 1e-6 ? Math.atan2(d[1], d[0]) : Math.PI / 2, bone.name,
       {aux_code: 0, flags: 0, is_static: false, _stykRig: {spatial: {parent, origin, tip, turn: turn.segment_id, pitch: tilt.segment_id}},
         // Face bones are face controls on the stage: hidden until the head's face badge opens them.
-        ...(bone.face ? {_stykControl: {level: 'face'}} : {})});
+        ...(bone.face ? {_stykControl: {level: 'face'}} : {}),
+        // Sway: the engine swings the joint behind what carries it (engine/crates/styk-eval/src/sway.rs).
+        ...(swayOf(bone) && !bone.face ? {_stykSway: swayOf(bone)} : {})});
     segments.push(s); boneSegment.set(bone.id, s);
   }
   // Swap sets: each choice hangs from the set's bone (the head unless another was

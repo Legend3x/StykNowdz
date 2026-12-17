@@ -111,6 +111,8 @@ pub struct Segment {
     /// `_stykPoseChoice` of a 3D Nowdz model ([`crate::spatial::swaps_snap`]): one choice of a swap set (StykNowdz). Its
     /// length is shown or hidden, never part-way: between keys it holds the earlier key's.
     pub pose_choice: bool,
+    /// `_stykSway` (StykNowdz): the bone sways on top of its pose ([`crate::sway`]).
+    pub sway: Option<crate::sway::Sway>,
 }
 
 #[derive(Clone, Debug)]

@@ -106,6 +106,8 @@ export function readModel(value, {repaired = []} = {}) {
     // How hard the bone pulls in automatic weights (armature.mjs pullOf); defaults are not stored.
     if (b.strength !== undefined) { if (Number.isFinite(b.strength) && b.strength !== 1) b.strength = Math.max(0, Math.min(2, b.strength)); else delete b.strength; }
     if (b.range !== undefined) { if (Number.isFinite(b.range) && b.range > 0) b.range = Math.min(100, b.range); else delete b.range; }
+    // Sway on the stage (armature.mjs swayOf): soft, medium or stiff; off is not stored.
+    if (!['soft', 'medium', 'stiff'].includes(b.sway)) delete b.sway;
   }
   // Vertex groups: one per bone (same id), any without a bone, locks; and the weight paint options.
   syncGroups(model);

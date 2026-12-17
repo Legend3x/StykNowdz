@@ -1553,6 +1553,24 @@ frame's pose in one undo step, and keys like any pose. Between eased keys a
 choice switches at the next key instead of growing or shrinking
 (geometry.mjs `evaluatedNativeFrame`; the tweener's Push likewise).
 
+### Sway
+
+A bone can sway on the stage, like Blender's spring-bone add-ons: a cape, a
+coat's tails, hair or a ponytail lags behind whatever carries it, swings past
+when that stops and settles. The bone's **Sway** in Bones is Off, Soft, Medium
+or Stiff (`bone.sway`, armature.mjs `swayOf`; off is not stored; Symmetrize
+copies it to the other side). Soft swings about once a second and takes a few
+swings to settle, Stiff quickly and once; face bones have none.
+
+On the stage (export-figure.mjs) the bone's joint carries `_stykSway`, and the
+engine (styk-eval sway.rs, docs/engine/evaluation.md) adds the swing to the pose
+as keyed, never storing it: pose the bone as usual, and dragging it moves it as
+far as the pointer goes. The swing answers the bone's parents bending and
+turning and the character moving across the stage (running makes a cape trail),
+and swings what hangs below the bone with it; a swaying bone below another adds
+its own swing to that one's. A cape of several bones, each set to sway, ripples
+down its length. The swing starts at rest on the first frame of the animation.
+
 ### Glowing marks
 
 Marks painted on a model's textures, such as a character's power markings, can

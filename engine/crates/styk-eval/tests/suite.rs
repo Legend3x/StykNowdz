@@ -51,6 +51,7 @@ mod records_origin;
 mod rig_validation;
 mod shape_geometry;
 mod spatial;
+mod sway;
 mod text;
 mod vfx;
 mod vfx_layers;

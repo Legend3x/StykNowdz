@@ -112,7 +112,17 @@ pub struct Prepared {
     channels: Option<crate::channels::Compiled>,
     /// Retained crop baseline prepared once; source arithmetic has one typed owner.
     pub(crate) source: Option<Arc<Prepared>>,
+    /// The figures with swaying bones, by id ([`crate::sway`]): their frames are posed with the sway of the ticks before.
+    sway: HashMap<u32, Arc<crate::sway::Plan>>,
+    /// What each tick's swaying figures were keyed to (uid, root, angles), made on first use and shared by the frames
+    /// after it. A cache the page's thread and the workers both fill, taken with one attempt like the patches above.
+    sway_history: std::sync::Mutex<HashMap<u32, SwayTick>>,
 }
+
+/// One tick of [`Prepared::sway_history`].
+type SwayTick = Arc<[(u32, [f64; 2], Arc<[f64]>)]>;
+/// The most ticks [`Prepared::sway_history`] holds before it starts again.
+const SWAY_TICKS: usize = 512;
 
 /// `shortest(a)`: the angle in (-π, π], with V8's rounding (tweened angles are stored
 /// when a gesture commits, D16).
@@ -818,7 +828,9 @@ impl Prepared {
         let follow = crate::follow::Follow::new(&doc);
         let source = doc.movieclip_source.as_ref().map(|source| Arc::new(Prepared::new(source.document.clone())));
         let has_vfx = has_vfx || source.as_ref().is_some_and(|source| source.has_vfx);
-        let mut prepared = Prepared { doc, native, rows, total_ticks, has_vfx, tracks, imported, patches, patch_index, patch_seqs: Default::default(), presence: HashMap::new(), follow, channels, source };
+        let sway = doc.figures.iter().filter_map(|figure| crate::sway::plan(figure, doc.fps).map(|plan| (figure.id, Arc::new(plan)))).collect();
+        let mut prepared = Prepared { doc, native, rows, total_ticks, has_vfx, tracks, imported, patches, patch_index, patch_seqs: Default::default(), presence: HashMap::new(), follow, channels, source,
+            sway, sway_history: Default::default() };
         prepared.presence = prepared.presence_index();
         prepared
     }
@@ -1036,6 +1048,56 @@ impl Prepared {
         frame.origins = origins;
     }
 
+    /// Poses each figure with swaying bones as keyed plus the sway the ticks before give it ([`crate::sway`]); false when
+    /// cancelled.
+    fn apply_sway(&self, frame: &mut Frame, tick: f64, cancelled: &(dyn Fn() -> bool + Sync)) -> bool {
+        let swaying: Vec<(usize, Arc<crate::sway::Plan>)> = frame.objects.iter().enumerate().filter_map(|(i, o)| self.sway.get(&o.figure).map(|plan| (i, plan.clone()))).collect();
+        let now = tick.floor();
+        if swaying.is_empty() || !(now >= 1.0) {
+            return true;
+        }
+        let now = now as u32;
+        let window = swaying.iter().map(|(_, plan)| plan.window).max().unwrap_or(0) as u32;
+        let first = now.saturating_sub(window);
+        let mut ticks = Vec::with_capacity((now - first) as usize);
+        for before in first..now {
+            let Some(keyed) = self.sway_tick(before, cancelled) else { return false };
+            ticks.push(keyed);
+        }
+        for (slot, plan) in swaying {
+            let object = &frame.objects[slot];
+            let uid = object.uid;
+            let history: Vec<crate::sway::Sample> = ticks.iter().filter_map(|keyed| keyed.iter().find(|(u, _, _)| *u == uid)).map(|(_, root, angles)| crate::sway::Sample { root: *root, angles: angles.clone() }).collect();
+            let from_start = first == 0 && history.len() == ticks.len();
+            let offsets = crate::sway::offsets(&plan, &history, object.scale, from_start);
+            if offsets.iter().all(|&o| o == 0.0) {
+                continue;
+            }
+            let object = Arc::make_mut(&mut frame.objects[slot]);
+            let mut angles = object.angles.to_vec();
+            crate::sway::apply(&plan, &offsets, &mut angles);
+            object.angles = angles.into();
+        }
+        true
+    }
+
+    /// What the swaying figures were keyed to on `tick`, from the cache or evaluated; `None` when cancelled.
+    fn sway_tick(&self, tick: u32, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<SwayTick> {
+        if let Some(held) = styk_doc::lock::once(&self.sway_history).and_then(|history| history.get(&tick).cloned()) {
+            return Some(held);
+        }
+        let raw = self.evaluate_raw_checked(tick as f64, false, cancelled);
+        if cancelled() { return None; }
+        let keyed: SwayTick = raw.objects.iter().filter(|o| self.sway.contains_key(&o.figure)).map(|o| (o.uid, o.root, o.angles.clone())).collect();
+        if let Some(mut history) = styk_doc::lock::once(&self.sway_history) {
+            if history.len() >= SWAY_TICKS {
+                history.clear();
+            }
+            history.insert(tick, keyed.clone());
+        }
+        Some(keyed)
+    }
+
     /// The editor's frame at an integer (or fractional) tick.
     pub fn evaluate(&self, tick: f64) -> Frame {
         self.evaluate_with(tick, false)
@@ -1068,6 +1130,8 @@ impl Prepared {
     }
     fn finish_frame_checked(&self, mut frame: Frame, tick: f64, fractional: bool, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Frame> {
         if cancelled() { return None; }
+        // Swaying bones (StykNowdz) on the timeline's own ticks; a movieclip's frames sway with the instance that shows them.
+        if !fractional && !self.sway.is_empty() && !self.apply_sway(&mut frame, tick, cancelled) { return None; }
         self.apply_movieclips_checked(&mut frame, tick, cancelled);
         if cancelled() { return None; }
         apply_layer_order(&self.doc, &mut frame);

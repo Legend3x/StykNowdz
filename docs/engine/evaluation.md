@@ -41,10 +41,18 @@ the JavaScript keeps only what a document stores (the validation of its records,
    (`Prepared::source_at`, as the editor's `sampleLayerSheet` keeps `sourceAt(time)`):
    the scene, the camera and every imported layer read that frame (a document opened
    from a Pivot file tweened every figure three times a frame before).
-3. Movieclip instances choose their local time, layers order the draw order (`applyLayerOrder`).
-4. The scene camera ([below](#the-scene-camera)): where it travels moves parallax
+3. Swaying bones (StykNowdz, `sway.rs`): a figure whose joints are marked `_stykSway` is posed as keyed
+   plus the sway the ticks before give it. A frame is evaluated by itself, so each one works the sway out
+   again from a damped spring run over the ticks just before it (up to four of the spring's time constants,
+   at most 96), starting at rest; those ticks' keyed poses are cached on the `Prepared` (at most 512 ticks).
+   The tick shown adds nothing of its own, so an edit there moves the joint all the way. A bend answers its
+   stored angle (which holds its parents'), turn and tilt their controls and their ancestors'; the figure's
+   move across the stage holds a bend back as air would, and a swaying joint carries everything below it.
+   Fractional ticks (movieclip sources) do not sway.
+4. Movieclip instances choose their local time, layers order the draw order (`applyLayerOrder`).
+5. The scene camera ([below](#the-scene-camera)): where it travels moves parallax
    layers, then camera-motion impulses shake the shot.
-5. Effects resolve per object and for the scene.
+6. Effects resolve per object and for the scene.
 
 ## Property channels
 

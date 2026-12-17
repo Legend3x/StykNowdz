@@ -53,6 +53,15 @@ export function boneOrder(model) {
   return out;
 }
 
+/** Sway (spring bones, docs/BLENDER-LITE.md "Sway"): how loosely a bone swings behind what carries it on the
+ * stage, like a cape, a coat's tails or hair. Off is not stored. */
+export const SWAYS = ['soft', 'medium', 'stiff'];
+export const swayOf = bone => SWAYS.includes(bone?.sway) ? bone.sway : null;
+export function setSway(bone, sway) {
+  if (SWAYS.includes(sway)) bone.sway = sway; else delete bone.sway;
+  return bone;
+}
+
 /** Remove bones; children move up to the removed bone's parent. */
 export function deleteBones(model, ids) {
   const byId = new Map(model.bones.map(b => [b.id, b]));
@@ -70,10 +79,10 @@ export function symmetrizeBones(model) {
     const name = otherSide(bone.name), parent = byId.get(bone.parent), parentName = parent ? (sideOf(parent.name) === 'L' ? otherSide(parent.name) : parent.name) : null;
     const mirror = p => [-p[0], p[1], p[2]], target = byName.get(name);
     const parentId = parentName ? byName.get(parentName)?.id ?? 0 : 0;
-    const face = bone.face ? faceOf(bone) : null, {strength, range} = pullOf(bone);
+    const face = bone.face ? faceOf(bone) : null, {strength, range} = pullOf(bone), sway = swayOf(bone);
     // A merged bone is locked in place: mirroring leaves it alone.
-    if (target) { if (isMerged(target)) continue; target.head = mirror(bone.head); target.tail = mirror(bone.tail); target.parent = parentId; setFace(target, face); setPull(target, {strength, range}); }
-    else { const created = addBone(model, {name, head: mirror(bone.head), tail: mirror(bone.tail), parent: parentId, face, strength, range}); if (isLoose(bone)) created.state = 'loose'; byName.set(name, created); byId.set(created.id, created); }
+    if (target) { if (isMerged(target)) continue; target.head = mirror(bone.head); target.tail = mirror(bone.tail); target.parent = parentId; setFace(target, face); setPull(target, {strength, range}); setSway(target, sway); }
+    else { const created = addBone(model, {name, head: mirror(bone.head), tail: mirror(bone.tail), parent: parentId, face, strength, range}); if (isLoose(bone)) created.state = 'loose'; setSway(created, sway); byName.set(name, created); byId.set(created.id, created); }
   }
 }
 
