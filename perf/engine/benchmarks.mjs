@@ -391,6 +391,8 @@ export const pivot = {
     written: {...mb('Written after an edit (the codec\'s request)'), digits: 2}, kept: ms('Export as opened (its keyframes kept), whole', {digits: 1}),
     'kept.perFrame': ms('Per kept frame'), 'kept.written': {...mb('Written as opened'), digits: 2}},
   headline: ['ms', 'perFrame', 'frames', 'written', 'kept', 'kept.perFrame'],
+  // Pivot has no 3D figures: a document with 3D Nowdz models is refused, as the app refuses it.
+  applies: spec => !spec.models,
   // A copy of its own (released by the runner with the workload), checked once to keep its keyframes as opened and to bake every tick after an edit.
   setup(context) {
     const {spec, measured} = context, ticks = Math.min(measured.frames, Math.max(2, Math.floor(EXPORT_SEGMENT_FRAMES / measured.segmentsPerFrame)));

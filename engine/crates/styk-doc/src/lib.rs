@@ -27,6 +27,7 @@ pub mod lock;
 mod number;
 pub mod paint;
 pub mod payload;
+pub mod share;
 mod value;
 
 pub use number::format_number;

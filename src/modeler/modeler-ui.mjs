@@ -130,7 +130,15 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     const v = JSON.parse(text); for (const [o, k] of imageSlots(v.model)) o[k] = imagePool.get(o[k]) ?? o[k];
     // A texture the history can't give a picture keeps the one it has now rather than lose it.
     for (const tex of v.model.textures ?? []) if (!isPicture(tex.src)) { const now = model.textures?.find(x => x.id === tex.id)?.src; if (isPicture(now)) tex.src = now; }
-    model = v.model; S.parts = new Set(v.parts); S.active = v.active; S.verts = new Set(v.verts); S.bones = new Set(v.bones); S.mode = v.mode; S.cache.clear(); syncRefs(); refresh();
+    // The parts the step put back as they are now keep their evaluated shapes and outlines (an evaluated part depends on
+    // the part alone): an undo rebuilds what it changed, not the whole model. Everything else derived is rebuilt.
+    const now = new Map(model.parts.map(p => [p.id, JSON.stringify(p)])), same = new Set(v.model.parts.filter(p => now.get(p.id) === JSON.stringify(p)).map(p => p.id));
+    model = v.model; S.parts = new Set(v.parts); S.active = v.active; S.verts = new Set(v.verts); S.bones = new Set(v.bones); S.mode = v.mode;
+    for (const key of [...S.cache.keys()]) {
+      const id = typeof key === 'number' ? key : typeof key === 'string' && key.startsWith('hull:') ? Number(key.slice(5)) : NaN;
+      if (!same.has(id)) S.cache.delete(key);
+    }
+    syncRefs(); refresh();
   };
   /** Run a change as one undo step. A change that would break a mesh is
    * refused: the model goes back to how it was, the full topology report is

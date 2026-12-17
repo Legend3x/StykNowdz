@@ -2270,6 +2270,9 @@ impl Editor {
         if !definition.truthy() || !definition.get("segments").is_some_and(Value::is_array) || new_segments.is_empty() {
             return Err(invalid("errors.editor.aFigureNeedsAtLeastOneSegment"));
         }
+        // What the new definition holds of the old one (a 3D Nowdz model's textures and mesh numbers, sent again by every
+        // Done) is shared with it, so the history keeps each once.
+        let definition = styk_doc::share::share_unchanged(&definition, &figures[index]);
         let label = match options.and_then(|o| o.get("label")) {
             None => "Edit figure definition".to_string(),
             Some(Value::Str(text)) => text.to_string(),
