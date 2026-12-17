@@ -471,19 +471,25 @@ fn depth_surfaces_encode_as_depth_runs() {
     assert!(runs >= 100, "only {runs} depth runs");
 }
 
-/// Sway (StykNowdz, `sway.rs`) on a 3D bone: the lower arm of the skinned mesh swings behind the upper arm as it lifts,
-/// its skin goes with it, and every other joint is posed as keyed.
+/// Sway (StykNowdz, `sway.rs`) on a 3D bone: the lower arm of the skinned mesh swings behind the upper arm as it lifts and
+/// turns (its bend, turn and tilt), its skin goes with it, and every other joint is posed as keyed.
 #[test]
 fn a_swaying_bone_swings_its_skin_and_leaves_the_other_joints_as_keyed() {
     let keyed = styk_eval::prepare(open("mesh-skinned"));
-    let lower = keyed.doc.figures[0].segments.iter().position(|s| s.name.as_deref() == Some("Lower")).expect("a Lower bone");
+    let named = |name: &str| keyed.doc.figures[0].segments.iter().position(|s| s.name.as_deref() == Some(name)).unwrap_or_else(|| panic!("no {name}"));
+    let lower = named("Lower");
+    let own = [lower, named("Lower turn"), named("Lower tilt")];
     let swaying = styk_eval::prepare(with_figures(open("mesh-skinned"), &|figure| figure.segments[lower].sway = Some(styk_eval::sway::Sway::Soft)));
     let (mut swung, mut moved) = (0.0f64, false);
     for tick in 0..14 {
         let (a, b) = (keyed.evaluate(tick as f64), swaying.evaluate(tick as f64));
         let (a, b) = (&a.objects[0].angles, &b.objects[0].angles);
-        for i in (0..a.len()).filter(|&i| i != lower) {
-            assert_eq!(a[i], b[i], "joint {i} at tick {tick} is posed as keyed");
+        for i in 0..a.len() {
+            if own.contains(&i) {
+                assert!((a[i] - b[i]).abs() <= styk_eval::sway::MOST_SWAY, "joint {i} at tick {tick} sways at most so far");
+            } else {
+                assert_eq!(a[i], b[i], "joint {i} at tick {tick} is posed as keyed");
+            }
         }
         swung = swung.max((a[lower] - b[lower]).abs());
         let (skin, swayed) = (build(&keyed.doc, &keyed.evaluate(tick as f64)), build(&swaying.doc, &swaying.evaluate(tick as f64)));
