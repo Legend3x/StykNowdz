@@ -1570,6 +1570,8 @@ turning and the character moving across the stage (running makes a cape trail),
 and swings what hangs below the bone with it; a swaying bone below another adds
 its own swing to that one's. A cape of several bones, each set to sway, ripples
 down its length. The swing starts at rest on the first frame of the animation.
+The stage, playback and exports show the swing; while you pose, a bone's handle
+stays on its pose as keyed, so new keys never take the swing in.
 
 ### Glowing marks
 

@@ -49,7 +49,7 @@ test('on the stage a swaying bone’s joint is marked for the engine; the rest a
   assert.ok(!figure.segments.some(s => /^Cape (turn|tilt)$/.test(s.name) && s._stykSway));
 });
 
-test('the engine swings a swaying cape behind a character who runs, and leaves her pose as keyed', {skip: !engineBuilt}, async () => {
+test('while posing, a swaying cape’s joint is where it is keyed: keys never take in the swing', {skip: !engineBuilt}, async () => {
   const {ownedEditorFor} = await import('./support/owned-editor.mjs');
   const angleOf = (editor, tick, index) => { editor.seek(tick, {allowBeyondEnd: true}); return editor.evaluatedFrame.objects[0].angles[index]; };
   const stage = sway => {
@@ -61,13 +61,10 @@ test('the engine swings a swaying cape behind a character who runs, and leaves h
     report.keyframes = [at(100), at(100), {...at(340), duration_raw: 40}];
     return {editor: ownedEditorFor({demo: false}, report), cape: document.figure_types[0].segments.findIndex(s => s.name === 'Cape')};
   };
+  // The engine draws the swing on the stage, in playback and in exports (styk-eval tests/sway.rs and tests/spatial.rs); the
+  // pose the handles show and new keys are made from is the pose as keyed.
   const swaying = stage('soft'), still = stage(null);
   assert.ok(swaying.cape > 0);
-  const keyed = [], swung = [];
-  for (let t = 0; t < 40; t++) { keyed.push(angleOf(still.editor, t, still.cape)); swung.push(angleOf(swaying.editor, t, swaying.cape)); }
-  for (let t = 0; t < 7; t++) assert.ok(Math.abs(swung[t] - keyed[t]) < 1e-9, `standing still nothing sways (tick ${t})`);
-  const most = Math.max(...swung.map((a, t) => Math.abs(a - keyed[t])));
-  assert.ok(most > .02, `running makes the cape trail: ${most}`);
-  const chest = swaying.editor.evaluatedFrame.objects[0].angles.findIndex((_, i) => i !== swaying.cape);
-  assert.equal(angleOf(swaying.editor, 10, chest), angleOf(still.editor, 10, chest), 'the bones that do not sway are posed as keyed');
+  for (const t of [0, 8, 14, 30]) assert.equal(angleOf(swaying.editor, t, swaying.cape), angleOf(still.editor, t, still.cape), `tick ${t}`);
+  assert.equal(swaying.editor.serialize().figure_types[0].segments[swaying.cape]._stykSway, 'soft', 'the mark survives in the document');
 });

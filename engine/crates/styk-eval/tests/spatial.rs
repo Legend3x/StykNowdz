@@ -470,3 +470,28 @@ fn depth_surfaces_encode_as_depth_runs() {
     }
     assert!(runs >= 100, "only {runs} depth runs");
 }
+
+/// Sway (StykNowdz, `sway.rs`) on a 3D bone: the lower arm of the skinned mesh swings behind the upper arm as it lifts,
+/// its skin goes with it, and every other joint is posed as keyed.
+#[test]
+fn a_swaying_bone_swings_its_skin_and_leaves_the_other_joints_as_keyed() {
+    let keyed = styk_eval::prepare(open("mesh-skinned"));
+    let lower = keyed.doc.figures[0].segments.iter().position(|s| s.name.as_deref() == Some("Lower")).expect("a Lower bone");
+    let swaying = styk_eval::prepare(with_figures(open("mesh-skinned"), &|figure| figure.segments[lower].sway = Some(styk_eval::sway::Sway::Soft)));
+    let (mut swung, mut moved) = (0.0f64, false);
+    for tick in 0..14 {
+        let (a, b) = (keyed.evaluate(tick as f64), swaying.evaluate(tick as f64));
+        let (a, b) = (&a.objects[0].angles, &b.objects[0].angles);
+        for i in (0..a.len()).filter(|&i| i != lower) {
+            assert_eq!(a[i], b[i], "joint {i} at tick {tick} is posed as keyed");
+        }
+        swung = swung.max((a[lower] - b[lower]).abs());
+        let (skin, swayed) = (build(&keyed.doc, &keyed.evaluate(tick as f64)), build(&swaying.doc, &swaying.evaluate(tick as f64)));
+        assert_eq!(skin.items.len(), swayed.items.len());
+        assert!(swayed.points.iter().all(|p| p[0].is_finite() && p[1].is_finite()), "tick {tick}");
+        moved |= skin.points != swayed.points;
+    }
+    assert_eq!(keyed.evaluate(0.0).objects[0].angles, swaying.evaluate(0.0).objects[0].angles, "nothing sways on the first frame");
+    assert!(swung > 0.01, "the lower arm lags behind the upper arm: {swung}");
+    assert!(moved, "and its skin goes with it");
+}
