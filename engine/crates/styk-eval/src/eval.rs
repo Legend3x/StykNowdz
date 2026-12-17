@@ -1069,7 +1069,7 @@ impl Prepared {
             let uid = object.uid;
             let history: Vec<crate::sway::Sample> = ticks.iter().filter_map(|keyed| keyed.iter().find(|(u, _, _)| *u == uid)).map(|(_, root, angles)| crate::sway::Sample { root: *root, angles: angles.clone() }).collect();
             let from_start = first == 0 && history.len() == ticks.len();
-            let offsets = crate::sway::offsets(&plan, &history, object.scale, from_start);
+            let offsets = crate::sway::offsets(&plan, &history, object.scale, object.image_text_flags, from_start);
             if offsets.iter().all(|&o| o == 0.0) {
                 continue;
             }

@@ -56,6 +56,8 @@ pub const MOST_SWAY: f64 = 1.2;
 /// How far the figure's move pushes a bend back: radians a pixel a tick, and the most it can.
 const DRAG: f64 = 0.03;
 const MOST_DRAG: f64 = 0.6;
+/// How much of a fall's lift a rise presses a hanging bone the other way.
+const RISE: f64 = 0.35;
 
 /// A spring for one tick: how hard it pulls back, how much of its swing it loses, and how many ticks it takes to settle.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -95,6 +97,11 @@ pub struct Channel {
     /// For a bend, the angles that swing with it: every joint below the bone.
     pub carries: Vec<usize>,
     pub spring: Spring,
+    /// The swaying bone's own angle (its bend's target), which says how it hangs on screen.
+    pub bone: usize,
+    /// For a tilt, which way a fall lifts the bone: toward the side it leans to in depth (-1 behind, +1 in front), and
+    /// behind when it hangs straight. Zero for a bend or a turn.
+    pub lean: f64,
 }
 
 /// A figure's swaying bones, parents before children, and the most ticks any of them looks back.
@@ -138,19 +145,31 @@ pub fn plan(figure: &Figure, fps: f64) -> Option<Plan> {
         let rides = |kind: Kind, channels: &[Channel]| -> Vec<usize> {
             channels.iter().enumerate().filter(|(_, c)| c.kind == kind && above.iter().any(|&a| owner(c, segments, &index) == Some(a))).map(|(k, _)| k).collect()
         };
-        let bend = Channel { kind: Kind::Bend, target: bone, inputs: vec![bone], rides: rides(Kind::Bend, &channels), carries, spring };
+        let bend = Channel { kind: Kind::Bend, target: bone, inputs: vec![bone], rides: rides(Kind::Bend, &channels), carries, spring, bone, lean: 0.0 };
         channels.push(bend);
         let (turn, pitch) = controls(bone);
         for (kind, control) in [(Kind::Turn, turn), (Kind::Pitch, pitch)] {
             let Some(control) = control else { continue };
             let pick = |c: (Option<usize>, Option<usize>)| if kind == Kind::Turn { c.0 } else { c.1 };
             let inputs: Vec<usize> = std::iter::once(control).chain(above.iter().filter_map(|&a| pick(controls(a)))).collect();
-            let channel = Channel { kind, target: control, inputs, rides: rides(kind, &channels), carries: Vec::new(), spring };
+            let lean = if kind == Kind::Pitch { lean(&segments[bone]) } else { 0.0 };
+            let channel = Channel { kind, target: control, inputs, rides: rides(kind, &channels), carries: Vec::new(), spring, bone, lean };
             channels.push(channel);
         }
     }
     let window = channels.iter().map(|c| c.spring.window).max().unwrap_or(0);
     Some(Plan { channels, window })
+}
+
+/// Which way a fall lifts a 3D bone in depth: the way it leans from its head to its tip, behind when it hangs straight.
+fn lean(segment: &crate::doc::Segment) -> f64 {
+    match segment.rig.as_ref().and_then(|r| r.spatial.as_ref()) {
+        Some(Spatial::Bone { origin, tip, .. }) => {
+            let (depth, length) = (tip[2] - origin[2], ((tip[0] - origin[0]).powi(2) + (tip[1] - origin[1]).powi(2) + (tip[2] - origin[2]).powi(2)).sqrt());
+            if depth > 0.05 * length { 1.0 } else { -1.0 }
+        }
+        _ => 0.0,
+    }
 }
 
 /// The bone a channel belongs to.
@@ -172,8 +191,9 @@ pub struct Sample {
 }
 
 /// The sway of each channel at the tick after `history` (the ticks just before it, oldest first), for a figure at `scale`.
-/// `from_start`: the history begins at the animation's first tick, before which everything was at rest.
-pub fn offsets(plan: &Plan, history: &[Sample], scale: f64, from_start: bool) -> Vec<f64> {
+/// `from_start`: the history begins at the animation's first tick, before which everything was at rest. `mirror`: the
+/// figure is flipped, which turns its tilts the other way on screen.
+pub fn offsets(plan: &Plan, history: &[Sample], scale: f64, mirror: bool, from_start: bool) -> Vec<f64> {
     let n = history.len();
     let mut series: Vec<Vec<f64>> = Vec::with_capacity(plan.channels.len());
     let mut now = Vec::with_capacity(plan.channels.len());
@@ -191,13 +211,25 @@ pub fn offsets(plan: &Plan, history: &[Sample], scale: f64, from_start: bool) ->
         let carrier = |j: usize, series: &[Vec<f64>]| -> f64 {
             channel.inputs.iter().map(|&i| angle(j, i)).sum::<f64>() + channel.rides.iter().map(|&r| series[r][j]).sum::<f64>()
         };
-        // Where the air the figure moves through holds a bend: pushed back as far as the figure moved that tick.
+        // Where the air the figure moves through holds the bone, by how fast the figure moves (over two ticks, so a pose
+        // held on twos moves it evenly): a bend trails behind on screen, and a 3D bone hanging down lifts in depth as the
+        // figure falls (anime hair floats up on a jump's way down) and settles back when it lands.
         let drag = |j: usize| -> f64 {
-            if channel.kind != Kind::Bend || j == 0 {
+            if j == 0 || channel.kind == Kind::Turn {
                 return 0.0;
             }
-            let moved = (history[j].root[0] - history[j - 1].root[0]) / scale;
-            (DRAG * angle(j, channel.target).sin() * moved).clamp(-MOST_DRAG, MOST_DRAG)
+            let back = j.saturating_sub(2);
+            let span = (j - back) as f64;
+            let (vx, vy) = ((history[j].root[0] - history[back].root[0]) / scale / span, (history[j].root[1] - history[back].root[1]) / scale / span);
+            let a = angle(j, channel.bone);
+            let held = match channel.kind {
+                Kind::Bend => a.sin() * vx - a.cos() * vy,
+                _ => {
+                    let lift = if vy > 0.0 { vy } else { RISE * vy };
+                    channel.lean * a.sin().max(0.0) * lift * if mirror { -1.0 } else { 1.0 }
+                }
+            };
+            (DRAG * held).clamp(-MOST_DRAG, MOST_DRAG)
         };
         let mut own = vec![0.0; n];
         let (mut sway, mut speed) = (0.0f64, 0.0f64);
@@ -247,7 +279,7 @@ mod tests {
     /// A plan of one bend that hangs straight down, and its history with `angles` on each tick.
     fn hanging(sway: Sway) -> Plan {
         let spring = spring(sway, 24.0);
-        Plan { channels: vec![Channel { kind: Kind::Bend, target: 1, inputs: vec![1], rides: vec![], carries: vec![2], spring }], window: spring.window }
+        Plan { channels: vec![Channel { kind: Kind::Bend, target: 1, inputs: vec![1], rides: vec![], carries: vec![2], spring, bone: 1, lean: 0.0 }], window: spring.window }
     }
     fn history(ticks: &[(f64, f64)]) -> Vec<Sample> {
         ticks.iter().map(|&(x, a)| Sample { root: [x, 0.0], angles: Arc::from(vec![0.0, a, a]) }).collect()
@@ -265,8 +297,8 @@ mod tests {
     #[test]
     fn a_bone_at_rest_does_not_sway() {
         let plan = hanging(Sway::Medium);
-        assert_eq!(offsets(&plan, &history(&[(0.0, 1.5); 40]), 1.0, true), vec![0.0]);
-        assert_eq!(offsets(&plan, &[], 1.0, true), vec![0.0], "nothing before the first tick");
+        assert_eq!(offsets(&plan, &history(&[(0.0, 1.5); 40]), 1.0, false, true), vec![0.0]);
+        assert_eq!(offsets(&plan, &[], 1.0, false, true), vec![0.0], "nothing before the first tick");
     }
 
     #[test]
@@ -274,7 +306,7 @@ mod tests {
         let plan = hanging(Sway::Soft);
         // Still for five ticks, then what carries the bone turns it 0.05 a tick for ten ticks, then stops.
         let moving: Vec<(f64, f64)> = (0..80).map(|t: usize| (0.0, 1.5 + 0.05 * (t.clamp(5, 15) - 5) as f64)).collect();
-        let at = |t: usize| offsets(&plan, &history(&moving[..t]), 1.0, true)[0];
+        let at = |t: usize| offsets(&plan, &history(&moving[..t]), 1.0, false, true)[0];
         assert!(at(12) < 0.0, "while turning it lags behind: {}", at(12));
         let after: Vec<f64> = (17..45).map(at).collect();
         assert!(after.iter().any(|&s| s > 0.0), "once stopped it swings on past the pose");
@@ -282,7 +314,7 @@ mod tests {
         assert!(at(79).abs() < peak * 0.25, "and settles: {} of {}", at(79), peak);
         // Steady turning from long before the window: the same lag, not a jolt where the window starts.
         let turning: Vec<(f64, f64)> = (0..200).map(|t| (0.0, 0.01 * t as f64)).collect();
-        assert!(offsets(&plan, &history(&turning), 1.0, false)[0].abs() < 1e-9);
+        assert!(offsets(&plan, &history(&turning), 1.0, false, false)[0].abs() < 1e-9);
     }
 
     #[test]
@@ -290,21 +322,43 @@ mod tests {
         let plan = hanging(Sway::Medium);
         // Hanging straight down (a quarter turn on screen) while the figure walks right 6 pixels a tick.
         let walking: Vec<(f64, f64)> = (0..20).map(|t| (6.0 * t as f64, std::f64::consts::FRAC_PI_2)).collect();
-        let sway = offsets(&plan, &history(&walking), 1.0, true);
+        let sway = offsets(&plan, &history(&walking), 1.0, false, true);
         assert!(sway[0] > 0.0, "the tip trails to the left (its angle grows past straight down): {}", sway[0]);
         let mut angles = vec![0.0, 1.0, 2.0];
         apply(&plan, &sway, &mut angles);
         assert_eq!(angles, vec![0.0, 1.0 + sway[0], 2.0 + sway[0]]);
         // A bigger figure moves through the same air: the same push for the same move at its size.
         let doubled: Vec<(f64, f64)> = walking.iter().map(|&(x, a)| (x * 2.0, a)).collect();
-        assert!((offsets(&plan, &history(&doubled), 2.0, true)[0] - sway[0]).abs() < 1e-12);
+        assert!((offsets(&plan, &history(&doubled), 2.0, false, true)[0] - sway[0]).abs() < 1e-12);
+    }
+
+    #[test]
+    fn a_fall_lifts_a_hanging_3d_bone_toward_where_it_leans_and_it_settles_after_landing() {
+        // A bone hanging straight down (its angle 1), leaning behind in depth; its tilt control is angle 3.
+        let spring = spring(Sway::Soft, 24.0);
+        let tilt = |lean: f64| Plan { channels: vec![Channel { kind: Kind::Pitch, target: 3, inputs: vec![3], rides: vec![], carries: vec![], spring, bone: 1, lean }], window: spring.window };
+        let pose = |y: f64| Sample { root: [100.0, y], angles: Arc::from(vec![0.0, std::f64::consts::FRAC_PI_2, 0.0, 0.0]) };
+        // Still for four ticks, falling 40 pixels a tick for eight, then landed.
+        let falling: Vec<Sample> = (0..70).map(|t: usize| pose(40.0 * (t.clamp(4, 12) - 4) as f64)).collect();
+        let at = |plan: &Plan, t: usize, mirror: bool| offsets(plan, &falling[..t], 1.0, mirror, true)[0];
+        let behind = tilt(-1.0);
+        assert_eq!(at(&behind, 4, false), 0.0, "standing still nothing lifts");
+        assert!(at(&behind, 11, false) < -0.1, "falling lifts it behind: {}", at(&behind, 11, false));
+        assert!(at(&tilt(1.0), 11, false) > 0.1, "a bone leaning in front lifts in front");
+        assert_eq!(at(&behind, 11, true), -at(&behind, 11, false), "a flipped figure tilts the other way");
+        let peak = (5..20).map(|t| at(&behind, t, false).abs()).fold(0.0, f64::max);
+        assert!(at(&behind, 69, false).abs() < peak * 0.1, "and once landed it settles");
+        // Held on twos: the same fall keyed every other tick lifts it as smoothly.
+        let twos: Vec<Sample> = (0..20).map(|t: usize| pose(40.0 * ((t / 2 * 2).clamp(4, 12) - 4) as f64)).collect();
+        let lifts: Vec<f64> = (6..13).map(|t| offsets(&behind, &twos[..t], 1.0, false, true)[0]).collect();
+        assert!(lifts.windows(2).all(|w| w[1] <= w[0] + 1e-9), "it keeps lifting through the held ticks: {lifts:?}");
     }
 
     #[test]
     fn the_tick_shown_is_posed_as_keyed_plus_its_past() {
         let plan = hanging(Sway::Medium);
         let moving: Vec<(f64, f64)> = (0..30).map(|t| (0.0, 1.0 + 0.04 * t as f64)).collect();
-        let sway = offsets(&plan, &history(&moving), 1.0, true)[0];
+        let sway = offsets(&plan, &history(&moving), 1.0, false, true)[0];
         // Whatever the tick shown is keyed at, its sway is the same: an edit there moves the bone all the way.
         let mut a = vec![0.0, 0.3, 0.3];
         let mut b = vec![0.0, 2.0, 2.0];

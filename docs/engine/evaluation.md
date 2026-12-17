@@ -47,7 +47,8 @@ the JavaScript keeps only what a document stores (the validation of its records,
    at most 96), starting at rest; those ticks' keyed poses are cached on the `Prepared` (at most 512 ticks).
    The tick shown adds nothing of its own, so an edit there moves the joint all the way. A bend answers its
    stored angle (which holds its parents'), turn and tilt their controls and their ancestors'; the figure's
-   move across the stage holds a bend back as air would, and a swaying joint carries everything below it.
+   move (its speed over two ticks, so poses held on twos move it evenly) holds a bend back as air would and lifts
+   a hanging 3D joint's tilt toward the way it leans in depth as the figure falls, and a swaying joint carries everything below it.
    Fractional ticks (movieclip sources) do not sway.
 4. Movieclip instances choose their local time, layers order the draw order (`applyLayerOrder`).
 5. The scene camera ([below](#the-scene-camera)): where it travels moves parallax

@@ -1566,7 +1566,9 @@ On the stage (export-figure.mjs) the bone's joint carries `_stykSway`, and the
 engine (styk-eval sway.rs, docs/engine/evaluation.md) adds the swing to the pose
 as keyed, never storing it: pose the bone as usual, and dragging it moves it as
 far as the pointer goes. The swing answers the bone's parents bending and
-turning and the character moving across the stage (running makes a cape trail),
+turning and the character moving (running makes a cape trail; a jump's fall
+lifts hair hanging down toward the side it leans to in depth, behind when it
+hangs straight, and it settles back on landing),
 and swings what hangs below the bone with it; a swaying bone below another adds
 its own swing to that one's. A cape of several bones, each set to sway, ripples
 down its length. The swing starts at rest on the first frame of the animation.
