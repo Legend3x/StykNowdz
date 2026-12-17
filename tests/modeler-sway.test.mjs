@@ -81,19 +81,24 @@ test('Bake into keys writes the cape’s swing into its keys, which the pose the
     editor.select(base.objects[0].unique_id);
     return {editor, cape: document.figure_types[0].segments.findIndex(s => s.name === 'Cape')};
   };
-  const angleOf = (editor, tick, index) => { editor.seek(tick, {allowBeyondEnd: true}); return editor.evaluatedFrame.objects[0].angles[index]; };
+  const angleOf = (editor, tick, index) => {
+    editor.seek(tick, {allowBeyondEnd: true});
+    const pose = editor.evaluatedFrame.objects.find(o => o.figure_type_id === editor.report.figure_types[0].figure_type_id);
+    assert.ok(pose, `a pose at tick ${tick} of ${editor.totalTicks}: ${JSON.stringify(editor.layerFrameKeys?.(editor.layerForUid?.(editor.selectedUid))?.map(k => k.tick))}`);
+    return pose.angles[index];
+  };
   const {editor, cape} = stage('soft'), still = stage(null);
   const keyed = tick => angleOf(still.editor, tick, still.cape);
   assert.equal(angleOf(editor, 14, cape), keyed(14), 'before the bake the pose is as keyed');
   assert.equal(editor.bakeSway({every: 2}), true);
   const swung = [8, 10, 14, 20].map(t => Math.abs(angleOf(editor, t, cape) - keyed(t)));
   assert.ok(Math.max(...swung) > .02, `the pose now holds the swing: ${swung}`);
-  editor.seek(14);
-  assert.equal(editor.evaluatedFrame.objects[0]._stykSwayBaked, true, 'and is marked so the swing is not added again');
+  angleOf(editor, 14, cape);
+  assert.equal(editor.evaluatedFrame.objects.find(o => o.angles)._stykSwayBaked, true, 'and is marked so the swing is not added again');
   assert.equal(editor.bakeSway({every: 2}), false, 'a baked character is not baked twice');
   editor.undo();
   assert.equal(angleOf(editor, 14, cape), keyed(14), 'undo takes the bake out');
-  assert.ok(!editor.evaluatedFrame.objects[0]._stykSwayBaked);
+  assert.ok(!editor.evaluatedFrame.objects.find(o => o.angles)._stykSwayBaked);
   assert.throws(() => editor.bakeSway({every: 5}));
   assert.equal(stage(null).editor.bakeSway({every: 0}), false, 'a character with no swaying bones has nothing to bake');
 });
