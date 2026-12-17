@@ -1575,6 +1575,14 @@ down its length. The swing starts at rest on the first frame of the animation.
 The stage, playback and exports show the swing; while you pose, a bone's handle
 stays on its pose as keyed, so new keys never take the swing in.
 
+To see the swing while posing and change it, select the character on the stage
+and use **Sway › Bake into keys** in the inspector (styk-edit sway_bake.rs,
+`bakeSway`): it writes the swing into the character's layer over the whole
+animation, on your own keys or on 1s, 2s or 3s (keeping your keys too), as one
+undo step. The baked poses carry `_stykSwayBaked`, which stops the live swing
+for them, so it is not added twice; undo the bake to swing live again. Other
+figures on the same layer get keys at the new frames too, posed as they were.
+
 ### Glowing marks
 
 Marks painted on a model's textures, such as a character's power markings, can

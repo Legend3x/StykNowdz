@@ -1051,7 +1051,7 @@ impl Prepared {
     /// Poses each figure with swaying bones as keyed plus the sway the ticks before give it ([`crate::sway`]); false when
     /// cancelled.
     fn apply_sway(&self, frame: &mut Frame, tick: f64, cancelled: &(dyn Fn() -> bool + Sync)) -> bool {
-        let swaying: Vec<(usize, Arc<crate::sway::Plan>)> = frame.objects.iter().enumerate().filter_map(|(i, o)| self.sway.get(&o.figure).map(|plan| (i, plan.clone()))).collect();
+        let swaying: Vec<(usize, Arc<crate::sway::Plan>)> = frame.objects.iter().enumerate().filter(|(_, o)| !o.sway_baked).filter_map(|(i, o)| self.sway.get(&o.figure).map(|plan| (i, plan.clone()))).collect();
         let now = tick.floor();
         if swaying.is_empty() || !(now >= 1.0) {
             return true;
@@ -1096,6 +1096,11 @@ impl Prepared {
             history.insert(tick, keyed.clone());
         }
         Some(keyed)
+    }
+
+    /// Whether the figure `figure` has swaying bones ([`crate::sway`]).
+    pub fn sways(&self, figure: u32) -> bool {
+        self.sway.contains_key(&figure)
     }
 
     /// The editor's frame at an integer (or fractional) tick.

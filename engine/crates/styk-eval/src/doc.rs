@@ -398,6 +398,9 @@ pub struct Object {
     pub vfx_connected: Option<Arc<[Arc<crate::vfx::Effect>]>>,
     /// Perspective and part proportions of a 3D pose (`_stykSpatial`).
     pub spatial: Option<Arc<SpatialPose>>,
+    /// `_stykSwayBaked` (StykNowdz): the swing of this pose's swaying bones is in its keys ([`crate::sway`]), so none is
+    /// added live. In-between poses keep it from the key before them.
+    pub sway_baked: bool,
     /// `color_transition`: the object's colours part way between two overrides, in place
     /// of its own override ([`crate::geometry::object_rgb`]).
     pub color_transition: Option<Arc<ColorTransition>>,

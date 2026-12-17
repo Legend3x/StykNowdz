@@ -49,3 +49,21 @@ fn a_frame_sways_the_same_whatever_order_the_frames_are_asked_for() {
         assert_eq!(angles(&fresh, t), in_order[t as usize], "tick {t} asked last to first");
     }
 }
+
+#[test]
+fn a_pose_with_its_sway_baked_gets_no_live_swing() {
+    let swaying = document(Some("soft"), 6);
+    let mut text = String::new();
+    // The same arm with every key marked as baked: it is drawn exactly as keyed.
+    let figure = r#"{"figure_type_id":1,"name":"arm","segments":[{"segment_id":1,"parent_id":0,"length":40,"angle_rad":0,"thickness":8,"primitive_code":0,"color_rgb":[0,0,0]},{"segment_id":2,"parent_id":1,"length":30,"angle_rad":0,"thickness":6,"primitive_code":0,"color_rgb":[0,0,0],"_stykSway":"soft"}]}"#;
+    let key = |angle: f64, duration: u32| format!(r#"{{"duration_raw":{duration},"objects":[{{"unique_id":7,"figure_type_id":1,"root_x":100,"root_y":100,"scale":1,"angles":[{angle},{angle}],"_stykSwayBaked":true}}]}}"#);
+    text.push_str(&format!(r#"{{"version":5,"canvas_width":320,"canvas_height":200,"fps":24,"figure_types":[{figure}],"keyframes":[{},{},{}],"backgrounds":[]}}"#, key(0.0, 6), key(0.0, 6), key(1.0, 90)));
+    let baked = styk_eval::prepare(styk_eval::from_value(&json::parse(text.as_bytes()).unwrap(), "baked").unwrap());
+    let still = document(None, 6);
+    let mut swung = false;
+    for tick in 0..40 {
+        assert_eq!(angles(&baked, tick), angles(&still, tick), "tick {tick} is as keyed");
+        swung |= angles(&swaying, tick) != angles(&still, tick);
+    }
+    assert!(swung, "the same arm unbaked swings");
+}

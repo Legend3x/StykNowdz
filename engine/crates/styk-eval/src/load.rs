@@ -976,6 +976,7 @@ impl Loader {
                 Some(stacks.clone())
             }).or_else(|| crate::vfx::parse::stacks(o.get("_stykVfx"), &mut *notes)),
             vfx_scope: o.get("_stykVfxScope").and_then(Value::as_f64) == Some(1.0),
+            sway_baked: o.get("_stykSwayBaked").is_some_and(Value::truthy),
             vfx_connected: o.get("_vfxConnectedEffects").map(|v| Arc::from(crate::vfx::parse::stack(v, &mut *notes))),
             spatial: o.get("_stykSpatial").and_then(crate::spatial::parse_pose).map(Arc::new),
             sticknodes_sprite,
