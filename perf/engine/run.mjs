@@ -158,6 +158,7 @@ async function openWorkload(spec, benchmarks, {engine, app, measure, log}) {
       open(other) { const made = openOwned(JSON.stringify(buildDocument(other)), other.title); entry.opened.push(made.owner); return made; }};
   });
   for (const benchmark of benchmarks) {
+    if (benchmark.applies && !benchmark.applies(spec)) continue;
     const row = {id: benchmark.id, layer: benchmark.layer, title: benchmark.title, description: benchmark.description, headline: benchmark.headline,
       definitions: {...benchmark.metrics, ...COMMON_METRICS}, repeats: 0, warmup: 0, metrics: {}, rounds: {}, reference: [], error: null, seconds: 0, processorSeconds: 0};
     result.benchmarks.push(row);

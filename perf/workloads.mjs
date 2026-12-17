@@ -46,6 +46,8 @@ export const WORKLOADS = Object.freeze({
     figures: 80, segments: 40, chain: 8, keyframes: 17, hold: 8, canvas: [1920, 1080], feature: 'text'},
   shapes: {id: 'shapes', title: 'Busy scene of filled shapes', description: 'The busy scene with half-transparent filled polygons over every limb and through the limbs\' tips: 480 a frame.',
     figures: 80, segments: 40, chain: 8, keyframes: 17, hold: 8, canvas: [1920, 1080], feature: 'shapes'},
+  models: {id: 'models', title: 'Scene with 3D models', description: 'The small scene with four characters made in 3D Nowdz, each with twelve textures of 1024² pixels: what textured 3D figures and their editing cost.',
+    figures: 12, segments: 20, chain: 5, keyframes: 25, hold: 5, canvas: [1280, 720], feature: 'models', models: 4, textures: 12, textureSize: 1024},
   long: {id: 'long', title: 'Long animation', description: '12 figures of 20 segments over 4,001 frames (2 min 47 s at 24 fps, 401 keyframes): what the timeline costs when it is long.',
     figures: 12, segments: 20, chain: 5, keyframes: 401, hold: 10, canvas: [1280, 720]},
 });

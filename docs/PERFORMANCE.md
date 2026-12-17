@@ -283,6 +283,11 @@ Feature workloads (`perf/workload-features.mjs`) are the busy scene with one fea
 what a long timeline costs), and `particles` (generated effects of every type: auras on six figures, two beams, two
 smoke columns, an explosion every second and a scene emitter of 2,000 particles). `effects-heavy` and `particles` are
 run on their own (`--workload effects-heavy`, `--workload particles`) and are not part of the `features` suite.
+`models` is the small scene with four characters made in 3D Nowdz, each with twelve painted textures of 1024² pixels and
+the model kept for editing (about 1.9 MB a figure, as a real textured character): what 3D figures cost to open, draw,
+save and update, the last measured by the engine tier's `edit.model` (pressing Done five times). It too runs on its own.
+The Tests workflow measures the engine tier on a GitHub runner when run by hand with workloads in its `speed` input
+(the **Engine speed** job, `.github/workflows/ci.yml`), printing the summary on the run's page.
 `npm run perf -- list` describes each.
 
 ## Scenarios

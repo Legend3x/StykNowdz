@@ -4,6 +4,12 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      speed:
+        # The engine tier of the speed measurements (perf/engine/README.md) on these workloads, after the tests; empty
+        # skips it. A runner is a shared machine: compare two such runs with each other, not with a run elsewhere.
+        description: Also measure the engine's speed on these workloads (e.g. small,medium,models)
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -284,6 +290,36 @@ jobs:
             artifacts/updates/smoke.json
             artifacts/updates/appimage-smoke.json
           retention-days: 7
+
+  speed:
+    # Only when a manual run asks for it (the `speed` input): the engine in Node, one layer at a time, no window or
+    # graphics card. The summary is printed in the log and on the run's page; it is not part of the result below.
+    name: Engine speed
+    if: github.event_name == 'workflow_dispatch' && inputs.speed != ''
+    needs: engine-wasm
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Engine build
+        uses: actions/download-artifact@v8
+        with:
+          name: engine-pkg
+          path: src/engine/pkg
+      - name: Measure
+        env:
+          WORKLOADS: ${{ inputs.speed }}
+        run: npm run perf -- engine --workload "$WORKLOADS" --label ci
+      - name: Summary
+        if: always()
+        run: |
+          summary=artifacts/perf/engine/ci/summary.txt
+          if [ -f "$summary" ]; then cat "$summary"; { echo '```'; cat "$summary"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; fi
 
   result:
     # One check to require in branch protection: green when every job above passed or was skipped as not needed.

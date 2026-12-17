@@ -32,6 +32,7 @@ rate here as what each worker adds, and a time as what one thread spends.
 | `edit.pose` | edit session | A pose drag through the owner: begin, 60 steps, commit, undo, redo; each call inside the engine and whole, the answer's size, the geometry read after a step. |
 | `edit.move` | edit session | The same for moving a figure (`beginTranslationDrag`, `moveSelection` from the start). |
 | `edit.move-many` | edit session | Every figure selected (`selectMany`) and moved as the canvas moves them: `beginTranslationDrag`, one `moveSelection` at the release, commit, undo, redo; and the geometry read after the commit with every selected figure's joints, with the number of engine calls it took. |
+| `edit.model` | edit session | Workloads with 3D Nowdz models only (`models`): pressing Done on a model in the animation, `replaceFigureDefinition` with the whole figure five times and five undos; the memory each update keeps for undo, and the size of what it sends. |
 | `save` | files | `save_project` through `makeProjectFile`: the `.styk` file with its phases (lift, check, sections, assemble) and its size. |
 | `export` | files | `export_document` as the Pivot export asks (`output: 'codec'`): the document as opened (its keyframes kept), and a copy edited once, which bakes every tick into a stored frame, per baked frame. |
 | `raster` | CPU rasterizer | `ExportRenderer.create_cpu`: a frame prepared, drawn tile by tile and read out, at 1280×720 and 1920×1080. |

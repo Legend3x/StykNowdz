@@ -11,6 +11,7 @@
  *   run(context, state)       the measured repetition: times its own calls and returns its metrics (it may be async);
  *   reset(context, state)     after every repetition, not measured: takes back what `run` changed;
  *   teardown(context, state)  once at the end.
+ *   applies(spec)             optional: whether the benchmark runs on a workload (one that needs a feature).
  *
  * Every `prepare` says why its benchmark needs what it asks for: no benchmark relies on what another left behind, because
  * the runner interleaves their rounds. `context.publish(owner)` makes a document the engine's (a new publication, nothing of it
@@ -304,6 +305,50 @@ export const moveMany = {
   reset(context) { context.editor.undo(); context.editor.select(null); },
 };
 
+const UPDATES = 5;
+/**
+ * `edit.model` (workloads with `models`): pressing Done in 3D Nowdz on a model already in the animation, as
+ * src/model-workspace.mjs does it: the whole figure, its mesh, its textures and the model it was made from, handed to
+ * `replaceFigureDefinition` (a new definition each time: its name and one point moved), five times, then the five undone.
+ * What the engine holds after the five, above what it held before, is what each Done keeps for undo.
+ */
+export const modelUpdate = {
+  id: 'edit.model', layer: 'edit session', title: 'Update a 3D model (Done in 3D Nowdz) five times, then undo them',
+  description: 'A 3D Nowdz model already in the animation updated as pressing Done updates it: `replaceFigureDefinition` with the whole figure '
+    + '(mesh, textures and the model kept for editing again), five times with a new definition each time, then five undos. Timed inside '
+    + 'the engine and whole; the memory the five keep is what each Done adds to the undo history.',
+  applies: spec => Boolean(spec.models),
+  metrics: {update: ms('An update, in the engine', {digits: 1}), 'update.whole': ms('An update, whole', {digits: 1}), undo: ms('An undo, in the engine', {digits: 1}),
+    'undo.whole': ms('An undo, whole', {digits: 1}), kept: {...mb('Engine memory each update keeps'), digits: 2}, sent: {...mb('Figure each update sends'), digits: 2}},
+  headline: ['update', 'update.whole', 'kept', 'sent', 'undo', 'undo.whole'],
+  // The first 3D Nowdz figure of the document, and the definitions to update it with, made once.
+  setup(context) {
+    const figure = JSON.parse(context.text).figure_types.find(type => type._styk?.modelSource);
+    if (!figure) throw new Error('The workload has no 3D Nowdz model.');
+    const versions = Array.from({length: UPDATES}, (_, index) => {
+      const next = structuredClone(figure), positions = next._styk.spatialMesh.positions;
+      next.name = `${figure.name} ${index + 1}`;
+      positions[0] = Math.round((positions[0] + (index + 1) * .5) * 1000) / 1000;
+      return {figure: next, text: JSON.stringify(next).length};
+    });
+    return {id: figure.figure_type_id, versions};
+  },
+  run(context, state) {
+    const {editor, engine, measure} = context;
+    const before = engine.memory().liveBytes;
+    let update = 0, whole = 0, undo = 0, undoWhole = 0;
+    for (const {figure} of state.versions) {
+      const taken = measure(() => editor.replaceFigureDefinition(state.id, figure, {label: 'Edit 3D model', newLengths: []}));
+      if (taken.value === false) throw new Error('The model was not updated.');
+      update += taken.engineMs; whole += taken.ms;
+    }
+    const kept = engine.memory().liveBytes - before;
+    for (let index = 0; index < UPDATES; index++) { const taken = measure(() => editor.undo()); undo += taken.engineMs; undoWhole += taken.ms; }
+    return {update: update / UPDATES, 'update.whole': whole / UPDATES, undo: undo / UPDATES, 'undo.whole': undoWhole / UPDATES,
+      kept: kept / UPDATES / MB, sent: state.versions[0].text / MB};
+  },
+};
+
 export const save = {
   id: 'save', layer: 'files', title: 'Save the project (.styk)',
   description: 'The project file as the app saves it (`save_project` through src/engine/engine-document-export.mjs): the session hands its document '
@@ -421,7 +466,7 @@ export const raster = {
 };
 
 /** Every benchmark, in the order a workload runs them. */
-export const BENCHMARKS = Object.freeze([open, session, frame, playback, reads, pose, move, moveMany, save, pivot, raster]);
+export const BENCHMARKS = Object.freeze([open, session, frame, playback, reads, pose, move, moveMany, modelUpdate, save, pivot, raster]);
 
 /** What a scaling run measures at every size: how opening, a frame and an edit grow with the scene. */
 export const SCALING_BENCHMARKS = Object.freeze([open, frame, pose]);

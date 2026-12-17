@@ -12,7 +12,7 @@ import {validateMovieclipGraph, validatePlayback} from '../src/movieclips.mjs';
 import {VFX_REGISTRY} from '../src/vfx-registry.mjs';
 import {nodeEngine} from './support/engine-node.mjs';
 
-const FEATURES = ['sprites', 'effects', 'effects-heavy', 'particles', 'movieclips', 'camera', 'text', 'shapes', 'long'];
+const FEATURES = ['sprites', 'effects', 'effects-heavy', 'particles', 'movieclips', 'camera', 'text', 'shapes', 'long', 'models'];
 const ticksOf = document => document.keyframes.reduce((ticks, frame) => ticks + frame.duration_raw, 0);
 const segments = (document, kind) => document.figure_types.flatMap(type => type.segments.filter(segment => segment.segment_kind === kind).map(segment => ({type, segment})));
 
@@ -35,7 +35,8 @@ test('a feature workload has the figures, segments and frames it reports, and a 
     const spec = workload(id), facts = measure(spec), document = built.get(id);
     assert.ok(spec.title && spec.description.length > 40, `${id} says what it is`);
     assert.equal(ticksOf(document), facts.frames, `${id}: frames`);
-    if (id !== 'movieclips') assert.equal(document.keyframes[0].objects.length * document.figure_types[0].segments.length, facts.segmentsPerFrame, `${id}: segments a frame`);
+    // Movieclips nest their figures; the 3D models stand beside the plain figures, counted apart (`models`).
+    if (id !== 'movieclips' && id !== 'models') assert.equal(document.keyframes[0].objects.length * document.figure_types[0].segments.length, facts.segmentsPerFrame, `${id}: segments a frame`);
     if (spec.feature) assert.equal(facts.feature, spec.feature);
   }
   assert.equal(measure(workload('long')).frames, 4001);
@@ -148,6 +149,20 @@ test('shapes: every polygon runs through joints its figure has', () => {
     assert.equal(type.polyfills.length, measure(workload('shapes')).fillsPerFrame / document.keyframes[0].objects.length);
     for (const fill of type.polyfills) assert.ok(fill.segment_ids.length >= 3 && fill.segment_ids.every(id => joints.has(id)), `fill ${fill.polyfill_id}`);
   }
+});
+
+test('models: four 3D Nowdz characters with their textures and the model kept for editing, in every frame', () => {
+  const spec = workload('models'), document = built.get('models'), facts = measure(spec);
+  const models = document.figure_types.filter(type => type._styk?.modelSource);
+  assert.equal(models.length, spec.models);
+  for (const type of models) {
+    assert.equal(type._styk.modelSource.textures.length, spec.textures);
+    assert.ok(type._styk.spatialMesh.textures.length > 0, 'the stage mesh shows textures');
+    const bytes = JSON.stringify(type).length;
+    assert.ok(bytes > 1e6 && bytes < 4e6, `about the size of a real textured character: ${bytes}`);
+  }
+  assert.ok(document.keyframes.every(frame => frame.objects.length === spec.figures + spec.models));
+  assert.equal(facts.textures, spec.models * spec.textures);
 });
 
 test('the plain workloads are unchanged by the features, and every feature workload is listed', () => {

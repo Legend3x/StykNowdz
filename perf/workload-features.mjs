@@ -11,6 +11,12 @@
  */
 import {deflateSync, crc32} from 'node:zlib';
 import {movieclipFigure} from '../src/movieclips.mjs';
+import {emptyModel, addPart} from '../src/modeler/model.mjs';
+import {baseCharacter} from '../src/modeler/primitives.mjs';
+import {baseCharacterSkeleton} from '../src/modeler/armature.mjs';
+import {addTexture} from '../src/modeler/uv.mjs';
+import {modelToFigure} from '../src/modeler/export-figure.mjs';
+import {createObject} from '../src/demo.mjs';
 
 const fixed = value => Math.round(value * 1000) / 1000;
 /** A stable id of the form the app writes for effects and clips (a version 4 UUID), numbered. */
@@ -294,6 +300,58 @@ function shapes(document, spec) {
  * what reports say the workload holds beyond figures and frames. `version` is part of a generated file's name: change
  * it when a feature's output changes, so no old file is taken for the new one.
  */
+// --- 3D models -------------------------------------------------------------------------------------------------------
+
+const MODEL_COLOURS = [[200, 140, 110], [60, 160, 90], [70, 90, 190], [210, 190, 80], [150, 70, 160], [40, 40, 50]];
+/** A painted texture as PNG bytes: flat bands of three colours with dark marks across them and smoothed edges, as a
+ * character's textures are painted (they compress to tens of kilobytes, not to megabytes like a photo). */
+function paintedTexture(size, index) {
+  const pixels = new Uint8Array(size * size * 4), [a, b, c] = [0, 2, 4].map(k => MODEL_COLOURS[(index + k) % MODEL_COLOURS.length]);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const band = Math.floor(((x + y * (.3 + index % 3 * .2)) / size) * 6) % 3, mark = Math.abs(Math.sin(x / size * (6 + index % 4)) * size * .4 + size * .5 - y) < size * .006;
+    const rgb = mark ? [45, 7, 33] : band === 0 ? a : band === 1 ? b : c, at = (y * size + x) * 4;
+    pixels[at] = rgb[0]; pixels[at + 1] = rgb[1]; pixels[at + 2] = rgb[2]; pixels[at + 3] = 255;
+  }
+  return png(size, size, pixels);
+}
+/**
+ * `models`: `spec.models` characters made in 3D Nowdz and added to the animation as the app adds them (export-figure.mjs
+ * `modelToFigure`, its source model kept in the figure for editing again): the Base character, each part showing one of
+ * `spec.textures` textures of `spec.textureSize`² pixels (painted: flat colours and marks, as large as a painted texture's PNG),
+ * standing in a row and swinging their arms from keyframe to keyframe. A user's character, such as one with a painted
+ * face and two dozen 1K textures, is this; nobody's own model is in the repository.
+ */
+function models(document, spec) {
+  const [width, height] = spec.canvas, first = Math.max(...document.figure_types.map(type => type.figure_type_id)) + 1;
+  const figures = Array.from({length: spec.models}, (_, index) => {
+    const model = emptyModel();
+    model.name = `Model ${index + 1}`;
+    for (const part of baseCharacter()) addPart(model, part);
+    baseCharacterSkeleton(model);
+    const textures = Array.from({length: spec.textures}, (_, t) => addTexture(model, {name: `Texture ${t + 1}`, width: spec.textureSize, height: spec.textureSize,
+      src: `data:image/png;base64,${paintedTexture(spec.textureSize, t + index).toString('base64')}`}));
+    model.parts.forEach((part, p) => {
+      const texture = textures[p % textures.length];
+      for (const face of part.mesh.faces) { face.t = texture.id; face.uv = face.v.map((_, k) => [fixed(.1 + .8 * (k % 2)), fixed(.1 + .8 * (k > 1 ? 1 : 0))]); }
+    });
+    return modelToFigure(model, {figureTypeId: first + index}).figure;
+  });
+  document.figure_types.push(...figures);
+  const arms = figures.map(figure => figure.segments.map((segment, index) => (/^UpperArm\./.test(segment.name) ? index : -1)).filter(index => index >= 0));
+  document.keyframes.forEach((frame, index) => {
+    const time = index / Math.max(1, document.keyframes.length - 1) * 2 * Math.PI;
+    figures.forEach((figure, m) => {
+      const uid = Math.max(...frame.objects.map(object => object.unique_id)) + 1;
+      const object = createObject(figure, uid, fixed((m + .5) * width / spec.models), fixed(height * .7));
+      for (const at of arms[m]) object.angles[at] = fixed(object.angles[at] + Math.sin(time + m) * .6);
+      object.object_slot = frame.objects.length;
+      frame.objects.push(object);
+    });
+    frame.object_draw_order = frame.objects.map((_, slot) => slot);
+    frame.object_draw_order_unique_ids = frame.objects.map(object => object.unique_id);
+  });
+}
+
 export const FEATURES = Object.freeze({
   sprites: {version: 1, apply: sprites,
     measure: spec => ({pictures: spec.pictures, picturePixels: spec.pictures * spec.pictureSize ** 2, picturesPerFrame: spec.figures * 2 * Math.ceil(spec.segments / spec.chain)})},
@@ -306,5 +364,6 @@ export const FEATURES = Object.freeze({
   camera: {version: 1, apply: camera, measure: spec => ({scene: spec.canvas, canvas: spec.shot, cameraKeys: spec.keyframes})},
   text: {version: 1, apply: text, measure: spec => ({labels: spec.figures, glyphsPerFrame: spec.figures * 7})},
   shapes: {version: 1, apply: shapes, measure: spec => ({fillsPerFrame: spec.figures * (Math.ceil(spec.segments / spec.chain) + 1)})},
+  models: {version: 1, apply: models, measure: spec => ({models: spec.models, textures: spec.models * spec.textures, texturePixels: spec.models * spec.textures * spec.textureSize ** 2})},
 });
 
