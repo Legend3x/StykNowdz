@@ -493,9 +493,10 @@ fn a_swaying_bone_swings_its_skin_and_leaves_the_other_joints_as_keyed() {
         }
         swung = swung.max((a[lower] - b[lower]).abs());
         let (skin, swayed) = (build(&keyed.doc, &keyed.evaluate(tick as f64)), build(&swaying.doc, &swaying.evaluate(tick as f64)));
-        assert_eq!(skin.items.len(), swayed.items.len());
-        assert!(swayed.points.iter().all(|p| p[0].is_finite() && p[1].is_finite()), "tick {tick}");
-        moved |= skin.points != swayed.points;
+        assert_eq!((skin.items.len(), skin.meshes.len()), (swayed.items.len(), swayed.meshes.len()));
+        assert!(!swayed.meshes.is_empty(), "the fixture draws its skin");
+        assert!(swayed.meshes.iter().all(|m| m.positions.iter().all(|p| p.is_finite())), "tick {tick}");
+        moved |= skin.meshes.iter().zip(&swayed.meshes).any(|(a, b)| a.positions != b.positions);
     }
     assert_eq!(keyed.evaluate(0.0).objects[0].angles, swaying.evaluate(0.0).objects[0].angles, "nothing sways on the first frame");
     assert!(swung > 0.01, "the lower arm lags behind the upper arm: {swung}");
