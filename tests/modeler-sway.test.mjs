@@ -76,7 +76,8 @@ test('Bake into keys writes the cape’s swing into its keys, which the pose the
     const {document} = modelDocument(model);
     const report = {...emptyDocument(), ...document};
     const base = document.keyframes[0], at = x => ({...structuredClone(base), duration_raw: 6, objects: base.objects.map(o => ({...structuredClone(o), root_x: x, root_y: 300}))});
-    report.keyframes = [at(100), at(100), {...at(340), duration_raw: 30}];
+    // On a layer the last key ends the animation: held keys after the run give the swing time to settle.
+    report.keyframes = [at(100), at(100), ...Array.from({length: 6}, () => at(340))];
     const editor = ownedEditorFor({demo: false, layerTimeline: true}, report);
     editor.select(base.objects[0].unique_id);
     return {editor, cape: document.figure_types[0].segments.findIndex(s => s.name === 'Cape')};
