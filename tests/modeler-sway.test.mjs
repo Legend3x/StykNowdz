@@ -77,7 +77,7 @@ test('Bake into keys writes the cape’s swing into its keys, which the pose the
     const report = {...emptyDocument(), ...document};
     const base = document.keyframes[0], at = x => ({...structuredClone(base), duration_raw: 6, objects: base.objects.map(o => ({...structuredClone(o), root_x: x, root_y: 300}))});
     report.keyframes = [at(100), at(100), {...at(340), duration_raw: 30}];
-    const editor = ownedEditorFor({demo: false}, report);
+    const editor = ownedEditorFor({demo: false, layerTimeline: true}, report);
     editor.select(base.objects[0].unique_id);
     return {editor, cape: document.figure_types[0].segments.findIndex(s => s.name === 'Cape')};
   };

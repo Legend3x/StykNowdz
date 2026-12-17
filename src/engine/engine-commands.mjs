@@ -18,7 +18,7 @@ export const SESSION_COMMANDS = Object.freeze([
   'addFigureInFrames', 'addMovieclipToNextKeyframes', 'addPaletteColor', 'addPaletteColors', 'addPolygon', 'addSegment', 'addSegments',
   'addSpriteSegment', 'addVfx', 'addVfxClip', 'addVfxGroup', 'addVfxGroupEffect', 'addVfxUserPreset', 'addWeightedJoint', 'alignCameraToView',
   'alignFiguresInFrames', 'alignHandle', 'alignSelection', 'applyCameraToFigures', 'applyVfxPreset', 'arrangeLayers', 'assignFiguresToLayer',
-  'autoKeyDrawing', 'bakeCameraMotion', 'bakeSway', 'bakeMovieclipBegin', 'bakeMovieclipCancel', 'bakeMovieclipPublish', 'bakeMovieclipSample',
+  'autoKeyDrawing', 'bakeCameraMotion', 'bakeMovieclipBegin', 'bakeMovieclipCancel', 'bakeMovieclipPublish', 'bakeMovieclipSample', 'bakeSway',
   'beginAnimationEdit', 'beginCameraDrag', 'beginDrag', 'beginDuplicateDrag', 'beginFigureHandleDrag', 'beginFrameDraft', 'beginFrameDraftPreview',
   'beginHandleEditDrag', 'beginMotionPathEdit', 'beginRigDrag', 'beginSegmentValueEdit', 'beginTranslationDrag', 'beginTween', 'beginVfxClipEdit',
   'bendJoint', 'bindStretchParts', 'blinkFace', 'breakApartMovieclip', 'bringToFront', 'cancelAnimationEdit', 'cancelAuthoredPoseDrag',
