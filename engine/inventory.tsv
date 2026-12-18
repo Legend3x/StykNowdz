@@ -514,6 +514,7 @@ src/preview-quality.mjs	engine	styk-engine::playback	js	quality governor
 src/privacy-settings.mjs	app	-	stays	statistics
 src/project-tabs-host.mjs	ui	-	stays	
 src/project-tabs.mjs	engine	styk-edit	js	
+src/prop-let-go.mjs	ui	-	stays
 src/property-controls.mjs	ui	-	stays	
 src/property-toggle.mjs	ui	-	stays	
 src/range-figure-operations.mjs	engine	styk-edit	removed	deleted: only the editor's range command bodies used it; the session plans figure operations (styk-edit range_plan.rs) (34665 bytes)

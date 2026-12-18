@@ -69,6 +69,7 @@ export default Object.freeze({
   "spatialControls.perspective": "Perspective",
   "spatialControls.choices": "Choices",
   "spatialControls.sway": "Sway",
+  "spatialControls.letGo": "Let go",
   "spatialControls.swayEvery": "Key",
   "spatialControls.swayOnKeys": "On my keys",
   "spatialControls.swayOnOnes": "On 1s",

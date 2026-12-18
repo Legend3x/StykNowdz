@@ -48,7 +48,7 @@ export const SESSION_COMMANDS = Object.freeze([
   'setAudioTrack', 'setBackgroundColor', 'setBranchCaps', 'setBranchFill', 'setBuilderOrder', 'setCameraMotion', 'setCameraValues', 'setCanvasSize',
   'setConnectorPosition', 'setFPS', 'setFaceValues', 'setFigureColor', 'setFrameDuration', 'setLayerColor', 'setLayerLocked', 'setLayerParallax',
   'setLayerVisible', 'setMotionPathFalloff', 'setMovieclipDrawing', 'setMovieclipPlayback', 'setNodeIK', 'setOrigin', 'setPartSquash',
-  'setPolygonOpacity', 'setPoseChoice', 'setPoseProperty', 'setRigBehavior', 'setSceneBackground', 'setSceneColor', 'setSecondaryAngleReference',
+  'setPolygonOpacity', 'setPoseChoice', 'setPoseProperty', 'setPropPlace', 'setRigBehavior', 'setSceneBackground', 'setSceneColor', 'setSecondaryAngleReference',
   'setSegmentValues', 'setShapeOptions', 'setSpatialCamera', 'setSpatialFeetPinned', 'setSpatialIKTarget', 'setSpatialLimbsIK', 'setSpatialLimbsStretch', 'setSpatialMotion', 'setSpatialPose',
   'setSpatialProportions', 'setSquash', 'setTrapezoidRounding', 'setVfxClip', 'setVfxClipEasing', 'setVfxClipParameter', 'setVfxClipParameters',
   'setVfxParameter', 'setVfxScope', 'sheetAppendFrame', 'sheetClearFrames', 'sheetClearKeys', 'sheetCopyFrames', 'sheetDuplicateFrameAfter',

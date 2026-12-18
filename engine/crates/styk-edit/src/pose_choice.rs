@@ -244,3 +244,127 @@ impl Editor {
         })
     }
 }
+
+impl Editor {
+    /// `setPropPlace(name, id, {loose, caught})` (StykNowdz, docs/BLENDER-LITE.md "Letting go"): the selected figure's
+    /// prop set `name` shows choice `id` (0: none) from the playhead on, through the later keys of its layer that showed
+    /// what the playhead did (a later change of place stays). With `loose` (`{figure, pose}`) a free copy of the prop,
+    /// a figure of its own, joins those frames where it was let go; `caught` (a uid) is a loose copy that leaves them.
+    /// One history entry; the new copy's uid, true, or false when nothing changes.
+    pub(crate) fn set_prop_place(&mut self, name: &Value, id: f64, options: &Value) -> Result<Value, EditError> {
+        if !self.sheet() {
+            return Err(EditError::Unported("setPropPlace on a native timeline".into()));
+        }
+        if self.drag.is_some() {
+            self.commit_drag()?;
+        }
+        let Some((_, object)) = self.object()? else { return Ok(Value::Bool(false)) };
+        let Some(holder) = crate::record::uid(&object) else { return Ok(Value::Bool(false)) };
+        let figure = self.figure_value(&object);
+        let name = name.as_str().unwrap_or("").to_string();
+        let Some(group) = (if figure.is_null() { None } else { groups(&figure, &object, self.choice_rotation(&figure, &object)?).into_iter().find(|g| g.name == name && !g.channels) }) else {
+            return Ok(Value::Bool(false));
+        };
+        if (id == 0.0 && !group.hidden) || (id != 0.0 && !group.choices.iter().any(|c| c.id == id)) {
+            return Err(EditError::Invalid("errors.editorSpatial.chooseAnAvailableRigPose".into()));
+        }
+        let loose = options.get("loose").filter(|l| l.truthy());
+        let caught = options.get("caught").and_then(Value::as_f64).filter(|u| u.fract() == 0.0 && *u > 0.0).map(|u| u as u32);
+        if loose.is_some() && id != 0.0 {
+            return Err(EditError::Invalid("errors.editorProps.letGoLeavesThePropOutOfTheHands".into()));
+        }
+        let layer = self.layer_of(holder);
+        if self.track_locked(&layer) {
+            return Err(EditError::Invalid("errors.editorProps.unlockTheLayerToMoveAProp".into()));
+        }
+        let segments: Vec<Value> = figure.get("segments").and_then(Value::elements).map(|e| e.iter().collect()).unwrap_or_default();
+        let was = group.value;
+        let shown_at = |editor: &Editor, frame: &Value| -> Result<Option<f64>, EditError> {
+            let Some(pose) = crate::sheet::items(frame.get("objects")).into_iter().find(|o| crate::record::uid(o) == Some(holder)) else { return Ok(None) };
+            let rotation = editor.choice_rotation(&figure, &pose)?;
+            Ok(groups(&figure, &pose, rotation).into_iter().find(|g| g.name == name && !g.channels).map(|g| g.value))
+        };
+        // The playhead, then each later key of the layer while it shows what the playhead showed.
+        let now = if self.tick.is_finite() { self.tick.floor().max(0.0) } else { 0.0 };
+        let mut ticks = vec![now];
+        let later: Vec<f64> = crate::sheet::items(self.report.path(&["_styk", "layerSheet", "tracks", &layer, "keys"]))
+            .iter()
+            .filter(|key| !key.get("empty").is_some_and(Value::truthy))
+            .filter_map(|key| crate::sheet::num(key, "tick"))
+            .filter(|tick| *tick > now)
+            .collect();
+        for tick in later {
+            let frame = self.evaluated(tick, false)?;
+            if shown_at(self, &frame)? != Some(was) || caught.is_some_and(|c| !crate::sheet::items(frame.get("objects")).iter().any(|o| crate::record::uid(o) == Some(c))) {
+                break;
+            }
+            ticks.push(tick);
+        }
+        if was == id && loose.is_none() && caught.is_none() {
+            return Ok(Value::Bool(false));
+        }
+        // The loose copy: a figure of its own and its pose, standing where the prop was.
+        let next_type = crate::sheet::items(self.report.get("figure_types")).iter().filter_map(|f| crate::sheet::num(f, "figure_type_id")).fold(1.0f64, |a, t| a.max(t + 1.0));
+        let (previous_next, mut definitions, mut added, mut hints) = (self.next_uid, Vec::new(), Vec::new(), std::collections::HashMap::new());
+        if let Some(loose) = loose {
+            let (Some(mut definition), Some(mut pose)) = (loose.get("figure").and_then(Value::as_obj).cloned(), loose.get("pose").and_then(Value::as_obj).cloned()) else {
+                return Err(EditError::Invalid("errors.editorProps.letGoLeavesThePropOutOfTheHands".into()));
+            };
+            definition.set("figure_type_id", Value::Num(next_type));
+            if self.next_uid > 0x7ffffffe {
+                return Err(EditError::Invalid("errors.editorProps.letGoLeavesThePropOutOfTheHands".into()));
+            }
+            let uid = self.next_uid as u32;
+            pose.set("unique_id", Value::Num(uid as f64));
+            pose.set("figure_type_id", Value::Num(next_type));
+            let mut from = Obj::new();
+            from.set("uid", Value::Num(holder as f64));
+            from.set("group", Value::str(&name));
+            pose.set("_stykLooseOf", Value::object(from));
+            pose.remove("runtime_segments");
+            let (definition, pose) = (Value::object(definition), Value::object(pose));
+            crate::load::validate_object_pose(&self.report, &pose, &definition)?;
+            definitions.push(definition);
+            added.push(pose);
+            hints.insert(uid, layer.clone());
+        }
+        let inserted: Vec<u32> = added.iter().filter_map(crate::record::uid).collect();
+        let mut entries: Vec<(f64, Value, Vec<u32>)> = Vec::new();
+        for &tick in &ticks {
+            let mut frame = self.evaluated(tick, false)?;
+            let Some(objects) = frame.make_obj().and_then(|f| f.get_mut("objects")).and_then(Value::make_arr) else { continue };
+            if let Some(caught) = caught {
+                objects.retain(|o| crate::record::uid(o) != Some(caught));
+            }
+            let Some(pose) = objects.iter_mut().find(|o| crate::record::uid(o) == Some(holder)).and_then(Value::make_obj) else { continue };
+            let mut lengths: Vec<f64> = (0..segments.len()).map(|i| length_of(&Value::object(pose.clone()), &segments, i)).collect();
+            for choice in &group.choices {
+                if let Some(length) = lengths.get_mut(choice.index) {
+                    *length = if choice.id == id { choice.shown } else { choice.hidden };
+                }
+            }
+            pose.set("len_flag", Value::Bool(true));
+            pose.set("lengths", Value::nums(&lengths));
+            pose.remove("runtime_segments");
+            if !added.is_empty() {
+                frame = crate::figure_clipboard::insert(&frame, &added, &inserted)?;
+            }
+            let changed: Vec<u32> = std::iter::once(holder).chain(inserted.iter().copied()).chain(caught).collect();
+            entries.push((tick, frame, changed));
+        }
+        if !definitions.is_empty() {
+            crate::load::validate_definitions(&self.report, &definitions)?;
+        }
+        let label = if loose.is_some() { "Let go" } else if caught.is_some() { "Catch" } else { "Change prop place" };
+        let selection = self.selection_state();
+        self.next_uid = previous_next + inserted.len() as u64;
+        let payload = (!added.is_empty()).then_some((added.as_slice(), false));
+        match self.commit_sheet_range(&entries, &inserted, &hints, definitions, label, selection, payload, None) {
+            Ok(_) => Ok(inserted.first().map_or(Value::Bool(true), |u| Value::Num(*u as f64))),
+            Err(error) => {
+                self.next_uid = previous_next;
+                Err(error)
+            }
+        }
+    }
+}

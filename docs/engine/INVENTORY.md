@@ -630,6 +630,7 @@ Interface: stays in JS.
 | `src/pen-input.mjs` |  | stays |  |
 | `src/pivot/read-view.mjs` |  | stays | What the interface reads of stored data without evaluating it: colours, the static flag, the shortest turn, the timeline index. |
 | `src/project-tabs-host.mjs` |  | stays |  |
+| `src/prop-let-go.mjs` |  | stays |  |
 | `src/property-controls.mjs` |  | stays |  |
 | `src/property-toggle.mjs` |  | stays |  |
 | `src/rig-controls.mjs` |  | stays |  |

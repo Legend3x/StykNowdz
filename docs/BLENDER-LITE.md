@@ -1553,6 +1553,21 @@ frame's pose in one undo step, and keys like any pose. Between eased keys a
 choice switches at the next key instead of growing or shrinking
 (geometry.mjs `evaluatedNativeFrame`; the tweener's Push likewise).
 
+### Letting go
+
+A prop can leave the hands for a while: thrown, dropped, stuck in the ground.
+On the stage, select the character and pick **Let go** in the prop's set under
+Choices (prop-let-go.mjs): from the playhead on, the prop is a figure of its
+own (`modelToFigure(model, {loose})`: the prop alone, as it sits in the place
+it was shown in, turning about its grip, without the model source), standing
+exactly where it was shown, with the same turn, size and flip, and the
+character shows none of it. Move and spin it like any figure. Choosing a place
+(or Hidden) again while it is loose catches it: the place shows from there on
+and the loose copy leaves those frames. Each is one undo step (styk-edit
+`setPropPlace`), applied from the playhead through the later keys of the
+character's layer that showed the same place, so a later change of place
+stays. The loose copy carries `_stykLooseOf` (the holder's uid and the set).
+
 ### Sway
 
 A bone can sway on the stage, like Blender's spring-bone add-ons: a cape, a

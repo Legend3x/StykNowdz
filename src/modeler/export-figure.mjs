@@ -35,17 +35,21 @@ const problem = message => Object.assign(new Error(message), {modelerMessage: tr
 
 /**
  * Build the figure definition. Returns {figure, stats}. `figureTypeId` is
- * the definition's ID inside the returned document.
+ * the definition's ID inside the returned document. `loose` ({prop, place}): instead,
+ * the figure of that prop alone, as it sits in that place, turning about its grip
+ * (docs/BLENDER-LITE.md "Letting go"; prop-let-go.mjs).
  */
-export function modelToFigure(source, {figureTypeId = 1, previous = null, glow = null} = {}) {
+export function modelToFigure(source, {figureTypeId = 1, previous = null, glow = null, loose = null} = {}) {
   const model = readModel(source), evaluated = evaluateModel(model);
   if (!evaluated.length) throw problem('Add at least one visible part before adding the model to your animation.');
   // Attachments (attachments.mjs): props in the Attachments folder stay out of the skin and become choices
   // of their own. A model that is nothing but props goes to the stage whole, as any model.
   let props = attachmentsOf(model, evaluated);
   const propParts = new Set(props.flatMap(p => p.parts));
-  if (evaluated.every(x => propParts.has(x.part))) { props = []; propParts.clear(); }
-  const parts = evaluated.filter(x => !propParts.has(x.part));
+  if (evaluated.every(x => propParts.has(x.part)) && !loose) { props = []; propParts.clear(); }
+  if (loose) props = props.filter(p => p.key === loose.prop);
+  if (loose && !props.length) throw problem('That prop is no longer in the Attachments folder.');
+  const parts = loose ? [] : evaluated.filter(x => !propParts.has(x.part));
   // The character's skeleton and skin leave the props' Handle and Mouth bones out (bones below one move up past it).
   const propBones = propBoneIds(props), skin = propBones.size ? withoutBones(model, propBones) : model;
   const segments = [];
@@ -68,7 +72,7 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
   const surfaceX = push(0, 30, 0, 'Surface X'), surfaceY = push(0, 30, Math.PI / 2, 'Surface Y');
   // Without a skeleton the whole model follows one Body bone.
   let bones = boneOrder(skin);
-  if (!bones.length) {
+  if (!bones.length && !loose) {
     const ys = parts.flatMap(p => p.mesh.verts.map(v => v[1]));
     const temp = {...model, bones: [], nextId: model.nextId};
     addBone(temp, {name: 'Body', head: [0, Math.min(...ys), 0], tail: [0, Math.max(...ys), 0]});
@@ -76,9 +80,12 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
   }
   // Everything is placed relative to the model's origin: the point the figure
   // stands on and turns about (the Figure rotation joint at [0, 0, 0]).
-  const o = originOf(model), place = p => toFigure([p[0] - o[0], p[1] - o[1], p[2] - o[2]]);
+  // A loose prop stands on its grip, where it was held.
+  const chosen = loose ? attachmentPlaces(props, bones)[0]?.places.find(p => p.key === loose.place) : null;
+  if (loose && !chosen) throw problem('That prop has no such place any more.');
+  const o = chosen ? chosen.pivot : originOf(model), place = p => toFigure([p[0] - o[0], p[1] - o[1], p[2] - o[2]]);
   const boneSegment = new Map();
-  for (const bone of bones) {
+  for (const bone of loose ? [] : bones) {
     const origin = place(bone.head), tip = place(bone.tail), d = [tip[0] - origin[0], tip[1] - origin[1], tip[2] - origin[2]];
     const full = Math.hypot(...d);
     if (full < 1e-6) throw problem(`The bone “${bone.name}” has no length. Move its tail away from its head.`);
@@ -112,7 +119,7 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
     segments.push(seg);
     return seg;
   };
-  for (const {set, choices, shown} of swapSets(model)) {
+  for (const {set, choices, shown} of loose ? [] : swapSets(model)) {
     // A swap set inside the Attachments folder belongs to a prop, which shows whole.
     if (choices.some(c => c.parts.some(q => propParts.has(q)))) continue;
     const attached = boneSegment.get(set.bone) ?? boneSegment.get(headBone(skin)?.id) ?? boneSegment.get(bones[0].id);
@@ -136,13 +143,15 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
   for (const {prop, places} of attachmentPlaces(props, bones)) {
     const group = unique(prop.name.slice(0, 72) || 'Prop', groupNames), labels = new Set();
     const reach = prop.handle ? Math.max(.02, Math.hypot(...[0, 1, 2].map(k => prop.handle.tail[k] - prop.handle.head[k]))) : Math.max(.02, Math.min(.5, prop.box.size / 2));
-    for (const at of places) {
-      const attached = boneSegment.get(at.bone);
+    for (const at of chosen ? [chosen] : places) {
+      const attached = chosen ? rotation : boneSegment.get(at.bone);
       if (!attached) continue;
       const label = unique(at.label.slice(0, 72), labels);
       const seg = choiceBone(attached, `Prop ${prop.key} › ${at.key}`, at.pivot, at.pivot.map((v, k) => v + at.direction[k] * reach), group, label,
         {_stykAttachment: {prop: prop.key, place: at.key}});
-      if (!at.shown) hiddenChoices.add(seg.segment_id);
+      // Loose, the prop is always shown: its one bone is no choice.
+      if (chosen) delete seg._stykPoseChoice;
+      else if (!at.shown) hiddenChoices.add(seg.segment_id);
       for (const part of prop.parts) {
         const mesh = evaluatedOf.get(part);
         if (mesh) propSurfaces.push({part, mesh: at.matrix ? transformMesh(mesh, at.matrix) : mesh, direct: seg.segment_id});
@@ -210,7 +219,7 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
   if (indices.length / 3 > MESH_LIMITS.triangles) throw problem(`The model has ${indices.length / 3} triangles after smoothing; the limit is ${MESH_LIMITS.triangles}. Lower Smooth on some parts, or use a Decimate modifier in Blender on detailed ones.`);
   segments.forEach((s, i) => { s.z_order = i + 1; });
   const {glowMesh, poseChoices} = glowOf(glow, textureSlot, bones, boneSegment, groupNames, unique, idFor, push, place, segments);
-  const figure = {figure_type_id: figureTypeId, name: String(model.name || '3D model').slice(0, 250), segments, segment_count: segments.length, polyfills: [], image_assets: [], text_assets: [],
+  const figure = {figure_type_id: figureTypeId, name: String((loose ? props[0].name : model.name) || '3D model').slice(0, 250), segments, segment_count: segments.length, polyfills: [], image_assets: [], text_assets: [],
     _styk: {colorMode: 'segments', spatialMesh: {positions, bones: meshBones, weights, indices, colors, materials, basis: [0, surfaceX.segment_id, surfaceY.segment_id], groups,
       ...(toon.shadows ? {toon: {light: [...toonLight(toon.turn, toon.height)], threshold: toonThreshold(toon.size), strength: toon.strength, flat}} : {}),
       ...(toon.shadows && customNormals ? {normals} : {}),
@@ -218,9 +227,9 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
       // Preserve Volume off: the stage blends bones linearly, as the Pose preview does (skinning.mjs).
       ...(skinningMethod(model) === 'linear' ? {skinning: 'linear'} : {}),
       // The 2D face (docs/FACE-RIG.md) draws on its texture's slot, when that texture is shown.
-      ...faceOf(model, textureSlot, meshTextures, boneSegment),
+      ...(loose ? {} : faceOf(model, textureSlot, meshTextures, boneSegment)),
       ...(glowMesh ? {glow: glowMesh} : {})},
-    ...(poseChoices ? {poseChoices} : {}), modelSource: source}};
+    ...(poseChoices ? {poseChoices} : {}), ...(loose ? {} : {modelSource: source})}};
   return {figure, hiddenChoices, stats: {vertices: positions.length / 3, triangles: indices.length / 3, bones: bones.length, parts: parts.length, props: props.map(p => p.name)}};
 }
 

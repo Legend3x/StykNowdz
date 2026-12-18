@@ -1111,6 +1111,7 @@ impl Editor {
             "setSpatialLimbsStretch" => self.set_spatial_limbs_stretch(&arg(0)).map(Value::Bool),
             "setNodeIK" => self.set_node_ik(&arg(0)).map(Value::Bool),
             "setPoseChoice" => self.set_pose_choice(&arg(0), number(1)).map(Value::Bool),
+            "setPropPlace" => self.set_prop_place(&arg(0), number(1), &arg(2)),
             "resetSpatialPose" => self.reset_spatial_pose(arg(0).truthy()).map(Value::Bool),
             "setSpatialMotion" => self.set_spatial_motion(number(0), arg(1).get("fraction").is_some_and(Value::truthy)).map(Value::Bool),
             "rotateJoint" => self.rotate_joint(number(0), &arg(1)).map(Value::Bool),

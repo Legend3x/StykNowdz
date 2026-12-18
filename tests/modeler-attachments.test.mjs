@@ -118,3 +118,70 @@ test('on the stage: Sword › Right hand shows the sword in the hand, in one und
   assert.deepEqual(faceBadges(e, p => ({x: p.x, y: p.y})), [], 'a figure whose only choices are props has no face badge');
   assert.deepEqual(faceMenuItems(e, e.selectedUid), []);
 });
+
+test('a prop let go is a figure of its own: the prop alone, in its place, standing on its grip', () => {
+  const {model} = swordAndSheath();
+  const props = attachmentsOf(model, evaluateModel(model)), sword = props.find(p => p.name === 'Sword');
+  const whole = modelToFigure(model).figure;
+  const place = whole.segments.find(s => s._stykAttachment?.prop === sword.key && s._stykPoseChoice?.label === 'Right hand')._stykAttachment.place;
+  const {figure} = modelToFigure(model, {loose: {prop: sword.key, place}});
+  assert.equal(figure.name, 'Sword');
+  const bones = figure.segments.filter(s => s._stykRig?.spatial?.origin && s.name !== 'Figure rotation');
+  assert.deepEqual(bones.map(s => s._stykAttachment), [{prop: sword.key, place}], 'one bone: the prop');
+  assert.ok(bones.every(s => !s._stykPoseChoice), 'always shown, no choice');
+  assert.deepEqual(bones[0]._stykRig.spatial.origin.map(v => Math.abs(v)), [0, 0, 0], 'it turns about its grip, the figure’s root');
+  assert.equal(figure._styk.modelSource, undefined, 'a loose copy is not reopened in 3D Nowdz');
+  const mesh = figure._styk.spatialMesh;
+  assert.equal(mesh.groups.map(g => g.name).join(','), 'Blade,Grip', 'the sword’s parts alone');
+  assert.ok(mesh.bones.every((b, i) => i % 4 || b === bones[0].segment_id), 'riding its one bone');
+  // In the hand the sword is where the hand's grip is: the same shape as in the character's Right hand place.
+  const inHand = whole._styk.spatialMesh, choice = whole.segments.find(s => s._stykAttachment?.place === place);
+  const theirs = [];
+  for (let v = 0; v < inHand.positions.length / 3; v++) if (inHand.bones[v * 4] === choice.segment_id) theirs.push(inHand.positions.slice(v * 3, v * 3 + 3));
+  const ours = Array.from({length: mesh.positions.length / 3}, (_, v) => mesh.positions.slice(v * 3, v * 3 + 3));
+  const offset = choice._stykRig.spatial.origin;
+  assert.equal(ours.length, theirs.length);
+  ours.forEach((p, v) => p.forEach((n, k) => assert.ok(Math.abs(n + offset[k] - theirs[v][k]) < 1e-3, `vertex ${v}`)));
+});
+
+test('Let go puts the sword down as its own figure where the hand held it, from here on; picking a hand catches it', {skip: !engineBuilt}, async () => {
+  const {ownedEditorFor} = await import('./support/owned-editor.mjs');
+  const {modelDocument} = await import('../src/modeler/export-figure.mjs');
+  const {poseChoiceGroups} = await import('../src/rig-pose-choices.mjs');
+  const {choosePropPlace, looseCopy, propSet} = await import('../src/prop-let-go.mjs');
+  const e = ownedEditorFor({demo: false, layerTimeline: true, propertyChannels: true});
+  e.importFigure(modelDocument(swordAndSheath().model).document, {position: {x: 200, y: 200}});
+  const holder = e.selectedUid, sword = () => poseChoiceGroups(e.figure, e.object).find(g => g.name === 'Sword');
+  const right = sword().choices.find(c => c.label === 'Right hand');
+  e.setPoseChoice('Sword', right.id);
+  // The hand turned every way, so the sword is too.
+  const hand = e.figure.segments.findIndex(s => s.segment_id === e.figure.segments.find(c => c.segment_id === right.id).parent_id);
+  e.select(holder, hand); e.setSpatialPose({bend: .6, turn: .4, pitch: -.3});
+  for (const tick of [4, 8, 12]) e.sheetInsertKey(['layer-1'], tick);
+  e.seek(4); e.select(holder, -1);
+  const shapeOf = (uid, index) => { const slot = e.evaluatedFrame.objects.findIndex(o => o.unique_id === uid); return e.geometry.objects.get(slot).segments[index]; };
+  const place = propSet(e.figure, 'Sword').places.find(p => p.id === right.id);
+  const held = shapeOf(holder, place.index);
+  const uid = await choosePropPlace(e, 'Sword', 'loose');
+  assert.ok(Number.isInteger(uid) && uid !== holder, 'the sword is a figure of its own');
+  e.seek(4); e.select(holder, -1);
+  assert.equal(sword().value, 0, 'the hand holds nothing');
+  assert.equal(looseCopy(e, holder, 'Sword')?.unique_id, uid);
+  const loose = e.evaluatedFrame.objects.find(o => o.unique_id === uid), bone = e.report.figure_types.find(f => f.figure_type_id === loose.figure_type_id).segments.findIndex(s => s._stykAttachment);
+  const free = shapeOf(uid, bone);
+  for (const end of ['start', 'end']) {
+    assert.ok(Math.hypot(free[end].x - held[end].x, free[end].y - held[end].y) < 1e-3, `its ${end} is where the hand held it: ${JSON.stringify([free[end], held[end]])}`);
+  }
+  const q = (a, b) => Math.min(Math.hypot(...a.map((v, i) => v - b[i])), Math.hypot(...a.map((v, i) => v + b[i])));
+  assert.ok(q(free.spatialFrame.q, held.spatialFrame.q) < 1e-6, 'and turned as it was');
+  e.seek(2); assert.equal(e.evaluatedFrame.objects.some(o => o.unique_id === uid), false, 'not before it was let go');
+  for (const tick of [8, 12]) { e.seek(tick); assert.ok(e.evaluatedFrame.objects.some(o => o.unique_id === uid), `still loose at ${tick}`); }
+  // Caught at frame 8: back in the hand from there on, the loose sword gone; before it, still loose.
+  e.seek(8); e.select(holder, -1);
+  assert.equal(await choosePropPlace(e, 'Sword', String(right.id)), true);
+  for (const tick of [8, 12]) { e.seek(tick); e.select(holder, -1); assert.equal(sword().value, right.id, `in the hand at ${tick}`); assert.ok(!e.evaluatedFrame.objects.some(o => o.unique_id === uid)); }
+  e.seek(4); assert.ok(e.evaluatedFrame.objects.some(o => o.unique_id === uid));
+  e.undo(); e.seek(12); assert.ok(e.evaluatedFrame.objects.some(o => o.unique_id === uid), 'undo: loose again');
+  e.undo(); e.seek(12); e.select(holder, -1); assert.equal(sword().value, right.id, 'undo: never let go');
+  assert.ok(!e.evaluatedFrame.objects.some(o => o.unique_id === uid));
+});

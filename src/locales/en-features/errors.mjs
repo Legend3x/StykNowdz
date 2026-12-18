@@ -678,6 +678,8 @@ export default Object.freeze({
   "errors.editorVfx.selectAFigureNodeMovieclipOrScene": "Select a figure, node, movieclip, or Scene.",
   "errors.editorVfx.unlockThisLayerBeforeEditingEffects": "Unlock this layer before editing effects.",
   "errors.editorSway.unlockTheLayerBeforeBakingSway": "Unlock this layer before baking sway.",
+  "errors.editorProps.unlockTheLayerToMoveAProp": "Unlock this layer to move a prop.",
+  "errors.editorProps.letGoLeavesThePropOutOfTheHands": "Letting go needs the prop shown in a place first.",
   "errors.editorSway.chooseHowOftenToKey": "Choose how often to key the sway: on your keys, or every 1, 2 or 3 frames.",
   "errors.editorVfx.thisTargetIsNotPresentAtThisFrame": "This target is not present at this frame.",
   "errors.editorVfx.selectAWholeFigureToIncludeAttachedParts": "Select a whole figure to include attached parts.",
