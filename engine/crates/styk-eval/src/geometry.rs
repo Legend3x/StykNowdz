@@ -781,7 +781,8 @@ pub fn cloth_input(doc: &Document, frame: &Frame, slot: usize) -> Option<Arc<cra
     };
     fig.mesh.as_ref()?.cloth.as_ref()?;
     let ik = crate::ik::solve_local(&fig, obj, obj.root);
-    let built = build_object(doc, doc.version, frame, slot, 0, &fig, obj.root, ik.as_ref(), Measure::Off, false, &|| false, None, None);
+    // Drawn, not measured: only a drawn build evaluates the mesh.
+    let built = build_object(doc, doc.version, frame, slot, 0, &fig, obj.root, ik.as_ref(), Measure::Off, true, &|| false, None, None);
     built.meshes.iter().find_map(|mesh| mesh.cloth.clone())
 }
 
