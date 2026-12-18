@@ -730,6 +730,7 @@ impl MeshPlan {
             normals: if mesh.get("toon").is_some() { custom_normals(mesh, vertices) } else { None },
             face: None,
             glow: None,
+            cloth: None,
             puffs: mesh.get("puffs").and_then(Value::numbers).map(|p| crate::puffs::PuffPlan::compile(&p, vertices)).unwrap_or_default(),
             billow: mesh.get("billow").and_then(Value::numbers).filter(|b| b.len() == vertices * 3 && b.iter().any(|&a| a > 0.0)).map(|b| b.into_iter().map(|v| v as f32).collect()),
             uvs,
