@@ -405,6 +405,8 @@ pub struct Object {
     pub billow_time: f64,
     /// Where the figure stood up to this frame, for a mesh that sheds puffs ([`crate::puffs`]): set as each frame is finished.
     pub puffs: Option<Arc<crate::puffs::Puffs>>,
+    /// The cloth of this pose's figure on the ticks before it ([`crate::cloth`]): set as each frame is finished.
+    pub cloth: Option<Arc<crate::cloth::ClothHistory>>,
     /// `color_transition`: the object's colours part way between two overrides, in place
     /// of its own override ([`crate::geometry::object_rgb`]).
     pub color_transition: Option<Arc<ColorTransition>>,

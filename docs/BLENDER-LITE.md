@@ -1568,6 +1568,22 @@ so the part still follows its bones and a frame looks the same however it is
 reached. Sway and Billow work together: Sway swings the clumps, Billow makes
 them churn.
 
+### Cloth
+
+A part can be cloth on the stage, like Blender's Cloth modifier: a cape, a
+hood, a skirt hangs and flows. Its **Cloth** under Look is Off, Silk, Cotton or
+Heavy (`part.cloth`): silk falls slowly and flutters, heavy cloth falls hard
+and swings little. Model and weight the part as usual; on the stage
+(export-figure.mjs `clothOf`, `spatialMesh.cloth`) its points that touch the
+rest of the body are pinned and follow their skin (the top tenth when none
+touches), the others are a net along the part's edges that the engine
+(styk-eval cloth.rs) runs over the two seconds before each frame from the cloth
+as its skin puts it: gravity pulls it, the net keeps its edges' lengths, the
+figure's moves push it about and it stays out of the body's bones (capsules as
+thick as the body about each). The outline follows the cloth. One kind for a
+figure (the first cloth part's). The stage, playback and exports show it; the
+3D Nowdz preview shows the cloth as skinned.
+
 ### Puffs
 
 A part can shed little clouds on the stage (a cloud hair's wisps): its

@@ -121,6 +121,10 @@ pub struct Prepared {
     billow: std::collections::HashSet<u32>,
     /// The figures whose meshes shed puffs ([`crate::puffs`]): their poses are given where they stood before.
     puffs: std::collections::HashSet<u32>,
+    /// The figures with cloth ([`crate::cloth`]), and what each tick's skin puts their cloth at, by (tick, uid): made on
+    /// first use, taken with one attempt like the caches above.
+    cloth: std::collections::HashSet<u32>,
+    cloth_ticks: std::sync::Mutex<HashMap<(u32, u32), Option<Arc<crate::cloth::ClothTick>>>>,
 }
 
 /// One tick of [`Prepared::sway_history`].
@@ -835,8 +839,9 @@ impl Prepared {
         let sway = doc.figures.iter().filter_map(|figure| crate::sway::plan(figure, doc.fps).map(|plan| (figure.id, Arc::new(plan)))).collect();
         let billow = doc.figures.iter().filter(|figure| figure.mesh.as_ref().is_some_and(|mesh| mesh.billow.is_some())).map(|figure| figure.id).collect();
         let puffs = doc.figures.iter().filter(|figure| figure.mesh.as_ref().is_some_and(|mesh| !mesh.puffs.is_empty())).map(|figure| figure.id).collect();
+        let cloth = doc.figures.iter().filter(|figure| figure.mesh.as_ref().is_some_and(|mesh| mesh.cloth.is_some())).map(|figure| figure.id).collect();
         let mut prepared = Prepared { doc, native, rows, total_ticks, has_vfx, tracks, imported, patches, patch_index, patch_seqs: Default::default(), presence: HashMap::new(), follow, channels, source,
-            sway, sway_history: Default::default(), billow, puffs };
+            sway, sway_history: Default::default(), billow, puffs, cloth, cloth_ticks: Default::default() };
         prepared.presence = prepared.presence_index();
         prepared
     }
@@ -1111,6 +1116,49 @@ impl Prepared {
         true
     }
 
+    /// Gives each pose of a figure with cloth its cloth on the ticks before ([`crate::cloth`]); false when cancelled.
+    fn apply_cloth(&self, frame: &mut Frame, tick: f64, cancelled: &(dyn Fn() -> bool + Sync)) -> bool {
+        let now = tick.floor();
+        let uids: Vec<u32> = frame.objects.iter().filter(|o| self.cloth.contains(&o.figure)).map(|o| o.uid).collect();
+        if !(now >= 1.0) || uids.is_empty() {
+            return true;
+        }
+        let now = now as u32;
+        let first = now.saturating_sub(crate::cloth::WINDOW as u32);
+        let mut held: HashMap<u32, Vec<Arc<crate::cloth::ClothTick>>> = HashMap::new();
+        for before in first..now {
+            let known: Option<Vec<(u32, Option<Arc<crate::cloth::ClothTick>>)>> = styk_doc::lock::once(&self.cloth_ticks).and_then(|cache| uids.iter().map(|&u| cache.get(&(before, u)).map(|t| (u, t.clone()))).collect());
+            let ticks = match known {
+                Some(ticks) => ticks,
+                None => {
+                    let raw = self.evaluate_raw_checked(before as f64, false, cancelled);
+                    if cancelled() { return false; }
+                    let made: Vec<(u32, Option<Arc<crate::cloth::ClothTick>>)> = uids.iter().map(|&u| (u, raw.objects.iter().position(|o| o.uid == u).and_then(|slot| crate::geometry::cloth_input(&self.doc, &raw, slot)))).collect();
+                    if let Some(mut cache) = styk_doc::lock::once(&self.cloth_ticks) {
+                        if cache.len() >= 4096 {
+                            cache.clear();
+                        }
+                        for (u, t) in &made {
+                            cache.insert((before, *u), t.clone());
+                        }
+                    }
+                    made
+                }
+            };
+            for (u, t) in ticks {
+                if let Some(t) = t {
+                    held.entry(u).or_default().push(t);
+                }
+            }
+        }
+        let gravity = crate::cloth::gravity(self.doc.fps);
+        for object in frame.objects.iter_mut().filter(|o| self.cloth.contains(&o.figure)) {
+            let ticks = held.remove(&object.uid).unwrap_or_default();
+            Arc::make_mut(object).cloth = Some(Arc::new(crate::cloth::ClothHistory { ticks, gravity }));
+        }
+        true
+    }
+
     /// What the swaying figures were keyed to on `tick`, from the cache or evaluated; `None` when cancelled.
     fn sway_tick(&self, tick: u32, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<SwayTick> {
         if let Some(held) = styk_doc::lock::once(&self.sway_history).and_then(|history| history.get(&tick).cloned()) {
@@ -1170,6 +1218,7 @@ impl Prepared {
         // Billowing surfaces (StykNowdz) churn at the frame's time; each such pose is its own, so nothing drawn for
         // another tick is reused for it.
         if !fractional && !self.puffs.is_empty() && !self.apply_puffs(&mut frame, tick, cancelled) { return None; }
+        if !fractional && !self.cloth.is_empty() && !self.apply_cloth(&mut frame, tick, cancelled) { return None; }
         if !self.billow.is_empty() {
             let time = tick / if self.doc.fps.is_finite() && self.doc.fps > 0.0 { self.doc.fps } else { 24.0 };
             for object in frame.objects.iter_mut().filter(|o| self.billow.contains(&o.figure)) {

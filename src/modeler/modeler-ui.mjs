@@ -10,7 +10,7 @@ import {unwrapParts} from './unwrap.mjs';
 import {createUVEditor} from './uv-editor.mjs';
 import * as M from './mesh.mjs';
 import {PRIMITIVES, PRIMITIVE_SETTINGS, primitiveDefaults, primitiveSettings, baseCharacter, DEFAULT_PALETTE} from './primitives.mjs';
-import {emptyModel, addPart, evaluatePart, evaluateModel, readModel, SMOOTH_MAX, BILLOWS, PUFFS} from './model.mjs';
+import {emptyModel, addPart, evaluatePart, evaluateModel, readModel, SMOOTH_MAX, BILLOWS, PUFFS, CLOTHS} from './model.mjs';
 import {sideResolver, addBone, boneOrder, deleteBones, symmetrizeBones, humanoidSkeleton, baseCharacterSkeleton, partWeights, sideOf, otherSide, faceSkeleton, setFace, faceOf, FACE_CUTS, pullOf, setPull, STRENGTH_MAX, SWAYS, swayOf, setSway, boneState, isMerged, skinningMethod, groupWeights, completeSkin, headBone} from './armature.mjs';
 import {addFolder, folderOf, foldersWithin, partsIn, moveToFolder, nestFolder, ungroupFolder, deleteFolder, dropEmptyFolders, bonesBelow, groupBone, looseBone, mergeBone, unmergeBone,
   originOf, setOrigin, connections, tracedLines, lineOf, otherEnd, swapChoiceOf, hiddenBySwap, showChoice, swapSetProblem, makeSwapSet, plainFolder, choiceKey, choicesOf} from './layers.mjs';
@@ -777,6 +777,9 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       // Puffs (export-figure.mjs, styk-eval puffs.rs): on the stage little clouds break off it when the character moves fast or lands.
       el('label', {class: 'modeler-field modeler-wide', title: t("modeler.puffsHint")}, [el('span', {text: t("modeler.puffs")}), el('select', {'data-part-puffs': '', onchange: e => commit(() => { if (PUFFS.includes(e.target.value)) p.puffs = e.target.value; else delete p.puffs; })},
         ['', ...PUFFS].map(b => el('option', {value: b, text: t(b ? `modeler.puffs.${b}` : "modeler.puffs.off"), selected: (p.puffs ?? '') === b})))]),
+      // Cloth (export-figure.mjs clothOf, styk-eval cloth.rs): on the stage it hangs and flows, pinned where it touches the body.
+      el('label', {class: 'modeler-field modeler-wide', title: t("modeler.clothHint")}, [el('span', {text: t("modeler.cloth")}), el('select', {'data-part-cloth': '', onchange: e => commit(() => { if (CLOTHS.includes(e.target.value)) p.cloth = e.target.value; else delete p.cloth; })},
+        ['', ...CLOTHS].map(b => el('option', {value: b, text: t(b ? `modeler.cloth.${b}` : "modeler.cloth.off"), selected: (p.cloth ?? '') === b})))]),
     ];
   }
   function toonLook() {

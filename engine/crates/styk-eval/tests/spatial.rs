@@ -535,3 +535,34 @@ fn a_billowing_mesh_churns_with_time_and_keeps_its_pose() {
     }));
     assert_eq!(skin(&again, 10), skin(&billowing, 10), "the same at the same tick");
 }
+
+/// Cloth (StykNowdz, `cloth.rs`): the free part of a cloth mesh hangs and moves on its own while its pinned part follows
+/// the skin, the same at the same tick however it is reached.
+#[test]
+fn a_cloth_mesh_hangs_from_its_pins_and_is_the_same_at_the_same_tick() {
+    let clothed = || {
+        styk_eval::prepare(with_figures(open("mesh-skinned"), &|figure| {
+            if let Some(mesh) = figure.mesh.as_mut() {
+                let mesh = Arc::make_mut(mesh);
+                let n = mesh.vertices;
+                let text = format!(r#"{{"kind":1,"vertices":[{}],"pinned":[{}]}}"#, (0..n).map(|v| v.to_string()).collect::<Vec<_>>().join(","), (0..n).map(|v| if v < n / 2 { "1" } else { "0" }).collect::<Vec<_>>().join(","));
+                let value = styk_doc::json::parse(text.as_bytes()).unwrap();
+                mesh.cloth = styk_eval::cloth::ClothPlan::compile(&value, &mesh.positions, &mesh.indices, &mesh.bones, &|_| None).map(Arc::new);
+                assert!(mesh.cloth.is_some());
+            }
+        }))
+    };
+    let (keyed, cloth) = (styk_eval::prepare(open("mesh-skinned")), clothed());
+    let skin = |prepared: &styk_eval::eval::Prepared, tick: u32| {
+        let frame = prepared.evaluate(tick as f64);
+        build(&prepared.doc, &frame).meshes.iter().flat_map(|m| m.positions.iter().copied()).collect::<Vec<f32>>()
+    };
+    let first = skin(&cloth, 0);
+    assert_eq!(first, skin(&keyed, 0), "the first frame: as its skin puts it");
+    let (now, skinned) = (skin(&cloth, 12), skin(&keyed, 12));
+    assert!(now.iter().all(|v| v.is_finite()));
+    assert_ne!(now, skinned, "later the free part hangs on its own");
+    let n = now.len() / 4;
+    assert_eq!(now[..n], skinned[..n], "the pinned part follows its skin");
+    assert_eq!(skin(&clothed(), 12), now, "the same at the same tick");
+}

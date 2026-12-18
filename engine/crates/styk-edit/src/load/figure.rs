@@ -233,11 +233,11 @@ fn at(elements: Elements, index: usize) -> Option<Value> {
 
 /// `validateSpatialMesh(figure)` (src/spatial-mesh.mjs).
 pub(super) fn spatial_mesh(figure: &Value) -> Result<(), EditError> {
-    // The last ten are StykNowdz's (3D Nowdz models): shading, textures, a 2D face, the skinning method, glowing marks,
-    // billowing surfaces and puffs.
-    const KEYS: [&str; 22] = [
+    // The last eleven are StykNowdz's (3D Nowdz models): shading, textures, a 2D face, the skinning method, glowing
+    // marks, billowing surfaces, puffs and cloth.
+    const KEYS: [&str; 23] = [
         "positions", "bones", "weights", "indices", "colors", "materials", "basis", "z", "views", "viewVertices", "viewPoints", "groups",
-        "toon", "normals", "textures", "uvs", "textureIndex", "face", "skinning", "glow", "billow", "puffs",
+        "toon", "normals", "textures", "uvs", "textureIndex", "face", "skinning", "glow", "billow", "puffs", "cloth",
     ];
     let mesh = path(Some(figure), &["_styk", "spatialMesh"]);
     if missing(mesh) {
@@ -412,6 +412,32 @@ fn nowdz_mesh(mesh: V, count: usize, triangles: usize, figure: &Value) -> Result
     let puffs = get(mesh, "puffs");
     if !missing(puffs) && !(is_array(puffs) && len(puffs) % 7 == 0 && len(puffs) <= 7 * 64 && styk_eval::puffs::PuffPlan::compile(&items(puffs).iter().filter_map(Value::as_f64).collect::<Vec<_>>(), count).len() * 7 == len(puffs)) {
         return fail("errors.spatialMesh.invalid3dMeshPuffs");
+    }
+    // Cloth (StykNowdz, styk_eval::cloth): its kind, its vertices and which are pinned, outline points that follow them
+    // (vertex, cloth point) and the bones it stays out of (segment id, thickness).
+    let cloth = get(mesh, "cloth");
+    if !missing(cloth) {
+        let ids: Vec<f64> = items(get(Some(figure), "segments")).iter().filter_map(|s| num(get(Some(s), "segment_id"))).collect();
+        let list = |key: &str| items(get(cloth, key)).iter().map(Value::as_f64).collect::<Option<Vec<f64>>>();
+        let whole = |v: f64, below: usize| v.is_finite() && v >= 0.0 && v.fract() == 0.0 && (v as usize) < below;
+        let ok = is_record(cloth)
+            && entries(cloth).iter().all(|(key, _)| ["kind", "vertices", "pinned", "follow", "colliders"].contains(&&**key))
+            && integer_in(get(cloth, "kind"), 0.0, 2.0)
+            && match (list("vertices"), list("pinned"), list("follow"), list("colliders")) {
+                (Some(vertices), Some(pinned), follow, colliders) => {
+                    !vertices.is_empty()
+                        && vertices.len() <= count
+                        && vertices.iter().all(|&v| whole(v, count))
+                        && pinned.len() == vertices.len()
+                        && pinned.iter().all(|&p| p == 0.0 || p == 1.0)
+                        && follow.unwrap_or_default().chunks(2).all(|p| p.len() == 2 && whole(p[0], count) && whole(p[1], vertices.len()))
+                        && colliders.unwrap_or_default().chunks(2).all(|c| c.len() == 2 && ids.contains(&c[0]) && c[1].is_finite() && c[1] > 0.0 && c[1] < 1e5)
+                }
+                _ => false,
+            };
+        if !ok {
+            return fail("errors.spatialMesh.invalid3dMeshCloth");
+        }
     }
     // Toon shading: a view-space light, the lit/shadow cut-off, the shadow strength and the parts drawn without shadows.
     let toon = get(mesh, "toon");

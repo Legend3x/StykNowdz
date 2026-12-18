@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {emptyModel, addPart, readModel, BILLOWS} from '../src/modeler/model.mjs';
+import {emptyModel, addPart, readModel, evaluatePart, BILLOWS} from '../src/modeler/model.mjs';
+const evaluateParts = (model, part) => evaluatePart(part).verts;
 import {baseCharacter} from '../src/modeler/primitives.mjs';
 import {baseCharacterSkeleton} from '../src/modeler/armature.mjs';
 import {modelToFigure} from '../src/modeler/export-figure.mjs';
@@ -63,4 +64,30 @@ test('Puffs: a part that sheds them gets round blobs of its colour, a few or man
   assert.throws(() => validateSpatialMesh(broken));
   head.puffs = 'lots';
   assert.equal(readModel(JSON.parse(JSON.stringify(model))).parts.find(p => p.id === head.id).puffs, undefined);
+});
+
+test('Cloth: a cape’s points go to the stage pinned where they touch the body, with its outline following and the bones it stays out of', async () => {
+  const {cube} = await import('../src/modeler/primitives.mjs');
+  const {model} = cloudy(null);
+  // A thin cape hanging down her back from the shoulders.
+  const back = Math.min(...model.parts.flatMap(p => evaluateParts(model, p).map(v => v[2])));
+  const cape = addPart(model, {name: 'Cape', mesh: cube(1), position: [0, 1.05, back - .02], scale: [.4, .6, .01]});
+  cape.cloth = 'silk'; cape.outline = {on: true, thickness: .01, color: 9};
+  assert.equal(readModel(JSON.parse(JSON.stringify(model))).parts.find(p => p.id === cape.id).cloth, 'silk');
+  const {figure} = modelToFigure(model), mesh = figure._styk.spatialMesh, cloth = mesh.cloth;
+  assert.equal(cloth.kind, 0, 'silk');
+  const group = mesh.groups.find(g => g.name === 'Cape'), corners = new Set();
+  for (let t = group.start; t < group.start + group.count; t++) for (let k = 0; k < 3; k++) corners.add(mesh.indices[t * 3 + k]);
+  assert.deepEqual(new Set(cloth.vertices), corners, 'the cape’s points');
+  assert.ok(cloth.pinned.some(p => p === 1) && cloth.pinned.some(p => p === 0), 'some pinned, some free');
+  const y = v => mesh.positions[v * 3 + 1];
+  const pinnedY = cloth.vertices.filter((_, i) => cloth.pinned[i]).map(y), freeY = cloth.vertices.filter((_, i) => !cloth.pinned[i]).map(y);
+  assert.ok(Math.min(...pinnedY) <= Math.max(...freeY), 'pinned near the body');
+  assert.equal(cloth.follow.length, cloth.vertices.length * 2, 'its outline follows it point for point');
+  assert.ok(cloth.colliders.length >= 4 && cloth.colliders.every((v, i) => i % 2 ? v > 0 : figure.segments.some(s => s.segment_id === v)));
+  validateSpatialMesh(figure);
+  const bad = structuredClone(figure); bad._styk.spatialMesh.cloth.pinned.pop();
+  assert.throws(() => validateSpatialMesh(bad));
+  cape.cloth = 'wool';
+  assert.equal(readModel(JSON.parse(JSON.stringify(model))).parts.find(p => p.id === cape.id).cloth, undefined);
 });

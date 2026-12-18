@@ -18,6 +18,9 @@ export const BILLOWS = ['gentle', 'strong'];
 /** Puffs (docs/BLENDER-LITE.md "Puffs"): how many little clouds a part sheds on the stage when the character moves fast
  * or lands. Off is not stored. */
 export const PUFFS = ['few', 'many'];
+/** Cloth (docs/BLENDER-LITE.md "Cloth"): a part that hangs and flows on the stage, pinned where it touches the body.
+ * Off is not stored. */
+export const CLOTHS = ['silk', 'cotton', 'heavy'];
 
 export function emptyModel() {
   return {version: MODEL_VERSION, name: '3D model', parts: [], bones: [], palette: DEFAULT_PALETTE.map(c => c.slice()), references: [], nextId: 1};
@@ -67,6 +70,7 @@ export function readModel(value, {repaired = []} = {}) {
     if (part.shadows !== undefined) part.shadows = part.shadows !== false;
     if (part.billow !== undefined && !BILLOWS.includes(part.billow)) delete part.billow;
     if (part.puffs !== undefined && !PUFFS.includes(part.puffs)) delete part.puffs;
+    if (part.cloth !== undefined && !CLOTHS.includes(part.cloth)) delete part.cloth;
     if (part.solidify !== undefined) { const t = Number(part.solidify); if (Number.isFinite(t) && t !== 0) part.solidify = Math.max(-1, Math.min(1, t)); else delete part.solidify; }
     // Per-point data: line weights 0..4 and unit custom normals, on existing points only.
     if (part.mesh.vdata !== undefined) {

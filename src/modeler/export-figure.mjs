@@ -203,6 +203,8 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
   function addPart(part, mesh, weights, direct) {
     const name = part.name || 'Part', billow = billowOf(part, mesh), from = positions.length / 3;
     addSurface(mesh, weights, name, part.shadows === false, direct, billow);
+    const outline = partOutline(part, model.palette.length), lined = positions.length / 3;
+    if (outline) addSurface(outlineHull(mesh, outline.thickness, outline.color, outline), weights, `${name} outline`, true, direct, billow);
     // Puffs (styk-eval puffs.rs): round blobs of the part's colour, each one puff at a time, placed by the engine.
     const shed = puffsOf(part, mesh);
     if (shed) {
@@ -215,16 +217,19 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
       }
       puffs.push(from, mesh.verts.length, start, shed.blobs, (positions.length / 3 - start) / shed.blobs, shed.size, shed.many ? 1 : 0);
     }
-    const outline = partOutline(part, model.palette.length);
-    if (outline) addSurface(outlineHull(mesh, outline.thickness, outline.color, outline), weights, `${name} outline`, true, direct, billow);
+    return {from, outline: outline ? lined : -1};
   }
+  const cloths = [], body = [];
   for (const {part, mesh} of parts) {
     // The final, modified surface must be valid too (mirror and smooth included).
     assertValidMesh(mesh, `Adding part “${part.name}”`, {paletteSize: model.palette.length});
     const choice = swapChoiceOf(model, part), direct = choice ? choiceSegment.get(choice.key)?.segment_id ?? null : null;
     const weights = direct ? null : partWeights(skin, mesh, part);
-    addPart(part, mesh, weights, direct);
+    const at = addPart(part, mesh, weights, direct);
+    if (CLOTH_KINDS[part.cloth] !== undefined && !direct) cloths.push({part, mesh, ...at});
+    else if (weights) body.push({mesh, weights});
   }
+  const cloth = clothOf(cloths, body, bones, boneSegment, place);
   for (const {part, mesh, direct} of propSurfaces) {
     assertValidMesh(mesh, `Adding part “${part.name}”`, {paletteSize: model.palette.length});
     addPart(part, mesh, null, direct);
@@ -245,7 +250,8 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
       ...(glowMesh ? {glow: glowMesh} : {}),
       // Billowing parts (styk-eval billow.rs): each vertex's churn, lump size and speed; none when no part billows.
       ...(billows.some(v => v > 0) ? {billow: billows} : {}),
-      ...(puffs.length ? {puffs} : {})},
+      ...(puffs.length ? {puffs} : {}),
+      ...(cloth ? {cloth} : {})},
     ...(poseChoices ? {poseChoices} : {}), ...(loose ? {} : {modelSource: source})}};
   return {figure, hiddenChoices, stats: {vertices: positions.length / 3, triangles: indices.length / 3, bones: bones.length, parts: parts.length, props: props.map(p => p.name)}};
 }
@@ -260,6 +266,49 @@ export function billowOf(part, mesh) {
   const size = PIXELS_PER_UNIT * Math.max(...[0, 1, 2].map(k => Math.max(...mesh.verts.map(v => v[k])) - Math.min(...mesh.verts.map(v => v[k]))));
   if (!(size > 0)) return null;
   return [level.amount * size, level.lump * size, level.speed].map(v => Math.fround(v));
+}
+
+const CLOTH_KINDS = {silk: 0, cotton: 1, heavy: 2};
+/**
+ * The stage's cloth (styk-eval cloth.rs) of the parts set to it: their vertices, which are pinned (those that touch the
+ * rest of the body, or the top tenth when none does), their outlines' points that follow them, and the body's bones as
+ * capsules, each as thick as the body about it. One kind for the figure: the first cloth part's. Null without cloth.
+ */
+export function clothOf(cloths, body, bones, boneSegment, place) {
+  if (!cloths.length) return null;
+  const all = [...cloths.flatMap(c => c.mesh.verts), ...body.flatMap(b => b.mesh.verts)];
+  const height = Math.max(...all.map(v => v[1])) - Math.min(...all.map(v => v[1])) || 1, near = height * .025;
+  // Body points by grid cell, to find what touches the cloth.
+  const cell = p => p.map(v => Math.floor(v / near)).join(','), grid = new Map();
+  for (const {mesh} of body) for (const p of mesh.verts) { const k = cell(p); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(p); }
+  const touches = p => {
+    const c = p.map(v => Math.floor(v / near));
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++)
+      for (const q of grid.get([c[0] + dx, c[1] + dy, c[2] + dz].join(',')) ?? []) if (Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) <= near) return true;
+    return false;
+  };
+  const vertices = [], pinned = [], follow = [];
+  for (const c of cloths) {
+    const base = vertices.length, top = Math.max(...c.mesh.verts.map(v => v[1])), low = Math.min(...c.mesh.verts.map(v => v[1]));
+    let pins = c.mesh.verts.map(touches);
+    if (!pins.some(Boolean)) pins = c.mesh.verts.map(v => v[1] >= top - (top - low) * .1);
+    c.mesh.verts.forEach((_, i) => { vertices.push(c.from + i); pinned.push(pins[i] ? 1 : 0); if (c.outline >= 0) follow.push(c.outline + i, base + i); });
+  }
+  // Each body bone's thickness: how far, on average, the points it mostly moves lie from it (figure units).
+  const reach = new Map();
+  for (const {mesh, weights} of body) mesh.verts.forEach((p, i) => {
+    let best = 0;
+    for (let k = 1; k < 4; k++) if (weights.weights[i * 4 + k] > weights.weights[i * 4 + best]) best = k;
+    const id = weights.bones[i * 4 + best], bone = bones.find(b => b.id === id);
+    if (!id || !bone || bone.face) return;
+    const [a, b, q] = [place(bone.head), place(bone.tail), place(p)], ab = a.map((v, k) => b[k] - v), len = ab.reduce((s, v) => s + v * v, 0);
+    const t = len > 1e-12 ? Math.max(0, Math.min(1, q.reduce((s, v, k) => s + (v - a[k]) * ab[k], 0) / len)) : 0;
+    const d = Math.hypot(...q.map((v, k) => v - (a[k] + ab[k] * t)));
+    const r = reach.get(id) ?? {sum: 0, n: 0}; r.sum += d; r.n++; reach.set(id, r);
+  });
+  const colliders = [...reach].filter(([id, r]) => r.n >= 4 && boneSegment.get(id)).slice(0, 32)
+    .flatMap(([id, r]) => [boneSegment.get(id).segment_id, Math.fround(r.sum / r.n * .9)]).filter((v, i, list) => i % 2 === 0 || list[i] > 0);
+  return {kind: CLOTH_KINDS[cloths[0].part.cloth], vertices, pinned, ...(follow.length ? {follow} : {}), ...(colliders.length ? {colliders} : {})};
 }
 
 /** How many puff blobs a part sheds, whether many, and its size on the stage (figure units), or null. */

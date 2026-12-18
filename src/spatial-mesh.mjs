@@ -8,7 +8,7 @@ import {spatialBone} from './rig-spatial.mjs';
 export const MESH_LIMITS=Object.freeze({vertices:200000,triangles:400000,colors:1024,groups:1024});
 // The last eight are StykNowdz's (3D Nowdz models): shading, textures, a 2D face, the skinning method and glowing marks.
 const KEYS=new Set(['positions','bones','weights','indices','colors','materials','basis','z','views','viewVertices','viewPoints','groups',
-  'toon','normals','textures','uvs','textureIndex','face','skinning','glow','billow','puffs']);
+  'toon','normals','textures','uvs','textureIndex','face','skinning','glow','billow','puffs','cloth']);
 export const MESH_TEXTURES=32,MESH_TEXTURE_SIDE=4096;
 const TEXTURE_URL=/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 const spatialMeshOf=figure=>figure?._styk?.spatialMesh;
@@ -86,6 +86,14 @@ function validateNowdzMesh(m,count,triangles,fail,figure){
    if(!Array.isArray(p)||p.length%7||p.length>7*64)fail("errors.spatialMesh.invalid3dMeshPuffs", {});
    for(let i=0;i<p.length;i+=7){const[from,n,start,blobs,per,size]=p.slice(i,i+7);
     if(![from,n,start,blobs,per].every(whole)||n<1||per<4||from+n>count||start+blobs*per>count||!Number.isFinite(size)||size<=0)fail("errors.spatialMesh.invalid3dMeshPuffs", {});}}
+  // Cloth (styk-eval cloth.rs): its kind, vertices and pins, outline points that follow them and the bones it stays out of.
+  if(m.cloth!==undefined){const c=m.cloth,whole=(v,below)=>Number.isInteger(v)&&v>=0&&v<below,ids=new Set(figure.segments.map(s=>s.segment_id));
+   const ok=c&&typeof c==='object'&&!Array.isArray(c)&&Object.keys(c).every(k=>['kind','vertices','pinned','follow','colliders'].includes(k))&&[0,1,2].includes(c.kind)
+    &&Array.isArray(c.vertices)&&c.vertices.length>0&&c.vertices.length<=count&&c.vertices.every(v=>whole(v,count))
+    &&Array.isArray(c.pinned)&&c.pinned.length===c.vertices.length&&c.pinned.every(p=>p===0||p===1)
+    &&(c.follow===undefined||Array.isArray(c.follow)&&c.follow.length%2===0&&c.follow.every((v,i)=>whole(v,i%2?c.vertices.length:count)))
+    &&(c.colliders===undefined||Array.isArray(c.colliders)&&c.colliders.length%2===0&&c.colliders.every((v,i)=>i%2?Number.isFinite(v)&&v>0&&v<1e5:ids.has(v)));
+   if(!ok)fail("errors.spatialMesh.invalid3dMeshCloth", {});}
   // Custom shading normals: xyz per vertex in figure space, all zero for vertices that use the smooth normal of their faces.
   if(m.normals!==undefined&&(!Array.isArray(m.normals)||m.normals.length!==count*3||m.normals.some(v=>typeof v!=='number'||!Number.isFinite(v)||Math.abs(v)>1.01)))
     fail("errors.spatialMesh.invalid3dMeshNormals", {});

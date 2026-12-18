@@ -771,6 +771,20 @@ pub fn segment_pose(obj: &Object, seg: &crate::doc::Segment, i: usize) -> (f64, 
     (angle, bend, length)
 }
 
+/// Where the skin of the pose at `slot` of `frame` puts its figure's cloth ([`crate::cloth`]): what a later tick's cloth
+/// is run from. `None` when its figure has no cloth.
+pub fn cloth_input(doc: &Document, frame: &Frame, slot: usize) -> Option<Arc<crate::cloth::ClothTick>> {
+    let obj = frame.objects.get(slot)?;
+    let fig = match &obj.figure_override {
+        Some(f) => f.clone(),
+        None => doc.figure(obj.figure)?.clone(),
+    };
+    fig.mesh.as_ref()?.cloth.as_ref()?;
+    let ik = crate::ik::solve_local(&fig, obj, obj.root);
+    let built = build_object(doc, doc.version, frame, slot, 0, &fig, obj.root, ik.as_ref(), Measure::Off, false, &|| false, None, None);
+    built.meshes.iter().find_map(|mesh| mesh.cloth.clone())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure_slot: u32, fig: &Figure, root: [f64; 2], ik: Option<&crate::ik::Solution>, measure: Measure, render_output: bool, cancelled: &(dyn Fn() -> bool + Sync), spare: Option<Built>, swing: Option<crate::parallax::Swing>) -> Built {
     let obj = &frame.objects[slot];
@@ -1169,6 +1183,7 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
             swing,
             time: obj.billow_time,
             puffs: obj.puffs.as_deref(),
+            cloth: obj.cloth.as_deref(),
         };
         if let Some(mut mesh) = crate::spatial::evaluate_mesh(mesh_plan, &|i| frames.get(i).copied().flatten(), context) {
             let mut levels: Vec<f64> = items.iter().map(|it| it.z).collect();

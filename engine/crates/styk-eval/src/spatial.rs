@@ -294,6 +294,8 @@ pub struct MeshGeometry {
     pub face: Option<Arc<crate::face::FaceDraw>>,
     /// Glowing marks (StykNowdz): what glows on this pose and how much, drawn over the faces that show each texture.
     pub glow: Option<Arc<crate::glow::GlowDraw>>,
+    /// Cloth (StykNowdz): where this pose's skin puts the cloth, which the ticks after it read ([`crate::cloth`]).
+    pub cloth: Option<Arc<crate::cloth::ClothTick>>,
     pub w: Vec<f32>,
 }
 
@@ -475,6 +477,7 @@ impl Faces {
             overlays: Vec::new(),
             face: None,
             glow: None,
+            cloth: None,
             bounds: visible.then_some(self.bounds),
             z_min: self.range[0],
             z_max: self.range[1],
@@ -582,6 +585,8 @@ pub struct MeshPlan {
     pub billow: Option<Arc<[f32]>>,
     /// Puffs (StykNowdz `puffs`; [`crate::puffs`]): the parts that shed them and their blobs.
     pub puffs: Vec<crate::puffs::PuffPlan>,
+    /// Cloth (StykNowdz `cloth`; [`crate::cloth`]).
+    pub cloth: Option<Arc<crate::cloth::ClothPlan>>,
 }
 
 /// `toonPlan` (StykNowdz src/spatial-mesh.mjs): the light as a unit vector, the lit/shadow cut-off, the shadow
@@ -719,7 +724,7 @@ impl MeshPlan {
         } else {
             (Vec::new(), Vec::new())
         };
-        Ok(MeshPlan {
+        let mut plan = MeshPlan {
             linear: mesh.get("skinning").and_then(Value::as_str) == Some("linear"),
             toon: ToonPlan::compile(mesh, triangles),
             normals: if mesh.get("toon").is_some() { custom_normals(mesh, vertices) } else { None },
@@ -746,7 +751,10 @@ impl MeshPlan {
             views,
             view_slot,
             view_points,
-        })
+        };
+        // Cloth (StykNowdz; [`crate::cloth`]): its points, pins, net and the bones it stays out of.
+        plan.cloth = mesh.get("cloth").and_then(|cloth| crate::cloth::ClothPlan::compile(cloth, &plan.positions, &plan.indices, &plan.bones, index_of)).map(Arc::new);
+        Ok(plan)
     }
 }
 
@@ -831,6 +839,12 @@ impl Bone {
 /// separated: each bone's part proportions, pose-choice scale and stretch are applied in bind space and blended by
 /// weight, then the blended dual quaternion moves the point, so a stretched, twisted limb keeps its thickness. A mesh
 /// with `skinning: 'linear'` (Preserve Volume off) averages the point as each bone moves it instead.
+/// Where vertex `v` is skinned to (figure space), without a view's correction.
+fn skinned(plan: &MeshPlan, bones: &[Bone], v: usize) -> [f64; 3] {
+    let p = [plan.positions[v * 3], plan.positions[v * 3 + 1], plan.positions[v * 3 + 2]];
+    if plan.counts[v] == 1 { bones[plan.slots[v * 4] as usize].point(p) } else { blended(plan, bones, v, p) }
+}
+
 fn blended(plan: &MeshPlan, bones: &[Bone], v: usize, [px, py, pz]: [f64; 3]) -> [f64; 3] {
     let count = plan.counts[v] as usize;
     let base = v * 4;
@@ -925,6 +939,8 @@ pub struct MeshContext<'a> {
     pub time: f64,
     /// StykNowdz: where the figure stood up to now, for a mesh that sheds puffs ([`crate::puffs`]).
     pub puffs: Option<&'a crate::puffs::Puffs>,
+    /// StykNowdz: the cloth's ticks before this one ([`crate::cloth`]); without them the cloth is as its skin puts it.
+    pub cloth: Option<&'a crate::cloth::ClothHistory>,
 }
 
 /// `evaluateSpatialMeshSteps(plan, frames, context)`: skins and projects the
@@ -932,7 +948,7 @@ pub struct MeshContext<'a> {
 /// near plane. `frame(i)` is the spatial frame of segment `i`. `None` when a
 /// bone was not evaluated.
 pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, context: MeshContext<'_>) -> Option<MeshGeometry> {
-    let MeshContext { root, scale, figure_angle, mirror, camera, joint, colors, face, squash, swing, time, puffs } = context;
+    let MeshContext { root, scale, figure_angle, mirror, camera, joint, colors, face, squash, swing, time, puffs, cloth } = context;
     let bones: Vec<Bone> = plan.bones.iter().map(|&i| frame(i as usize).map(|f| Bone::of(&f, plan.views))).collect::<Option<_>>()?;
     let (o, bx, by) = (joint(plan.basis[0]), joint(plan.basis[1]), joint(plan.basis[2]));
     let n = plan.vertices;
@@ -959,6 +975,22 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
     let custom = plan.normals.as_ref().filter(|_| toon.is_some());
     let mut view = if toon.is_some() { vec![0f64; n * 3] } else { Vec::new() };
     let mut custom_view = if custom.is_some() { vec![0f64; n * 3] } else { Vec::new() };
+    // Cloth: where its skin puts each cloth point on this tick (what the tick before it reads), and where it hangs now.
+    let cloth_tick = plan.cloth.as_ref().map(|c| {
+        let points: Vec<[f64; 3]> = c.vertices.iter().map(|&v| skinned(plan, &bones, v as usize)).collect();
+        let capsules: Vec<([f64; 3], [f64; 3], f64)> = c.colliders.iter().filter_map(|&(ordinal, radius)| {
+            let bone = bones.get(ordinal as usize)?;
+            let tip = [bone.origin[0] + bone.axis[0] * bone.rest_length, bone.origin[1] + bone.axis[1] * bone.rest_length, bone.origin[2] + bone.axis[2] * bone.rest_length];
+            Some((bone.point(bone.origin), bone.point(tip), radius))
+        }).collect();
+        Arc::new(crate::cloth::ClothTick { points: points.into(), capsules: capsules.into(), root, scale })
+    });
+    let hanging: Option<Vec<[f64; 3]>> = match (plan.cloth.as_ref(), cloth_tick.as_ref(), cloth) {
+        (Some(plan_cloth), Some(now), Some(history)) => Some(crate::cloth::simulate(plan_cloth, history, now, mirror)),
+        _ => None,
+    };
+    let cloth_slot = |v: usize| plan.cloth.as_ref().and_then(|c| c.slot.get(v).copied()).filter(|&s| s != u32::MAX);
+    let followed: std::collections::HashMap<u32, u32> = plan.cloth.as_ref().map(|c| c.follow.iter().copied().collect()).unwrap_or_default();
     for v in 0..n {
         let (mut px, mut py, mut pz) = (plan.positions[v * 3], plan.positions[v * 3 + 1], plan.positions[v * 3 + 2]);
         if let Some(billow) = plan.billow.as_deref() {
@@ -980,6 +1012,15 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
             bone.point([px, py, pz])
         } else {
             blended(plan, &bones, v, [px, py, pz])
+        };
+        // A cloth point hangs where the cloth put it; an outline's point keeps its place beside it.
+        let point = match (hanging.as_ref(), cloth_slot(v), followed.get(&(v as u32))) {
+            (Some(hanging), Some(s), _) if !plan.cloth.as_ref().is_some_and(|c| c.pinned[s as usize]) => hanging[s as usize],
+            (Some(hanging), None, Some(&s)) => {
+                let (from, to) = (cloth_tick.as_ref().map_or([0.0; 3], |t| t.points[s as usize]), hanging[s as usize]);
+                [point[0] + to[0] - from[0], point[1] + to[1] - from[1], point[2] + to[2] - from[2]]
+            }
+            _ => point,
         };
         // The point in view space (the figure's turn and mirror, unscaled), turned by the camera's swing.
         let turned = [point[0] * cs - point[1] * sign * sn, point[0] * sn + point[1] * sign * cs, point[2]];
@@ -1282,6 +1323,7 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
         Some(Arc::new(crate::face::FaceDraw { image, decals: crate::face::decals(plan_face, face, &aims) }))
     });
     // Glowing marks: as much as the control bone is stretched past its rest length.
+    geometry.cloth = cloth_tick;
     geometry.glow = plan.glow.as_ref().and_then(|glow| {
         let strength = crate::glow::strength(frame(glow.control).map_or(1.0, |f| f.stretch));
         crate::glow::draw(glow, &plan.texture_images, strength).map(Arc::new)
@@ -1606,7 +1648,7 @@ mod tests {
         };
         let identity = frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0);
         let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
-        evaluate_mesh(&plan, &|_| Some(identity), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing, time: 0.0, puffs: None }).unwrap()
+        evaluate_mesh(&plan, &|_| Some(identity), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing, time: 0.0, puffs: None, cloth: None }).unwrap()
     }
 
     #[test]
@@ -1756,7 +1798,7 @@ mod tests {
         let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
         let glow = |stretch: f64| {
             let (still, control) = (frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0), frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], stretch));
-            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing: None, time: 0.0, puffs: None };
+            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing: None, time: 0.0, puffs: None, cloth: None };
             evaluate_mesh(&plan, &|i| Some(if i == 1 { control } else { still }), context).unwrap().glow
         };
         assert!(glow(1.0).is_none(), "at rest length nothing glows");
@@ -1793,7 +1835,7 @@ mod tests {
         let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
         let still = frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0);
         let place = |puffs: Option<&crate::puffs::Puffs>| {
-            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing: None, time: 0.0, puffs };
+            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing: None, time: 0.0, puffs, cloth: None };
             evaluate_mesh(&plan, &|_| Some(still), context).unwrap().positions
         };
         let points = |p: &[f32]| (3..9).map(|v| [p[v * 2], p[v * 2 + 1]]).collect::<Vec<_>>();
