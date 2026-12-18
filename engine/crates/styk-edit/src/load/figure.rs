@@ -233,11 +233,11 @@ fn at(elements: Elements, index: usize) -> Option<Value> {
 
 /// `validateSpatialMesh(figure)` (src/spatial-mesh.mjs).
 pub(super) fn spatial_mesh(figure: &Value) -> Result<(), EditError> {
-    // The last nine are StykNowdz's (3D Nowdz models): shading, textures, a 2D face, the skinning method, glowing marks
-    // and billowing surfaces.
-    const KEYS: [&str; 21] = [
+    // The last ten are StykNowdz's (3D Nowdz models): shading, textures, a 2D face, the skinning method, glowing marks,
+    // billowing surfaces and puffs.
+    const KEYS: [&str; 22] = [
         "positions", "bones", "weights", "indices", "colors", "materials", "basis", "z", "views", "viewVertices", "viewPoints", "groups",
-        "toon", "normals", "textures", "uvs", "textureIndex", "face", "skinning", "glow", "billow",
+        "toon", "normals", "textures", "uvs", "textureIndex", "face", "skinning", "glow", "billow", "puffs",
     ];
     let mesh = path(Some(figure), &["_styk", "spatialMesh"]);
     if missing(mesh) {
@@ -407,6 +407,11 @@ fn nowdz_mesh(mesh: V, count: usize, triangles: usize, figure: &Value) -> Result
     let billow = get(mesh, "billow");
     if !missing(billow) && !(is_array(billow) && len(billow) == count * 3 && items(billow).iter().all(|v| finite_in(Some(v), 0.0, 1e5))) {
         return fail("errors.spatialMesh.invalid3dMeshBillow");
+    }
+    // Puffs (StykNowdz, styk_eval::puffs): seven numbers a part that sheds them.
+    let puffs = get(mesh, "puffs");
+    if !missing(puffs) && !(is_array(puffs) && len(puffs) % 7 == 0 && len(puffs) <= 7 * 64 && styk_eval::puffs::PuffPlan::compile(&items(puffs).iter().filter_map(Value::as_f64).collect::<Vec<_>>(), count).len() * 7 == len(puffs)) {
+        return fail("errors.spatialMesh.invalid3dMeshPuffs");
     }
     // Toon shading: a view-space light, the lit/shadow cut-off, the shadow strength and the parts drawn without shadows.
     let toon = get(mesh, "toon");

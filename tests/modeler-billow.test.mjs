@@ -42,3 +42,25 @@ test('on the stage a billowing part’s vertices carry how far, how big and how 
   const bad = structuredClone(figure); bad._styk.spatialMesh.billow = bad._styk.spatialMesh.billow.slice(1);
   assert.throws(() => validateSpatialMesh(bad));
 });
+
+test('Puffs: a part that sheds them gets round blobs of its colour, a few or many, for the engine to place', () => {
+  const {model, head} = cloudy(null);
+  head.puffs = 'few';
+  assert.equal(readModel(JSON.parse(JSON.stringify(model))).parts.find(p => p.id === head.id).puffs, 'few');
+  const mesh = modelToFigure(model).figure._styk.spatialMesh, count = mesh.positions.length / 3;
+  assert.equal(mesh.puffs.length, 7);
+  const [from, n, start, blobs, per, size, many] = mesh.puffs;
+  assert.deepEqual([blobs, many], [6, 0]);
+  assert.ok(n > 0 && from + n <= start && start + blobs * per <= count && per >= 4 && size > 0);
+  const part = mesh.groups.find(g => g.name === head.name), puffGroups = mesh.groups.filter(g => g.name === `${head.name} puff`);
+  assert.equal(puffGroups.length, blobs, 'one surface a blob');
+  const colour = mesh.materials[part.start];
+  assert.ok(puffGroups.every(g => mesh.materials.slice(g.start, g.start + g.count).every(m => m === colour)), 'of the part’s colour');
+  validateSpatialMesh(modelToFigure(model).figure);
+  head.puffs = 'many';
+  assert.equal(modelToFigure(model).figure._styk.spatialMesh.puffs[3], 12);
+  const broken = modelToFigure(model).figure; broken._styk.spatialMesh.puffs[2] = count;
+  assert.throws(() => validateSpatialMesh(broken));
+  head.puffs = 'lots';
+  assert.equal(readModel(JSON.parse(JSON.stringify(model))).parts.find(p => p.id === head.id).puffs, undefined);
+});

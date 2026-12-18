@@ -1568,6 +1568,20 @@ so the part still follows its bones and a frame looks the same however it is
 reached. Sway and Billow work together: Sway swings the clumps, Billow makes
 them churn.
 
+### Puffs
+
+A part can shed little clouds on the stage (a cloud hair's wisps): its
+**Puffs** under Look is Off, A few or Many (`part.puffs`). On the stage
+(export-figure.mjs `puffsOf`) the part gets round blobs of its colour, six or
+twelve, listed in `spatialMesh.puffs` with the part's own vertices; the engine
+(styk-eval puffs.rs) makes each blob one puff at a time on a beat of its own:
+when the character moved fast or landed hard at the blob's latest beat, a puff
+breaks off about the part where the character stood then, drifts up and behind
+the move, swells and shrinks away over a second and a half; otherwise the blob
+is folded away. The puffs follow how the whole figure moved (its root), so a
+frame looks the same however it is reached. Many lets puffs go at gentler moves
+than A few.
+
 ### Letting go
 
 A prop can leave the hands for a while: thrown, dropped, stuck in the ground.

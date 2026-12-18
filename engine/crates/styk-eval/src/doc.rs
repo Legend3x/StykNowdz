@@ -403,6 +403,8 @@ pub struct Object {
     pub sway_baked: bool,
     /// The time a billowing mesh of this pose churns at, in seconds ([`crate::billow`]): set as each frame is finished.
     pub billow_time: f64,
+    /// Where the figure stood up to this frame, for a mesh that sheds puffs ([`crate::puffs`]): set as each frame is finished.
+    pub puffs: Option<Arc<crate::puffs::Puffs>>,
     /// `color_transition`: the object's colours part way between two overrides, in place
     /// of its own override ([`crate::geometry::object_rgb`]).
     pub color_transition: Option<Arc<ColorTransition>>,

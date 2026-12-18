@@ -52,6 +52,8 @@ the JavaScript keeps only what a document stores (the validation of its records,
    Fractional ticks (movieclip sources) do not sway.
    Poses of figures with billowing mesh parts (`spatialMesh.billow`, `billow.rs`) are given the frame's time
    (`billow_time`, seconds), so each tick's churn is drawn fresh; the mesh moves those vertices before skinning.
+   Poses of figures whose meshes shed puffs (`spatialMesh.puffs`, `puffs.rs`) are given where the figure stood on
+   the ticks before (`puffs`, from the same per-tick cache as sway); the mesh places each puff blob from that.
 4. Movieclip instances choose their local time, layers order the draw order (`applyLayerOrder`).
 5. The scene camera ([below](#the-scene-camera)): where it travels moves parallax
    layers, then camera-motion impulses shake the shot.

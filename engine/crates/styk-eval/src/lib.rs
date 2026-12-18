@@ -17,6 +17,7 @@ pub mod geometry;
 pub mod glow;
 pub mod sway;
 pub mod billow;
+pub mod puffs;
 pub mod ik;
 pub mod layout;
 pub mod live;

@@ -580,6 +580,8 @@ pub struct MeshPlan {
     pub glow: Option<Arc<crate::glow::GlowPlan>>,
     /// Billowing surfaces (StykNowdz `billow`; [`crate::billow`]): per vertex its churn, lump size and speed.
     pub billow: Option<Arc<[f32]>>,
+    /// Puffs (StykNowdz `puffs`; [`crate::puffs`]): the parts that shed them and their blobs.
+    pub puffs: Vec<crate::puffs::PuffPlan>,
 }
 
 /// `toonPlan` (StykNowdz src/spatial-mesh.mjs): the light as a unit vector, the lit/shadow cut-off, the shadow
@@ -723,6 +725,7 @@ impl MeshPlan {
             normals: if mesh.get("toon").is_some() { custom_normals(mesh, vertices) } else { None },
             face: None,
             glow: None,
+            puffs: mesh.get("puffs").and_then(Value::numbers).map(|p| crate::puffs::PuffPlan::compile(&p, vertices)).unwrap_or_default(),
             billow: mesh.get("billow").and_then(Value::numbers).filter(|b| b.len() == vertices * 3 && b.iter().any(|&a| a > 0.0)).map(|b| b.into_iter().map(|v| v as f32).collect()),
             uvs,
             texture_slots,
@@ -920,6 +923,8 @@ pub struct MeshContext<'a> {
     pub swing: Option<crate::parallax::Swing>,
     /// StykNowdz: the time a billowing mesh churns at, in seconds ([`crate::billow`]).
     pub time: f64,
+    /// StykNowdz: where the figure stood up to now, for a mesh that sheds puffs ([`crate::puffs`]).
+    pub puffs: Option<&'a crate::puffs::Puffs>,
 }
 
 /// `evaluateSpatialMeshSteps(plan, frames, context)`: skins and projects the
@@ -927,7 +932,7 @@ pub struct MeshContext<'a> {
 /// near plane. `frame(i)` is the spatial frame of segment `i`. `None` when a
 /// bone was not evaluated.
 pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, context: MeshContext<'_>) -> Option<MeshGeometry> {
-    let MeshContext { root, scale, figure_angle, mirror, camera, joint, colors, face, squash, swing, time } = context;
+    let MeshContext { root, scale, figure_angle, mirror, camera, joint, colors, face, squash, swing, time, puffs } = context;
     let bones: Vec<Bone> = plan.bones.iter().map(|&i| frame(i as usize).map(|f| Bone::of(&f, plan.views))).collect::<Option<_>>()?;
     let (o, bx, by) = (joint(plan.basis[0]), joint(plan.basis[1]), joint(plan.basis[2]));
     let n = plan.vertices;
@@ -1024,6 +1029,51 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
         positions[v * 2] = sx as f32;
         positions[v * 2 + 1] = sy as f32;
         depth[v] = d as f32;
+    }
+    // Puffs: each blob is placed whole about its part's middle where its puff is now, or folded to a point when it
+    // holds none. A round blob turns into itself, so only where it is and how big matter.
+    for plan_puffs in &plan.puffs {
+        let mut middle = [0.0f64; 4];
+        let mut middle_view = [0.0f64; 3];
+        for v in plan_puffs.from..plan_puffs.from + plan_puffs.count {
+            middle[0] += positions[v * 2] as f64;
+            middle[1] += positions[v * 2 + 1] as f64;
+            middle[2] += depth[v] as f64;
+            if toon.is_some() {
+                for k in 0..3 {
+                    middle_view[k] += view[v * 3 + k];
+                }
+            }
+        }
+        let count = plan_puffs.count as f64;
+        let (mx, my, md) = (middle[0] / count, middle[1] / count, middle[2] / count);
+        middle_view.iter_mut().for_each(|c| *c /= count);
+        let unscaled = if scale.is_finite() && scale.abs() > 1e-9 { scale.abs() } else { 1.0 };
+        for k in 0..plan_puffs.blobs {
+            let first = plan_puffs.start + k * plan_puffs.per;
+            let shown = puffs.and_then(|p| crate::puffs::blob(plan_puffs, k, p, scale));
+            // The blob's own middle and size as it was made.
+            let mut rest = [0.0f64; 3];
+            for v in first..first + plan_puffs.per {
+                for c in 0..3 {
+                    rest[c] += plan.positions[v * 3 + c] / plan_puffs.per as f64;
+                }
+            }
+            let radius = (0..3).map(|c| (plan.positions[first * 3 + c] - rest[c]).powi(2)).sum::<f64>().sqrt().max(1e-9);
+            let (place, size) = shown.unwrap_or(([0.0, 0.0], 0.0));
+            let reach = plan_puffs.size * (if plan_puffs.many { 0.08 } else { 0.11 }) * unscaled * size;
+            for v in first..first + plan_puffs.per {
+                let unit = [(plan.positions[v * 3] - rest[0]) / radius * sign, (plan.positions[v * 3 + 1] - rest[1]) / radius, (plan.positions[v * 3 + 2] - rest[2]) / radius];
+                positions[v * 2] = (mx + place[0] + unit[0] * reach) as f32;
+                positions[v * 2 + 1] = (my + place[1] + unit[1] * reach) as f32;
+                depth[v] = md as f32;
+                if toon.is_some() {
+                    for c in 0..3 {
+                        view[v * 3 + c] = middle_view[c] + unit[c] * reach / unscaled + if c < 2 { place[c] / unscaled } else { 0.0 };
+                    }
+                }
+            }
+        }
     }
     let parity = match (o, bx, by) {
         (Some(o), Some(_), Some(by)) => js_sign(dx * (by[1] - o[1]) - dy * (by[0] - o[0])),
@@ -1556,7 +1606,7 @@ mod tests {
         };
         let identity = frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0);
         let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
-        evaluate_mesh(&plan, &|_| Some(identity), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing, time: 0.0 }).unwrap()
+        evaluate_mesh(&plan, &|_| Some(identity), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing, time: 0.0, puffs: None }).unwrap()
     }
 
     #[test]
@@ -1706,7 +1756,7 @@ mod tests {
         let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
         let glow = |stretch: f64| {
             let (still, control) = (frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0), frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], stretch));
-            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing: None, time: 0.0 };
+            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing: None, time: 0.0, puffs: None };
             evaluate_mesh(&plan, &|i| Some(if i == 1 { control } else { still }), context).unwrap().glow
         };
         assert!(glow(1.0).is_none(), "at rest length nothing glows");
@@ -1714,6 +1764,50 @@ mod tests {
         assert_eq!((lit.marks[0].image, lit.marks[0].color, lit.marks[0].core), (100, 11, 12));
         assert!((lit.marks[0].color_opacity - 0.75).abs() < 1e-6);
         assert!((lit.marks[0].core_opacity as f64 - crate::glow::core(0.75)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_puff_blob_is_folded_away_until_the_figure_moves_fast_then_shown_round_off_the_part() {
+        // A triangle (the part) and a blob of six points round its middle.
+        let blob = [[0.0, 0.0, 1.0], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, -1.0, 0.0]];
+        let mut positions = vec![0.0, 0.0, 0.0, 30.0, 0.0, 0.0, 0.0, 30.0, 0.0];
+        for p in blob {
+            positions.extend([10.0 + p[0], 10.0 + p[1], p[2]]);
+        }
+        let plan = MeshPlan {
+            vertices: 9,
+            triangles: 1,
+            positions,
+            slots: vec![0; 36],
+            weights: (0..36).map(|i| if i % 4 == 0 { 1.0 } else { 0.0 }).collect(),
+            counts: vec![1; 9],
+            bones: vec![0],
+            indices: vec![0, 1, 2],
+            materials: vec![0],
+            palette: vec![[200, 100, 50]],
+            basis: [0, 1, 2],
+            view_slot: vec![u32::MAX; 9],
+            puffs: vec![crate::puffs::PuffPlan { from: 0, count: 3, start: 3, blobs: 1, per: 6, size: 30.0, many: true }],
+            ..Default::default()
+        };
+        let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
+        let still = frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0);
+        let place = |puffs: Option<&crate::puffs::Puffs>| {
+            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing: None, time: 0.0, puffs };
+            evaluate_mesh(&plan, &|_| Some(still), context).unwrap().positions
+        };
+        let points = |p: &[f32]| (3..9).map(|v| [p[v * 2], p[v * 2 + 1]]).collect::<Vec<_>>();
+        let folded = points(&place(None));
+        assert!(folded.iter().all(|p| *p == [10.0, 10.0]), "no puff: folded to the part's middle, {folded:?}");
+        let standing = crate::puffs::Puffs { tick: 20.0, roots: vec![[0.0, 0.0]; 21].into() };
+        assert_eq!(points(&place(Some(&standing))), folded, "standing still sheds nothing");
+        // Running: the blob's latest beat let a puff go, and it is drawn round, behind the runner.
+        let running = (10..20).map(|now| crate::puffs::Puffs { tick: now as f64, roots: (0..=now).map(|t| [12.0 * t as f64, 0.0]).collect::<Vec<_>>().into() }).find(|p| crate::puffs::blob(&plan.puffs[0], 0, p, 1.0).is_some_and(|(_, size)| size > 0.3)).expect("a puff while running");
+        let shown = points(&place(Some(&running)));
+        let middle = [shown.iter().map(|p| p[0]).sum::<f32>() / 6.0, shown.iter().map(|p| p[1]).sum::<f32>() / 6.0];
+        let radii: Vec<f32> = shown.iter().map(|p| (p[0] - middle[0]).hypot(p[1] - middle[1])).collect();
+        assert!(radii[2] > 0.5 && (radii[2] - radii[3]).abs() < 1e-3 && (radii[4] - radii[5]).abs() < 1e-3, "round: {radii:?}");
+        assert!(middle[0] < 10.0, "left behind: {middle:?}");
     }
 
     #[test]

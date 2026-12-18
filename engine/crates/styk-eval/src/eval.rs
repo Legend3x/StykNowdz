@@ -119,6 +119,8 @@ pub struct Prepared {
     sway_history: std::sync::Mutex<HashMap<u32, SwayTick>>,
     /// The figures with billowing surfaces ([`crate::billow`]): their poses are given the frame's time.
     billow: std::collections::HashSet<u32>,
+    /// The figures whose meshes shed puffs ([`crate::puffs`]): their poses are given where they stood before.
+    puffs: std::collections::HashSet<u32>,
 }
 
 /// One tick of [`Prepared::sway_history`].
@@ -832,8 +834,9 @@ impl Prepared {
         let has_vfx = has_vfx || source.as_ref().is_some_and(|source| source.has_vfx);
         let sway = doc.figures.iter().filter_map(|figure| crate::sway::plan(figure, doc.fps).map(|plan| (figure.id, Arc::new(plan)))).collect();
         let billow = doc.figures.iter().filter(|figure| figure.mesh.as_ref().is_some_and(|mesh| mesh.billow.is_some())).map(|figure| figure.id).collect();
+        let puffs = doc.figures.iter().filter(|figure| figure.mesh.as_ref().is_some_and(|mesh| !mesh.puffs.is_empty())).map(|figure| figure.id).collect();
         let mut prepared = Prepared { doc, native, rows, total_ticks, has_vfx, tracks, imported, patches, patch_index, patch_seqs: Default::default(), presence: HashMap::new(), follow, channels, source,
-            sway, sway_history: Default::default(), billow };
+            sway, sway_history: Default::default(), billow, puffs };
         prepared.presence = prepared.presence_index();
         prepared
     }
@@ -1084,6 +1087,30 @@ impl Prepared {
         true
     }
 
+    /// Gives each pose of a figure that sheds puffs where it stood on the ticks before ([`crate::puffs`]); false when
+    /// cancelled.
+    fn apply_puffs(&self, frame: &mut Frame, tick: f64, cancelled: &(dyn Fn() -> bool + Sync)) -> bool {
+        let now = tick.floor();
+        if !(now >= 0.0) || !frame.objects.iter().any(|o| self.puffs.contains(&o.figure)) {
+            return true;
+        }
+        let now = now as u32;
+        let first = now.saturating_sub(crate::puffs::WINDOW as u32);
+        let mut ticks = Vec::with_capacity((now - first) as usize);
+        for before in first..now {
+            let Some(keyed) = self.sway_tick(before, cancelled) else { return false };
+            ticks.push(keyed);
+        }
+        for object in frame.objects.iter_mut().filter(|o| self.puffs.contains(&o.figure)) {
+            let uid = object.uid;
+            // Ticks the figure was not on the stage leave it where it was first seen.
+            let mut roots: Vec<[f64; 2]> = ticks.iter().filter_map(|keyed| keyed.iter().find(|(u, _, _)| *u == uid).map(|(_, root, _)| *root)).collect();
+            roots.push(object.root);
+            Arc::make_mut(object).puffs = Some(Arc::new(crate::puffs::Puffs { tick: now as f64, roots: roots.into() }));
+        }
+        true
+    }
+
     /// What the swaying figures were keyed to on `tick`, from the cache or evaluated; `None` when cancelled.
     fn sway_tick(&self, tick: u32, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<SwayTick> {
         if let Some(held) = styk_doc::lock::once(&self.sway_history).and_then(|history| history.get(&tick).cloned()) {
@@ -1091,7 +1118,7 @@ impl Prepared {
         }
         let raw = self.evaluate_raw_checked(tick as f64, false, cancelled);
         if cancelled() { return None; }
-        let keyed: SwayTick = raw.objects.iter().filter(|o| self.sway.contains_key(&o.figure)).map(|o| (o.uid, o.root, o.angles.clone())).collect();
+        let keyed: SwayTick = raw.objects.iter().filter(|o| self.sway.contains_key(&o.figure) || self.puffs.contains(&o.figure)).map(|o| (o.uid, o.root, o.angles.clone())).collect();
         if let Some(mut history) = styk_doc::lock::once(&self.sway_history) {
             if history.len() >= SWAY_TICKS {
                 history.clear();
@@ -1142,6 +1169,7 @@ impl Prepared {
         if !fractional && !self.sway.is_empty() && !self.apply_sway(&mut frame, tick, cancelled) { return None; }
         // Billowing surfaces (StykNowdz) churn at the frame's time; each such pose is its own, so nothing drawn for
         // another tick is reused for it.
+        if !fractional && !self.puffs.is_empty() && !self.apply_puffs(&mut frame, tick, cancelled) { return None; }
         if !self.billow.is_empty() {
             let time = tick / if self.doc.fps.is_finite() && self.doc.fps > 0.0 { self.doc.fps } else { 24.0 };
             for object in frame.objects.iter_mut().filter(|o| self.billow.contains(&o.figure)) {

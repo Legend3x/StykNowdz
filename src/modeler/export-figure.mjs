@@ -11,6 +11,7 @@ import {assertValidMesh} from './topology.mjs';
 import {outlineHull, partOutline, toonSettings} from './toon.mjs';
 import {toonLight, toonThreshold, inkColor} from '../toon-shading.mjs';
 import {evaluateModel, readModel} from './model.mjs';
+import {uvSphere} from './primitives.mjs';
 import {boneOrder, partWeights, addBone, headBone, skinningMethod, swayOf} from './armature.mjs';
 import {originOf, swapSets, swapChoiceOf} from './layers.mjs';
 import {MESH_LIMITS} from '../spatial-mesh.mjs';
@@ -159,7 +160,7 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
     }
   }
   // The mesh: every part's triangles, in part order, skinned to the bones.
-  const positions = [], meshBones = [], weights = [], indices = [], materials = [], groups = [], normals = [], billows = [];
+  const positions = [], meshBones = [], weights = [], indices = [], materials = [], groups = [], normals = [], billows = [], puffs = [];
   // Textures (docs/BLENDER-LITE.md, "Textures and UVs"): the images used, each triangle's corner
   // UVs and which image it shows (-1: its colour). Stored only when some face is textured.
   const uvs = [], textureIndex = [], meshTextures = [], textureSlot = new Map();
@@ -200,8 +201,20 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
   };
   // A part and its ink outline (an inverted hull sharing the part's skin, never shaded).
   function addPart(part, mesh, weights, direct) {
-    const name = part.name || 'Part', billow = billowOf(part, mesh);
+    const name = part.name || 'Part', billow = billowOf(part, mesh), from = positions.length / 3;
     addSurface(mesh, weights, name, part.shadows === false, direct, billow);
+    // Puffs (styk-eval puffs.rs): round blobs of the part's colour, each one puff at a time, placed by the engine.
+    const shed = puffsOf(part, mesh);
+    if (shed) {
+      const start = positions.length / 3, centre = [0, 1, 2].map(k => mesh.verts.reduce((sum, v) => sum + v[k], 0) / mesh.verts.length);
+      const colour = mesh.faces[0]?.c ?? 0;
+      for (let k = 0; k < shed.blobs; k++) {
+        const ball = uvSphere(.05, 8, 5, colour);
+        ball.verts = ball.verts.map(v => v.map((n, i) => n + centre[i]));
+        addSurface(ball, null, `${name} puff`, false, rotation.segment_id);
+      }
+      puffs.push(from, mesh.verts.length, start, shed.blobs, (positions.length / 3 - start) / shed.blobs, shed.size, shed.many ? 1 : 0);
+    }
     const outline = partOutline(part, model.palette.length);
     if (outline) addSurface(outlineHull(mesh, outline.thickness, outline.color, outline), weights, `${name} outline`, true, direct, billow);
   }
@@ -231,7 +244,8 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
       ...(loose ? {} : faceOf(model, textureSlot, meshTextures, boneSegment)),
       ...(glowMesh ? {glow: glowMesh} : {}),
       // Billowing parts (styk-eval billow.rs): each vertex's churn, lump size and speed; none when no part billows.
-      ...(billows.some(v => v > 0) ? {billow: billows} : {})},
+      ...(billows.some(v => v > 0) ? {billow: billows} : {}),
+      ...(puffs.length ? {puffs} : {})},
     ...(poseChoices ? {poseChoices} : {}), ...(loose ? {} : {modelSource: source})}};
   return {figure, hiddenChoices, stats: {vertices: positions.length / 3, triangles: indices.length / 3, bones: bones.length, parts: parts.length, props: props.map(p => p.name)}};
 }
@@ -246,6 +260,13 @@ export function billowOf(part, mesh) {
   const size = PIXELS_PER_UNIT * Math.max(...[0, 1, 2].map(k => Math.max(...mesh.verts.map(v => v[k])) - Math.min(...mesh.verts.map(v => v[k]))));
   if (!(size > 0)) return null;
   return [level.amount * size, level.lump * size, level.speed].map(v => Math.fround(v));
+}
+
+/** How many puff blobs a part sheds, whether many, and its size on the stage (figure units), or null. */
+export function puffsOf(part, mesh) {
+  if (!['few', 'many'].includes(part.puffs) || !mesh.verts.length) return null;
+  const size = PIXELS_PER_UNIT * Math.max(...[0, 1, 2].map(k => Math.max(...mesh.verts.map(v => v[k])) - Math.min(...mesh.verts.map(v => v[k]))));
+  return size > 0 ? {blobs: part.puffs === 'many' ? 12 : 6, many: part.puffs === 'many', size: Math.fround(size)} : null;
 }
 
 /** The model with `ids` left out of its bones: a bone below one hangs from the nearest bone left above it. */

@@ -8,7 +8,7 @@ import {spatialBone} from './rig-spatial.mjs';
 export const MESH_LIMITS=Object.freeze({vertices:200000,triangles:400000,colors:1024,groups:1024});
 // The last eight are StykNowdz's (3D Nowdz models): shading, textures, a 2D face, the skinning method and glowing marks.
 const KEYS=new Set(['positions','bones','weights','indices','colors','materials','basis','z','views','viewVertices','viewPoints','groups',
-  'toon','normals','textures','uvs','textureIndex','face','skinning','glow','billow']);
+  'toon','normals','textures','uvs','textureIndex','face','skinning','glow','billow','puffs']);
 export const MESH_TEXTURES=32,MESH_TEXTURE_SIDE=4096;
 const TEXTURE_URL=/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 const spatialMeshOf=figure=>figure?._styk?.spatialMesh;
@@ -81,6 +81,11 @@ function validateNowdzMesh(m,count,triangles,fail,figure){
   if(m.skinning!==undefined&&m.skinning!=='linear')fail("errors.spatialMesh.invalid3dMesh", {});
   // Billowing surfaces (styk-eval billow.rs): per vertex its churn, lump size and speed.
   if(m.billow!==undefined&&(!Array.isArray(m.billow)||m.billow.length!==count*3||m.billow.some(v=>typeof v!=='number'||!Number.isFinite(v)||v<0||v>1e5)))fail("errors.spatialMesh.invalid3dMeshBillow", {});
+  // Puffs (styk-eval puffs.rs): seven whole numbers a part (from, count, blob start, blobs, vertices a blob, size, many).
+  if(m.puffs!==undefined){const p=m.puffs,whole=v=>Number.isInteger(v)&&v>=0;
+   if(!Array.isArray(p)||p.length%7||p.length>7*64)fail("errors.spatialMesh.invalid3dMeshPuffs", {});
+   for(let i=0;i<p.length;i+=7){const[from,n,start,blobs,per,size]=p.slice(i,i+7);
+    if(![from,n,start,blobs,per].every(whole)||n<1||per<4||from+n>count||start+blobs*per>count||!Number.isFinite(size)||size<=0)fail("errors.spatialMesh.invalid3dMeshPuffs", {});}}
   // Custom shading normals: xyz per vertex in figure space, all zero for vertices that use the smooth normal of their faces.
   if(m.normals!==undefined&&(!Array.isArray(m.normals)||m.normals.length!==count*3||m.normals.some(v=>typeof v!=='number'||!Number.isFinite(v)||Math.abs(v)>1.01)))
     fail("errors.spatialMesh.invalid3dMeshNormals", {});

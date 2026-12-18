@@ -1168,6 +1168,7 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
             squash,
             swing,
             time: obj.billow_time,
+            puffs: obj.puffs.as_deref(),
         };
         if let Some(mut mesh) = crate::spatial::evaluate_mesh(mesh_plan, &|i| frames.get(i).copied().flatten(), context) {
             let mut levels: Vec<f64> = items.iter().map(|it| it.z).collect();
