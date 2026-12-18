@@ -117,6 +117,8 @@ pub struct Prepared {
     /// What each tick's swaying figures were keyed to (uid, root, angles), made on first use and shared by the frames
     /// after it. A cache the page's thread and the workers both fill, taken with one attempt like the patches above.
     sway_history: std::sync::Mutex<HashMap<u32, SwayTick>>,
+    /// The figures with billowing surfaces ([`crate::billow`]): their poses are given the frame's time.
+    billow: std::collections::HashSet<u32>,
 }
 
 /// One tick of [`Prepared::sway_history`].
@@ -829,8 +831,9 @@ impl Prepared {
         let source = doc.movieclip_source.as_ref().map(|source| Arc::new(Prepared::new(source.document.clone())));
         let has_vfx = has_vfx || source.as_ref().is_some_and(|source| source.has_vfx);
         let sway = doc.figures.iter().filter_map(|figure| crate::sway::plan(figure, doc.fps).map(|plan| (figure.id, Arc::new(plan)))).collect();
+        let billow = doc.figures.iter().filter(|figure| figure.mesh.as_ref().is_some_and(|mesh| mesh.billow.is_some())).map(|figure| figure.id).collect();
         let mut prepared = Prepared { doc, native, rows, total_ticks, has_vfx, tracks, imported, patches, patch_index, patch_seqs: Default::default(), presence: HashMap::new(), follow, channels, source,
-            sway, sway_history: Default::default() };
+            sway, sway_history: Default::default(), billow };
         prepared.presence = prepared.presence_index();
         prepared
     }
@@ -1137,6 +1140,14 @@ impl Prepared {
         if cancelled() { return None; }
         // Swaying bones (StykNowdz) on the timeline's own ticks; a movieclip's frames sway with the instance that shows them.
         if !fractional && !self.sway.is_empty() && !self.apply_sway(&mut frame, tick, cancelled) { return None; }
+        // Billowing surfaces (StykNowdz) churn at the frame's time; each such pose is its own, so nothing drawn for
+        // another tick is reused for it.
+        if !self.billow.is_empty() {
+            let time = tick / if self.doc.fps.is_finite() && self.doc.fps > 0.0 { self.doc.fps } else { 24.0 };
+            for object in frame.objects.iter_mut().filter(|o| self.billow.contains(&o.figure)) {
+                Arc::make_mut(object).billow_time = time;
+            }
+        }
         self.apply_movieclips_checked(&mut frame, tick, cancelled);
         if cancelled() { return None; }
         apply_layer_order(&self.doc, &mut frame);

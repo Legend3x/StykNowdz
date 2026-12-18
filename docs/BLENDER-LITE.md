@@ -1553,6 +1553,21 @@ frame's pose in one undo step, and keys like any pose. Between eased keys a
 choice switches at the next key instead of growing or shrinking
 (geometry.mjs `evaluatedNativeFrame`; the tweener's Push likewise).
 
+### Billow
+
+A part can billow on the stage, like Blender's Displace modifier with an
+animated noise texture: its surface churns slowly in soft lumps, which makes
+cloud hair, smoke or a ghost's tail read as soft and alive even when the
+character stands still. The part's **Billow** under Look is Off, Gentle or
+Strong (`part.billow`; off is not stored). On the stage (export-figure.mjs
+`billowOf`) each of its vertices, and its outline's, carries how far it
+churns, how big its lumps are (both as parts of the part's size) and how fast
+(`spatialMesh.billow`); the engine (styk-eval billow.rs) moves each vertex
+before skinning by a smooth field of waves that drifts with the frame's time,
+so the part still follows its bones and a frame looks the same however it is
+reached. Sway and Billow work together: Sway swings the clumps, Billow makes
+them churn.
+
 ### Letting go
 
 A prop can leave the hands for a while: thrown, dropped, stuck in the ground.

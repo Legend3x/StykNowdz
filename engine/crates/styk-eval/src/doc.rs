@@ -401,6 +401,8 @@ pub struct Object {
     /// `_stykSwayBaked` (StykNowdz): the swing of this pose's swaying bones is in its keys ([`crate::sway`]), so none is
     /// added live. In-between poses keep it from the key before them.
     pub sway_baked: bool,
+    /// The time a billowing mesh of this pose churns at, in seconds ([`crate::billow`]): set as each frame is finished.
+    pub billow_time: f64,
     /// `color_transition`: the object's colours part way between two overrides, in place
     /// of its own override ([`crate::geometry::object_rgb`]).
     pub color_transition: Option<Arc<ColorTransition>>,

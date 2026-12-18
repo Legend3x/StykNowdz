@@ -502,3 +502,36 @@ fn a_swaying_bone_swings_its_skin_and_leaves_the_other_joints_as_keyed() {
     assert!(swung > 0.01, "the lower arm lags behind the upper arm: {swung}");
     assert!(moved, "and its skin goes with it");
 }
+
+/// Billow (StykNowdz, `billow.rs`): a billowing mesh churns with time, the same at the same tick however it is reached,
+/// by at most its amount, while its bones keep their pose.
+#[test]
+fn a_billowing_mesh_churns_with_time_and_keeps_its_pose() {
+    let keyed = styk_eval::prepare(open("mesh-skinned"));
+    let billowing = styk_eval::prepare(with_figures(open("mesh-skinned"), &|figure| {
+        if let Some(mesh) = figure.mesh.as_mut() {
+            let mesh = std::sync::Arc::make_mut(mesh);
+            mesh.billow = Some((0..mesh.vertices).flat_map(|_| [3.0f32, 40.0, 2.0]).collect());
+        }
+    }));
+    let skin = |prepared: &styk_eval::eval::Prepared, tick: u32| {
+        let frame = prepared.evaluate(tick as f64);
+        build(&prepared.doc, &frame).meshes.iter().flat_map(|m| m.positions.iter().copied()).collect::<Vec<f32>>()
+    };
+    for tick in [0, 5, 10] {
+        let (still, churned) = (skin(&keyed, tick), skin(&billowing, tick));
+        assert_eq!(still.len(), churned.len());
+        assert_ne!(still, churned, "tick {tick} churns");
+        let scale = keyed.evaluate(tick as f64).objects[0].scale.abs() as f32;
+        assert!(still.iter().zip(&churned).all(|(a, b)| (a - b).abs() <= 3.0 * 3f32.sqrt() * scale + 1e-3), "by at most its amount at tick {tick}");
+        assert_eq!(keyed.evaluate(tick as f64).objects[0].angles, billowing.evaluate(tick as f64).objects[0].angles, "the pose is as keyed");
+    }
+    assert_ne!(skin(&billowing, 5), skin(&billowing, 6), "it moves from one frame to the next");
+    let again = styk_eval::prepare(with_figures(open("mesh-skinned"), &|figure| {
+        if let Some(mesh) = figure.mesh.as_mut() {
+            let mesh = std::sync::Arc::make_mut(mesh);
+            mesh.billow = Some((0..mesh.vertices).flat_map(|_| [3.0f32, 40.0, 2.0]).collect());
+        }
+    }));
+    assert_eq!(skin(&again, 10), skin(&billowing, 10), "the same at the same tick");
+}

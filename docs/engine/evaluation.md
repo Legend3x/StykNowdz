@@ -50,6 +50,8 @@ the JavaScript keeps only what a document stores (the validation of its records,
    move (its speed over two ticks, so poses held on twos move it evenly) holds a bend back as air would and lifts
    a hanging 3D joint's tilt toward the way it leans in depth as the figure falls, and a swaying joint carries everything below it.
    Fractional ticks (movieclip sources) do not sway.
+   Poses of figures with billowing mesh parts (`spatialMesh.billow`, `billow.rs`) are given the frame's time
+   (`billow_time`, seconds), so each tick's churn is drawn fresh; the mesh moves those vertices before skinning.
 4. Movieclip instances choose their local time, layers order the draw order (`applyLayerOrder`).
 5. The scene camera ([below](#the-scene-camera)): where it travels moves parallax
    layers, then camera-motion impulses shake the shot.

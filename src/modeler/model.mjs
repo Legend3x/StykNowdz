@@ -13,6 +13,8 @@ import {readGroups, syncGroups} from './vertex-groups.mjs';
 
 export const MODEL_VERSION = 1;
 export const SMOOTH_MAX = 3;
+/** Billow (docs/BLENDER-LITE.md "Billow"): how much a part's surface churns on the stage, like a cloud. Off is not stored. */
+export const BILLOWS = ['gentle', 'strong'];
 
 export function emptyModel() {
   return {version: MODEL_VERSION, name: '3D model', parts: [], bones: [], palette: DEFAULT_PALETTE.map(c => c.slice()), references: [], nextId: 1};
@@ -60,6 +62,7 @@ export function readModel(value, {repaired = []} = {}) {
         ...(o.fromPart === true ? {fromPart: true} : {}), ...(Number.isFinite(o.darken) ? {darken: Math.max(0, Math.min(1, o.darken))} : {})};
     }
     if (part.shadows !== undefined) part.shadows = part.shadows !== false;
+    if (part.billow !== undefined && !BILLOWS.includes(part.billow)) delete part.billow;
     if (part.solidify !== undefined) { const t = Number(part.solidify); if (Number.isFinite(t) && t !== 0) part.solidify = Math.max(-1, Math.min(1, t)); else delete part.solidify; }
     // Per-point data: line weights 0..4 and unit custom normals, on existing points only.
     if (part.mesh.vdata !== undefined) {

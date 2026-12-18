@@ -159,7 +159,7 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
     }
   }
   // The mesh: every part's triangles, in part order, skinned to the bones.
-  const positions = [], meshBones = [], weights = [], indices = [], materials = [], groups = [], normals = [];
+  const positions = [], meshBones = [], weights = [], indices = [], materials = [], groups = [], normals = [], billows = [];
   // Textures (docs/BLENDER-LITE.md, "Textures and UVs"): the images used, each triangle's corner
   // UVs and which image it shows (-1: its colour). Stored only when some face is textured.
   const uvs = [], textureIndex = [], meshTextures = [], textureSlot = new Map();
@@ -179,9 +179,10 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
   // One surface (the part, or its outline shell) skinned like the part. Model faces
   // wind counter-clockwise seen from outside; the engine shows triangles that
   // look clockwise on screen (positive area with Y down), so each is reversed.
-  const addSurface = (surface, skin, name, noShadow, direct = null) => {
+  const addSurface = (surface, skin, name, noShadow, direct = null, billow = null) => {
     const base = positions.length / 3, start = indices.length / 3;
     for (const p of surface.verts) positions.push(...place(p).map(v => Math.fround(v)));
+    for (let v = 0; v < surface.verts.length; v++) billows.push(...(billow ?? [0, 0, 0]));
     // Custom shading normals, in figure space (Y flips as positions do); zero = smooth.
     surface.verts.forEach((_, i) => { const n = surface.vdata?.normal?.[i]; if (n) customNormals = true; normals.push(...(n ? [n[0], -n[1], n[2]].map(v => Math.fround(v)) : [0, 0, 0])); });
     // A swap choice's part rides its choice bone whole.
@@ -199,10 +200,10 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
   };
   // A part and its ink outline (an inverted hull sharing the part's skin, never shaded).
   function addPart(part, mesh, weights, direct) {
-    const name = part.name || 'Part';
-    addSurface(mesh, weights, name, part.shadows === false, direct);
+    const name = part.name || 'Part', billow = billowOf(part, mesh);
+    addSurface(mesh, weights, name, part.shadows === false, direct, billow);
     const outline = partOutline(part, model.palette.length);
-    if (outline) addSurface(outlineHull(mesh, outline.thickness, outline.color, outline), weights, `${name} outline`, true, direct);
+    if (outline) addSurface(outlineHull(mesh, outline.thickness, outline.color, outline), weights, `${name} outline`, true, direct, billow);
   }
   for (const {part, mesh} of parts) {
     // The final, modified surface must be valid too (mirror and smooth included).
@@ -228,9 +229,23 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
       ...(skinningMethod(model) === 'linear' ? {skinning: 'linear'} : {}),
       // The 2D face (docs/FACE-RIG.md) draws on its texture's slot, when that texture is shown.
       ...(loose ? {} : faceOf(model, textureSlot, meshTextures, boneSegment)),
-      ...(glowMesh ? {glow: glowMesh} : {})},
+      ...(glowMesh ? {glow: glowMesh} : {}),
+      // Billowing parts (styk-eval billow.rs): each vertex's churn, lump size and speed; none when no part billows.
+      ...(billows.some(v => v > 0) ? {billow: billows} : {})},
     ...(poseChoices ? {poseChoices} : {}), ...(loose ? {} : {modelSource: source})}};
   return {figure, hiddenChoices, stats: {vertices: positions.length / 3, triangles: indices.length / 3, bones: bones.length, parts: parts.length, props: props.map(p => p.name)}};
+}
+
+/** Billow levels (docs/BLENDER-LITE.md "Billow"): how far a part's surface churns and how big its lumps are, as parts of
+ * the part's size, and how fast (radians a second). */
+const BILLOW_LEVELS = {gentle: {amount: .03, lump: .5, speed: 1.6}, strong: {amount: .06, lump: .4, speed: 2.6}};
+/** A billowing part's `[amount, lump, speed]` for each of its vertices on the stage (figure units), or null. */
+export function billowOf(part, mesh) {
+  const level = BILLOW_LEVELS[part.billow];
+  if (!level || !mesh.verts.length) return null;
+  const size = PIXELS_PER_UNIT * Math.max(...[0, 1, 2].map(k => Math.max(...mesh.verts.map(v => v[k])) - Math.min(...mesh.verts.map(v => v[k]))));
+  if (!(size > 0)) return null;
+  return [level.amount * size, level.lump * size, level.speed].map(v => Math.fround(v));
 }
 
 /** The model with `ids` left out of its bones: a bone below one hangs from the nearest bone left above it. */

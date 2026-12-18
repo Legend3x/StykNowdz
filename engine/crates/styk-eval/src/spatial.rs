@@ -578,6 +578,8 @@ pub struct MeshPlan {
     /// Glowing marks (StykNowdz `glow`; [`crate::glow`]), set where the document is loaded with their pictures as
     /// document images.
     pub glow: Option<Arc<crate::glow::GlowPlan>>,
+    /// Billowing surfaces (StykNowdz `billow`; [`crate::billow`]): per vertex its churn, lump size and speed.
+    pub billow: Option<Arc<[f32]>>,
 }
 
 /// `toonPlan` (StykNowdz src/spatial-mesh.mjs): the light as a unit vector, the lit/shadow cut-off, the shadow
@@ -721,6 +723,7 @@ impl MeshPlan {
             normals: if mesh.get("toon").is_some() { custom_normals(mesh, vertices) } else { None },
             face: None,
             glow: None,
+            billow: mesh.get("billow").and_then(Value::numbers).filter(|b| b.len() == vertices * 3 && b.iter().any(|&a| a > 0.0)).map(|b| b.into_iter().map(|v| v as f32).collect()),
             uvs,
             texture_slots,
             texture_images: Vec::new(),
@@ -915,6 +918,8 @@ pub struct MeshContext<'a> {
     /// StykNowdz: the scene camera's swing around the stage, which turns the figure about its root before perspective
     /// ([`crate::parallax::Swing::turn`]). `None` when the camera is not swung.
     pub swing: Option<crate::parallax::Swing>,
+    /// StykNowdz: the time a billowing mesh churns at, in seconds ([`crate::billow`]).
+    pub time: f64,
 }
 
 /// `evaluateSpatialMeshSteps(plan, frames, context)`: skins and projects the
@@ -922,7 +927,7 @@ pub struct MeshContext<'a> {
 /// near plane. `frame(i)` is the spatial frame of segment `i`. `None` when a
 /// bone was not evaluated.
 pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, context: MeshContext<'_>) -> Option<MeshGeometry> {
-    let MeshContext { root, scale, figure_angle, mirror, camera, joint, colors, face, squash, swing } = context;
+    let MeshContext { root, scale, figure_angle, mirror, camera, joint, colors, face, squash, swing, time } = context;
     let bones: Vec<Bone> = plan.bones.iter().map(|&i| frame(i as usize).map(|f| Bone::of(&f, plan.views))).collect::<Option<_>>()?;
     let (o, bx, by) = (joint(plan.basis[0]), joint(plan.basis[1]), joint(plan.basis[2]));
     let n = plan.vertices;
@@ -951,6 +956,10 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
     let mut custom_view = if custom.is_some() { vec![0f64; n * 3] } else { Vec::new() };
     for v in 0..n {
         let (mut px, mut py, mut pz) = (plan.positions[v * 3], plan.positions[v * 3 + 1], plan.positions[v * 3 + 2]);
+        if let Some(billow) = plan.billow.as_deref() {
+            let [ox, oy, oz] = crate::billow::offset([billow[v * 3] as f64, billow[v * 3 + 1] as f64, billow[v * 3 + 2] as f64], [px, py, pz], time);
+            (px, py, pz) = (px + ox, py + oy, pz + oz);
+        }
         let point = if plan.counts[v] == 1 {
             let bone = &bones[plan.slots[v * 4] as usize];
             let view = plan.view_slot[v];
@@ -1547,7 +1556,7 @@ mod tests {
         };
         let identity = frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0);
         let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
-        evaluate_mesh(&plan, &|_| Some(identity), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing }).unwrap()
+        evaluate_mesh(&plan, &|_| Some(identity), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing, time: 0.0 }).unwrap()
     }
 
     #[test]
@@ -1697,7 +1706,7 @@ mod tests {
         let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
         let glow = |stretch: f64| {
             let (still, control) = (frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0), frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], stretch));
-            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing: None };
+            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing: None, time: 0.0 };
             evaluate_mesh(&plan, &|i| Some(if i == 1 { control } else { still }), context).unwrap().glow
         };
         assert!(glow(1.0).is_none(), "at rest length nothing glows");

@@ -233,10 +233,11 @@ fn at(elements: Elements, index: usize) -> Option<Value> {
 
 /// `validateSpatialMesh(figure)` (src/spatial-mesh.mjs).
 pub(super) fn spatial_mesh(figure: &Value) -> Result<(), EditError> {
-    // The last eight are StykNowdz's (3D Nowdz models): shading, textures, a 2D face, the skinning method and glowing marks.
-    const KEYS: [&str; 20] = [
+    // The last nine are StykNowdz's (3D Nowdz models): shading, textures, a 2D face, the skinning method, glowing marks
+    // and billowing surfaces.
+    const KEYS: [&str; 21] = [
         "positions", "bones", "weights", "indices", "colors", "materials", "basis", "z", "views", "viewVertices", "viewPoints", "groups",
-        "toon", "normals", "textures", "uvs", "textureIndex", "face", "skinning", "glow",
+        "toon", "normals", "textures", "uvs", "textureIndex", "face", "skinning", "glow", "billow",
     ];
     let mesh = path(Some(figure), &["_styk", "spatialMesh"]);
     if missing(mesh) {
@@ -401,6 +402,11 @@ fn nowdz_mesh(mesh: V, count: usize, triangles: usize, figure: &Value) -> Result
     let normals = get(mesh, "normals");
     if !missing(normals) && !(is_array(normals) && len(normals) == count * 3 && items(normals).iter().all(|v| finite_in(Some(v), -1.01, 1.01))) {
         return fail("errors.spatialMesh.invalid3dMeshNormals");
+    }
+    // Billowing surfaces (StykNowdz, styk_eval::billow): per vertex how far it churns, the size of its lumps and how fast.
+    let billow = get(mesh, "billow");
+    if !missing(billow) && !(is_array(billow) && len(billow) == count * 3 && items(billow).iter().all(|v| finite_in(Some(v), 0.0, 1e5))) {
+        return fail("errors.spatialMesh.invalid3dMeshBillow");
     }
     // Toon shading: a view-space light, the lit/shadow cut-off, the shadow strength and the parts drawn without shadows.
     let toon = get(mesh, "toon");

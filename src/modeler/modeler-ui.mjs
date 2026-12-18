@@ -10,7 +10,7 @@ import {unwrapParts} from './unwrap.mjs';
 import {createUVEditor} from './uv-editor.mjs';
 import * as M from './mesh.mjs';
 import {PRIMITIVES, PRIMITIVE_SETTINGS, primitiveDefaults, primitiveSettings, baseCharacter, DEFAULT_PALETTE} from './primitives.mjs';
-import {emptyModel, addPart, evaluatePart, evaluateModel, readModel, SMOOTH_MAX} from './model.mjs';
+import {emptyModel, addPart, evaluatePart, evaluateModel, readModel, SMOOTH_MAX, BILLOWS} from './model.mjs';
 import {sideResolver, addBone, boneOrder, deleteBones, symmetrizeBones, humanoidSkeleton, baseCharacterSkeleton, partWeights, sideOf, otherSide, faceSkeleton, setFace, faceOf, FACE_CUTS, pullOf, setPull, STRENGTH_MAX, SWAYS, swayOf, setSway, boneState, isMerged, skinningMethod, groupWeights, completeSkin, headBone} from './armature.mjs';
 import {addFolder, folderOf, foldersWithin, partsIn, moveToFolder, nestFolder, ungroupFolder, deleteFolder, dropEmptyFolders, bonesBelow, groupBone, looseBone, mergeBone, unmergeBone,
   originOf, setOrigin, connections, tracedLines, lineOf, otherEnd, swapChoiceOf, hiddenBySwap, showChoice, swapSetProblem, makeSwapSet, plainFolder, choiceKey, choicesOf} from './layers.mjs';
@@ -771,6 +771,9 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       outline.on && !outline.fromPart ? colorRow(outline.color, i => commit(() => { p.outline = {...outline, color: i}; })) : null,
       toon.shadows ? el('label', {class: 'modeler-check', title: t("modeler.partShadowsHint")}, [el('input', {type: 'checkbox', checked: p.shadows !== false,
         onchange: e => commit(() => { if (e.target.checked) delete p.shadows; else p.shadows = false; })}), t("modeler.partShadows")]) : null,
+      // Billow (export-figure.mjs, styk-eval billow.rs): on the stage the part's surface churns slowly, like a cloud.
+      el('label', {class: 'modeler-field modeler-wide', title: t("modeler.billowHint")}, [el('span', {text: t("modeler.billow")}), el('select', {'data-part-billow': '', onchange: e => commit(() => { if (BILLOWS.includes(e.target.value)) p.billow = e.target.value; else delete p.billow; })},
+        ['', ...BILLOWS].map(b => el('option', {value: b, text: t(b ? `modeler.billow.${b}` : "modeler.billow.off"), selected: (p.billow ?? '') === b})))]),
     ];
   }
   function toonLook() {
