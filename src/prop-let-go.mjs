@@ -39,8 +39,8 @@ export async function looseProp(editor, group) {
   const place = shownPlace(figure, holder, set);
   const shape = place && editor.geometry?.objects?.get(editor.selectedSlot)?.segments[place.index];
   if (!shape?.spatialFrame) return null;
-  // 3D Nowdz's exporter loads only when a prop is let go.
-  const {modelToFigure} = await import('./modeler/export-figure.mjs');
+  // 3D Nowdz's exporter loads only when a prop is let go, with the Model tab's one lazy piece.
+  const {modelToFigure} = await import('./modeler/workspace-parts.mjs');
   const {figure: loose} = modelToFigure(source, {loose: {prop: set.prop, place: place.key}});
   // The prop's one bone takes the whole turn of its place (its frame's rotation, the hand's included); the figure
   // turns and faces as the holder does, so the same rotation shows the same on screen.
