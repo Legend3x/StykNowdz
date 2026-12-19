@@ -1606,8 +1606,9 @@ it.
 On a layer timeline the wind is keyed on the Scene track, as the scene colour
 is (`setSceneWind`, styk-edit scene_wind.rs; src/scene-wind.mjs): changing it
 sets the Scene key at the playhead (a held key before it changes unless Auto
-key is on), stored as that pose's `_stykWind`, and each key holds its wind until
-the next; a strength of 0 is a still key. Cloth, hair and puffs ease into a
+key is on), stored as that pose's `_stykWind`, and the wind holds until it is
+keyed again: the Scene keys after it that blew the wind it replaced take the new
+one too, up to the first that blows another; a strength of 0 is a still key. Cloth, hair and puffs ease into a
 change by themselves, so a key that picks the wind up or drops it reads as a
 gust or a lull. On a timeline without layers, and wherever no Scene key sets
 one, the wind is the project's `_stykWind` (`updateProject`); the inspector and

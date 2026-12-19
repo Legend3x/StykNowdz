@@ -2,8 +2,8 @@
 //! what moves by itself on the stage: cloth ([`crate::cloth`]), swaying bones ([`crate::sway`]) and puffs
 //! ([`crate::puffs`]). It is the air's own speed, which they answer as they answer the figure moving through still air;
 //! gusts make it rise and fall over time. Stored as the document's `_stykWind`: `{strength, angle, gust}`, and keyed on
-//! the Scene track as a pose's `_stykWind` (each key holds its wind until the next; what it blows eases into a change
-//! by itself). A wind can blow from a spot (`_stykWind` `x`, `y`, `reach`, the document's only), like a fan: strongest
+//! the Scene track as a pose's `_stykWind` (each key carries the wind it blows; what it blows eases into a change by
+//! itself). A wind can blow from a spot (`_stykWind` `x`, `y`, `reach`, the document's only), like a fan: strongest
 //! there, fading out by `reach` and blowing only ahead of it.
 use styk_doc::Value;
 use styk_math::{cos, sin};
