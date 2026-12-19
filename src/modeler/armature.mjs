@@ -61,6 +61,13 @@ export function setSway(bone, sway) {
   if (SWAYS.includes(sway)) bone.sway = sway; else delete bone.sway;
   return bone;
 }
+/** Whether a swaying bone stays out of the body on the stage (styk-eval hair.rs): on unless turned off, which is all
+ * that is stored (`swayCollide: false`). */
+export const swayCollides = bone => Boolean(swayOf(bone)) && bone.swayCollide !== false;
+export function setSwayCollide(bone, on) {
+  if (on === false) bone.swayCollide = false; else delete bone.swayCollide;
+  return bone;
+}
 
 /** Remove bones; children move up to the removed bone's parent. */
 export function deleteBones(model, ids) {
@@ -79,10 +86,10 @@ export function symmetrizeBones(model) {
     const name = otherSide(bone.name), parent = byId.get(bone.parent), parentName = parent ? (sideOf(parent.name) === 'L' ? otherSide(parent.name) : parent.name) : null;
     const mirror = p => [-p[0], p[1], p[2]], target = byName.get(name);
     const parentId = parentName ? byName.get(parentName)?.id ?? 0 : 0;
-    const face = bone.face ? faceOf(bone) : null, {strength, range} = pullOf(bone), sway = swayOf(bone);
+    const face = bone.face ? faceOf(bone) : null, {strength, range} = pullOf(bone), sway = swayOf(bone), collide = bone.swayCollide !== false;
     // A merged bone is locked in place: mirroring leaves it alone.
-    if (target) { if (isMerged(target)) continue; target.head = mirror(bone.head); target.tail = mirror(bone.tail); target.parent = parentId; setFace(target, face); setPull(target, {strength, range}); setSway(target, sway); }
-    else { const created = addBone(model, {name, head: mirror(bone.head), tail: mirror(bone.tail), parent: parentId, face, strength, range}); if (isLoose(bone)) created.state = 'loose'; setSway(created, sway); byName.set(name, created); byId.set(created.id, created); }
+    if (target) { if (isMerged(target)) continue; target.head = mirror(bone.head); target.tail = mirror(bone.tail); target.parent = parentId; setFace(target, face); setPull(target, {strength, range}); setSway(target, sway); setSwayCollide(target, collide); }
+    else { const created = addBone(model, {name, head: mirror(bone.head), tail: mirror(bone.tail), parent: parentId, face, strength, range}); if (isLoose(bone)) created.state = 'loose'; setSway(created, sway); setSwayCollide(created, collide); byName.set(name, created); byId.set(created.id, created); }
   }
 }
 

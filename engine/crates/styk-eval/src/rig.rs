@@ -438,6 +438,8 @@ pub struct SpatialFrame {
     pub shape: Option<crate::doc::SpatialShape>,
     /// `restLength`: the bone's rest length, set with `shape`.
     pub rest_length: f64,
+    /// StykNowdz: the bone's length in bind space, from its origin along its axis (what hair and cloth stay out of).
+    pub length: f64,
 }
 
 /// The derived local space of a rig joint (`space` in rig-constraints.mjs): what
@@ -1087,7 +1089,7 @@ fn evaluate_spatial(ctx: &Context, states: &[Option<State>], sp: &Spatial, seg: 
             let choice_scale = seg.choice_scale.then_some(stretch);
             let shape = ctx.shape.and_then(|shapes| shapes.get(&seg.id)).copied().filter(|shape| shape.width != 1.0 || shape.taper != 0.0);
             let rest_length = if shape.is_some() { length.max(SPATIAL_EPS) } else { 0.0 };
-            let frame = SpatialFrame { q, t, dual, native_bend, authored_bend, motion_value, origin: *origin, axis, stretch, choice_scale, shape, rest_length };
+            let frame = SpatialFrame { q, t, dual, native_bend, authored_bend, motion_value, origin: *origin, axis, stretch, choice_scale, shape, rest_length, length };
             spatial = Some(frame);
             (start, start_raw) = project(o);
             spatial_point(&frame, *tip)

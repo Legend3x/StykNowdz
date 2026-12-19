@@ -1431,6 +1431,7 @@ export default Object.freeze({
   "errors.spatialMesh.invalid3dMeshBillow": "This 3D model's billowing parts are damaged. Open it in 3D Nowdz and press Done again.",
   "errors.spatialMesh.invalid3dMeshPuffs": "This 3D model's puffs are damaged. Open it in 3D Nowdz and press Done again.",
   "errors.spatialMesh.invalid3dMeshCloth": "This 3D model's cloth is damaged. Open it in 3D Nowdz and press Done again.",
+  "errors.spatialMesh.invalid3dMeshHair": "This 3D model's swaying bones are damaged. Open it in 3D Nowdz and press Done again.",
   "errors.modeler.draftNeedsAKey": "A 3D Nowdz model in progress needs the model it belongs to.",
   "errors.modeler.draftNeedsAModel": "A 3D Nowdz model in progress could not be kept: it has no model.",
   "errors.spatialMesh.failure3dMeshPartsNeedNamesAndOrderedTriangle": "3D mesh parts need names and ordered triangle ranges.",

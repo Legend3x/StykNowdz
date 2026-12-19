@@ -981,6 +981,7 @@ impl Loader {
             billow_time: 0.0,
             puffs: None,
             cloth: None,
+            unswayed: None,
             vfx_connected: o.get("_vfxConnectedEffects").map(|v| Arc::from(crate::vfx::parse::stack(v, &mut *notes))),
             spatial: o.get("_stykSpatial").and_then(crate::spatial::parse_pose).map(Arc::new),
             sticknodes_sprite,

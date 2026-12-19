@@ -1663,6 +1663,20 @@ down its length. The swing starts at rest on the first frame of the animation.
 The stage, playback and exports show the swing; while you pose, a bone's handle
 stays on its pose as keyed, so new keys never take the swing in.
 
+A swaying bone stays out of the body (**Stays out of the body** under its Sway,
+on unless turned off; `bone.swayCollide: false` when off, armature.mjs
+`swayCollides`). On the stage (export-figure.mjs `hairOf`, `spatialMesh.hair`)
+the swaying bones and the bones below them are listed, parents first, with the
+body bones they stay out of (capsules as thick as the body's outside about each,
+none of the hair's own bones). Drawing the mesh, the engine (styk-eval hair.rs)
+builds the pose as keyed too (bones only) and turns each swaying bone about its
+start so its tip goes no deeper into a capsule than the capsule's thickness, and
+never deeper than its tip lies in the pose as keyed: hair posed close to the
+head or resting on a shoulder stays as posed, and only the swing stops at the
+body; the bones below follow. The pose's angles are not changed, only what the
+mesh draws, so keys, handles and a bake are as before. A swing fast enough to
+carry a tip right across a thin bone between two frames can still pass it.
+
 To see the swing while posing and change it, select the character on the stage
 and use **Sway › Bake into keys** in the inspector (styk-edit sway_bake.rs,
 `bakeSway`): it writes the swing into the character's layer over the whole

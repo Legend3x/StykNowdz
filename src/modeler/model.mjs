@@ -119,6 +119,8 @@ export function readModel(value, {repaired = []} = {}) {
     if (b.range !== undefined) { if (Number.isFinite(b.range) && b.range > 0) b.range = Math.min(100, b.range); else delete b.range; }
     // Sway on the stage (armature.mjs swayOf): soft, medium or stiff; off is not stored.
     if (!['soft', 'medium', 'stiff'].includes(b.sway)) delete b.sway;
+    // Whether it stays out of the body (armature.mjs swayCollides): only "off" is stored.
+    if (b.swayCollide !== false || !b.sway) delete b.swayCollide;
   }
   // Vertex groups: one per bone (same id), any without a bone, locks; and the weight paint options.
   syncGroups(model);

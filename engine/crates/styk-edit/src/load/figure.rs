@@ -235,9 +235,9 @@ fn at(elements: Elements, index: usize) -> Option<Value> {
 pub(super) fn spatial_mesh(figure: &Value) -> Result<(), EditError> {
     // The last eleven are StykNowdz's (3D Nowdz models): shading, textures, a 2D face, the skinning method, glowing
     // marks, billowing surfaces, puffs and cloth.
-    const KEYS: [&str; 23] = [
+    const KEYS: [&str; 24] = [
         "positions", "bones", "weights", "indices", "colors", "materials", "basis", "z", "views", "viewVertices", "viewPoints", "groups",
-        "toon", "normals", "textures", "uvs", "textureIndex", "face", "skinning", "glow", "billow", "puffs", "cloth",
+        "toon", "normals", "textures", "uvs", "textureIndex", "face", "skinning", "glow", "billow", "puffs", "cloth", "hair",
     ];
     let mesh = path(Some(figure), &["_styk", "spatialMesh"]);
     if missing(mesh) {
@@ -437,6 +437,36 @@ fn nowdz_mesh(mesh: V, count: usize, triangles: usize, figure: &Value) -> Result
             };
         if !ok {
             return fail("errors.spatialMesh.invalid3dMeshCloth");
+        }
+    }
+    // Hair that stays out of the body (StykNowdz, styk_eval::hair): its bones, parents first, as (segment id, parent
+    // segment id or 0, keeps out), and the body bones it stays out of (segment id, thickness).
+    let hair = get(mesh, "hair");
+    if !missing(hair) {
+        let ids: Vec<f64> = items(get(Some(figure), "segments")).iter().filter_map(|s| num(get(Some(s), "segment_id"))).collect();
+        let list = |key: &str| items(get(hair, key)).iter().map(Value::as_f64).collect::<Option<Vec<f64>>>();
+        let ok = is_record(hair)
+            && entries(hair).iter().all(|(key, _)| ["bones", "colliders"].contains(&&**key))
+            && match (list("bones"), list("colliders")) {
+                (Some(bones), Some(colliders)) => {
+                    let mut seen: Vec<f64> = Vec::new();
+                    !bones.is_empty()
+                        && bones.len() % 3 == 0
+                        && bones.len() <= 3 * 256
+                        && bones.chunks(3).all(|b| {
+                            let ok = ids.contains(&b[0]) && !seen.contains(&b[0]) && (b[1] == 0.0 || seen.contains(&b[1])) && (b[2] == 0.0 || b[2] == 1.0);
+                            seen.push(b[0]);
+                            ok
+                        })
+                        && !colliders.is_empty()
+                        && colliders.len() % 2 == 0
+                        && colliders.len() <= 64
+                        && colliders.chunks(2).all(|c| ids.contains(&c[0]) && c[1].is_finite() && c[1] > 0.0 && c[1] < 1e5)
+                }
+                _ => false,
+            };
+        if !ok {
+            return fail("errors.spatialMesh.invalid3dMeshHair");
         }
     }
     // Toon shading: a view-space light, the lit/shadow cut-off, the shadow strength and the parts drawn without shadows.

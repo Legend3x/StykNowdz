@@ -615,6 +615,8 @@ export default Object.freeze({
   "modeler.billow.strong": "Strong",
   "modeler.sway": "Sway",
   "modeler.swayHint": "On the stage the bone swings behind whatever carries it and settles, like a cape, a coat's tails or hair. Pose it as usual: the swing is added on top.",
+  "modeler.swayCollide": "Stays out of the body",
+  "modeler.swayCollideHint": "On the stage the swing stops at the body instead of passing into it. Where you pose it stays as it is.",
   "modeler.sway.off": "Off",
   "modeler.sway.soft": "Soft",
   "modeler.sway.medium": "Medium",

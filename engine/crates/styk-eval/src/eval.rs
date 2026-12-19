@@ -1091,6 +1091,7 @@ impl Prepared {
                 continue;
             }
             let object = Arc::make_mut(&mut frame.objects[slot]);
+            keep_unswayed(object);
             let mut angles = object.angles.to_vec();
             crate::sway::apply(&plan, &offsets, &mut angles);
             object.angles = angles.into();
@@ -1118,6 +1119,7 @@ impl Prepared {
                 continue;
             }
             let object = Arc::make_mut(&mut frame.objects[slot]);
+            keep_unswayed(object);
             let mut angles = object.angles.to_vec();
             crate::sway::apply(&plan, &offsets, &mut angles);
             object.angles = angles.into();
@@ -2093,5 +2095,13 @@ mod patch_cache_tests {
             let (replaced, made, distinct) = cold.patch_tracks();
             assert!(made <= replaced && distinct <= made, "{replaced} replaced, {made} asked, {distinct} different");
         }
+    }
+}
+
+/// Remembers a pose's angles before its sway is added (a shared copy, so nothing is copied), which a figure whose
+/// swaying bones stay out of the body reads ([`crate::hair`]): the mesh keeps them from going deeper than as keyed.
+fn keep_unswayed(object: &mut Object) {
+    if object.unswayed.is_none() {
+        object.unswayed = Some(object.angles.clone());
     }
 }

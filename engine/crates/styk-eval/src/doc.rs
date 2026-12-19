@@ -407,6 +407,9 @@ pub struct Object {
     pub puffs: Option<Arc<crate::puffs::Puffs>>,
     /// The cloth of this pose's figure on the ticks before it ([`crate::cloth`]): set as each frame is finished.
     pub cloth: Option<Arc<crate::cloth::ClothHistory>>,
+    /// The pose's angles before its sway was added, for a figure whose swaying bones stay out of the body
+    /// ([`crate::hair`]): set as each frame is finished.
+    pub unswayed: Option<Arc<[f64]>>,
     /// `color_transition`: the object's colours part way between two overrides, in place
     /// of its own override ([`crate::geometry::object_rgb`]).
     pub color_transition: Option<Arc<ColorTransition>>,

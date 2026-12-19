@@ -50,7 +50,9 @@ the JavaScript keeps only what a document stores (the validation of its records,
    move (its speed over two ticks, so poses held on twos move it evenly) holds a bend back as air would and lifts
    a hanging 3D joint's tilt toward the way it leans in depth as the figure falls, and a swaying joint carries everything below it.
    Fractional ticks (movieclip sources) do not sway. A pose whose sway was baked (`_stykSwayBaked`) gets no live swing
-   from its moves, but the scene's wind still blows it, from a history of the pose standing as it does now.
+   from its moves, but the scene's wind still blows it, from a history of the pose standing as it does now. A swayed pose keeps its angles from before the swing
+   (`unswayed`); a figure whose mesh lists hair that stays out of the body (`spatialMesh.hair`, `hair.rs`) builds that
+   pose too, bones only (`Measure::Bones`), and its mesh is drawn with the swaying bones turned out of the body.
    Poses of figures with billowing mesh parts (`spatialMesh.billow`, `billow.rs`) are given the frame's time
    (`billow_time`, seconds), so each tick's churn is drawn fresh; the mesh moves those vertices before skinning.
    Poses of figures whose meshes shed puffs (`spatialMesh.puffs`, `puffs.rs`) are given where the figure stood on

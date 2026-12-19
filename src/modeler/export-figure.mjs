@@ -12,7 +12,7 @@ import {outlineHull, partOutline, toonSettings} from './toon.mjs';
 import {toonLight, toonThreshold, inkColor} from '../toon-shading.mjs';
 import {evaluateModel, readModel} from './model.mjs';
 import {uvSphere} from './primitives.mjs';
-import {boneOrder, partWeights, addBone, headBone, skinningMethod, swayOf} from './armature.mjs';
+import {boneOrder, partWeights, addBone, headBone, skinningMethod, swayOf, swayCollides} from './armature.mjs';
 import {originOf, swapSets, swapChoiceOf} from './layers.mjs';
 import {MESH_LIMITS} from '../spatial-mesh.mjs';
 import {readFace} from '../face-rig.mjs';
@@ -225,6 +225,7 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
     else if (weights) body.push({mesh, weights});
   }
   const cloth = clothOf(cloths, body, bones, boneSegment, place);
+  const hair = loose ? null : hairOf(boneOrder({bones}), body, boneSegment, place);
   for (const {part, mesh, direct} of propSurfaces) {
     assertValidMesh(mesh, `Adding part “${part.name}”`, {paletteSize: model.palette.length});
     addPart(part, mesh, null, direct);
@@ -246,7 +247,8 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
       // Billowing parts (styk-eval billow.rs): each vertex's churn, lump size and speed; none when no part billows.
       ...(billows.some(v => v > 0) ? {billow: billows} : {}),
       ...(puffs.length ? {puffs} : {}),
-      ...(cloth ? {cloth} : {})},
+      ...(cloth ? {cloth} : {}),
+      ...(hair ? {hair} : {})},
     ...(poseChoices ? {poseChoices} : {}), ...(loose ? {} : {modelSource: source})}};
   return {figure, hiddenChoices, stats: {vertices: positions.length / 3, triangles: indices.length / 3, bones: bones.length, parts: parts.length, props: props.map(p => p.name)}};
 }
@@ -300,7 +302,19 @@ export function clothOf(cloths, body, bones, boneSegment, place) {
   }))).sort((a, b) => a - b);
   const gap = (edges[edges.length >> 1] ?? 0) / 2;
   const reach = new Map();
-  const measure = ({mesh, weights}, share) => mesh.verts.forEach((p, i) => {
+  // The body first: a bone inside both keeps the body's thickness.
+  for (const b of body) measureReach(reach, b, 1, bones, place);
+  for (const c of cloths) if (c.weights) measureReach(reach, c, .7, bones, place);
+  // The body's outside and its gap; a cloth's own bones hold it from folding into itself, at part of its average reach.
+  const radius = r => r.share !== 1 ? r.sum / r.n * r.share : outsideOf(r) + gap;
+  const colliders = collidersOf(reach, boneSegment, radius);
+  return {kind: CLOTH_KINDS[cloths[0].part.cloth], vertices, pinned, ...(follow.length ? {follow} : {}), ...(colliders.length ? {colliders} : {})};
+}
+
+/** Adds to `reach` (bone id → {sum, n, share, all}) how far each point of a skinned part lies from the bone that moves
+ * it most (figure units), for bones not measured at another `share` already. */
+function measureReach(reach, {mesh, weights}, share, bones, place) {
+  mesh.verts.forEach((p, i) => {
     let best = 0;
     for (let k = 1; k < 4; k++) if (weights.weights[i * 4 + k] > weights.weights[i * 4 + best]) best = k;
     const id = weights.bones[i * 4 + best], bone = bones.find(b => b.id === id);
@@ -310,18 +324,35 @@ export function clothOf(cloths, body, bones, boneSegment, place) {
     const d = Math.hypot(...q.map((v, k) => v - (a[k] + ab[k] * t)));
     const r = reach.get(id) ?? {sum: 0, n: 0, share, all: []}; if (r.share !== share) return; r.sum += d; r.n++; r.all.push(d); reach.set(id, r);
   });
-  // The body's outside and its gap; a cloth's own bones hold it from folding into itself, at part of its average reach.
-  const radius = r => {
-    if (r.share !== 1) return r.sum / r.n * r.share;
-    const sorted = r.all.sort((a, b) => a - b);
-    return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * .75))] + gap;
-  };
-  // The body first: a bone inside both keeps the body's thickness.
-  for (const b of body) measure(b, 1);
-  for (const c of cloths) if (c.weights) measure(c, .7);
-  const colliders = [...reach].filter(([id, r]) => r.n >= 4 && boneSegment.get(id)).slice(0, 32)
+}
+
+/** A body bone's outside: the distance three in four of its points lie within. */
+const outsideOf = r => { const sorted = r.all.sort((a, b) => a - b); return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * .75))]; };
+
+/** The bones measured in `reach` that something stays out of, as [segment id, thickness] pairs (at most 32). */
+function collidersOf(reach, boneSegment, radius, skip = new Set()) {
+  return [...reach].filter(([id, r]) => r.n >= 4 && boneSegment.get(id) && !skip.has(id)).slice(0, 32)
     .flatMap(([id, r]) => [boneSegment.get(id).segment_id, Math.fround(radius(r))]).filter((v, i, list) => i % 2 === 0 || list[i] > 0);
-  return {kind: CLOTH_KINDS[cloths[0].part.cloth], vertices, pinned, ...(follow.length ? {follow} : {}), ...(colliders.length ? {colliders} : {})};
+}
+
+/** Hair that stays out of the body (styk-eval hair.rs, docs/BLENDER-LITE.md "Sway"): every swaying bone that keeps out
+ * and the bones below them, parents first, as [segment id, its parent's segment id when that is in the list (else 0),
+ * whether it keeps out], and the body bones they stay out of (the body's outside, none of those bones), or null. */
+export function hairOf(bones, body, boneSegment, place) {
+  const byId = new Map(bones.map(b => [b.id, b])), carried = new Set();
+  const below = bone => { for (let b = bone, seen = new Set(); b && !seen.has(b.id); seen.add(b.id), b = byId.get(b.parent)) if (swayCollides(b) && !b.face) return true; return false; };
+  const chain = [];
+  for (const bone of bones) {
+    if (bone.face || !boneSegment.get(bone.id) || !below(bone)) continue;
+    carried.add(bone.id);
+    const parent = carried.has(bone.parent) ? boneSegment.get(bone.parent).segment_id : 0;
+    chain.push(boneSegment.get(bone.id).segment_id, parent, swayCollides(bone) ? 1 : 0);
+  }
+  if (!chain.some((v, i) => i % 3 === 2 && v)) return null;
+  const reach = new Map();
+  for (const b of body) measureReach(reach, b, 1, bones, place);
+  const colliders = collidersOf(reach, boneSegment, outsideOf, carried);
+  return colliders.length ? {bones: chain, colliders} : null;
 }
 
 /** A little cloud of four overlapping lumps about `centre` (model units, the first lump at its middle), coloured as

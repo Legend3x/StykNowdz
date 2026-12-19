@@ -587,6 +587,8 @@ pub struct MeshPlan {
     pub puffs: Vec<crate::puffs::PuffPlan>,
     /// Cloth (StykNowdz `cloth`; [`crate::cloth`]).
     pub cloth: Option<Arc<crate::cloth::ClothPlan>>,
+    /// StykNowdz: swaying bones that stay out of the body ([`crate::hair`]).
+    pub hair: Option<Arc<crate::hair::HairPlan>>,
 }
 
 /// `toonPlan` (StykNowdz src/spatial-mesh.mjs): the light as a unit vector, the lit/shadow cut-off, the shadow
@@ -731,6 +733,7 @@ impl MeshPlan {
             face: None,
             glow: None,
             cloth: None,
+            hair: mesh.get("hair").and_then(|hair| crate::hair::HairPlan::compile(hair, index_of)),
             puffs: mesh.get("puffs").and_then(Value::numbers).map(|p| crate::puffs::PuffPlan::compile(&p, vertices)).unwrap_or_default(),
             billow: mesh.get("billow").and_then(Value::numbers).filter(|b| b.len() == vertices * 3 && b.iter().any(|&a| a > 0.0)).map(|b| b.into_iter().map(|v| v as f32).collect()),
             uvs,
@@ -770,6 +773,8 @@ struct Bone {
     choice: Option<f64>,
     shape: Option<SpatialShape>,
     rest_length: f64,
+    /// [`SpatialFrame::length`].
+    length: f64,
     dual: [f64; 4],
     stretched: bool,
     /// `spatialViewInterpolation` for the mesh's view count.
@@ -787,6 +792,7 @@ impl Bone {
             choice: f.choice_scale,
             shape: f.shape,
             rest_length: f.rest_length,
+            length: f.length,
             dual: f.dual,
             stretched: (f.stretch - 1.0).abs() > EPS,
             view: if views != 0 { view_interpolation(f, views) } else { (0, 0, 0.0, 1.0, 0.0, 0.0) },
@@ -979,9 +985,10 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
     // Cloth: where its skin puts each cloth point on this tick (what the tick before it reads), and where it hangs now.
     let cloth_tick = plan.cloth.as_ref().map(|c| {
         let points: Vec<[f64; 3]> = c.vertices.iter().map(|&v| skinned(plan, &bones, v as usize)).collect();
+        // Each body bone from its start to its end (its bind length along its axis, stretched as it is).
         let capsules: Vec<([f64; 3], [f64; 3], f64)> = c.colliders.iter().filter_map(|&(ordinal, radius)| {
             let bone = bones.get(ordinal as usize)?;
-            let tip = [bone.origin[0] + bone.axis[0] * bone.rest_length, bone.origin[1] + bone.axis[1] * bone.rest_length, bone.origin[2] + bone.axis[2] * bone.rest_length];
+            let tip = [bone.origin[0] + bone.axis[0] * bone.length, bone.origin[1] + bone.axis[1] * bone.length, bone.origin[2] + bone.axis[2] * bone.length];
             Some((bone.point(bone.origin), bone.point(tip), radius))
         }).collect();
         Arc::new(crate::cloth::ClothTick { points: points.into(), capsules: capsules.into(), root, scale })

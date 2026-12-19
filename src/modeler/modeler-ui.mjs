@@ -11,7 +11,7 @@ import {createUVEditor} from './uv-editor.mjs';
 import * as M from './mesh.mjs';
 import {PRIMITIVES, PRIMITIVE_SETTINGS, primitiveDefaults, primitiveSettings, baseCharacter, DEFAULT_PALETTE} from './primitives.mjs';
 import {emptyModel, addPart, evaluatePart, evaluateModel, readModel, SMOOTH_MAX, BILLOWS, PUFFS, CLOTHS} from './model.mjs';
-import {sideResolver, addBone, boneOrder, deleteBones, symmetrizeBones, humanoidSkeleton, baseCharacterSkeleton, partWeights, sideOf, otherSide, faceSkeleton, setFace, faceOf, FACE_CUTS, pullOf, setPull, STRENGTH_MAX, SWAYS, swayOf, setSway, boneState, isMerged, skinningMethod, groupWeights, completeSkin, headBone} from './armature.mjs';
+import {sideResolver, addBone, boneOrder, deleteBones, symmetrizeBones, humanoidSkeleton, baseCharacterSkeleton, partWeights, sideOf, otherSide, faceSkeleton, setFace, faceOf, FACE_CUTS, pullOf, setPull, STRENGTH_MAX, SWAYS, swayOf, setSway, swayCollides, setSwayCollide, boneState, isMerged, skinningMethod, groupWeights, completeSkin, headBone} from './armature.mjs';
 import {addFolder, folderOf, foldersWithin, partsIn, moveToFolder, nestFolder, ungroupFolder, deleteFolder, dropEmptyFolders, bonesBelow, groupBone, looseBone, mergeBone, unmergeBone,
   originOf, setOrigin, connections, tracedLines, lineOf, otherEnd, swapChoiceOf, hiddenBySwap, showChoice, swapSetProblem, makeSwapSet, plainFolder, choiceKey, choicesOf} from './layers.mjs';
 import {starterFace, stickToFace, faceFrame, facePart} from './face-sets.mjs';
@@ -1594,6 +1594,9 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
         // Sway (spring bones): on the stage the bone swings behind what carries it and settles, like a cape or hair.
         bone.face ? null : el('label', {class: 'modeler-field modeler-wide', title: t("modeler.swayHint")}, [el('span', {text: t("modeler.sway")}), el('select', {'data-bone-sway': '', onchange: e => commit(() => { setSway(bone, e.target.value); })},
           ['', ...SWAYS].map(s => el('option', {value: s, text: t(s ? `modeler.sway.${s}` : "modeler.sway.off"), selected: (swayOf(bone) ?? '') === s})))]),
+        // A swaying bone stays out of the body (styk-eval hair.rs) unless this is turned off.
+        bone.face || !swayOf(bone) ? null : el('label', {class: 'modeler-check', title: t("modeler.swayCollideHint")}, [el('input', {type: 'checkbox', 'data-bone-sway-collide': '', checked: swayCollides(bone),
+          onchange: e => commit(() => { setSwayCollide(bone, e.target.checked); })}), el('span', {text: t("modeler.swayCollide")})]),
         merged ? null : vector(t("modeler.head"), bone.head, (k, v) => commit(() => { bone.head[k] = v; })), merged ? null : vector(t("modeler.tail"), bone.tail, (k, v) => commit(() => { bone.tail[k] = v; })),
         merged ? null : actions([[t("modeler.boneToSelection"), boneToSelection, t("modeler.boneToSelectionHint")]]),
         // Its vertex group's lock (Blender's lock icon in Vertex Groups): painting can't change its weights.

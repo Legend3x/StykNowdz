@@ -503,6 +503,39 @@ fn a_swaying_bone_swings_its_skin_and_leaves_the_other_joints_as_keyed() {
     assert!(moved, "and its skin goes with it");
 }
 
+/// Hair that stays out of the body (StykNowdz, `hair.rs`): the swaying lower arm kept out of the upper arm by more than
+/// its keyed pose is (a thickness past where it is keyed) moves its skin back where the swing carried it in, and a body
+/// too thin to reach it changes nothing.
+#[test]
+fn a_swaying_bone_that_keeps_out_of_the_body_is_held_back_only_where_it_swings_in() {
+    let base = open("mesh-skinned");
+    let named = |name: &str| base.figures[0].segments.iter().position(|s| s.name.as_deref() == Some(name)).unwrap_or_else(|| panic!("no {name}"));
+    let (lower, upper) = (named("Lower"), named("Upper"));
+    let with_hair = |thickness: Option<f64>| {
+        styk_eval::prepare(with_figures(open("mesh-skinned"), &|figure| {
+            figure.segments[lower].sway = Some(styk_eval::sway::Sway::Soft);
+            if let (Some(mesh), Some(thickness)) = (figure.mesh.as_mut(), thickness) {
+                Arc::make_mut(mesh).hair = Some(Arc::new(styk_eval::hair::HairPlan { chain: vec![(lower as u32, u32::MAX, true)], colliders: vec![(upper as u32, thickness)] }));
+            }
+        }))
+    };
+    let (free, kept, thin) = (with_hair(None), with_hair(Some(1e4)), with_hair(Some(1e-6)));
+    let skin = |prepared: &styk_eval::eval::Prepared, tick: u32| {
+        let frame = prepared.evaluate(tick as f64);
+        build(&prepared.doc, &frame).meshes.iter().flat_map(|m| m.positions.iter().copied()).collect::<Vec<f32>>()
+    };
+    let mut held = false;
+    for tick in 0..14 {
+        assert_eq!(free.evaluate(tick as f64).objects[0].angles, kept.evaluate(tick as f64).objects[0].angles, "the pose's angles are its swing either way");
+        let (a, b) = (skin(&free, tick), skin(&kept, tick));
+        assert!(b.iter().all(|p| p.is_finite()), "tick {tick}");
+        assert_eq!(skin(&thin, tick), a, "a body too thin to reach changes nothing at tick {tick}");
+        held |= a != b;
+    }
+    assert!(held, "the swing toward the upper arm is held back somewhere");
+    assert_eq!(skin(&kept, 0), skin(&styk_eval::prepare(open("mesh-skinned")), 0), "the first frame, as keyed, is as keyed");
+}
+
 /// Billow (StykNowdz, `billow.rs`): a billowing mesh churns with time, the same at the same tick however it is reached,
 /// by at most its amount, while its bones keep their pose.
 #[test]

@@ -173,6 +173,9 @@ enum Measure {
     /// What the interface reads of every segment and polygon, drawn or not: [`Scene::measured`],
     /// [`ObjectGeometry::angles`] and [`ObjectGeometry::solution`].
     Shapes,
+    /// Only the joints and the 3D bones' frames ([`ObjectGeometry::spatial`]), with nothing drawn: a pose as keyed, for
+    /// swaying hair that stays out of the body ([`crate::hair`]).
+    Bones,
 }
 
 /// `figureBounds`, accumulated point by point.
@@ -982,7 +985,8 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
     // Shape queries keep the same segment arithmetic and curve samples. Polygon
     // points, colors and drawable ordering do not change the joints just built.
     if !render_output {
-        let mut built = Built::new(ObjectGeometry { slot: slot as u32, uid: obj.uid, figure: fig.id, root, scale, ends, starts, lengths, raw_segments, opacity, resolved: true, spatial: None, rig: None, extent: None, angles, solution: None });
+        let spatial = (has_spatial && measure == Measure::Bones).then(|| Arc::new(ObjectSpatial { frames, depths, figure_angle, mirror: obj.image_text_flags, camera, authored, start_raws }));
+        let mut built = Built::new(ObjectGeometry { slot: slot as u32, uid: obj.uid, figure: fig.id, root, scale, ends, starts, lengths, raw_segments, opacity, resolved: true, spatial, rig: None, extent: None, angles, solution: None });
         built.points = kept(points);
         return built;
     }
@@ -1186,7 +1190,25 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
             puffs: obj.puffs.as_deref(),
             cloth: obj.cloth.as_deref(),
         };
-        if let Some(mut mesh) = crate::spatial::evaluate_mesh(mesh_plan, &|i| frames.get(i).copied().flatten(), context) {
+        // Swaying hair that stays out of the body (StykNowdz, [`crate::hair`]): its bones as swung, kept from going
+        // into the body deeper than in the pose as keyed (the same pose built without its sway, bones only).
+        let kept_out: Option<Vec<Option<crate::rig::SpatialFrame>>> = match (mesh_plan.hair.as_ref(), obj.unswayed.as_ref()) {
+            (Some(hair), Some(keyed)) if render_output && keyed.len() == obj.angles.len() && **keyed != *obj.angles => {
+                let mut posed = frame.clone();
+                let o = Arc::make_mut(&mut posed.objects[slot]);
+                o.angles = keyed.clone();
+                o.unswayed = None;
+                let rest = build_object(doc, version, &posed, slot, figure_slot, fig, root, ik, Measure::Bones, false, cancelled, None, swing);
+                rest.geometry.spatial.as_ref().map(|rest| {
+                    let mut swung = frames.clone();
+                    crate::hair::collide(hair, &mut swung, &rest.frames);
+                    swung
+                })
+            }
+            _ => None,
+        };
+        let mesh_frames = kept_out.as_ref().unwrap_or(&frames);
+        if let Some(mut mesh) = crate::spatial::evaluate_mesh(mesh_plan, &|i| mesh_frames.get(i).copied().flatten(), context) {
             let mut levels: Vec<f64> = items.iter().map(|it| it.z).collect();
             // Zero-width lines paint nothing and must not split the depth-tested faces.
             levels.extend(segment_items.iter().filter(|it| fig.segments[it.index as usize].visible && !(matches!(it.kind, ItemKind::Line | ItemKind::SquareLine) && (it.thickness.is_nan() || it.thickness <= 0.0))).map(|it| it.z));
@@ -1246,7 +1268,7 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
         match measure {
             Measure::Shapes if in_painter_order(&items, by_depth) => measured_is_items = true,
             Measure::Shapes | Measure::Bounds => measured.extend(order.iter().map(|&i| items[i as usize])),
-            Measure::Off | Measure::Follow => {}
+            Measure::Off | Measure::Follow | Measure::Bones => {}
         }
     } else {
         if measure == Measure::Bounds {
