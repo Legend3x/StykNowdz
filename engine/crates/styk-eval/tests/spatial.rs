@@ -511,8 +511,14 @@ fn a_swaying_bone_that_keeps_out_of_the_body_is_held_back_only_where_it_swings_i
     let base = open("mesh-skinned");
     let named = |name: &str| base.figures[0].segments.iter().position(|s| s.name.as_deref() == Some(name)).unwrap_or_else(|| panic!("no {name}"));
     let (lower, upper) = (named("Lower"), named("Upper"));
+    // The lower arm folded far back along the upper arm, so its swing carries its hand toward it and away.
+    let folded = || with_objects(open("mesh-skinned"), &|object| {
+        let mut angles = object.angles.to_vec();
+        angles[lower] = angles[upper] + 2.6;
+        object.angles = angles.into();
+    });
     let with_hair = |thickness: Option<f64>| {
-        styk_eval::prepare(with_figures(open("mesh-skinned"), &|figure| {
+        styk_eval::prepare(with_figures(folded(), &|figure| {
             figure.segments[lower].sway = Some(styk_eval::sway::Sway::Soft);
             if let (Some(mesh), Some(thickness)) = (figure.mesh.as_mut(), thickness) {
                 Arc::make_mut(mesh).hair = Some(Arc::new(styk_eval::hair::HairPlan { chain: vec![(lower as u32, u32::MAX, true)], colliders: vec![(upper as u32, thickness)] }));
@@ -533,7 +539,7 @@ fn a_swaying_bone_that_keeps_out_of_the_body_is_held_back_only_where_it_swings_i
         held |= a != b;
     }
     assert!(held, "the swing toward the upper arm is held back somewhere");
-    assert_eq!(skin(&kept, 0), skin(&styk_eval::prepare(open("mesh-skinned")), 0), "the first frame, as keyed, is as keyed");
+    assert_eq!(skin(&kept, 0), skin(&styk_eval::prepare(folded()), 0), "the first frame, as keyed, is as keyed");
 }
 
 /// Billow (StykNowdz, `billow.rs`): a billowing mesh churns with time, the same at the same tick however it is reached,

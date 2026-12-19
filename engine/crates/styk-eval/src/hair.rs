@@ -117,8 +117,9 @@ pub fn collide(plan: &HairPlan, frames: &mut [Option<SpatialFrame>], rest: &[Opt
                 let (_, posed_tip) = ends(&posed);
                 let reach = length(sub(tip, start));
                 let mut p = tip;
-                // Out of every capsule, twice over for where two meet (a neck between the head and the chest).
-                for _ in 0..2 {
+                // Out of every capsule, then back to the bone's length, a few times over: it settles on the outside
+                // (and where two capsules meet, a neck between the head and the chest).
+                for _ in 0..8 {
                     for &((a, b), (ra, rb), r) in &capsules {
                         let allowed = r.min(length(sub(posed_tip, nearest(posed_tip, ra, rb))));
                         let c = nearest(p, a, b);
