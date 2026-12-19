@@ -290,7 +290,15 @@ export function clothOf(cloths, body, bones, boneSegment, place) {
     if (!pins.some(Boolean)) pins = c.mesh.verts.map(v => v[1] >= top - (top - low) * .1);
     c.mesh.verts.forEach((_, i) => { vertices.push(c.from + i); pinned.push(pins[i] ? 1 : 0); if (c.outline >= 0) follow.push(c.outline + i, base + i); });
   }
-  // Each body bone's thickness: how far, on average, the points it mostly moves lie from it (figure units).
+  // Each body bone's thickness: how far the points it mostly moves lie from it (figure units). The body's outside is
+  // where three in four of its points lie within, and a little gap is kept beyond it, half of a typical cloth edge,
+  // so the cloth's faces between its points do not cut into the body either (the engine never pushes a cloth point
+  // further out than it was made, so a close-fitting cloth keeps its shape).
+  const edges = cloths.flatMap(c => c.mesh.faces.flatMap(f => f.v.map((v, k) => {
+    const [a, b] = [place(c.mesh.verts[v]), place(c.mesh.verts[f.v[(k + 1) % f.v.length]])];
+    return Math.hypot(...a.map((x, j) => x - b[j]));
+  }))).sort((a, b) => a - b);
+  const gap = (edges[edges.length >> 1] ?? 0) / 2;
   const reach = new Map();
   const measure = ({mesh, weights}, share) => mesh.verts.forEach((p, i) => {
     let best = 0;
@@ -300,13 +308,19 @@ export function clothOf(cloths, body, bones, boneSegment, place) {
     const [a, b, q] = [place(bone.head), place(bone.tail), place(p)], ab = a.map((v, k) => b[k] - v), len = ab.reduce((s, v) => s + v * v, 0);
     const t = len > 1e-12 ? Math.max(0, Math.min(1, q.reduce((s, v, k) => s + (v - a[k]) * ab[k], 0) / len)) : 0;
     const d = Math.hypot(...q.map((v, k) => v - (a[k] + ab[k] * t)));
-    const r = reach.get(id) ?? {sum: 0, n: 0, share}; if (r.share !== share) return; r.sum += d; r.n++; reach.set(id, r);
+    const r = reach.get(id) ?? {sum: 0, n: 0, share, all: []}; if (r.share !== share) return; r.sum += d; r.n++; r.all.push(d); reach.set(id, r);
   });
+  // The body's outside and its gap; a cloth's own bones hold it from folding into itself, at part of its average reach.
+  const radius = r => {
+    if (r.share !== 1) return r.sum / r.n * r.share;
+    const sorted = r.all.sort((a, b) => a - b);
+    return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * .75))] + gap;
+  };
   // The body first: a bone inside both keeps the body's thickness.
-  for (const b of body) measure(b, .9);
+  for (const b of body) measure(b, 1);
   for (const c of cloths) if (c.weights) measure(c, .7);
   const colliders = [...reach].filter(([id, r]) => r.n >= 4 && boneSegment.get(id)).slice(0, 32)
-    .flatMap(([id, r]) => [boneSegment.get(id).segment_id, Math.fround(r.sum / r.n * r.share)]).filter((v, i, list) => i % 2 === 0 || list[i] > 0);
+    .flatMap(([id, r]) => [boneSegment.get(id).segment_id, Math.fround(radius(r))]).filter((v, i, list) => i % 2 === 0 || list[i] > 0);
   return {kind: CLOTH_KINDS[cloths[0].part.cloth], vertices, pinned, ...(follow.length ? {follow} : {}), ...(colliders.length ? {colliders} : {})};
 }
 

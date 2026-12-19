@@ -99,6 +99,11 @@ test('Bake into keys writes the cape’s swing into its keys, which the pose the
   assert.ok(baked, 'and is marked so the swing is not added again');
   assert.ok(baked.before.length >= 2 && baked.before.every((v, i) => i % 2 || v === cape || Number.isInteger(v)), 'remembering the angles the swing changed');
   assert.equal(editor.bakeSway({every: 2}), false, 'a baked character is not baked twice');
+  // The scene's wind is not baked in: it keeps blowing the baked keys live, so a change to it still shows.
+  const windy = stage('soft');
+  windy.editor.updateProject({_stykWind: {strength: 30, angle: 90, gust: 0}}, {label: 'Wind'});
+  assert.equal(windy.editor.bakeSway({every: 2}), true);
+  for (const t of [8, 14, 20]) assert.equal(angleOf(windy.editor, t, windy.cape), angleOf(editor, t, cape), `the same keys with or without wind at tick ${t}`);
   // Back to live sway takes the bake out without undoing what came after it: here, a later move of the whole figure.
   editor.seek(20);
   const moved = editor.evaluatedFrame.objects.find(o => o.angles).root_x + 25;

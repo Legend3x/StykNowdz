@@ -28,8 +28,8 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 - Colour for new parts in 3D Nowdz has a + to add any colour you like.
 - Make painted marks glow, like a power-up: in 3D Nowdz pick the marks' colours under Texture › Glowing marks, then turn Glow from Off to Full in the Choices section on the stage. The marks brighten and turn white-hot at full.
 - Make cloud hair, smoke and other soft parts billow: set a part's Billow in 3D Nowdz to Gentle or Strong, and on the stage its surface churns slowly in soft lumps.
-- Add wind to a scene: a fan in the stage corner shows which way it blows, and with nothing selected you can drag its arrow or set strength, direction and gusts in the inspector. Capes, swaying hair and puffs blow with it.
-- Capes, hoods and skirts can move like cloth: set a part's Cloth in 3D Nowdz to Silk, Cotton or Heavy, and on the stage it hangs from where it touches the body and flows with the character's moves.
+- Add wind to a scene: a fan in the stage corner shows which way it blows, and with nothing selected you can drag its arrow or set strength, direction and gusts in the inspector. Capes, swaying hair (baked or not) and puffs blow with it.
+- Capes, hoods and skirts can move like cloth: set a part's Cloth in 3D Nowdz to Silk, Cotton or Heavy, and on the stage it hangs from where it touches the body and flows with the character's moves without passing through it. A cloth part can billow too.
 - Parts can shed little clouds: set a part's Puffs in 3D Nowdz, and on the stage puffs break off when the character moves fast or lands, then drift away.
 - Capes, coat tails and hair can sway: set a bone's Sway in 3D Nowdz to Soft, Medium or Stiff, and on the stage it swings behind the character's moves and settles on its own. Bake it into keys on 1s, 2s or 3s to fine-tune the swing by hand.
 - Give characters props like a sword and sheath: model them in a folder named Attachments and add a bone named Handle where the hand holds each one. On the stage, pick In sheath, Left hand or Right hand for each prop in the Choices section, or Let go to throw or drop it and move it freely.

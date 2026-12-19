@@ -1062,9 +1062,13 @@ impl Prepared {
     /// Poses each figure with swaying bones as keyed plus the sway the ticks before give it ([`crate::sway`]); false when
     /// cancelled.
     fn apply_sway(&self, frame: &mut Frame, tick: f64, cancelled: &(dyn Fn() -> bool + Sync)) -> bool {
-        let swaying: Vec<(usize, Arc<crate::sway::Plan>)> = frame.objects.iter().enumerate().filter(|(_, o)| !o.sway_baked).filter_map(|(i, o)| self.sway.get(&o.figure).map(|plan| (i, plan.clone()))).collect();
         let now = tick.floor();
-        if swaying.is_empty() || !(now >= 1.0) {
+        if !(now >= 1.0) {
+            return true;
+        }
+        self.blow_baked_sway(frame, now as u32);
+        let swaying: Vec<(usize, Arc<crate::sway::Plan>)> = frame.objects.iter().enumerate().filter(|(_, o)| !o.sway_baked).filter_map(|(i, o)| self.sway.get(&o.figure).map(|plan| (i, plan.clone()))).collect();
+        if swaying.is_empty() {
             return true;
         }
         let now = now as u32;
@@ -1092,6 +1096,40 @@ impl Prepared {
             object.angles = angles.into();
         }
         true
+    }
+
+    /// The wind on a figure whose sway was baked into its keys ([`crate::sway`]): the keys hold the swing its moves give it,
+    /// and the scene's wind still blows its swaying bones live, as if the figure stood as it does now over the ticks
+    /// before (so its own moves are not swung twice). Bakes are made without the wind, so it is never counted twice either.
+    fn blow_baked_sway(&self, frame: &mut Frame, now: u32) {
+        let Some(wind) = self.doc.wind else { return };
+        for slot in 0..frame.objects.len() {
+            let object = &frame.objects[slot];
+            if !object.sway_baked {
+                continue;
+            }
+            let Some(plan) = self.sway.get(&object.figure).cloned() else { continue };
+            let first = now.saturating_sub(plan.window as u32);
+            let still = crate::sway::Sample { root: [0.0, 0.0], angles: object.angles.clone() };
+            let history = vec![still; (now - first) as usize];
+            let air = |j: usize| wind.at((first as usize + j) as f64);
+            let offsets = crate::sway::offsets(&plan, &history, object.scale, object.image_text_flags, false, &air);
+            if offsets.iter().all(|&o| o == 0.0) {
+                continue;
+            }
+            let object = Arc::make_mut(&mut frame.objects[slot]);
+            let mut angles = object.angles.to_vec();
+            crate::sway::apply(&plan, &offsets, &mut angles);
+            object.angles = angles.into();
+        }
+    }
+
+    /// The same document without its wind, for what is worked out of the animation alone (baking sway into keys).
+    pub fn without_wind(&self) -> Option<Prepared> {
+        self.doc.wind?;
+        let mut doc = (*self.doc).clone();
+        doc.wind = None;
+        Some(Prepared::new(Arc::new(doc)))
     }
 
     /// Gives each pose of a figure that sheds puffs where it stood on the ticks before ([`crate::puffs`]); false when

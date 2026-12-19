@@ -1,9 +1,12 @@
 //! `bakeSway({every})` (StykNowdz, docs/BLENDER-LITE.md "Sway"): the swing the engine adds to the selected figure's
 //! swaying bones ([`styk_eval::sway`]) is written into keys of its layer over the whole animation, so it can be seen
-//! while posing and changed like any pose. The baked poses carry `_stykSwayBaked`, which stops the live swing for them
+//! while posing and changed like any pose. The swing is worked out without the scene's wind, which keeps blowing baked
+//! poses live. The baked poses carry `_stykSwayBaked`, which stops the live swing for them
 //! (in-between poses keep it from the key before), so the swing is not added twice, and remember the angles the swing
 //! changed (`{before: [index, angle, …]}`), so `unbakeSway` can take the bake out again without undoing anything done
 //! since. One history entry each.
+
+use std::sync::Arc;
 
 use styk_doc::Value;
 
@@ -62,7 +65,10 @@ impl Editor {
         if ticks.is_empty() || ticks.len() > MOST {
             return Ok(false);
         }
-        // The swing of every tick, worked out from the animation as it is before any of it is written.
+        // The swing of every tick, worked out from the animation as it is before any of it is written, without the
+        // scene's wind: that keeps blowing live on baked keys, so a later change to it still shows.
+        let still = prepared.without_wind().map(Arc::new);
+        let prepared = still.as_ref().unwrap_or(&prepared);
         let swung: Vec<(usize, Vec<f64>)> = ticks
             .iter()
             .filter_map(|&tick| prepared.evaluate(tick as f64).objects.iter().find(|o| o.uid == selected).map(|o| (tick, o.angles.to_vec())))

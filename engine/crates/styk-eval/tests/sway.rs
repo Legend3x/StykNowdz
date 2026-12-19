@@ -5,11 +5,18 @@ use styk_doc::json;
 
 /// An arm of two joints, the lower one swaying when `sway` is given, keyed still, then swung a radian over `swing`
 /// ticks and held.
-fn document(sway: Option<&str>, swing: u32) -> styk_eval::eval::Prepared {
+fn document(sway: Option<&str>, swing: u32) -> styk_eval::eval::Prepared { arm(sway, &[(0.0, 6), (0.0, swing), (1.0, 90)], false, "") }
+
+/// The keys of [`document`]'s arm swung over 6 ticks.
+const SWING: &[(f64, u32)] = &[(0.0, 6), (0.0, 6), (1.0, 90)];
+
+/// The arm of [`document`] keyed at `keys` (angle, duration), its keys marked baked when `baked`, with `extra` added to
+/// the document (its wind).
+fn arm(sway: Option<&str>, keys: &[(f64, u32)], baked: bool, extra: &str) -> styk_eval::eval::Prepared {
     let marked = sway.map_or(String::new(), |s| format!(r#","_stykSway":"{s}""#));
     let figure = format!(r#"{{"figure_type_id":1,"name":"arm","segments":[{{"segment_id":1,"parent_id":0,"length":40,"angle_rad":0,"thickness":8,"primitive_code":0,"color_rgb":[0,0,0]}},{{"segment_id":2,"parent_id":1,"length":30,"angle_rad":0,"thickness":6,"primitive_code":0,"color_rgb":[0,0,0]{marked}}}]}}"#);
-    let key = |angle: f64, duration: u32| format!(r#"{{"duration_raw":{duration},"objects":[{{"unique_id":7,"figure_type_id":1,"root_x":100,"root_y":100,"scale":1,"angles":[{angle},{angle}]}}]}}"#);
-    let text = format!(r#"{{"version":5,"canvas_width":320,"canvas_height":200,"fps":24,"figure_types":[{figure}],"keyframes":[{},{},{}],"backgrounds":[]}}"#, key(0.0, 6), key(0.0, swing), key(1.0, 90));
+    let key = |angle: f64, duration: u32| format!(r#"{{"duration_raw":{duration},"objects":[{{"unique_id":7,"figure_type_id":1,"root_x":100,"root_y":100,"scale":1,"angles":[{angle},{angle}]{}}}]}}"#, if baked { r#","_stykSwayBaked":true"# } else { "" });
+    let text = format!(r#"{{"version":5,"canvas_width":320,"canvas_height":200,"fps":24,"figure_types":[{figure}],"keyframes":[{}],"backgrounds":[]{extra}}}"#, keys.iter().map(|&(a, d)| key(a, d)).collect::<Vec<_>>().join(","));
     let doc = styk_eval::from_value(&json::parse(text.as_bytes()).unwrap(), "sway").unwrap();
     styk_eval::prepare(doc)
 }
@@ -52,18 +59,35 @@ fn a_frame_sways_the_same_whatever_order_the_frames_are_asked_for() {
 
 #[test]
 fn a_pose_with_its_sway_baked_gets_no_live_swing() {
-    let swaying = document(Some("soft"), 6);
-    let mut text = String::new();
-    // The same arm with every key marked as baked: it is drawn exactly as keyed.
-    let figure = r#"{"figure_type_id":1,"name":"arm","segments":[{"segment_id":1,"parent_id":0,"length":40,"angle_rad":0,"thickness":8,"primitive_code":0,"color_rgb":[0,0,0]},{"segment_id":2,"parent_id":1,"length":30,"angle_rad":0,"thickness":6,"primitive_code":0,"color_rgb":[0,0,0],"_stykSway":"soft"}]}"#;
-    let key = |angle: f64, duration: u32| format!(r#"{{"duration_raw":{duration},"objects":[{{"unique_id":7,"figure_type_id":1,"root_x":100,"root_y":100,"scale":1,"angles":[{angle},{angle}],"_stykSwayBaked":true}}]}}"#);
-    text.push_str(&format!(r#"{{"version":5,"canvas_width":320,"canvas_height":200,"fps":24,"figure_types":[{figure}],"keyframes":[{},{},{}],"backgrounds":[]}}"#, key(0.0, 6), key(0.0, 6), key(1.0, 90)));
-    let baked = styk_eval::prepare(styk_eval::from_value(&json::parse(text.as_bytes()).unwrap(), "baked").unwrap());
-    let still = document(None, 6);
+    let (swaying, baked, still) = (document(Some("soft"), 6), arm(Some("soft"), SWING, true, ""), document(None, 6));
     let mut swung = false;
     for tick in 0..40 {
         assert_eq!(angles(&baked, tick), angles(&still, tick), "tick {tick} is as keyed");
         swung |= angles(&swaying, tick) != angles(&still, tick);
     }
     assert!(swung, "the same arm unbaked swings");
+}
+
+/// The scene's wind (src/wind.rs) still blows a pose whose sway was baked: its swaying bone bends with the wind as a still
+/// figure's would, its moves are not swung again, and the rest of it stays as keyed.
+#[test]
+fn the_wind_still_blows_a_baked_pose() {
+    let wind = r#","_stykWind":{"strength":20,"angle":90}"#;
+    let (baked, blown, live) = (arm(Some("soft"), SWING, true, ""), arm(Some("soft"), SWING, true, wind), arm(Some("soft"), SWING, false, wind));
+    for tick in 1..6 {
+        assert_eq!(angles(&blown, tick), angles(&live, tick), "standing still, tick {tick} blows as if live");
+    }
+    for tick in 0..40 {
+        let (keyed, now) = (angles(&baked, tick), angles(&blown, tick));
+        assert_eq!(keyed.0, now.0, "the parent is as keyed on tick {tick}");
+        if tick >= 3 {
+            assert!(now.1 - keyed.1 > 0.01, "the wind down the stage bends the lower joint on tick {tick}: {}", now.1 - keyed.1);
+        }
+    }
+    // The arm swings up over ticks 6–12: baked, that swing is in its keys, so once it holds its pose the wind bends it
+    // just as it bends an arm that always stood there.
+    let stood = arm(Some("soft"), &[(1.0, 102)], true, wind);
+    for tick in 12..40 {
+        assert_eq!(angles(&blown, tick), angles(&stood, tick), "the move is not swung twice on tick {tick}");
+    }
 }

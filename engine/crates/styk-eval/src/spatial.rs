@@ -1014,9 +1014,18 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
         } else {
             blended(plan, &bones, v, [px, py, pz])
         };
-        // A cloth point hangs where the cloth put it; an outline's point keeps its place beside it.
+        // A cloth point hangs where the cloth put it (a billowing cloth churns about there, as its skin would have it);
+        // an outline's point keeps its place beside it.
         let point = match (hanging.as_ref(), cloth_slot(v), followed.get(&(v as u32))) {
-            (Some(hanging), Some(s), _) if !plan.cloth.as_ref().is_some_and(|c| c.pinned[s as usize]) => hanging[s as usize],
+            (Some(hanging), Some(s), _) if !plan.cloth.as_ref().is_some_and(|c| c.pinned[s as usize]) => {
+                let hung = hanging[s as usize];
+                if plan.billow.is_some() {
+                    let bare = skinned(plan, &bones, v);
+                    [hung[0] + point[0] - bare[0], hung[1] + point[1] - bare[1], hung[2] + point[2] - bare[2]]
+                } else {
+                    hung
+                }
+            }
             (Some(hanging), None, Some(&s)) => {
                 let (from, to) = (cloth_tick.as_ref().map_or([0.0; 3], |t| t.points[s as usize]), hanging[s as usize]);
                 [point[0] + to[0] - from[0], point[1] + to[1] - from[1], point[2] + to[2] - from[2]]

@@ -186,7 +186,7 @@ pub fn simulate(plan: &ClothPlan, history: &ClothHistory, now: &ClothTick, mirro
             }
             for (i, p) in x.iter_mut().enumerate() {
                 if !plan.pinned[i] {
-                    *p = outside(*p, &tick.capsules);
+                    *p = outside(*p, tick.points[i], &tick.capsules);
                 }
             }
         }
@@ -194,15 +194,21 @@ pub fn simulate(plan: &ClothPlan, history: &ClothHistory, now: &ClothTick, mirro
     x
 }
 
-/// `p` pushed out of every capsule it is inside.
-fn outside(mut p: [f64; 3], capsules: &[([f64; 3], [f64; 3], f64)]) -> [f64; 3] {
+/// `p` pushed out of every capsule it is inside, but never further out than `skin` (where its skin puts it) lies from
+/// that bone: a cloth made to sit close to or inside the body rests as it was made, and only falls no deeper.
+fn outside(mut p: [f64; 3], skin: [f64; 3], capsules: &[([f64; 3], [f64; 3], f64)]) -> [f64; 3] {
     for &(a, b, r) in capsules {
         let ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
         let length = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
-        let t = if length > 1e-12 { (((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1] + (p[2] - a[2]) * ab[2]) / length).clamp(0.0, 1.0) } else { 0.0 };
-        let c = [a[0] + ab[0] * t, a[1] + ab[1] * t, a[2] + ab[2] * t];
-        let d = [p[0] - c[0], p[1] - c[1], p[2] - c[2]];
+        let from_axis = |q: [f64; 3]| {
+            let t = if length > 1e-12 { (((q[0] - a[0]) * ab[0] + (q[1] - a[1]) * ab[1] + (q[2] - a[2]) * ab[2]) / length).clamp(0.0, 1.0) } else { 0.0 };
+            let c = [a[0] + ab[0] * t, a[1] + ab[1] * t, a[2] + ab[2] * t];
+            (c, [q[0] - c[0], q[1] - c[1], q[2] - c[2]])
+        };
+        let (c, d) = from_axis(p);
         let distance = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+        let (_, rest) = from_axis(skin);
+        let r = r.min((rest[0] * rest[0] + rest[1] * rest[1] + rest[2] * rest[2]).sqrt());
         if distance < r && distance > 1e-9 {
             let k = r / distance;
             p = [c[0] + d[0] * k, c[1] + d[1] * k, c[2] + d[2] * k];
@@ -255,6 +261,19 @@ mod tests {
         for p in &x[1..] {
             let d = (p[0] * p[0] + p[2] * p[2]).sqrt();
             assert!(p[1] < 5.0 || d >= 6.0 - 1e-6, "outside the bone: {p:?}");
+        }
+    }
+
+    #[test]
+    fn a_cloth_made_close_to_the_body_is_not_pushed_off_it() {
+        // A thick bone along the strip, just below it: the strip was made sitting a unit from its middle, inside it.
+        let body = vec![([0.0, 1.0, 0.0], [20.0, 1.0, 0.0], 6.0)];
+        let history = ClothHistory { ticks: (0..WINDOW).map(|_| tick([0.0, 0.0], body.clone())).collect(), gravity: gravity(24.0), wind: None, now: 0.0 };
+        let x = simulate(&strip(Kind::Heavy), &history, &tick([0.0, 0.0], body.clone()), false);
+        for p in &x[1..] {
+            let d = ((p[1] - 1.0).powi(2) + p[2] * p[2]).sqrt();
+            assert!(d >= 1.0 - 1e-6, "it sinks no deeper than it was made: {p:?}");
+            assert!(d < 6.0 - 1e-3, "and is not shoved out to the bone's edge: {p:?}");
         }
     }
 }

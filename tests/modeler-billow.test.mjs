@@ -91,3 +91,17 @@ test('Cloth: a cape’s points go to the stage pinned where they touch the body,
   cape.cloth = 'wool';
   assert.equal(readModel(JSON.parse(JSON.stringify(model))).parts.find(p => p.id === cape.id).cloth, undefined);
 });
+
+test('Cloth: the body it stays out of is as thick as the body’s outside, with a gap of half a cloth edge', async () => {
+  const {clothOf} = await import('../src/modeler/export-figure.mjs');
+  // An arm: a ring of points 0.1 round a bone up the y axis, all moved by it, and a sleeve whose edges are 0.2 long.
+  const ring = [];
+  for (let y = 0; y <= 1; y += .25) for (let k = 0; k < 8; k++) ring.push([.1 * Math.cos(k * Math.PI / 4), y, .1 * Math.sin(k * Math.PI / 4)]);
+  const weights = {weights: ring.flatMap(() => [1, 0, 0, 0]), bones: ring.flatMap(() => [5, 0, 0, 0])};
+  const sleeve = {verts: [[.15, 0, 0], [.15, .2, 0], [.15, .2, .2]], faces: [{v: [0, 1, 2]}]};
+  const cloth = clothOf([{mesh: sleeve, from: 0, outline: -1, part: {cloth: 'cotton'}}], [{mesh: {verts: ring}, weights}],
+    [{id: 5, head: [0, 0, 0], tail: [0, 1, 0]}], new Map([[5, {segment_id: 9}]]), p => p);
+  assert.equal(cloth.colliders[0], 9);
+  const edge = [.2, .2, Math.hypot(.2, .2)].sort((a, b) => a - b)[1];
+  assert.ok(Math.abs(cloth.colliders[1] - (.1 + edge / 2)) < 1e-6, `the arm's outside and a gap: ${cloth.colliders[1]}`);
+});

@@ -1566,7 +1566,8 @@ churns, how big its lumps are (both as parts of the part's size) and how fast
 before skinning by a smooth field of waves that drifts with the frame's time,
 so the part still follows its bones and a frame looks the same however it is
 reached. Sway and Billow work together: Sway swings the clumps, Billow makes
-them churn.
+them churn. Billow and Cloth work together too: a cloth's hanging points churn
+about where the cloth puts them (cloud hair set as cloth still billows).
 
 ### Cloth
 
@@ -1582,8 +1583,12 @@ as its skin puts it: gravity pulls it, it is drawn back part of the way toward
 where its skin puts it (so a sleeve keeps round its arm and a cape keeps its
 cut), the net keeps its edges' lengths, the air holds it back as the figure
 moves (a cape streams behind a run), and it stays out of the bones (capsules:
-each body bone as thick as the body about it, each bone the cloth is worn on a
-little thinner than the cloth about it). The outline follows the cloth. One kind for a
+each body bone as thick as the body's outside about it, where three in four of
+its points lie within, plus a gap of half a typical cloth edge so the cloth's
+faces do not cut into the body between its points; each bone the cloth is worn
+on a little thinner than the cloth about it). A cloth point is never pushed
+further from a bone than its skin puts it, so a cloth made to sit close to the
+body keeps its shape and only stops falling deeper. The outline follows the cloth. One kind for a
 figure (the first cloth part's). The stage, playback and exports show it; the
 3D Nowdz preview shows the cloth as skinned.
 
@@ -1663,7 +1668,9 @@ and use **Sway › Bake into keys** in the inspector (styk-edit sway_bake.rs,
 `bakeSway`): it writes the swing into the character's layer over the whole
 animation, on your own keys or on 1s, 2s or 3s (keeping your keys too), as one
 undo step. The baked poses carry `_stykSwayBaked`, which stops the live swing
-for them, so it is not added twice. **Back to live sway** (`unbakeSway`) takes the
+for them, so it is not added twice. The scene's wind is left out of a bake and
+keeps blowing the baked poses live (as if the figure stood as it does on each
+tick), so the Wind fan still moves baked hair. **Back to live sway** (`unbakeSway`) takes the
 bake out again without undoing anything done since: the baked poses keep the
 angles the swing changed (`_stykSwayBaked.before`), so the swaying bones go back
 to them (changes made to those bones since the bake go too) and swing live. Other
