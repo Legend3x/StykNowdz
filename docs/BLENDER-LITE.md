@@ -1578,9 +1578,12 @@ and swings little. Model and weight the part as usual; on the stage
 rest of the body are pinned and follow their skin (the top tenth when none
 touches), the others are a net along the part's edges that the engine
 (styk-eval cloth.rs) runs over the two seconds before each frame from the cloth
-as its skin puts it: gravity pulls it, the net keeps its edges' lengths, the
-figure's moves push it about and it stays out of the body's bones (capsules as
-thick as the body about each). The outline follows the cloth. One kind for a
+as its skin puts it: gravity pulls it, it is drawn back part of the way toward
+where its skin puts it (so a sleeve keeps round its arm and a cape keeps its
+cut), the net keeps its edges' lengths, the air holds it back as the figure
+moves (a cape streams behind a run), and it stays out of the bones (capsules:
+each body bone as thick as the body about it, each bone the cloth is worn on a
+little thinner than the cloth about it). The outline follows the cloth. One kind for a
 figure (the first cloth part's). The stage, playback and exports show it; the
 3D Nowdz preview shows the cloth as skinned.
 
@@ -1588,8 +1591,8 @@ figure (the first cloth part's). The stage, playback and exports show it; the
 
 A part can shed little clouds on the stage (a cloud hair's wisps): its
 **Puffs** under Look is Off, A few or Many (`part.puffs`). On the stage
-(export-figure.mjs `puffsOf`) the part gets round blobs of its colour, six or
-twelve, listed in `spatialMesh.puffs` with the part's own vertices; the engine
+(export-figure.mjs `puffsOf`) the part gets little clouds of four lumps each, six or
+twelve, coloured like one of its faces (its texture at that face's corner), listed in `spatialMesh.puffs` with the part's own vertices; the engine
 (styk-eval puffs.rs) makes each blob one puff at a time on a beat of its own:
 when the character moved fast or landed hard at the blob's latest beat, a puff
 breaks off about the part where the character stood then, drifts up and behind

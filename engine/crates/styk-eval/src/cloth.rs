@@ -1,7 +1,8 @@
-//! Cloth (StykNowdz, docs/BLENDER-LITE.md "Cloth"): a 3D Nowdz part marked as cloth (a cape, a hood, a skirt) hangs
+//! Cloth (StykNowdz, docs/BLENDER-LITE.md "Cloth"): a 3D Nowdz part marked as cloth (a cape, a hood, a sleeve) hangs
 //! and flows on the stage. Where the cloth touches the body it is pinned and follows its skin; the rest is a net of
-//! points joined along the part's edges, pulled down by gravity, kept to its edges' lengths, pushed out of the body's
-//! bones and carried by how the figure moves. Nothing of it is stored: a frame is worked out again from the ticks just
+//! points joined along the part's edges, pulled down by gravity, drawn back toward where its skin puts it (so a sleeve
+//! keeps round its arm and a cape keeps its cut), kept to its edges' lengths, pushed out of the bones it is worn on,
+//! held back by the air as the figure moves and carried by how it speeds up and slows down. Nothing of it is stored: a frame is worked out again from the ticks just
 //! before it, starting from the cloth as it was modelled, so it is the same however it is reached; the tick shown takes
 //! its pins as posed, so the cloth follows a drag at once.
 use std::sync::Arc;
@@ -20,13 +21,14 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// (gravity, air, stiffness passes): how much of gravity pulls it, how much of its speed the air takes each tick,
-    /// how many times a tick its edges are kept to length.
-    fn feel(self) -> (f64, f64, usize) {
+    /// (gravity, air, stiffness passes, hold, stream): how much of gravity pulls it, how much of its speed the air takes
+    /// each tick, how many times a tick its edges are kept to length, how much of the way back to its skin it goes each
+    /// tick, and how much of the figure's move the air holds it back by.
+    fn feel(self) -> (f64, f64, usize, f64, f64) {
         match self {
-            Kind::Silk => (0.55, 0.09, 6),
-            Kind::Cotton => (0.8, 0.05, 8),
-            Kind::Heavy => (1.0, 0.03, 10),
+            Kind::Silk => (0.55, 0.09, 6, 0.1, 0.5),
+            Kind::Cotton => (0.8, 0.05, 8, 0.16, 0.35),
+            Kind::Heavy => (1.0, 0.03, 10, 0.24, 0.2),
         }
     }
 }
@@ -125,7 +127,7 @@ pub fn gravity(fps: f64) -> f64 {
 pub fn simulate(plan: &ClothPlan, history: &ClothHistory, now: &ClothTick, mirror: bool) -> Vec<[f64; 3]> {
     let ticks: Vec<&ClothTick> = history.ticks.iter().map(|t| &**t).chain(std::iter::once(now)).filter(|t| t.points.len() == plan.vertices.len()).collect();
     let Some(first) = ticks.first() else { return now.points.to_vec() };
-    let (pull, air, passes) = plan.kind.feel();
+    let (pull, air, passes, hold, stream) = plan.kind.feel();
     let g = history.gravity * pull;
     let mut x: Vec<[f64; 3]> = first.points.to_vec();
     let mut before = x.clone();
@@ -140,6 +142,8 @@ pub fn simulate(plan: &ClothPlan, history: &ClothHistory, now: &ClothTick, mirro
         } else {
             [-(ticks[j].root[0] - ticks[j - 1].root[0]) / scale * flip, -(ticks[j].root[1] - ticks[j - 1].root[1]) / scale]
         };
+        // The air the figure moves through holds the cloth back by part of the move.
+        let moved = [(ticks[j].root[0] - ticks[j - 1].root[0]) / scale * flip, (ticks[j].root[1] - ticks[j - 1].root[1]) / scale];
         for i in 0..x.len() {
             if plan.pinned[i] {
                 before[i] = x[i];
@@ -149,7 +153,12 @@ pub fn simulate(plan: &ClothPlan, history: &ClothHistory, now: &ClothTick, mirro
             let p = x[i];
             let v = [(p[0] - before[i][0]) * (1.0 - air), (p[1] - before[i][1]) * (1.0 - air), (p[2] - before[i][2]) * (1.0 - air)];
             before[i] = p;
-            x[i] = [p[0] + v[0] + carried[0], p[1] + v[1] + g + carried[1], p[2] + v[2]];
+            let skin = tick.points[i];
+            x[i] = [
+                p[0] + v[0] + carried[0] - moved[0] * stream + (skin[0] - p[0]) * hold,
+                p[1] + v[1] + g + carried[1] - moved[1] * stream + (skin[1] - p[1]) * hold,
+                p[2] + v[2] + (skin[2] - p[2]) * hold,
+            ];
         }
         for _ in 0..passes {
             for &(a, b, length) in &plan.edges {
@@ -215,7 +224,7 @@ mod tests {
         let history = ClothHistory { ticks: (0..WINDOW).map(|_| tick([0.0, 0.0], Vec::new())).collect(), gravity: gravity(24.0) };
         let x = simulate(&strip(Kind::Cotton), &history, &tick([0.0, 0.0], Vec::new()), false);
         assert_eq!(x[0], [0.0, 0.0, 0.0], "the pin holds");
-        assert!(x[2][1] > 15.0 && x[2][0].abs() < 8.0, "it hangs down: {x:?}");
+        assert!(x[2][1] > 6.0 && x[2][0] < 19.0, "it sags under its weight, held toward its cut: {x:?}");
         let length = |a: [f64; 3], b: [f64; 3]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
         assert!((length(x[0], x[1]) - 10.0).abs() < 1.0 && (length(x[1], x[2]) - 10.0).abs() < 1.0, "{x:?}");
         let once = simulate(&strip(Kind::Cotton), &history, &tick([0.0, 0.0], Vec::new()), false);

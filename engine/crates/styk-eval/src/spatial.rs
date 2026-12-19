@@ -1103,7 +1103,7 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
             }
             let radius = (0..3).map(|c| (plan.positions[first * 3 + c] - rest[c]).powi(2)).sum::<f64>().sqrt().max(1e-9);
             let (place, size) = shown.unwrap_or(([0.0, 0.0], 0.0));
-            let reach = plan_puffs.size * (if plan_puffs.many { 0.08 } else { 0.11 }) * unscaled * size;
+            let reach = plan_puffs.size * (if plan_puffs.many { 0.14 } else { 0.18 }) * unscaled * size;
             for v in first..first + plan_puffs.per {
                 let unit = [(plan.positions[v * 3] - rest[0]) / radius * sign, (plan.positions[v * 3 + 1] - rest[1]) / radius, (plan.positions[v * 3 + 2] - rest[2]) / radius];
                 positions[v * 2] = (mx + place[0] + unit[0] * reach) as f32;

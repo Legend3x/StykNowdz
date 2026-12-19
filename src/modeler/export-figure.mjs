@@ -205,16 +205,11 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
     addSurface(mesh, weights, name, part.shadows === false, direct, billow);
     const outline = partOutline(part, model.palette.length), lined = positions.length / 3;
     if (outline) addSurface(outlineHull(mesh, outline.thickness, outline.color, outline), weights, `${name} outline`, true, direct, billow);
-    // Puffs (styk-eval puffs.rs): round blobs of the part's colour, each one puff at a time, placed by the engine.
+    // Puffs (styk-eval puffs.rs): little clouds of the part's own look, each one puff at a time, placed by the engine.
     const shed = puffsOf(part, mesh);
     if (shed) {
       const start = positions.length / 3, centre = [0, 1, 2].map(k => mesh.verts.reduce((sum, v) => sum + v[k], 0) / mesh.verts.length);
-      const colour = mesh.faces[0]?.c ?? 0;
-      for (let k = 0; k < shed.blobs; k++) {
-        const ball = uvSphere(.05, 8, 5, colour);
-        ball.verts = ball.verts.map(v => v.map((n, i) => n + centre[i]));
-        addSurface(ball, null, `${name} puff`, false, rotation.segment_id);
-      }
+      for (let k = 0; k < shed.blobs; k++) addSurface(puffCloud(mesh, k, centre), null, `${name} puff`, false, rotation.segment_id);
       puffs.push(from, mesh.verts.length, start, shed.blobs, (positions.length / 3 - start) / shed.blobs, shed.size, shed.many ? 1 : 0);
     }
     return {from, outline: outline ? lined : -1};
@@ -226,7 +221,7 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
     const choice = swapChoiceOf(model, part), direct = choice ? choiceSegment.get(choice.key)?.segment_id ?? null : null;
     const weights = direct ? null : partWeights(skin, mesh, part);
     const at = addPart(part, mesh, weights, direct);
-    if (CLOTH_KINDS[part.cloth] !== undefined && !direct) cloths.push({part, mesh, ...at});
+    if (CLOTH_KINDS[part.cloth] !== undefined && !direct) cloths.push({part, mesh, weights, ...at});
     else if (weights) body.push({mesh, weights});
   }
   const cloth = clothOf(cloths, body, bones, boneSegment, place);
@@ -271,8 +266,9 @@ export function billowOf(part, mesh) {
 const CLOTH_KINDS = {silk: 0, cotton: 1, heavy: 2};
 /**
  * The stage's cloth (styk-eval cloth.rs) of the parts set to it: their vertices, which are pinned (those that touch the
- * rest of the body, or the top tenth when none does), their outlines' points that follow them, and the body's bones as
- * capsules, each as thick as the body about it. One kind for the figure: the first cloth part's. Null without cloth.
+ * rest of the body, or the top tenth when none does), their outlines' points that follow them, and the bones it stays
+ * out of as capsules: each body bone as thick as the body about it, and each bone the cloth itself is worn on (a
+ * sleeve's arm) a little thinner than the cloth about it. One kind for the figure: the first cloth part's. Null without cloth.
  */
 export function clothOf(cloths, body, bones, boneSegment, place) {
   if (!cloths.length) return null;
@@ -296,7 +292,7 @@ export function clothOf(cloths, body, bones, boneSegment, place) {
   }
   // Each body bone's thickness: how far, on average, the points it mostly moves lie from it (figure units).
   const reach = new Map();
-  for (const {mesh, weights} of body) mesh.verts.forEach((p, i) => {
+  const measure = ({mesh, weights}, share) => mesh.verts.forEach((p, i) => {
     let best = 0;
     for (let k = 1; k < 4; k++) if (weights.weights[i * 4 + k] > weights.weights[i * 4 + best]) best = k;
     const id = weights.bones[i * 4 + best], bone = bones.find(b => b.id === id);
@@ -304,11 +300,27 @@ export function clothOf(cloths, body, bones, boneSegment, place) {
     const [a, b, q] = [place(bone.head), place(bone.tail), place(p)], ab = a.map((v, k) => b[k] - v), len = ab.reduce((s, v) => s + v * v, 0);
     const t = len > 1e-12 ? Math.max(0, Math.min(1, q.reduce((s, v, k) => s + (v - a[k]) * ab[k], 0) / len)) : 0;
     const d = Math.hypot(...q.map((v, k) => v - (a[k] + ab[k] * t)));
-    const r = reach.get(id) ?? {sum: 0, n: 0}; r.sum += d; r.n++; reach.set(id, r);
+    const r = reach.get(id) ?? {sum: 0, n: 0, share}; if (r.share !== share) return; r.sum += d; r.n++; reach.set(id, r);
   });
+  // The body first: a bone inside both keeps the body's thickness.
+  for (const b of body) measure(b, .9);
+  for (const c of cloths) if (c.weights) measure(c, .7);
   const colliders = [...reach].filter(([id, r]) => r.n >= 4 && boneSegment.get(id)).slice(0, 32)
-    .flatMap(([id, r]) => [boneSegment.get(id).segment_id, Math.fround(r.sum / r.n * .9)]).filter((v, i, list) => i % 2 === 0 || list[i] > 0);
+    .flatMap(([id, r]) => [boneSegment.get(id).segment_id, Math.fround(r.sum / r.n * r.share)]).filter((v, i, list) => i % 2 === 0 || list[i] > 0);
   return {kind: CLOTH_KINDS[cloths[0].part.cloth], vertices, pinned, ...(follow.length ? {follow} : {}), ...(colliders.length ? {colliders} : {})};
+}
+
+/** A little cloud of four overlapping lumps about `centre` (model units, the first lump at its middle), coloured as
+ * one of the part's faces is: its colour, or its texture at that face's corner, so a puff shows the part's own look. */
+export function puffCloud(mesh, k, centre) {
+  const face = mesh.faces[(k * 7919 + 3) % mesh.faces.length] ?? {c: 0};
+  const lumps = [[0, 0, 0, 1], [.8, .15, 0, .75], [-.75, .2, .1, .7], [.1, .65, -.1, .65]], r = .05, cloud = {verts: [], faces: []};
+  for (const [x, y, z, size] of lumps) {
+    const ball = uvSphere(r * size, 8, 5, face.c ?? 0), base = cloud.verts.length;
+    cloud.verts.push(...ball.verts.map(v => [v[0] + centre[0] + x * r, v[1] + centre[1] + y * r, v[2] + centre[2] + z * r]));
+    for (const f of ball.faces) cloud.faces.push({...f, v: f.v.map(i => i + base), ...(face.t !== undefined && face.uv ? {t: face.t, uv: f.v.map(() => face.uv[0])} : {})});
+  }
+  return cloud;
 }
 
 /** How many puff blobs a part sheds, whether many, and its size on the stage (figure units), or null. */
