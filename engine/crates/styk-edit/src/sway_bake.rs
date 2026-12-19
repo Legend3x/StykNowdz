@@ -1,7 +1,9 @@
 //! `bakeSway({every})` (StykNowdz, docs/BLENDER-LITE.md "Sway"): the swing the engine adds to the selected figure's
 //! swaying bones ([`styk_eval::sway`]) is written into keys of its layer over the whole animation, so it can be seen
 //! while posing and changed like any pose. The baked poses carry `_stykSwayBaked`, which stops the live swing for them
-//! (in-between poses keep it from the key before), so the swing is not added twice. One history entry.
+//! (in-between poses keep it from the key before), so the swing is not added twice, and remember the angles the swing
+//! changed (`{before: [index, angle, …]}`), so `unbakeSway` can take the bake out again without undoing anything done
+//! since. One history entry each.
 
 use styk_doc::Value;
 
@@ -70,8 +72,12 @@ impl Editor {
             let mut frame = self.evaluated(tick as f64, false)?;
             let Some(objects) = frame.make_obj().and_then(|f| f.get_mut("objects")).and_then(Value::make_arr) else { continue };
             let Some(pose) = objects.iter_mut().find(|o| uid(o) == Some(selected)).and_then(Value::make_obj) else { continue };
+            let keyed = pose.get("angles").and_then(Value::numbers).unwrap_or_default();
+            let before: Vec<f64> = keyed.iter().enumerate().filter(|(i, a)| angles.get(*i).is_some_and(|b| (*b - **a).abs() > 1e-12)).flat_map(|(i, a)| [i as f64, *a]).collect();
+            let mut baked = styk_doc::Obj::new();
+            baked.set("before", Value::nums(&before));
             pose.set("angles", Value::nums(&angles));
-            pose.set("_stykSwayBaked", Value::Bool(true));
+            pose.set("_stykSwayBaked", Value::object(baked));
             pose.remove("runtime_segments");
             let keys = plan.keys(&layer);
             let previous = key_at(&keys, tick as f64).map(|index| keys[index].clone());
@@ -80,5 +86,54 @@ impl Editor {
         }
         let selection = self.selection_state();
         self.publish(plan, "Bake sway", selection, None)
+    }
+
+    /// `unbakeSway()`: the selected figure's keys on its layer go back to the angles they had before their sway was
+    /// baked (changes since to the swaying bones go with it; everything else stays) and swing live again. A bake made
+    /// before the angles were remembered only swings live again. False when nothing is baked.
+    pub(crate) fn unbake_sway(&mut self) -> Result<bool, EditError> {
+        if !self.sheet() {
+            return Err(EditError::Unported("unbakeSway on a native timeline".into()));
+        }
+        let Some((_, object)) = self.object()? else { return Ok(false) };
+        let Some(selected) = uid(&object) else { return Ok(false) };
+        if self.drag.is_some() {
+            self.commit_drag()?;
+        }
+        let layer = self.layer_of(selected);
+        if self.track_locked(&layer) {
+            return Err(EditError::Invalid("errors.editorSway.unlockTheLayerBeforeBakingSway".into()));
+        }
+        let ticks: Vec<f64> = items(self.report.path(&["_styk", "layerSheet", "tracks", &layer, "keys"]))
+            .iter()
+            .filter(|key| !key.get("empty").is_some_and(Value::truthy))
+            .filter_map(|key| num(key, "tick"))
+            .collect();
+        let mut plan = self.planner(std::slice::from_ref(&layer))?;
+        let mut changed = false;
+        for tick in ticks {
+            let mut frame = self.evaluated(tick, false)?;
+            let Some(objects) = frame.make_obj().and_then(|f| f.get_mut("objects")).and_then(Value::make_arr) else { continue };
+            let Some(pose) = objects.iter_mut().find(|o| uid(o) == Some(selected)).and_then(Value::make_obj) else { continue };
+            let Some(baked) = pose.get("_stykSwayBaked").filter(|b| b.truthy()).cloned() else { continue };
+            let mut angles = pose.get("angles").and_then(Value::numbers).unwrap_or_default();
+            for pair in baked.get("before").and_then(Value::numbers).unwrap_or_default().chunks_exact(2) {
+                if pair[0] >= 0.0 && pair[0].fract() == 0.0 {
+                    if let Some(angle) = angles.get_mut(pair[0] as usize) {
+                        *angle = pair[1];
+                    }
+                }
+            }
+            pose.set("angles", Value::nums(&angles));
+            pose.remove("_stykSwayBaked");
+            pose.remove("runtime_segments");
+            plan.write(&layer, tick, &frame, Write::default())?;
+            changed = true;
+        }
+        if !changed {
+            return Ok(false);
+        }
+        let selection = self.selection_state();
+        self.publish(plan, "Back to live sway", selection, None)
     }
 }

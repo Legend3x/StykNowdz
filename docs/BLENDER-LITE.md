@@ -1640,7 +1640,10 @@ and use **Sway › Bake into keys** in the inspector (styk-edit sway_bake.rs,
 `bakeSway`): it writes the swing into the character's layer over the whole
 animation, on your own keys or on 1s, 2s or 3s (keeping your keys too), as one
 undo step. The baked poses carry `_stykSwayBaked`, which stops the live swing
-for them, so it is not added twice; undo the bake to swing live again. Other
+for them, so it is not added twice. **Back to live sway** (`unbakeSway`) takes the
+bake out again without undoing anything done since: the baked poses keep the
+angles the swing changed (`_stykSwayBaked.before`), so the swaying bones go back
+to them (changes made to those bones since the bake go too) and swing live. Other
 figures on the same layer get keys at the new frames too, posed as they were.
 
 ### Glowing marks

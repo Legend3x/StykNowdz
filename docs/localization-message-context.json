@@ -34235,7 +34235,7 @@
     "locations": [
       "src/spatial-controls.mjs:89"
     ],
-    "context": "const sway=!swaying?'':baked?note(interfaceText(\"spatialControls.swayBaked\"),{text:{key:\"spatialControls.swayBaked\",params:{}}})"
+    "context": "const sway=!swaying?'':baked?`${note(interfaceText(\"spatialControls.swayBaked\"),{text:{key:\"spatialControls.swayBaked\",params:{}}})}<button type=\"button\" class="
   },
   "spatialControls.swayBakeHint": {
     "locations": [
@@ -34338,6 +34338,12 @@
       "src/spatial-controls.mjs:74"
     ],
     "context": "const pad=padShown?`<div class=\"spatial-orientation\" data-section=\"spatial-orientation\"><button type=\"button\" class=\"spatial-pad\" data-spatial-pad aria-label=\"T"
+  },
+  "spatialControls.unbakeSway": {
+    "locations": [
+      "src/spatial-controls.mjs:89"
+    ],
+    "context": "const sway=!swaying?'':baked?`${note(interfaceText(\"spatialControls.swayBaked\"),{text:{key:\"spatialControls.swayBaked\",params:{}}})}<button type=\"button\" class="
   },
   "spatialControls.upperArmRotation": {
     "locations": [

@@ -54,7 +54,7 @@ export const SESSION_COMMANDS = Object.freeze([
   'setVfxParameter', 'setVfxScope', 'sheetAppendFrame', 'sheetClearFrames', 'sheetClearKeys', 'sheetCopyFrames', 'sheetDuplicateFrameAfter',
   'sheetInsertFrames', 'sheetInsertKey', 'sheetMoveFrames', 'sheetPasteFrames', 'sheetRemoveFrames', 'sheetSetDuration', 'sheetSetEasing',
   'sheetTransferFrames', 'slideConnector', 'splitAudioClip', 'splitBuilderSegments', 'splitMovieclip', 'splitSegment', 'splitSegmentBranch',
-  'toggleVfxClipKey', 'transformCamera', 'transformFigureHandle', 'trimVfxClipStart', 'unjoinFigure', 'unsplitSegment', 'updateBuilderSegmentStyle',
+  'toggleVfxClipKey', 'transformCamera', 'transformFigureHandle', 'trimVfxClipStart', 'unbakeSway', 'unjoinFigure', 'unsplitSegment', 'updateBuilderSegmentStyle',
   'updateCameraDrag', 'updateDraftFrame', 'updateFigureStyle', 'updateFiguresInFrames', 'updateMotionPathEdit', 'updateObject', 'updatePolygon',
   'updateProject', 'updateSegment', 'updateSegmentBranchStyle', 'updateSegmentStyle', 'updateSelection', 'updateTween'
 ]);
