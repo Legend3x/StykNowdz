@@ -238,6 +238,12 @@ function sceneDescriptor(editor, number, propertyState) {
       ]},
     ]},
     {id: 'playback', title: interfaceText("inspectorView.playback"), titleKey: "inspectorView.playback", rows: [{kind: 'grid', rows: [number(interfaceText("inspectorView.rate"), 'fps', report.fps, 'fps', {min: 1, max: 120, labelKey: "inspectorView.rate", labelParams: {}})]}]},
+    // Wind (styk-eval wind.rs): blows on cloth, swaying bones and puffs.
+    {id: 'wind', title: interfaceText("inspectorView.wind"), titleKey: "inspectorView.wind", rows: [{kind: 'grid', rows: [
+      number(interfaceText("inspectorView.windStrength"), 'wind_strength', report._stykWind?.strength ?? 0, '', {min: 0, max: 60, labelKey: "inspectorView.windStrength", labelParams: {}}),
+      number(interfaceText("inspectorView.windDirection"), 'wind_angle', report._stykWind?.angle ?? 0, '°', {min: -360, max: 360, labelKey: "inspectorView.windDirection", labelParams: {}}),
+      number(interfaceText("inspectorView.windGusts"), 'wind_gust', report._stykWind?.gust ?? 0, '%', {min: 0, max: 100, labelKey: "inspectorView.windGusts", labelParams: {}}),
+    ]}]},
   ]};
 }
 

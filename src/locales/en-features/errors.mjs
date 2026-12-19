@@ -677,6 +677,7 @@ export default Object.freeze({
   "errors.editorVfxClips.anEffectKeyAlreadyExistsHere": "An effect key already exists here.",
   "errors.editorVfx.selectAFigureNodeMovieclipOrScene": "Select a figure, node, movieclip, or Scene.",
   "errors.editorVfx.unlockThisLayerBeforeEditingEffects": "Unlock this layer before editing effects.",
+  "errors.editor.windSettingsAreOutOfRange": "Wind strength must be 0 to 60, its direction -360 to 360 degrees and its gusts 0 to 100%.",
   "errors.editorSway.unlockTheLayerBeforeBakingSway": "Unlock this layer before baking sway.",
   "errors.editorProps.unlockTheLayerToMoveAProp": "Unlock this layer to move a prop.",
   "errors.editorProps.letGoLeavesThePropOutOfTheHands": "Letting go needs the prop shown in a place first.",

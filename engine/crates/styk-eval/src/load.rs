@@ -424,6 +424,7 @@ impl Loader {
             version,
             canvas,
             fps,
+            wind: d.get("_stykWind").and_then(crate::wind::Wind::parse),
             auto_easing,
             figures,
             keyframes,

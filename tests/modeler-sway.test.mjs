@@ -117,3 +117,16 @@ test('Bake into keys writes the cape’s swing into its keys, which the pose the
   assert.throws(() => editor.bakeSway({every: 5}));
   assert.equal(stage(null).editor.bakeSway({every: 0}), false, 'a character with no swaying bones has nothing to bake');
 });
+
+test('the scene’s wind is a project setting with undo, kept within range', {skip: !engineBuilt}, async () => {
+  const {ownedEditorFor} = await import('./support/owned-editor.mjs');
+  const editor = ownedEditorFor({demo: false});
+  editor.updateProject({_stykWind: {strength: 12, angle: 180, gust: 40}}, {label: 'Wind'});
+  assert.deepEqual(editor.report._stykWind, {strength: 12, angle: 180, gust: 40});
+  assert.throws(() => editor.updateProject({_stykWind: {strength: 500}}));
+  assert.throws(() => editor.updateProject({_stykWind: {strength: 5, howling: true}}));
+  editor.updateProject({_stykWind: {...editor.report._stykWind, gust: 0}}, {label: 'Wind'});
+  assert.equal(editor.report._stykWind.gust, 0);
+  editor.undo(); editor.undo();
+  assert.equal(editor.report._stykWind, undefined, 'undo: no wind');
+});

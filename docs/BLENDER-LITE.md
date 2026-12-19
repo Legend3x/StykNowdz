@@ -1587,6 +1587,17 @@ little thinner than the cloth about it). The outline follows the cloth. One kind
 figure (the first cloth part's). The stage, playback and exports show it; the
 3D Nowdz preview shows the cloth as skinned.
 
+### Wind
+
+Like Blender's Wind force field, the scene can have a wind that blows on what
+moves by itself: cloth, swaying bones and puffs. With nothing selected on the
+stage, the inspector's **Wind** sets its strength (stage pixels a frame, 0–60),
+direction (degrees on screen: 0 blows right, 90 down, 180 left, −90 up) and
+gusts (0–100%: it rises and falls over time, never blowing backwards); stored
+as the document's `_stykWind` (`updateProject`), read by styk-eval wind.rs.
+Each of them takes the wind as the air's own speed, so a wind to the left
+streams a cape as running to the right would; puffs drift with it.
+
 ### Puffs
 
 A part can shed little clouds on the stage (a cloud hair's wisps): its

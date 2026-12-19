@@ -702,6 +702,8 @@ pub struct Document {
     pub version: u32,
     pub canvas: [u32; 2],
     pub fps: f64,
+    /// The scene's wind (StykNowdz `_stykWind`; [`crate::wind`]).
+    pub wind: Option<crate::wind::Wind>,
     pub auto_easing: bool,
     pub figures: Vec<Arc<Figure>>,
     pub figure_index: HashMap<u32, u32>,

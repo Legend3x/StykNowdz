@@ -28,6 +28,9 @@ import {layerIdForUid} from './layers.mjs';
 import {shortest} from './pivot/read-view.mjs';
 import {AUTHORED_SHAPES, SHAPE_FIELDS, authoredShapeOf} from './sticknodes/geometry.mjs';
 
+/** Inspector keys of the scene's wind and their `_stykWind` fields. */
+const WIND_FIELDS = {wind_strength: 'strength', wind_angle: 'angle', wind_gust: 'gust'};
+
 /** The handlers in the order they are tried. Each is [selector, (target, event) => false | anything]. */
 export function inspectorBindings(ctx) {
   const {editor, state} = ctx;
@@ -148,6 +151,8 @@ function fieldChange(ctx, key, target, event) {
   const value = Number(target.value);
   if (!Number.isFinite(value)) throw messageError(new Error(''), "errors.inspectorBindings.enterAFiniteNumber", {});
   if (key === "fps") editor.setFPS(value);
+  // The scene's wind (docs/BLENDER-LITE.md "Wind"): strength, direction and gusts, one project setting.
+  else if (WIND_FIELDS[key]) editor.updateProject({_stykWind: {...(editor.report._stykWind ?? {}), [WIND_FIELDS[key]]: value}}, {label: "Wind"});
   else if (key === "duration") editor.setFrameDuration(value);
   else if (key.startsWith("group_")) {
     const b = ctx.selectionBounds();

@@ -193,7 +193,8 @@ pub struct Sample {
 /// The sway of each channel at the tick after `history` (the ticks just before it, oldest first), for a figure at `scale`.
 /// `from_start`: the history begins at the animation's first tick, before which everything was at rest. `mirror`: the
 /// figure is flipped, which turns its tilts the other way on screen.
-pub fn offsets(plan: &Plan, history: &[Sample], scale: f64, mirror: bool, from_start: bool) -> Vec<f64> {
+/// `wind`: the air's speed on each tick of `history` (stage pixels a tick), which the figure moves through.
+pub fn offsets(plan: &Plan, history: &[Sample], scale: f64, mirror: bool, from_start: bool, wind: &dyn Fn(usize) -> [f64; 2]) -> Vec<f64> {
     let n = history.len();
     let mut series: Vec<Vec<f64>> = Vec::with_capacity(plan.channels.len());
     let mut now = Vec::with_capacity(plan.channels.len());
@@ -220,7 +221,8 @@ pub fn offsets(plan: &Plan, history: &[Sample], scale: f64, mirror: bool, from_s
             }
             let back = j.saturating_sub(2);
             let span = (j - back) as f64;
-            let (vx, vy) = ((history[j].root[0] - history[back].root[0]) / scale / span, (history[j].root[1] - history[back].root[1]) / scale / span);
+            let air = wind(j);
+            let (vx, vy) = (((history[j].root[0] - history[back].root[0]) / span - air[0]) / scale, ((history[j].root[1] - history[back].root[1]) / span - air[1]) / scale);
             let a = angle(j, channel.bone);
             let held = match channel.kind {
                 Kind::Bend => a.sin() * vx - a.cos() * vy,
@@ -297,8 +299,8 @@ mod tests {
     #[test]
     fn a_bone_at_rest_does_not_sway() {
         let plan = hanging(Sway::Medium);
-        assert_eq!(offsets(&plan, &history(&[(0.0, 1.5); 40]), 1.0, false, true), vec![0.0]);
-        assert_eq!(offsets(&plan, &[], 1.0, false, true), vec![0.0], "nothing before the first tick");
+        assert_eq!(offsets(&plan, &history(&[(0.0, 1.5); 40]), 1.0, false, true, &|_| [0.0, 0.0]), vec![0.0]);
+        assert_eq!(offsets(&plan, &[], 1.0, false, true, &|_| [0.0, 0.0]), vec![0.0], "nothing before the first tick");
     }
 
     #[test]
@@ -306,7 +308,7 @@ mod tests {
         let plan = hanging(Sway::Soft);
         // Still for five ticks, then what carries the bone turns it 0.05 a tick for ten ticks, then stops.
         let moving: Vec<(f64, f64)> = (0..80).map(|t: usize| (0.0, 1.5 + 0.05 * (t.clamp(5, 15) - 5) as f64)).collect();
-        let at = |t: usize| offsets(&plan, &history(&moving[..t]), 1.0, false, true)[0];
+        let at = |t: usize| offsets(&plan, &history(&moving[..t]), 1.0, false, true, &|_| [0.0, 0.0])[0];
         assert!(at(12) < 0.0, "while turning it lags behind: {}", at(12));
         let after: Vec<f64> = (17..45).map(at).collect();
         assert!(after.iter().any(|&s| s > 0.0), "once stopped it swings on past the pose");
@@ -314,7 +316,7 @@ mod tests {
         assert!(at(79).abs() < peak * 0.25, "and settles: {} of {}", at(79), peak);
         // Steady turning from long before the window: the same lag, not a jolt where the window starts.
         let turning: Vec<(f64, f64)> = (0..200).map(|t| (0.0, 0.01 * t as f64)).collect();
-        assert!(offsets(&plan, &history(&turning), 1.0, false, false)[0].abs() < 1e-9);
+        assert!(offsets(&plan, &history(&turning), 1.0, false, false, &|_| [0.0, 0.0])[0].abs() < 1e-9);
     }
 
     #[test]
@@ -322,14 +324,14 @@ mod tests {
         let plan = hanging(Sway::Medium);
         // Hanging straight down (a quarter turn on screen) while the figure walks right 6 pixels a tick.
         let walking: Vec<(f64, f64)> = (0..20).map(|t| (6.0 * t as f64, std::f64::consts::FRAC_PI_2)).collect();
-        let sway = offsets(&plan, &history(&walking), 1.0, false, true);
+        let sway = offsets(&plan, &history(&walking), 1.0, false, true, &|_| [0.0, 0.0]);
         assert!(sway[0] > 0.0, "the tip trails to the left (its angle grows past straight down): {}", sway[0]);
         let mut angles = vec![0.0, 1.0, 2.0];
         apply(&plan, &sway, &mut angles);
         assert_eq!(angles, vec![0.0, 1.0 + sway[0], 2.0 + sway[0]]);
         // A bigger figure moves through the same air: the same push for the same move at its size.
         let doubled: Vec<(f64, f64)> = walking.iter().map(|&(x, a)| (x * 2.0, a)).collect();
-        assert!((offsets(&plan, &history(&doubled), 2.0, false, true)[0] - sway[0]).abs() < 1e-12);
+        assert!((offsets(&plan, &history(&doubled), 2.0, false, true, &|_| [0.0, 0.0])[0] - sway[0]).abs() < 1e-12);
     }
 
     #[test]
@@ -340,7 +342,7 @@ mod tests {
         let pose = |y: f64| Sample { root: [100.0, y], angles: Arc::from(vec![0.0, std::f64::consts::FRAC_PI_2, 0.0, 0.0]) };
         // Still for four ticks, falling 40 pixels a tick for eight, then landed.
         let falling: Vec<Sample> = (0..70).map(|t: usize| pose(40.0 * (t.clamp(4, 12) - 4) as f64)).collect();
-        let at = |plan: &Plan, t: usize, mirror: bool| offsets(plan, &falling[..t], 1.0, mirror, true)[0];
+        let at = |plan: &Plan, t: usize, mirror: bool| offsets(plan, &falling[..t], 1.0, mirror, true, &|_| [0.0, 0.0])[0];
         let behind = tilt(-1.0);
         assert_eq!(at(&behind, 4, false), 0.0, "standing still nothing lifts");
         assert!(at(&behind, 11, false) < -0.1, "falling lifts it behind: {}", at(&behind, 11, false));
@@ -350,15 +352,26 @@ mod tests {
         assert!(at(&behind, 69, false).abs() < peak * 0.1, "and once landed it settles");
         // Held on twos: the same fall keyed every other tick lifts it as smoothly.
         let twos: Vec<Sample> = (0..20).map(|t: usize| pose(40.0 * ((t / 2 * 2).clamp(4, 12) - 4) as f64)).collect();
-        let lifts: Vec<f64> = (6..13).map(|t| offsets(&behind, &twos[..t], 1.0, false, true)[0]).collect();
+        let lifts: Vec<f64> = (6..13).map(|t| offsets(&behind, &twos[..t], 1.0, false, true, &|_| [0.0, 0.0])[0]).collect();
         assert!(lifts.windows(2).all(|w| w[1] <= w[0] + 1e-9), "it keeps lifting through the held ticks: {lifts:?}");
+    }
+
+    #[test]
+    fn a_wind_blows_a_hanging_bone_downwind_as_running_against_it_would() {
+        let plan = hanging(Sway::Medium);
+        let still: Vec<(f64, f64)> = vec![(0.0, std::f64::consts::FRAC_PI_2); 30];
+        let blown = offsets(&plan, &history(&still), 1.0, false, true, &|_| [6.0, 0.0])[0];
+        let walking: Vec<(f64, f64)> = (0..30).map(|t| (-6.0 * t as f64, std::f64::consts::FRAC_PI_2)).collect();
+        let walked = offsets(&plan, &history(&walking), 1.0, false, true, &|_| [0.0, 0.0])[0];
+        assert!(blown < 0.0, "a wind to the right swings the tip right (its angle falls below straight down): {blown}");
+        assert!((blown - walked).abs() < 1e-9, "the same as walking left through still air");
     }
 
     #[test]
     fn the_tick_shown_is_posed_as_keyed_plus_its_past() {
         let plan = hanging(Sway::Medium);
         let moving: Vec<(f64, f64)> = (0..30).map(|t| (0.0, 1.0 + 0.04 * t as f64)).collect();
-        let sway = offsets(&plan, &history(&moving), 1.0, false, true)[0];
+        let sway = offsets(&plan, &history(&moving), 1.0, false, true, &|_| [0.0, 0.0])[0];
         // Whatever the tick shown is keyed at, its sway is the same: an edit there moves the bone all the way.
         let mut a = vec![0.0, 0.3, 0.3];
         let mut b = vec![0.0, 2.0, 2.0];

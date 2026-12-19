@@ -19,6 +19,7 @@ pub mod sway;
 pub mod billow;
 pub mod puffs;
 pub mod cloth;
+pub mod wind;
 pub mod ik;
 pub mod layout;
 pub mod live;

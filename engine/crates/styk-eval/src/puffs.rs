@@ -49,6 +49,8 @@ impl PuffPlan {
 pub struct Puffs {
     pub tick: f64,
     pub roots: Arc<[[f64; 2]]>,
+    /// The scene's wind, which carries them ([`crate::wind`]).
+    pub wind: Option<crate::wind::Wind>,
 }
 
 /// A number in [0, 1) from a blob and the tick it let a puff go.
@@ -91,7 +93,8 @@ pub fn blob(plan: &PuffPlan, k: usize, puffs: &Puffs, scale: f64) -> Option<([f6
     let reach = spread * hash(k, birth, 3).sqrt();
     let last = r[n - 1];
     let start = [r[at][0] - last[0] + reach * cos(turn), r[at][1] - last[1] + reach * sin(turn)];
-    let drift = [-v[0] * 0.25 + (hash(k, birth, 4) - 0.5) * 1.2 * scale, -v[1] * 0.25 - 0.9 * scale];
+    let air = puffs.wind.map_or([0.0, 0.0], |w| w.at(birth as f64));
+    let drift = [-v[0] * 0.25 + air[0] * 0.6 + (hash(k, birth, 4) - 0.5) * 1.2 * scale, -v[1] * 0.25 + air[1] * 0.6 - 0.9 * scale];
     let age = age as f64;
     let place = [start[0] + drift[0] * age, start[1] + drift[1] * age];
     // It swells quickly, then shrinks away.
@@ -109,7 +112,7 @@ mod tests {
         PuffPlan { from: 0, count: 4, start: 4, blobs: 8, per: 6, size: 100.0, many }
     }
     fn walk(speed: f64, ticks: usize) -> Puffs {
-        Puffs { tick: (ticks - 1) as f64, roots: (0..ticks).map(|t| [speed * t as f64, 0.0]).collect::<Vec<_>>().into() }
+        Puffs { tick: (ticks - 1) as f64, roots: (0..ticks).map(|t| [speed * t as f64, 0.0]).collect::<Vec<_>>().into(), wind: None }
     }
 
     #[test]
@@ -130,7 +133,7 @@ mod tests {
         let roots: Vec<[f64; 2]> = (0..60).map(|t: usize| [0.0, 15.0 * t.min(40) as f64]).collect();
         let mut seen = false;
         for now in 41..60 {
-            let landed = Puffs { tick: now as f64, roots: roots[..=now].to_vec().into() };
+            let landed = Puffs { tick: now as f64, roots: roots[..=now].to_vec().into(), wind: None };
             seen |= (0..8).any(|k| blob(&plan(false), k, &landed, 1.0).is_some());
         }
         assert!(seen, "the landing lets puffs go even with a few");

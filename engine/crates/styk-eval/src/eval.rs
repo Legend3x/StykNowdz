@@ -1078,9 +1078,11 @@ impl Prepared {
         for (slot, plan) in swaying {
             let object = &frame.objects[slot];
             let uid = object.uid;
-            let history: Vec<crate::sway::Sample> = ticks.iter().filter_map(|keyed| keyed.iter().find(|(u, _, _)| *u == uid)).map(|(_, root, angles)| crate::sway::Sample { root: *root, angles: angles.clone() }).collect();
+            let (times, history): (Vec<f64>, Vec<crate::sway::Sample>) = ticks.iter().enumerate().filter_map(|(k, keyed)| keyed.iter().find(|(u, _, _)| *u == uid).map(|(_, root, angles)| ((first as usize + k) as f64, crate::sway::Sample { root: *root, angles: angles.clone() }))).unzip();
+            let wind = self.doc.wind;
+            let air = |j: usize| wind.map_or([0.0, 0.0], |w| w.at(times.get(j).copied().unwrap_or(0.0)));
             let from_start = first == 0 && history.len() == ticks.len();
-            let offsets = crate::sway::offsets(&plan, &history, object.scale, object.image_text_flags, from_start);
+            let offsets = crate::sway::offsets(&plan, &history, object.scale, object.image_text_flags, from_start, &air);
             if offsets.iter().all(|&o| o == 0.0) {
                 continue;
             }
@@ -1111,7 +1113,7 @@ impl Prepared {
             // Ticks the figure was not on the stage leave it where it was first seen.
             let mut roots: Vec<[f64; 2]> = ticks.iter().filter_map(|keyed| keyed.iter().find(|(u, _, _)| *u == uid).map(|(_, root, _)| *root)).collect();
             roots.push(object.root);
-            Arc::make_mut(object).puffs = Some(Arc::new(crate::puffs::Puffs { tick: now as f64, roots: roots.into() }));
+            Arc::make_mut(object).puffs = Some(Arc::new(crate::puffs::Puffs { tick: now as f64, roots: roots.into(), wind: self.doc.wind }));
         }
         true
     }
@@ -1154,7 +1156,7 @@ impl Prepared {
         let gravity = crate::cloth::gravity(self.doc.fps);
         for object in frame.objects.iter_mut().filter(|o| self.cloth.contains(&o.figure)) {
             let ticks = held.remove(&object.uid).unwrap_or_default();
-            Arc::make_mut(object).cloth = Some(Arc::new(crate::cloth::ClothHistory { ticks, gravity }));
+            Arc::make_mut(object).cloth = Some(Arc::new(crate::cloth::ClothHistory { ticks, gravity, wind: self.doc.wind, now: now as f64 }));
         }
         true
     }
