@@ -734,5 +734,6 @@ src/video-export.mjs	platform	styk-export	js	encoders and sinks (WebCodecs, FFmp
 src/web-library.mjs	platform	-	stays	file, storage and network services
 src/web-offline.mjs	platform	-	stays	file, storage and network services
 src/web-support.js	ui	-	stays	
+src/wind-gizmo.mjs	ui	-	stays	the scene wind's fan on the stage, dragged to aim it
 src/yield-task.mjs	platform	-	stays	gives the browser its turn between slices of work (scheduler.yield, else a message)
 src/zlib-sync.mjs	engine	styk-formats::container	partial	Rust: inflate of drawing tiles (PNG decoder); deflate still JS

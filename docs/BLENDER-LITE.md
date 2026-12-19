@@ -1598,6 +1598,15 @@ as the document's `_stykWind` (`updateProject`), read by styk-eval wind.rs.
 Each of them takes the wind as the air's own speed, so a wind to the left
 streams a cape as running to the right would; puffs drift with it.
 
+On the stage the wind shows as a green fan in the stage's lower right corner
+(src/wind-gizmo.mjs), two rings like Blender's Wind field with an arrow that
+points the way it blows and grows with its strength. With nothing selected, drag
+the arrow's dot to aim it and pull it out for a stronger wind (back into the fan
+stops it); the drop is one undo step, the gusts are kept, and the inspector
+shows the same numbers. With a figure selected the fan only shows, faint, while
+there is wind; it hides during playback and is never exported. The corner is
+the same wherever the view is, because the wind blows over the whole scene.
+
 ### Puffs
 
 A part can shed little clouds on the stage (a cloud hair's wisps): its

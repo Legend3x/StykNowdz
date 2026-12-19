@@ -121,6 +121,7 @@ import { SharedClipboard } from './shared-clipboard.mjs';
 import { PropertyControls } from "./property-controls.mjs";
 import {VfxInspector} from './vfx-inspector.mjs';
 import {VfxGizmos} from './vfx-gizmos.mjs';
+import {WindGizmo} from './wind-gizmo.mjs';
 import {
   canEditNativeProperty,
   beginNativePropertyEdit,
@@ -379,7 +380,7 @@ let drawingController, timelineUI, timelineHost,
   builderMode,
   propertyControls, cameraMotionControls,
   vfxInspector,
-  vfxGizmos,
+  vfxGizmos, windGizmo,
   editorSettings,
   appLocalization,
   shell,
@@ -429,7 +430,7 @@ const releaseSplash = new ReleaseSplash(desktop);
 let updateNotice;
 void stats.init();
 let lastFpsUI = 0;
-function editingGestureActive(){return Boolean(state.drag||keyboardHandleGesture||editor._drag||editor._authoredPoseEdit||propertyControls?.active||vfxInspector?.active||vfxGizmos?.active||drawingController?.interacting);}
+function editingGestureActive(){return Boolean(state.drag||keyboardHandleGesture||editor._drag||editor._authoredPoseEdit||propertyControls?.active||vfxInspector?.active||vfxGizmos?.active||windGizmo?.active||drawingController?.interacting);}
 // The editor chrome as surfaces (src/ui/ui-invalidation.mjs), in today's update order. queueUI()
 // marks them all; one pass a frame updates what is marked. While playing, only the transport updates
 // (at most every 200 ms); the quiet surfaces wait and update in the first pass after playback stops
@@ -1791,6 +1792,7 @@ function drawFinalOverlay() {
   ctx.setTransform(window.devicePixelRatio || 1, 0, 0, window.devicePixelRatio || 1, 0, 0);
   drawCameraOutline(ctx, cameraViewport(editor.report, cameraOutlineFrame(), state.view), screenPoint);
   vfxGizmos?.draw(ctx);
+  windGizmo?.draw(ctx);
 }
 async function play() {
   if(!state.playing){try{await drawingController?.barrier();}catch(error){fail(error);return;}}
@@ -4260,7 +4262,7 @@ const actions = {
     if (cameraMotionControls?.active) propertyControls?.cancel();
     cameraMotionControls?.cancel();
     vfxInspector?.finishForHistory();
-    vfxGizmos?.up();
+    vfxGizmos?.up(); windGizmo?.cancel();
     return drawingController?drawingController.history('undo'):editor.undo();
   },
   redo: () => {
@@ -4273,7 +4275,7 @@ const actions = {
     if (cameraMotionControls?.active) propertyControls?.cancel();
     cameraMotionControls?.cancel();
     vfxInspector?.finishForHistory();
-    vfxGizmos?.up();
+    vfxGizmos?.up(); windGizmo?.cancel();
     return drawingController?drawingController.history('redo'):editor.redo();
   },
   play: play,
@@ -6085,6 +6087,7 @@ async function init() {
   shell.define({id:'vfx',root:()=>$('vfx-panel'),onVisibility:visible=>{editor._vfxTimelineVisible=visible;editor._emit('vfx-selection');vfxInspector.panelVisible(visible);}});
   vfxGizmos=new VfxGizmos({canvas:overlay,inspector:vfxInspector,editor,pickNativeHandle:event=>pick(worldPoint(event)),getOptions:()=>({report:editor.report,frame:currentFrame({shot:true}),geometry:state.playing?null:editor.geometry,view:state.view,cameraEnabled:state.playing||state.previewing,playing:state.playing,vfxEnabled:state.vfxEnabled,resources}),onChange:()=>{queueUI();requestRender();},onError:fail});
   window.styk.vfxGizmos=vfxGizmos;
+  windGizmo=new WindGizmo({canvas:overlay,editor,getOptions:()=>({playing:state.playing||state.previewing}),onChange:requestOverlayRender,onError:fail});
   $('vfx-preview').addEventListener('click',()=>{finishCurrentEdit();pause();state.vfxEnabled=!state.vfxEnabled;playback.setVfxEnabled(state.vfxEnabled);state.playbackPacket=null;syncStageHead();requestRender();queueUI();});
   assetLibrary = new AssetLibrary($("asset-list"), {
     onAdd: (id) => {
