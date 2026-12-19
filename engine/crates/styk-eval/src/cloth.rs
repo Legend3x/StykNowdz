@@ -146,8 +146,8 @@ pub fn simulate(plan: &ClothPlan, history: &ClothHistory, now: &ClothTick, mirro
             [-(ticks[j].root[0] - ticks[j - 1].root[0]) / scale * flip, -(ticks[j].root[1] - ticks[j - 1].root[1]) / scale]
         };
         // The air the figure moves through holds the cloth back by part of the move.
-        let air = history.wind.map_or([0.0, 0.0], |w| w.at(history.now - (ticks.len() - 1 - j) as f64));
-        let moved = [(ticks[j].root[0] - ticks[j - 1].root[0] - air[0]) / scale * flip, (ticks[j].root[1] - ticks[j - 1].root[1] - air[1]) / scale];
+        let blowing = history.wind.map_or([0.0, 0.0], |w| w.at(history.now - (ticks.len() - 1 - j) as f64));
+        let moved = [(ticks[j].root[0] - ticks[j - 1].root[0] - blowing[0]) / scale * flip, (ticks[j].root[1] - ticks[j - 1].root[1] - blowing[1]) / scale];
         for i in 0..x.len() {
             if plan.pinned[i] {
                 before[i] = x[i];
