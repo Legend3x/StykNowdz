@@ -27,6 +27,7 @@ mod duplicate_drag;
 mod bounds;
 mod camera_bake;
 mod sway_bake;
+mod scene_wind;
 mod camera_commands;
 mod camera_motion;
 mod combine;
@@ -1040,6 +1041,7 @@ impl Editor {
             "bakeCameraMotion" => self.bake_camera_motion(&arg(0)).map(Value::Bool),
             "bakeSway" => self.bake_sway(&arg(0)).map(Value::Bool),
             "unbakeSway" => self.unbake_sway().map(Value::Bool),
+            "setSceneWind" => self.set_scene_wind(&arg(0), args.get(1)).map(Value::Bool),
             "setSpatialCamera" => self.set_spatial_camera(&arg(0)).map(Value::Bool),
             "setSpatialProportions" => self.set_spatial_proportions(&arg(0)).map(Value::Bool),
             "resetSpatialProportions" => self.reset_spatial_proportions().map(Value::Bool),

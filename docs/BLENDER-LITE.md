@@ -1598,19 +1598,41 @@ Like Blender's Wind force field, the scene can have a wind that blows on what
 moves by itself: cloth, swaying bones and puffs. With nothing selected on the
 stage, the inspector's **Wind** sets its strength (stage pixels a frame, 0–60),
 direction (degrees on screen: 0 blows right, 90 down, 180 left, −90 up) and
-gusts (0–100%: it rises and falls over time, never blowing backwards); stored
-as the document's `_stykWind` (`updateProject`), read by styk-eval wind.rs.
-Each of them takes the wind as the air's own speed, so a wind to the left
-streams a cape as running to the right would; puffs drift with it.
+gusts (0–100%: it rises and falls over time, never blowing backwards), read
+by styk-eval wind.rs. Each of them takes the wind as the air's own speed, so a
+wind to the left streams a cape as running to the right would; puffs drift with
+it.
 
-On the stage the wind shows as a green fan in the stage's lower right corner
-(src/wind-gizmo.mjs), two rings like Blender's Wind field with an arrow that
-points the way it blows and grows with its strength. With nothing selected, drag
+On a layer timeline the wind is keyed on the Scene track, as the scene colour
+is (`setSceneWind`, styk-edit scene_wind.rs; src/scene-wind.mjs): changing it
+sets the Scene key at the playhead (a held key before it changes unless Auto
+key is on), stored as that pose's `_stykWind`, and each key holds its wind until
+the next; a strength of 0 is a still key. Cloth, hair and puffs ease into a
+change by themselves, so a key that picks the wind up or drops it reads as a
+gust or a lull. On a timeline without layers, and wherever no Scene key sets
+one, the wind is the project's `_stykWind` (`updateProject`); the inspector and
+the fan show the wind at the playhead. The engine reads the wind of each tick
+(`Prepared::wind_on`): the Scene track's pose there, or the key's on a timeline
+without layers.
+
+A wind can blow from a spot, like a fan in Blender: the inspector's **Reach**
+(stage pixels; 0 blows everywhere) makes it strongest at its fan and fade out
+smoothly by that distance, blowing only ahead of the fan (it fades out a short
+way behind it). The spot is the project's (`_stykWind` `x`, `y`, `reach`; a
+reach given first puts the fan in the middle of the stage). Each figure feels the
+wind where it stands on each tick (`Prepared::air`, wind.rs `Spot::share`), so
+walking out of its reach calms its hair and cloth.
+
+On the stage the wind shows as a green fan (src/wind-gizmo.mjs), two rings like
+Blender's Wind field with an arrow that points the way it blows and grows with
+its strength: in the stage's lower right corner for a wind that blows
+everywhere (the same wherever the view is), at its spot with a dashed ring as
+far as it reaches for one that blows from a spot. With nothing selected, drag
 the arrow's dot to aim it and pull it out for a stronger wind (back into the fan
-stops it); the drop is one undo step, the gusts are kept, and the inspector
-shows the same numbers. With a figure selected the fan only shows, faint, while
-there is wind; it hides during playback and is never exported. The corner is
-the same wherever the view is, because the wind blows over the whole scene.
+stops it), and drag a spot's fan to move it; each drop is one undo step (a Scene
+key on a layer timeline), the gusts are kept, and the inspector shows the same
+numbers. With a figure selected the fan only shows, faint, while there is wind;
+it hides during playback and is never exported.
 
 ### Puffs
 

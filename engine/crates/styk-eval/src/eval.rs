@@ -64,6 +64,9 @@ pub struct Frame {
     pub continuations: Vec<(u32, Arc<MovieclipPlayback>)>,
     /// Scene colour key (ARGB), if any.
     pub background_color: Option<u32>,
+    /// StykNowdz: the wind a Scene key sets (`_stykWind`; `Some(None)`: still), or `None` for the document's
+    /// ([`Prepared::wind_on`]).
+    pub wind: Option<Option<crate::wind::Wind>>,
     /// The scene's own per-pose effects (`_stykVfx` of the frame), tweened:
     /// an input of [`Frame::vfx`].
     pub pose_vfx: Option<Arc<crate::vfx::Stacks>>,
@@ -125,10 +128,17 @@ pub struct Prepared {
     /// first use, taken with one attempt like the caches above.
     cloth: std::collections::HashSet<u32>,
     cloth_ticks: std::sync::Mutex<HashMap<(u32, u32), Option<Arc<crate::cloth::ClothTick>>>>,
+    /// StykNowdz: a Scene key (or a pose) sets its own wind ([`Prepared::wind_on`]), and whether no wind blows at all
+    /// (what bakes are worked out with, [`Prepared::without_wind`]).
+    keyed_wind: bool,
+    calm: bool,
+    /// The wind of each tick a layer sheet's Scene track was sampled for, by the tick's bits: taken with one attempt
+    /// like the caches above.
+    wind_ticks: std::sync::Mutex<HashMap<u64, Option<crate::wind::Wind>>>,
 }
 
-/// One tick of [`Prepared::sway_history`].
-type SwayTick = Arc<[(u32, [f64; 2], Arc<[f64]>)]>;
+/// One tick of [`Prepared::sway_history`]: each figure's uid, root, angles and the air it stood in ([`Prepared::air`]).
+type SwayTick = Arc<[(u32, [f64; 2], Arc<[f64]>, [f64; 2])]>;
 /// The most ticks [`Prepared::sway_history`] holds before it starts again.
 const SWAY_TICKS: usize = 512;
 
@@ -488,6 +498,7 @@ fn frame_of(key: &KeyRef) -> Frame {
         },
         continuations: k.continuations.clone(),
         background_color: k.background_color,
+        wind: k.wind,
         pose_vfx: k.vfx.clone(),
         vfx: None,
         export_vfx: Vec::new(),
@@ -625,6 +636,7 @@ fn tween_interval(doc: &Document, seq: &Seq, index: usize, t: f64, exact: bool, 
         origins: vec![None; objects.len()],
         continuations: a.frame.continuations.clone(),
         background_color: a.frame.background_color,
+        wind: a.frame.wind,
         objects,
         draw_order: a.frame.draw_order.clone(),
         camera,
@@ -840,8 +852,9 @@ impl Prepared {
         let billow = doc.figures.iter().filter(|figure| figure.mesh.as_ref().is_some_and(|mesh| mesh.billow.is_some())).map(|figure| figure.id).collect();
         let puffs = doc.figures.iter().filter(|figure| figure.mesh.as_ref().is_some_and(|mesh| !mesh.puffs.is_empty())).map(|figure| figure.id).collect();
         let cloth = doc.figures.iter().filter(|figure| figure.mesh.as_ref().is_some_and(|mesh| mesh.cloth.is_some())).map(|figure| figure.id).collect();
+        let keyed_wind = doc.keyframes.iter().chain(doc.frame_sources.values()).any(|frame| frame.wind.is_some());
         let mut prepared = Prepared { doc, native, rows, total_ticks, has_vfx, tracks, imported, patches, patch_index, patch_seqs: Default::default(), presence: HashMap::new(), follow, channels, source,
-            sway, sway_history: Default::default(), billow, puffs, cloth, cloth_ticks: Default::default() };
+            sway, sway_history: Default::default(), billow, puffs, cloth, cloth_ticks: Default::default(), keyed_wind, calm: false, wind_ticks: Default::default() };
         prepared.presence = prepared.presence_index();
         prepared
     }
@@ -1082,9 +1095,8 @@ impl Prepared {
         for (slot, plan) in swaying {
             let object = &frame.objects[slot];
             let uid = object.uid;
-            let (times, history): (Vec<f64>, Vec<crate::sway::Sample>) = ticks.iter().enumerate().filter_map(|(k, keyed)| keyed.iter().find(|(u, _, _)| *u == uid).map(|(_, root, angles)| ((first as usize + k) as f64, crate::sway::Sample { root: *root, angles: angles.clone() }))).unzip();
-            let wind = self.doc.wind;
-            let air = |j: usize| wind.map_or([0.0, 0.0], |w| w.at(times.get(j).copied().unwrap_or(0.0)));
+            let (airs, history): (Vec<[f64; 2]>, Vec<crate::sway::Sample>) = ticks.iter().filter_map(|keyed| keyed.iter().find(|(u, _, _, _)| *u == uid).map(|(_, root, angles, air)| (*air, crate::sway::Sample { root: *root, angles: angles.clone() }))).unzip();
+            let air = |j: usize| airs.get(j).copied().unwrap_or([0.0, 0.0]);
             let from_start = first == 0 && history.len() == ticks.len();
             let offsets = crate::sway::offsets(&plan, &history, object.scale, object.image_text_flags, from_start, &air);
             if offsets.iter().all(|&o| o == 0.0) {
@@ -1103,7 +1115,9 @@ impl Prepared {
     /// and the scene's wind still blows its swaying bones live, as if the figure stood as it does now over the ticks
     /// before (so its own moves are not swung twice). Bakes are made without the wind, so it is never counted twice either.
     fn blow_baked_sway(&self, frame: &mut Frame, now: u32) {
-        let Some(wind) = self.doc.wind else { return };
+        if !self.windy() {
+            return;
+        }
         for slot in 0..frame.objects.len() {
             let object = &frame.objects[slot];
             if !object.sway_baked {
@@ -1113,7 +1127,8 @@ impl Prepared {
             let first = now.saturating_sub(plan.window as u32);
             let still = crate::sway::Sample { root: [0.0, 0.0], angles: object.angles.clone() };
             let history = vec![still; (now - first) as usize];
-            let air = |j: usize| wind.at((first as usize + j) as f64);
+            let root = object.root;
+            let air = |j: usize| self.air((first as usize + j) as f64, root);
             let offsets = crate::sway::offsets(&plan, &history, object.scale, object.image_text_flags, false, &air);
             if offsets.iter().all(|&o| o == 0.0) {
                 continue;
@@ -1128,10 +1143,55 @@ impl Prepared {
 
     /// The same document without its wind, for what is worked out of the animation alone (baking sway into keys).
     pub fn without_wind(&self) -> Option<Prepared> {
-        self.doc.wind?;
-        let mut doc = (*self.doc).clone();
-        doc.wind = None;
-        Some(Prepared::new(Arc::new(doc)))
+        if !self.windy() {
+            return None;
+        }
+        let mut still = Prepared::new(self.doc.clone());
+        still.calm = true;
+        Some(still)
+    }
+
+    /// Whether any wind may blow in the document: its own, or one a Scene key sets.
+    fn windy(&self) -> bool {
+        !self.calm && (self.doc.wind.is_some() || self.keyed_wind)
+    }
+
+    /// The wind on `tick` ([`crate::wind`]): what the Scene key there sets, or the document's.
+    pub fn wind_on(&self, tick: f64) -> Option<crate::wind::Wind> {
+        if !self.windy() {
+            return None;
+        }
+        if !self.keyed_wind {
+            return self.doc.wind;
+        }
+        let tick = if tick.is_finite() { tick.max(0.0) } else { 0.0 };
+        let keyed = if self.doc.sheet.is_some() {
+            if let Some(known) = styk_doc::lock::once(&self.wind_ticks).and_then(|winds| winds.get(&tick.to_bits()).copied()) {
+                return known;
+            }
+            let keyed = self.sample_track_checked("scene", tick, &|| false, None).and_then(|(frame, _)| frame.wind);
+            let wind = keyed.unwrap_or(self.doc.wind);
+            if let Some(mut winds) = styk_doc::lock::once(&self.wind_ticks) {
+                if winds.len() >= SWAY_TICKS {
+                    winds.clear();
+                }
+                winds.insert(tick.to_bits(), wind);
+            }
+            return wind;
+        } else {
+            let (index, _) = row_at(&self.rows, tick);
+            self.native.keys.get(index).and_then(|key| key.frame.wind)
+        };
+        keyed.unwrap_or(self.doc.wind)
+    }
+
+    /// The air's speed on `tick` at `point` of the stage (stage pixels a tick): the wind there, as much of it as reaches
+    /// that far from where it blows from.
+    pub fn air(&self, tick: f64, point: [f64; 2]) -> [f64; 2] {
+        let Some(wind) = self.wind_on(tick) else { return [0.0, 0.0] };
+        let [x, y] = wind.at(tick);
+        let share = self.doc.wind_spot.map_or(1.0, |spot| spot.share(point, wind.angle));
+        [x * share, y * share]
     }
 
     /// Gives each pose of a figure that sheds puffs where it stood on the ticks before ([`crate::puffs`]); false when
@@ -1151,9 +1211,10 @@ impl Prepared {
         for object in frame.objects.iter_mut().filter(|o| self.puffs.contains(&o.figure)) {
             let uid = object.uid;
             // Ticks the figure was not on the stage leave it where it was first seen.
-            let mut roots: Vec<[f64; 2]> = ticks.iter().filter_map(|keyed| keyed.iter().find(|(u, _, _)| *u == uid).map(|(_, root, _)| *root)).collect();
+            let (mut roots, mut airs): (Vec<[f64; 2]>, Vec<[f64; 2]>) = ticks.iter().filter_map(|keyed| keyed.iter().find(|(u, _, _, _)| *u == uid).map(|(_, root, _, air)| (*root, *air))).unzip();
             roots.push(object.root);
-            Arc::make_mut(object).puffs = Some(Arc::new(crate::puffs::Puffs { tick: now as f64, roots: roots.into(), wind: self.doc.wind }));
+            airs.push(self.air(now as f64, object.root));
+            Arc::make_mut(object).puffs = Some(Arc::new(crate::puffs::Puffs { tick: now as f64, roots: roots.into(), air: airs.into() }));
         }
         true
     }
@@ -1196,7 +1257,10 @@ impl Prepared {
         let gravity = crate::cloth::gravity(self.doc.fps);
         for object in frame.objects.iter_mut().filter(|o| self.cloth.contains(&o.figure)) {
             let ticks = held.remove(&object.uid).unwrap_or_default();
-            Arc::make_mut(object).cloth = Some(Arc::new(crate::cloth::ClothHistory { ticks, gravity, wind: self.doc.wind, now: now as f64 }));
+            // The air each tick before stood in, and the one shown: the ticks are the last ones before it.
+            let count = ticks.len();
+            let air: Vec<[f64; 2]> = ticks.iter().enumerate().map(|(j, t)| self.air(now as f64 - (count - j) as f64, t.root)).chain(std::iter::once(self.air(now as f64, object.root))).collect();
+            Arc::make_mut(object).cloth = Some(Arc::new(crate::cloth::ClothHistory { ticks, gravity, air: air.into() }));
         }
         true
     }
@@ -1208,7 +1272,7 @@ impl Prepared {
         }
         let raw = self.evaluate_raw_checked(tick as f64, false, cancelled);
         if cancelled() { return None; }
-        let keyed: SwayTick = raw.objects.iter().filter(|o| self.sway.contains_key(&o.figure) || self.puffs.contains(&o.figure)).map(|o| (o.uid, o.root, o.angles.clone())).collect();
+        let keyed: SwayTick = raw.objects.iter().filter(|o| self.sway.contains_key(&o.figure) || self.puffs.contains(&o.figure)).map(|o| (o.uid, o.root, o.angles.clone(), self.air(tick as f64, o.root))).collect();
         if let Some(mut history) = styk_doc::lock::once(&self.sway_history) {
             if history.len() >= SWAY_TICKS {
                 history.clear();
@@ -1717,6 +1781,7 @@ impl Prepared {
             slot_of: HashMap::new(),
             continuations: source.continuations.clone(),
             background_color: source.background_color,
+            wind: source.wind,
             vfx: source.pose_vfx.clone(),
             has_vfx: false,
         };
@@ -1785,6 +1850,7 @@ impl Prepared {
             None => (0, 0, 0.0),
         };
         let background_color = scene.as_ref().and_then(|s| s.background_color);
+        let wind = scene.as_ref().and_then(|s| s.wind);
         let pose_vfx = scene.as_ref().and_then(|s| s.pose_vfx.clone());
         Some(Frame {
             tick,
@@ -1798,6 +1864,7 @@ impl Prepared {
             origins,
             continuations,
             background_color,
+            wind,
             pose_vfx,
             vfx: None,
             export_vfx: Vec::new(),
@@ -1925,6 +1992,7 @@ pub(crate) fn blank_keyframe() -> Keyframe {
         slot_of: HashMap::new(),
         continuations: Vec::new(),
         background_color: None,
+        wind: None,
         vfx: None,
         has_vfx: false,
     }

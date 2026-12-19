@@ -425,6 +425,7 @@ impl Loader {
             canvas,
             fps,
             wind: d.get("_stykWind").and_then(crate::wind::Wind::parse),
+            wind_spot: d.get("_stykWind").and_then(crate::wind::Spot::parse),
             auto_easing,
             figures,
             keyframes,
@@ -1095,6 +1096,7 @@ impl Loader {
             origins: vec![None; count],
             continuations: key.continuations,
             background_color: key.background_color,
+            wind: key.wind,
             pose_vfx: key.vfx,
             vfx: None,
             export_vfx: Vec::new(),
@@ -1136,6 +1138,7 @@ impl Loader {
             frame_id: styk.and_then(|s| s.get("frameId")).and_then(Value::as_str).map(Arc::from),
             slot_of: HashMap::new(),
             background_color: num(k, "_stykBackgroundColor").map(|v| v as i64 as u32),
+            wind: k.get("_stykWind").and_then(crate::wind::Wind::key),
             continuations: styk
                 .and_then(|s| s.get("movieclipContinuations"))
                 .and_then(Value::as_arr)

@@ -106,8 +106,8 @@ impl Editor {
         self.set_fields("Resize canvas", vec![("canvas_width", Value::Num(width)), ("canvas_height", Value::Num(height))], false)
     }
 
-    /// `updateProject(patch, {label})`: the canvas size, frame rate and wind (StykNowdz `_stykWind`: `{strength (stage
-    /// pixels a tick, 0–60), angle (degrees), gust (0–100)}`, styk_eval::wind) from the project settings.
+    /// `updateProject(patch, {label})`: the canvas size, frame rate and wind (StykNowdz `_stykWind`, [`valid_wind`]) from
+    /// the project settings.
     pub(crate) fn update_project(&mut self, patch: &Value, options: &Value) -> Result<bool, EditError> {
         let patch = patch.as_obj().ok_or_else(|| EditError::Unported("project settings that are not an object".into()))?;
         if let Some(key) = patch.keys().find(|key| !["canvas_width", "canvas_height", "fps", "_stykWind"].contains(&&***key)) {
@@ -121,9 +121,7 @@ impl Editor {
             return Err(invalid("errors.editor.fpsMustBeAnIntegerBetween1And"));
         }
         if let Some(wind) = patch.get("_stykWind").filter(|w| !w.is_null()) {
-            let within = |key: &str, low: f64, high: f64| wind.get(key).map_or(true, |v| v.as_f64().is_some_and(|n| n.is_finite() && (low..=high).contains(&n)));
-            let known = wind.as_obj().is_some_and(|w| w.keys().all(|k| ["strength", "angle", "gust"].contains(&&**k)));
-            if !known || !within("strength", 0.0, styk_eval::wind::MOST) || !within("angle", -360.0, 360.0) || !within("gust", 0.0, 100.0) {
+            if !valid_wind(wind, true) {
                 return Err(invalid("errors.editor.windSettingsAreOutOfRange"));
             }
         }
@@ -136,4 +134,19 @@ impl Editor {
         let borrowed: Vec<(&str, Value)> = fields.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
         self.set_fields(&crate::history::entry_label(options, "Project settings"), borrowed, fps.is_some())
     }
+}
+
+/// A wind as stored (StykNowdz `_stykWind`, styk_eval::wind): `{strength (stage pixels a tick, 0–60), angle (degrees),
+/// gust (0–100)}`, and, for the project's (`spot`), where it blows from: `x`, `y` (stage pixels) and `reach` (stage
+/// pixels; 0 or none: everywhere). Every field may be left out.
+pub(crate) fn valid_wind(wind: &Value, spot: bool) -> bool {
+    let within = |key: &str, low: f64, high: f64| wind.get(key).map_or(true, |v| v.as_f64().is_some_and(|n| n.is_finite() && (low..=high).contains(&n)));
+    let keys: &[&str] = if spot { &["strength", "angle", "gust", "x", "y", "reach"] } else { &["strength", "angle", "gust"] };
+    wind.as_obj().is_some_and(|w| w.keys().all(|k| keys.contains(&&**k)))
+        && within("strength", 0.0, styk_eval::wind::MOST)
+        && within("angle", -360.0, 360.0)
+        && within("gust", 0.0, 100.0)
+        && within("x", -1e6, 1e6)
+        && within("y", -1e6, 1e6)
+        && within("reach", 0.0, 1e6)
 }

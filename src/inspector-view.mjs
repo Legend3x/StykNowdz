@@ -35,6 +35,7 @@ import {isStatic} from './pivot/read-view.mjs';
 import {cameraValues} from './pivot/model.mjs';
 import {cameraPush, SWING_LIMIT} from './pivot/background.mjs';
 import {builderDrawables} from './editor-builder-style.mjs';
+import {sceneWind} from './scene-wind.mjs';
 import {segmentBranchIndices} from './pivot/structure.mjs';
 import {isBuilderContext} from './builder-aids.mjs';
 import {partNameMessage, partGlyph} from './builder-outliner.mjs';
@@ -225,7 +226,7 @@ function sceneDescriptor(editor, number, propertyState) {
   const raw = colorState?.value ?? background?.color ?? 0xffffffff;
   const color = typeof raw === 'string' && /^#[0-9a-f]{6}$/i.test(raw) ? raw : `#${(raw & 0xffffff).toString(16).padStart(6, '0')}`;
   const name = background?.name || interfaceText("inspectorView.white"), figures = frame.figures, frames = editor.totalTicks ?? report.keyframes.length;
-  const scopes = editor._movieclipScopes ?? [];
+  const scopes = editor._movieclipScopes ?? [], wind = sceneWind(editor);
   return {kind: 'scene', target: {name: scopes.length ? scopes.map(scope => scope.name).join(' › ') : interfaceText("inspectorView.scene"), ...(!scopes.length?{nameKey:'inspectorView.scene'}:{}), glyph: scopes.length ? 'frame' : 'scene'}, sections: [
     {id: 'summary', rows: [{kind: 'meta', text: interfaceText("inspectorView.s", {value: plural(figures, 'figure'), value2: plural(frames, 'frame'), value3: num(frames / report.fps)}), textKey: "inspectorView.s", textParams: {value: plural(figures, 'figure'), value2: plural(frames, 'frame'), value3: num(frames / report.fps)}}]},
     {id: 'canvas', title: interfaceText("inspectorView.canvas"), titleKey: "inspectorView.canvas", rows: [{kind: 'grid', rows: [
@@ -238,11 +239,13 @@ function sceneDescriptor(editor, number, propertyState) {
       ]},
     ]},
     {id: 'playback', title: interfaceText("inspectorView.playback"), titleKey: "inspectorView.playback", rows: [{kind: 'grid', rows: [number(interfaceText("inspectorView.rate"), 'fps', report.fps, 'fps', {min: 1, max: 120, labelKey: "inspectorView.rate", labelParams: {}})]}]},
-    // Wind (styk-eval wind.rs): blows on cloth, swaying bones and puffs.
+    // Wind (styk-eval wind.rs, scene-wind.mjs): blows on cloth, swaying bones and puffs; keyed on the Scene track of a
+    // layer timeline. A reach makes it blow from a spot, moved by its fan on the stage.
     {id: 'wind', title: interfaceText("inspectorView.wind"), titleKey: "inspectorView.wind", rows: [{kind: 'grid', rows: [
-      number(interfaceText("inspectorView.windStrength"), 'wind_strength', report._stykWind?.strength ?? 0, '', {min: 0, max: 60, labelKey: "inspectorView.windStrength", labelParams: {}}),
-      number(interfaceText("inspectorView.windDirection"), 'wind_angle', report._stykWind?.angle ?? 0, '°', {min: -360, max: 360, labelKey: "inspectorView.windDirection", labelParams: {}}),
-      number(interfaceText("inspectorView.windGusts"), 'wind_gust', report._stykWind?.gust ?? 0, '%', {min: 0, max: 100, labelKey: "inspectorView.windGusts", labelParams: {}}),
+      number(interfaceText("inspectorView.windStrength"), 'wind_strength', wind.strength, '', {min: 0, max: 60, labelKey: "inspectorView.windStrength", labelParams: {}}),
+      number(interfaceText("inspectorView.windDirection"), 'wind_angle', wind.angle, '°', {min: -360, max: 360, labelKey: "inspectorView.windDirection", labelParams: {}}),
+      number(interfaceText("inspectorView.windGusts"), 'wind_gust', wind.gust, '%', {min: 0, max: 100, labelKey: "inspectorView.windGusts", labelParams: {}}),
+      number(interfaceText("inspectorView.windReach"), 'wind_reach', wind.reach, 'px', {min: 0, max: 100000, labelKey: "inspectorView.windReach", labelParams: {}, help: interfaceText("inspectorView.windReachHint"), helpKey: "inspectorView.windReachHint"}),
     ]}]},
   ]};
 }

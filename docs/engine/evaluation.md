@@ -53,6 +53,9 @@ the JavaScript keeps only what a document stores (the validation of its records,
    from its moves, but the scene's wind still blows it, from a history of the pose standing as it does now. A swayed pose keeps its angles from before the swing
    (`unswayed`); a figure whose mesh lists hair that stays out of the body (`spatialMesh.hair`, `hair.rs`) builds that
    pose too, bones only (`Measure::Bones`), and its mesh is drawn with the swaying bones turned out of the body.
+   The wind each of these feels (`wind.rs`) is that of its tick and place (`Prepared::air`): the Scene track's pose
+   `_stykWind` there on a layer sheet (sampled once a tick, `wind_ticks`), the key's on a native timeline, or the
+   document's, as much of it as reaches where the figure stood when it blows from a spot.
    Poses of figures with billowing mesh parts (`spatialMesh.billow`, `billow.rs`) are given the frame's time
    (`billow_time`, seconds), so each tick's churn is drawn fresh; the mesh moves those vertices before skinning.
    Poses of figures whose meshes shed puffs (`spatialMesh.puffs`, `puffs.rs`) are given where the figure stood on

@@ -97,6 +97,28 @@ test('Escape-like cancel drops the drag without writing', () => {
   assert.equal(edits.length, 0);
 });
 
+test('a wind from a spot has its fan there: dragging the fan moves the spot, dragging its dot aims the wind', () => {
+  const canvas = fakeCanvas(), edits = [];
+  const editor = {report: {_stykWind: {strength: 10, angle: 0, gust: 0, x: 200, y: 150, reach: 300}}, selectedUid: null,
+    updateProject(patch, options) { edits.push([patch, options]); this.report._stykWind = patch._stykWind; }};
+  // An editor view at twice the size, moved 10 px right: a stage point is drawn at (2x + 10, 2y).
+  const view = {x: 10, y: 0, scale: 2}, gizmo = new WindGizmo({canvas, editor, getOptions: () => ({report: {canvas_width: 640, canvas_height: 480}, frame: {}, view, cameraEnabled: false}), onChange() {}, onError(error) { throw error; }});
+  const centre = gizmo.centre();
+  assert.deepEqual([Math.round(centre.x), Math.round(centre.y)], [410, 300], 'at its spot, where the view draws it');
+  // Grab the fan a little off its middle and move it 40 screen pixels right: the spot goes 20 stage pixels.
+  canvas.fire('pointerdown', {clientX: centre.x + 3, clientY: centre.y});
+  canvas.fire('pointermove', {clientX: centre.x + 43, clientY: centre.y});
+  canvas.fire('pointerup', {clientX: centre.x + 43, clientY: centre.y});
+  assert.deepEqual(edits.at(-1)[0]._stykWind, {strength: 10, angle: 0, gust: 0, x: 220, y: 150, reach: 300});
+  // Its dot aims it from where the fan now is.
+  const moved = gizmo.centre(), tip = windTip(moved, editor.report._stykWind), to = windTip(moved, {strength: 30, angle: 90});
+  canvas.fire('pointerdown', {clientX: tip.x, clientY: tip.y});
+  canvas.fire('pointermove', {clientX: to.x, clientY: to.y});
+  canvas.fire('pointerup', {clientX: to.x, clientY: to.y});
+  assert.deepEqual(edits.at(-1)[0]._stykWind, {strength: 30, angle: 90, gust: 0, x: 220, y: 150, reach: 300});
+  assert.equal(edits.length, 2, 'one undo step each');
+});
+
 test('the fan draws while editing, stays hidden while playing, and only shows faintly over a selection when there is wind', () => {
   const count = ({canvas, gizmo}) => { canvas.context.calls.length = 0; gizmo.draw(canvas.context); return canvas.context.calls.length; };
   assert.ok(count(setup()) > 0, 'nothing selected: the fan is there to drag');

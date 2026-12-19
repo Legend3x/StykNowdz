@@ -1858,10 +1858,10 @@ mod tests {
         let points = |p: &[f32]| (3..9).map(|v| [p[v * 2], p[v * 2 + 1]]).collect::<Vec<_>>();
         let folded = points(&place(None));
         assert!(folded.iter().all(|p| *p == [10.0, 10.0]), "no puff: folded to the part's middle, {folded:?}");
-        let standing = crate::puffs::Puffs { tick: 20.0, roots: vec![[0.0, 0.0]; 21].into(), wind: None };
+        let standing = crate::puffs::Puffs { tick: 20.0, roots: vec![[0.0, 0.0]; 21].into(), air: Arc::from([]) };
         assert_eq!(points(&place(Some(&standing))), folded, "standing still sheds nothing");
         // Running: the blob's latest beat let a puff go, and it is drawn round, behind the runner.
-        let running = (40..80).map(|now| crate::puffs::Puffs { tick: now as f64, roots: (0..=now).map(|t| [12.0 * t as f64, 0.0]).collect::<Vec<_>>().into(), wind: None }).find(|p| crate::puffs::blob(&plan.puffs[0], 0, p, 1.0).is_some_and(|(_, size)| size > 0.3)).expect("a puff while running");
+        let running = (40..80).map(|now| crate::puffs::Puffs { tick: now as f64, roots: (0..=now).map(|t| [12.0 * t as f64, 0.0]).collect::<Vec<_>>().into(), air: Arc::from([]) }).find(|p| crate::puffs::blob(&plan.puffs[0], 0, p, 1.0).is_some_and(|(_, size)| size > 0.3)).expect("a puff while running");
         let shown = points(&place(Some(&running)));
         let middle = [shown.iter().map(|p| p[0]).sum::<f32>() / 6.0, shown.iter().map(|p| p[1]).sum::<f32>() / 6.0];
         let radii: Vec<f32> = shown.iter().map(|p| (p[0] - middle[0]).hypot(p[1] - middle[1])).collect();

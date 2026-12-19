@@ -92,6 +92,7 @@ fn blank(base: &Frame) -> Frame {
         background_mix: 0.0,
         continuations: base.continuations.clone(),
         background_color: None,
+        wind: None,
         pose_vfx: None,
         vfx: None,
         export_vfx: Vec::new(),
@@ -190,6 +191,7 @@ pub(crate) fn compose(doc: &Document, compiled: &Compiled, base: Frame, tick: f6
         origins: Vec::new(),
         continuations: base.continuations.clone(),
         background_color: base.background_color,
+        wind: base.wind,
         pose_vfx: base.pose_vfx.clone(),
         vfx: base.vfx.clone(),
         export_vfx: Vec::new(),
@@ -229,6 +231,7 @@ pub(crate) fn compose(doc: &Document, compiled: &Compiled, base: Frame, tick: f6
                 result.background_b = frame.background_b;
                 result.background_mix = frame.background_mix;
                 result.background_color = frame.background_color;
+                result.wind = frame.wind;
                 result.pose_vfx = frame.pose_vfx.clone();
             }
             _ => {}

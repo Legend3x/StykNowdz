@@ -691,7 +691,7 @@ impl Editor {
         if json(before.get("camera")) != json(after.get("camera")) {
             ids.push("camera".into());
         }
-        if ["background_id", "background_id_b", "background_mix", "background_color", "_stykBackgroundColor", "_stykVfx"].iter().any(|key| json(before.get(key)) != json(after.get(key))) {
+        if styk_eval::records::SCENE_FIELDS.iter().any(|key| json(before.get(key)) != json(after.get(key))) {
             ids.push("scene".into());
         }
         if ids.is_empty() {

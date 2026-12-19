@@ -27,6 +27,11 @@ use crate::eval::{Prepared, Row, Seq, evaluate_native_exact_only, timeline_rows}
 
 pub use channels::{Bound, RecordChannels, resolved_stack};
 
+/// What a frame's Scene pose sets (`SCENE_FIELDS`): its backgrounds, colour key, effects and (StykNowdz) wind.
+pub const SCENE_FIELDS: [&str; 7] = ["background_id", "background_id_b", "background_mix", "background_color", "_stykBackgroundColor", "_stykVfx", "_stykWind"];
+/// Those of [`SCENE_FIELDS`] a pose without a Scene pose has none of (it sets the backgrounds to 0 instead).
+pub const SCENE_EXTRAS: [&str; 4] = ["background_color", "_stykBackgroundColor", "_stykVfx", "_stykWind"];
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// A document the engine cannot read as records: only a hand-built one reaches it, since opening validates the
@@ -609,7 +614,7 @@ impl<'a> Records<'a> {
             None => {
                 // `blankPoseFrame(report.keyframes[0])`.
                 let mut blank = self.tree.get("keyframes").and_then(|k| k.item(0)).and_then(|f| f.as_obj().cloned()).unwrap_or_default();
-                for key in ["background_color", "_stykBackgroundColor", "_stykVfx"] {
+                for key in SCENE_EXTRAS {
                     self.check()?;
                     blank.remove(key);
                 }
@@ -1189,7 +1194,7 @@ impl<'a> Records<'a> {
             styk.set("movieclipContinuations", Value::array(steps));
         }
         result.set("_styk", Value::object(styk));
-        for field in ["background_id", "background_id_b", "background_mix", "background_color", "_stykBackgroundColor", "_stykVfx"] {
+        for field in SCENE_FIELDS {
             match scene.as_ref().map(|s| s.frame.get(field)) {
                 Some(Some(value)) => result.set(field, value.clone()),
                 Some(None) => {

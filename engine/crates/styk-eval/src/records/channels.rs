@@ -17,7 +17,7 @@ use std::collections::{HashMap, HashSet};
 
 use styk_doc::{Obj, Value};
 
-use super::{Error, Records, default_camera, items, num, numbers, paint, paint_record, uid};
+use super::{Error, Records, SCENE_EXTRAS, SCENE_FIELDS, default_camera, items, num, numbers, paint, paint_record, uid};
 use crate::channels::{Channel, KeyValue, Property, Sampled, Target};
 use crate::eval::{Prepared, Seq};
 use crate::vfx::registry::{ParamKind, ParamValue};
@@ -45,8 +45,6 @@ impl RecordChannels<'_, '_> {
     }
 }
 
-/// `SCENE_FIELDS`: what a scene pose track sets.
-const SCENE_FIELDS: [&str; 6] = ["background_id", "background_id_b", "background_mix", "background_color", "_stykBackgroundColor", "_stykVfx"];
 /// `NATIVE_PROPERTY_FIELDS` and `NATIVE_OUTLINE_FIELDS`: what `nativeAppearance` keeps.
 const NATIVE_FIELDS: [&str; 6] = ["scale", "field28", "color_override_raw", "color_override_rgb", "color_override_mix", "_stykZIndex"];
 const OUTLINE_FIELDS: [&str; 3] = ["outlineColor", "outlineWidth", "outlineOpacity"];
@@ -157,7 +155,7 @@ fn ordered_slots(frame: &Value) -> Vec<usize> {
 /// `blankPoseFrame(template)`: nothing posed, the first background, the default camera.
 fn blank_pose_frame(template: &Value) -> Value {
     let mut frame = template.as_obj().cloned().unwrap_or_default();
-    for key in ["background_color", "_stykBackgroundColor", "_stykVfx"] {
+    for key in SCENE_EXTRAS {
         frame.remove(key);
     }
     frame.set("objects", Value::array(Vec::new()));

@@ -35,6 +35,8 @@ export default Object.freeze({
   "inspectorView.windStrength": "Strength",
   "inspectorView.windDirection": "Direction",
   "inspectorView.windGusts": "Gusts",
+  "inspectorView.windReach": "Reach",
+  "inspectorView.windReachHint": "0 blows everywhere. Above 0, the wind blows from its fan on the stage, as far as this, fading out.",
   "inspectorView.rate": "Rate",
   "inspectorView.preview": "Preview",
   "inspectorView.guides": "Guides",

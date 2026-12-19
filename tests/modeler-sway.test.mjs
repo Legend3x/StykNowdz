@@ -159,4 +159,37 @@ test('the scene’s wind is a project setting with undo, kept within range', {sk
   assert.equal(editor.report._stykWind.gust, 0);
   editor.undo(); editor.undo();
   assert.equal(editor.report._stykWind, undefined, 'undo: no wind');
+  // Where it blows from: a spot and its reach.
+  editor.updateProject({_stykWind: {strength: 10, x: 120, y: 80, reach: 300}}, {label: 'Wind'});
+  assert.deepEqual(editor.report._stykWind, {strength: 10, x: 120, y: 80, reach: 300});
+  assert.throws(() => editor.updateProject({_stykWind: {reach: -5}}));
+});
+
+test('on a layer timeline the wind is keyed on the Scene track and holds until the next key', {skip: !engineBuilt}, async () => {
+  const {ownedEditorFor} = await import('./support/owned-editor.mjs');
+  const {sceneWind, setWind} = await import('../src/scene-wind.mjs');
+  const editor = ownedEditorFor({layerTimeline: true});
+  const keysOf = () => (editor.report._styk.layerSheet.tracks.scene?.keys ?? []).map(key => key.tick);
+  editor.seek(0);
+  setWind(editor, {strength: 12, angle: 90});
+  assert.deepEqual(sceneWind(editor), {strength: 12, angle: 90, gust: 0, x: 0, y: 0, reach: 0}, 'the wind on show is the key’s');
+  assert.equal(editor.report._stykWind, undefined, 'not the project’s');
+  const last = Math.max(0, (editor.totalTicks ?? 1) - 1);
+  editor.seek(last);
+  assert.equal(sceneWind(editor).strength, 12, 'held until the next key');
+  assert.equal(editor.setSceneWind({strength: 3, angle: 0, gust: 50}), true);
+  assert.equal(sceneWind(editor).strength, 3);
+  editor.seek(0);
+  assert.equal(sceneWind(editor).strength, last > 0 ? 12 : 3, 'the first key keeps its own');
+  assert.throws(() => editor.setSceneWind({strength: 500}), 'kept within range');
+  assert.throws(() => editor.setSceneWind({reach: 10}), 'a spot is the project’s');
+  const keys = keysOf();
+  editor.undo();
+  editor.seek(last);
+  assert.equal(sceneWind(editor).strength, 12, 'undo takes the later key out');
+  assert.ok(keysOf().length <= keys.length);
+  // The spot is the project's, and starts at the middle of the stage.
+  setWind(editor, {reach: 200});
+  assert.deepEqual([editor.report._stykWind.x, editor.report._stykWind.y, editor.report._stykWind.reach], [Math.round(editor.report.canvas_width / 2), Math.round(editor.report.canvas_height / 2), 200]);
+  assert.equal(sceneWind(editor).reach, 200);
 });

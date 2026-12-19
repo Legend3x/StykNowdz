@@ -218,7 +218,7 @@ pub(crate) fn filtered_frame(frame: &Value, selected: &HashSet<u32>) -> Value {
     for k in ["background_id", "background_id_b", "background_mix"] {
         result.set(k, Value::Num(0.0));
     }
-    for k in ["_stykBackgroundColor", "background_color", "_stykVfx"] {
+    for k in styk_eval::records::SCENE_EXTRAS {
         result.remove(k);
     }
     let steps = crate::sheet::continuations(frame).into_iter().filter(|s| num(s, "uid").is_some_and(|u| selected.contains(&(u as u32)))).collect();

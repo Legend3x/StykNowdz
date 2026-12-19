@@ -13,10 +13,15 @@ const SWING: &[(f64, u32)] = &[(0.0, 6), (0.0, 6), (1.0, 90)];
 /// The arm of [`document`] keyed at `keys` (angle, duration), its keys marked baked when `baked`, with `extra` added to
 /// the document (its wind).
 fn arm(sway: Option<&str>, keys: &[(f64, u32)], baked: bool, extra: &str) -> styk_eval::eval::Prepared {
+    arm_keyed(sway, &keys.iter().map(|&(a, d)| (a, d, "")).collect::<Vec<_>>(), baked, extra)
+}
+
+/// [`arm`] with more fields on each key (a Scene key's wind).
+fn arm_keyed(sway: Option<&str>, keys: &[(f64, u32, &str)], baked: bool, extra: &str) -> styk_eval::eval::Prepared {
     let marked = sway.map_or(String::new(), |s| format!(r#","_stykSway":"{s}""#));
     let figure = format!(r#"{{"figure_type_id":1,"name":"arm","segments":[{{"segment_id":1,"parent_id":0,"length":40,"angle_rad":0,"thickness":8,"primitive_code":0,"color_rgb":[0,0,0]}},{{"segment_id":2,"parent_id":1,"length":30,"angle_rad":0,"thickness":6,"primitive_code":0,"color_rgb":[0,0,0]{marked}}}]}}"#);
-    let key = |angle: f64, duration: u32| format!(r#"{{"duration_raw":{duration},"objects":[{{"unique_id":7,"figure_type_id":1,"root_x":100,"root_y":100,"scale":1,"angles":[{angle},{angle}]{}}}]}}"#, if baked { r#","_stykSwayBaked":true"# } else { "" });
-    let text = format!(r#"{{"version":5,"canvas_width":320,"canvas_height":200,"fps":24,"figure_types":[{figure}],"keyframes":[{}],"backgrounds":[]{extra}}}"#, keys.iter().map(|&(a, d)| key(a, d)).collect::<Vec<_>>().join(","));
+    let key = |angle: f64, duration: u32, more: &str| format!(r#"{{"duration_raw":{duration},"objects":[{{"unique_id":7,"figure_type_id":1,"root_x":100,"root_y":100,"scale":1,"angles":[{angle},{angle}]{}}}]{more}}}"#, if baked { r#","_stykSwayBaked":true"# } else { "" });
+    let text = format!(r#"{{"version":5,"canvas_width":320,"canvas_height":200,"fps":24,"figure_types":[{figure}],"keyframes":[{}],"backgrounds":[]{extra}}}"#, keys.iter().map(|&(a, d, more)| key(a, d, more)).collect::<Vec<_>>().join(","));
     let doc = styk_eval::from_value(&json::parse(text.as_bytes()).unwrap(), "sway").unwrap();
     styk_eval::prepare(doc)
 }
@@ -90,4 +95,37 @@ fn the_wind_still_blows_a_baked_pose() {
     for tick in 12..40 {
         assert_eq!(angles(&blown, tick), angles(&stood, tick), "the move is not swung twice on tick {tick}");
     }
+}
+
+/// A key's wind (StykNowdz `_stykWind` on a pose, keyed on the Scene track) blows from that key until the next; a still
+/// key stills it, and a key that sets none leaves the document's.
+#[test]
+fn a_key_sets_the_wind_until_the_next() {
+    let keys: &[(f64, u32, &str)] = &[(0.0, 10, ""), (0.0, 10, r#","_stykWind":{"strength":20,"angle":90}"#), (0.0, 10, r#","_stykWind":{"strength":0}"#), (0.0, 40, "")];
+    let strength = |prepared: &styk_eval::eval::Prepared, tick: f64| prepared.wind_on(tick).map(|w| w.strength);
+    let keyed = arm_keyed(Some("soft"), keys, false, "");
+    assert_eq!([5.0, 15.0, 25.0, 35.0].map(|t| strength(&keyed, t)), [None, Some(20.0), None, None]);
+    let breezy = arm_keyed(Some("soft"), keys, false, r#","_stykWind":{"strength":5,"angle":0}"#);
+    assert_eq!([5.0, 15.0, 25.0, 35.0].map(|t| strength(&breezy, t)), [Some(5.0), Some(20.0), None, Some(5.0)]);
+    // The arm stands still: only the wind bends its lower joint, while its key blows.
+    let still = arm_keyed(None, keys, false, "");
+    let bend = |tick: u32| angles(&keyed, tick).1 - angles(&still, tick).1;
+    assert_eq!(bend(9), 0.0, "no wind before its key");
+    assert!(bend(19) > 0.01, "blown down the stage on its key: {}", bend(19));
+}
+
+/// A wind from a spot (`_stykWind` `x`, `y`, `reach`) blows the arm only when it stands ahead of it and within reach.
+#[test]
+fn a_wind_from_a_spot_reaches_only_so_far() {
+    let blowing = |spot: &str| arm(Some("soft"), SWING, false, &format!(r#","_stykWind":{{"strength":20,"angle":90{spot}}}"#));
+    let still = document(Some("soft"), 6);
+    let bend = |prepared: &styk_eval::eval::Prepared| angles(prepared, 4).1 - angles(&still, 4).1;
+    // The arm's root is at (100, 100); the wind blows down the stage.
+    let (everywhere, near, far, behind) = (blowing(""), blowing(r#","x":100,"y":60,"reach":200"#), blowing(r#","x":100,"y":60,"reach":30"#), blowing(r#","x":100,"y":200,"reach":200"#));
+    assert!(bend(&everywhere) > 0.01);
+    assert!(bend(&near) > 0.01 && bend(&near) < bend(&everywhere), "near the fan, a little less: {} {}", bend(&near), bend(&everywhere));
+    assert_eq!(bend(&far), 0.0, "out of its reach");
+    assert_eq!(bend(&behind), 0.0, "behind it");
+    assert_eq!(near.air(4.0, [100.0, 100.0]), near.air(4.0, [100.0, 100.0]));
+    assert_eq!(far.air(4.0, [100.0, 100.0]), [0.0, 0.0]);
 }

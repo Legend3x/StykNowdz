@@ -552,6 +552,7 @@ src/rig-test-ui.mjs	ui	-	stays
 src/rig-weighted.mjs	engine	styk-eval::rig	partial	Rust: weighted joints and bindings (styk_eval::rig); validateWeightedJoint (styk-edit/src/rig_behavior.rs); authoring still JS
 src/scene-order.mjs	engine	styk-render	removed	deleted: nothing imported it; the engine orders onion skins (styk_eval::onion) (3105 bytes)
 src/scene-preparation.mjs	engine	styk-render	removed	deleted: only the removed camera effects executor used it (1150 bytes)
+src/scene-wind.mjs	ui	-	stays	the scene's wind as the interface reads and keys it
 src/segment-values-dialog.mjs	ui	-	stays	
 src/settings.mjs	ui	-	stays	
 src/shared-clipboard.mjs	engine	styk-edit	js	
@@ -734,6 +735,6 @@ src/video-export.mjs	platform	styk-export	js	encoders and sinks (WebCodecs, FFmp
 src/web-library.mjs	platform	-	stays	file, storage and network services
 src/web-offline.mjs	platform	-	stays	file, storage and network services
 src/web-support.js	ui	-	stays	
-src/wind-gizmo.mjs	ui	-	stays	the scene wind's fan on the stage, dragged to aim it
+src/wind-gizmo.mjs	ui	-	stays	the scene wind's fan on the stage, dragged to aim it or move its spot
 src/yield-task.mjs	platform	-	stays	gives the browser its turn between slices of work (scheduler.yield, else a message)
 src/zlib-sync.mjs	engine	styk-formats::container	partial	Rust: inflate of drawing tiles (PNG decoder); deflate still JS

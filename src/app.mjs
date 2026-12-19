@@ -6087,7 +6087,7 @@ async function init() {
   shell.define({id:'vfx',root:()=>$('vfx-panel'),onVisibility:visible=>{editor._vfxTimelineVisible=visible;editor._emit('vfx-selection');vfxInspector.panelVisible(visible);}});
   vfxGizmos=new VfxGizmos({canvas:overlay,inspector:vfxInspector,editor,pickNativeHandle:event=>pick(worldPoint(event)),getOptions:()=>({report:editor.report,frame:currentFrame({shot:true}),geometry:state.playing?null:editor.geometry,view:state.view,cameraEnabled:state.playing||state.previewing,playing:state.playing,vfxEnabled:state.vfxEnabled,resources}),onChange:()=>{queueUI();requestRender();},onError:fail});
   window.styk.vfxGizmos=vfxGizmos;
-  windGizmo=new WindGizmo({canvas:overlay,editor,getOptions:()=>({playing:state.playing||state.previewing}),onChange:requestOverlayRender,onError:fail});
+  windGizmo=new WindGizmo({canvas:overlay,editor,getOptions:()=>({playing:state.playing||state.previewing,report:editor.report,frame:currentFrame({shot:true}),view:state.view,cameraEnabled:state.playing||state.previewing}),onChange:requestOverlayRender,onError:fail});
   $('vfx-preview').addEventListener('click',()=>{finishCurrentEdit();pause();state.vfxEnabled=!state.vfxEnabled;playback.setVfxEnabled(state.vfxEnabled);state.playbackPacket=null;syncStageHead();requestRender();queueUI();});
   assetLibrary = new AssetLibrary($("asset-list"), {
     onAdd: (id) => {

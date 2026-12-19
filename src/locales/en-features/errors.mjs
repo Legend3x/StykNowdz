@@ -679,6 +679,7 @@ export default Object.freeze({
   "errors.editorVfx.unlockThisLayerBeforeEditingEffects": "Unlock this layer before editing effects.",
   "errors.editor.windSettingsAreOutOfRange": "Wind strength must be 0 to 60, its direction -360 to 360 degrees and its gusts 0 to 100%.",
   "errors.editorSway.unlockTheLayerBeforeBakingSway": "Unlock this layer before baking sway.",
+  "errors.editorScene.unlockTheSceneToKeyTheWind": "Unlock the Scene track to key the wind.",
   "errors.editorProps.unlockTheLayerToMoveAProp": "Unlock this layer to move a prop.",
   "errors.editorProps.letGoLeavesThePropOutOfTheHands": "Letting go needs the prop shown in a place first.",
   "errors.editorSway.chooseHowOftenToKey": "Choose how often to key the sway: on your keys, or every 1, 2 or 3 frames.",

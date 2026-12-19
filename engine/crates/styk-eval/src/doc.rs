@@ -567,6 +567,8 @@ pub struct Keyframe {
     pub continuations: Vec<(u32, Arc<MovieclipPlayback>)>,
     /// Scene colour key (`_stykBackgroundColor`, ARGB) replacing the native fill.
     pub background_color: Option<u32>,
+    /// StykNowdz: the wind this pose sets (`_stykWind`; `Some(None)`: still), or `None` for the document's ([`crate::wind`]).
+    pub wind: Option<Option<crate::wind::Wind>>,
     /// The scene's per-pose effect stack (`_stykVfx` of the frame), see [`crate::vfx`].
     pub vfx: Option<Arc<crate::vfx::Stacks>>,
     /// This pose or one of its objects has an effect stack: what [`Keyframe::reindex`] last found. A document of many poses is asked this of
@@ -705,8 +707,10 @@ pub struct Document {
     pub version: u32,
     pub canvas: [u32; 2],
     pub fps: f64,
-    /// The scene's wind (StykNowdz `_stykWind`; [`crate::wind`]).
+    /// The scene's wind (StykNowdz `_stykWind`; [`crate::wind`]), where no Scene key sets one.
     pub wind: Option<crate::wind::Wind>,
+    /// Where it blows from, when it blows from a spot (`_stykWind` `x`, `y`, `reach`).
+    pub wind_spot: Option<crate::wind::Spot>,
     pub auto_easing: bool,
     pub figures: Vec<Arc<Figure>>,
     pub figure_index: HashMap<u32, u32>,
