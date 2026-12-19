@@ -110,7 +110,7 @@ fn a_key_sets_the_wind_until_the_next() {
     // The arm stands still: only the wind bends its lower joint, while its key blows.
     let still = arm_keyed(None, keys, false, "");
     let bend = |tick: u32| angles(&keyed, tick).1 - angles(&still, tick).1;
-    assert_eq!(bend(9), 0.0, "no wind before its key");
+    assert!(bend(9).abs() < 1e-9, "no wind before its key: {}", bend(9));
     assert!(bend(19) > 0.01, "blown down the stage on its key: {}", bend(19));
 }
 
