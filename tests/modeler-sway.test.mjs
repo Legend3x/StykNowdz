@@ -95,7 +95,9 @@ test('Bake into keys writes the cape’s swing into its keys, which the pose the
   const swung = [8, 10, 14, 20].map(t => Math.abs(angleOf(editor, t, cape) - keyed(t)));
   assert.ok(Math.max(...swung) > .02, `the pose now holds the swing: ${swung}`);
   angleOf(editor, 14, cape);
-  assert.equal(editor.evaluatedFrame.objects.find(o => o.angles)._stykSwayBaked, true, 'and is marked so the swing is not added again');
+  const baked = editor.evaluatedFrame.objects.find(o => o.angles)._stykSwayBaked;
+  assert.ok(baked, 'and is marked so the swing is not added again');
+  assert.ok(baked.before.length >= 2 && baked.before.every((v, i) => i % 2 || v === cape || Number.isInteger(v)), 'remembering the angles the swing changed');
   assert.equal(editor.bakeSway({every: 2}), false, 'a baked character is not baked twice');
   // Back to live sway takes the bake out without undoing what came after it: here, a later move of the whole figure.
   editor.seek(20);
