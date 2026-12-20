@@ -34,7 +34,7 @@ await mkdir(profile);
 // it, its first-run window covers the update notice), and the candidate must carry that answer over as statistics
 // off (docs/STATISTICS.md), so a script's runs are not counted and nothing waits to be sent.
 await writeFile(path.join(profile, 'telemetry-state.json'), JSON.stringify({decided: true, consent: {analytics: false, diagnostics: false, policyVersion: '2026-09-10', updatedAt: Date.now()}}));
-const env = {...electronEnvironment(), STYK_USER_DATA_DIR: profile, STYK_LIBRARY_DIR: path.join(work, 'library'), STYK_INSTALL_TEST_EXE: executable};
+const env = {...electronEnvironment(), STYK_USER_DATA_DIR: profile, STYK_LIBRARY_DIR: path.join(work, 'library'), STYK_INSTALL_TEST_EXE: executable, STYK_INSTALL_TEST_DIR: install};
 const exec = promisify(execFile);
 // Setup carries Blender's engine: give a silent install time to copy it.
 const run = (file, args) => exec(file, args, {env, windowsHide: true, timeout: 600000, maxBuffer: 5 * 1024 * 1024});
@@ -64,6 +64,21 @@ const until = async (name, condition) => {
     await new Promise(resolve => setTimeout(resolve, 500));
   }
   throw new Error(`Timed out waiting for ${name}.`);
+};
+// What the installation is doing, printed while it is awaited so a stuck one can be read in the log: the processes
+// running from the install folder or named like the installer and its uninstaller (Un_A, Au_), and the text of their
+// windows, such as a message box the silent installer waits on.
+const observeInstall = async () => {
+  const script = [
+    "$dir = $env:STYK_INSTALL_TEST_DIR",
+    "$procs = @(Get-CimInstance Win32_Process | Where-Object { ($_.ExecutablePath -and $_.ExecutablePath.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase)) -or $_.Name -match '^(Un_|Au_|StykNowdz|StykAnimate)' } | Select-Object ProcessId, ParentProcessId, Name, ExecutablePath, CommandLine)",
+    "Add-Type -AssemblyName UIAutomationClient",
+    "$ids = $procs | ForEach-Object { $_.ProcessId }",
+    "$all = [System.Windows.Automation.Condition]::TrueCondition",
+    "$windows = @([System.Windows.Automation.AutomationElement]::RootElement.FindAll('Children', $all) | Where-Object { $ids -contains $_.Current.ProcessId } | ForEach-Object { @{pid = $_.Current.ProcessId; title = $_.Current.Name; text = (@($_.FindAll('Descendants', $all) | ForEach-Object { $_.Current.Name } | Where-Object { $_ }) -join ' / ')} })",
+    "ConvertTo-Json -Compress -Depth 4 -InputObject @{processes = $procs; windows = $windows}",
+  ].join('; ');
+  try { return JSON.parse((await powershell(script)).stdout); } catch (error) { return {error: error.message}; }
 };
 const processIds = async () => {
   const {stdout} = await powershell("ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process -Filter \"Name = '${product}.exe'\" | Select-Object ProcessId, ExecutablePath)");
@@ -154,7 +169,9 @@ try {
   app = null;
   assert.equal((await readNativeDocument(project)).canvas_width, 961);
   check('The edited project is saved before the old app closes for installation');
+  let observed = 0;
   await until('the installed candidate and its automatic relaunch', async () => {
+    if (Date.now() - observed > 30000) { observed = Date.now(); evidence.installObservation = await observeInstall(); console.log(`Installing: ${JSON.stringify(evidence.installObservation)}`); }
     try {
       // ASAR readers cache file offsets by path. The installer replaces that
       // archive in place, so compare fresh bytes to the exact packaged payload.
@@ -185,6 +202,7 @@ try {
   evidence.passed = true;
 } catch (error) {
   evidence.error = error.stack;
+  console.error(JSON.stringify({...evidence, requests}, null, 2));
   throw error;
 } finally {
   await writeFile(path.join(evidenceDirectory, 'evidence.json'), JSON.stringify({...evidence, requests}, null, 2) + '\n');
