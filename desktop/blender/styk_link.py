@@ -293,6 +293,20 @@ def build(doc, folder):
             layer = mesh.attributes.new("styk_normal", "FLOAT_VECTOR", "POINT")
             for i, n in p["normal"].items():
                 layer.data[int(i)].vector = to_b(n)
+        if p.get("shade"):
+            # Painted toon shadow (-1 always in shadow .. 1 always lit), kept for the way back.
+            layer = mesh.attributes.new("styk_shade", "FLOAT", "POINT")
+            for i, v in p["shade"].items():
+                layer.data[int(i)].value = v
+        if p.get("ink"):
+            # Ink line edges (3D Nowdz Mark Ink Line), kept for the way back.
+            index = {tuple(sorted(e.vertices)): e.index for e in mesh.edges}
+            layer = mesh.attributes.new("styk_ink", "FLOAT", "EDGE")
+            for key in p["ink"]:
+                a, b = (int(x) for x in key.split(","))
+                i = index.get((min(a, b), max(a, b)))
+                if i is not None:
+                    layer.data[i].value = 1.0
         mesh.update()
         obj = bpy.data.objects.new(p["name"], mesh)
         scene.collection.objects.link(obj)
@@ -458,6 +472,17 @@ def mesh_data(mesh, obj, bone_names):
         for i, d in enumerate(lw.data):
             if d.value != 0:
                 line[i] = round(d.value, 4)
+    shade, ink = {}, []
+    sv = mesh.attributes.get("styk_shade")
+    if sv is not None and sv.domain == "POINT":
+        for i, d in enumerate(sv.data):
+            if d.value != 0:
+                shade[i] = round(max(-1.0, min(1.0, d.value)), 4)
+    iv = mesh.attributes.get("styk_ink")
+    if iv is not None and iv.domain == "EDGE":
+        for e in mesh.edges:
+            if iv.data[e.index].value > 0.5:
+                ink.append("%d,%d" % tuple(sorted(e.vertices)))
     nv = mesh.attributes.get("styk_normal")
     if nv is not None and nv.domain == "POINT":
         for i, d in enumerate(nv.data):
@@ -480,7 +505,7 @@ def mesh_data(mesh, obj, bone_names):
         flat = np.round(flat, 6).tolist()
         uvs = [[[flat[2 * l], flat[2 * l + 1]] for l in range(s, s + t)] for s, t in zip(starts.tolist(), totals.tolist())]
     return {"verts": verts, "faces": faces, "mats": mats.tolist(), "edges": edges, "loose": loose,
-            "crease": crease, "seam": seam, "line": line, "normal": normal, "weights": weights, "uvs": uvs}
+            "crease": crease, "seam": seam, "line": line, "normal": normal, "weights": weights, "uvs": uvs, "shade": shade, "ink": ink}
 
 
 def material_image(mat):

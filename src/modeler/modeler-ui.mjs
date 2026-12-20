@@ -39,7 +39,7 @@ import {defaultCamera, cameraFrame, VIEWS, paint, pickPolygon, insidePolygon, se
 import {createDepthPass} from './depth-pass.mjs';
 import * as X from './matrix.mjs';
 import {TopologyError, assertValidMesh} from './topology.mjs';
-import {outlineHull, partOutline, toonSettings, storedToon, OUTLINE_DEFAULTS, OUTLINE_MAX, LINE_WEIGHT_MAX} from './toon.mjs';
+import {outlineHull, partOutline, partInk, toonSettings, storedToon, OUTLINE_DEFAULTS, OUTLINE_MAX, LINE_WEIGHT_MAX} from './toon.mjs';
 import {TOON_DEFAULTS, shadowColor} from '../toon-shading.mjs';
 import {MESH_LIMITS} from '../spatial-mesh.mjs';
 import {icon as iconMarkup} from '../icons.mjs';
@@ -756,7 +756,22 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
         [t("modeler.normalsSphere"), () => setNormals('sphere', {center: centre}), t("modeler.normalsSphereHint")],
         [t("modeler.normalsFlatten"), () => setNormals('flatten'), t("modeler.normalsFlattenHint")],
         [t("modeler.normalsReset"), () => commit(() => { M.setVData(mesh, 'normal', sel, null); S.cache.delete(p.id); })]]),
+      // Painted shadow (toon.rs `paint`): the selection kept lit, or in shadow, whichever way the light falls.
+      el('span', {class: 'modeler-label', text: t("modeler.paintedShadow", {count: sel.filter(v => M.shadeOf(mesh, v) !== 0).length, total: sel.length})}),
+      actions([[t("modeler.keepLit"), () => setShade(1), t("modeler.keepLitHint")],
+        [t("modeler.keepShadow"), () => setShade(-1), t("modeler.keepShadowHint")],
+        [t("modeler.shadeClear"), () => setShade(null), t("modeler.shadeClearHint")]]),
+      // Ink lines (export-figure.mjs `ink`): the stage draws a line along the selected edges, as Blender's Line Art
+      // draws marked edges.
+      actions([[t("modeler.markInk"), () => setInk(true), t("modeler.markInkHint")], [t("modeler.clearInk"), () => setInk(false), t("modeler.clearInkHint")]]),
     ];
+    function setShade(value) { commit(() => { M.setVData(mesh, 'shade', sel, value); S.cache.delete(p.id); S.toonPreview = true; }); }
+    function setInk(on) {
+      const edges = M.edgesFromVerts(mesh, S.verts).filter(([a, b]) => mesh.faces.some(f => f.v.includes(a) && f.v.includes(b)));
+      if (!edges.length) { toast(t("modeler.selectEdgesForInk")); return; }
+      commit(() => { M.setVData(mesh, 'ink', edges.map(([a, b]) => M.edgeKey(a, b)), on ? 1 : null); S.cache.delete(p.id); });
+      toast(t(on ? "modeler.inkMarked" : "modeler.inkCleared", {count: edges.length}));
+    }
   }
   function partLook(p) {
     const outline = p.outline ?? {on: false, thickness: OUTLINE_DEFAULTS.thickness, color: inkColor()}, toon = toonSettings(model);
@@ -771,6 +786,10 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       outline.on && !outline.fromPart ? colorRow(outline.color, i => commit(() => { p.outline = {...outline, color: i}; })) : null,
       toon.shadows ? el('label', {class: 'modeler-check', title: t("modeler.partShadowsHint")}, [el('input', {type: 'checkbox', checked: p.shadows !== false,
         onchange: e => commit(() => { if (e.target.checked) delete p.shadows; else p.shadows = false; })}), t("modeler.partShadows")]) : null,
+      // Shine and cast shadows (toon.rs): the light glints on the part; the part throws its shadow onto the rest.
+      ...(toon.shadows ? [['shine', "modeler.partShine", "modeler.partShineHint"], ['castShadows', "modeler.partCasts", "modeler.partCastsHint"]].map(([key, label, hint]) =>
+        el('label', {class: 'modeler-check', title: t(hint)}, [el('input', {type: 'checkbox', [`data-part-${key === 'shine' ? 'shine' : 'casts'}`]: '', checked: p[key] === true,
+          onchange: e => commit(() => { if (e.target.checked) p[key] = true; else delete p[key]; S.toonPreview = true; })}), t(label)])) : []),
       // Billow (export-figure.mjs, styk-eval billow.rs): on the stage the part's surface churns slowly, like a cloud.
       el('label', {class: 'modeler-field modeler-wide', title: t("modeler.billowHint")}, [el('span', {text: t("modeler.billow")}), el('select', {'data-part-billow': '', onchange: e => commit(() => { if (BILLOWS.includes(e.target.value)) p.billow = e.target.value; else delete p.billow; })},
         ['', ...BILLOWS].map(b => el('option', {value: b, text: t(b ? `modeler.billow.${b}` : "modeler.billow.off"), selected: (p.billow ?? '') === b})))]),
@@ -805,6 +824,10 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
         // Rim light: a bright edge along the outline on the side facing the light.
         el('label', {class: 'modeler-check', title: t("modeler.rimLightHint")}, [el('input', {type: 'checkbox', 'data-toon-rim': '', checked: toon.rim, onchange: e => set({rim: e.target.checked})}), t("modeler.rimLight")]),
         ...(toon.rim ? [slider(t("modeler.rimWidth"), toon.rimWidth, 0, 1, .02, v => set({rimWidth: v}), t("modeler.rimWidthHint"))] : []),
+        // Soft edge: three steps between lit and shadow instead of one hard line (0 keeps it hard).
+        slider(t("modeler.shadowSoftness"), toon.softness, 0, 1, .05, v => set({softness: v}), t("modeler.shadowSoftnessHint")),
+        // Shine: the glint on parts marked Shine (in each part's Look), shown once one is.
+        ...(model.parts.some(q => q.shine === true) ? [slider(t("modeler.shineSize"), toon.shineSize, 0, 1, .02, v => set({shineSize: v}), t("modeler.shineSizeHint"))] : []),
         button(t("modeler.resetLight"), () => set({turn: TOON_DEFAULTS.turn, height: TOON_DEFAULTS.height, size: TOON_DEFAULTS.size, strength: TOON_DEFAULTS.strength}))] : []),
       el('p', {class: 'modeler-hint', text: t("modeler.outlinedCount", {count: outlined, total: model.parts.length})}),
       actions([[t("modeler.outlineEverything"), () => setOutline(model.parts, true), t("modeler.outlineEverythingHint")],
@@ -1723,13 +1746,13 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       }
       // Pose mode: the shape bent by its weights (the rest shape kept for the weight brush).
       const frames = poseNow(), shown = frames ? posedMesh(mesh, skinOf(p, mesh), frames, skinningMethod(model)) : mesh;
-      items.push({mesh: shown, restMesh: mesh, palette: model.palette, partId: p.id, weights, zeroBlack: Boolean(weights && S.zeroWeights), flat: p.shadows === false, muted: Boolean(weights && paintingNow() && S.parts.size && !S.parts.has(p.id))});
+      items.push({mesh: shown, restMesh: mesh, palette: model.palette, partId: p.id, weights, zeroBlack: Boolean(weights && S.zeroWeights), flat: p.shadows === false, shiny: p.shine === true, casts: p.castShadows === true, ink: partInk(p, model.palette), muted: Boolean(weights && paintingNow() && S.parts.size && !S.parts.has(p.id))});
       // The outline shell (not pickable), in the toon preview.
       const hull = S.toonPreview && !weights ? hullOf(p) : null;
       if (hull) items.push({mesh: hull, palette: model.palette, partId: p.id, hull: true, flat: true, twoSided: false});
     }
     const look = toonSettings(model);
-    const toon = S.toonPreview && !showWeights ? {shadows: look.shadows, turn: look.turn, height: look.height, size: look.size, strength: look.strength, shade: look.shade, deep: look.deep, deepSize: look.deepSize, rim: look.rim, rimWidth: look.rimWidth} : null;
+    const toon = S.toonPreview && !showWeights ? look : null;
     S.polys = paint(ctx, frame, items, {xray: S.xray, wire: S.wire, references: model.references.filter(r => !r.hidden), selectedReference: S.ref, refImages: S.refImages, showGrid: S.grid, toon, depth: S.depth, textures: S.showTextures || S.mode === 'paint' ? textureImages() : null}).filter(poly => !poly.item.hull);
     drawAllWires(ctx);
     if (S.mode === 'object') drawObjectOutline(ctx);
@@ -2414,8 +2437,8 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     }
     for (const [key, fs] of M.edgeFaces(p.mesh)) {
       const [a, b] = M.keyVerts(key); if (!pts[a].ok || !pts[b].ok || (!S.xray && !fs.some(fi => front[fi]))) continue;
-      const selected = S.verts.has(a) && S.verts.has(b), seam = p.mesh.vdata?.seam?.[key];
-      ctx.strokeStyle = selected ? VIEW_COLORS.selected : seam ? VIEW_COLORS.seam : VIEW_COLORS.cage; ctx.lineWidth = selected || seam ? 2 : 1;
+      const selected = S.verts.has(a) && S.verts.has(b), seam = p.mesh.vdata?.seam?.[key], ink = p.mesh.vdata?.ink?.[key];
+      ctx.strokeStyle = selected ? VIEW_COLORS.selected : seam ? VIEW_COLORS.seam : ink ? VIEW_COLORS.ink : VIEW_COLORS.cage; ctx.lineWidth = selected || seam || ink ? 2 : 1;
       if (S.hover?.edge && M.edgeKey(...S.hover.edge) === key) { ctx.strokeStyle = VIEW_COLORS.hover; ctx.lineWidth = 2.5; }
       ctx.beginPath(); ctx.moveTo(pts[a].x, pts[a].y); ctx.lineTo(pts[b].x, pts[b].y); ctx.stroke();
     }

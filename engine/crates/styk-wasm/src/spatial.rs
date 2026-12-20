@@ -62,7 +62,8 @@ pub fn verify_skinned_mesh(mesh_json: &str, segment_ids: &[f64], frames_json: &s
 
 /// The faces the stage draws for those frames, as JSON: `{materials, colors, shadowAt, deepAt}`, each visible face's
 /// colour index into `colors` (the palette, then a toon mesh's shadow colours from `shadowAt` on, and with a deep shadow
-/// its deep shadow colours from `deepAt` on, and with a rim light its rim colours from `rimAt` on; null without).
+/// its deep shadow colours from `deepAt` on, its rim light's from `rimAt`, its shine's from `shineAt` and its soft
+/// edge's three steps' from `softAt` on, as many as the palette's each; null without).
 #[wasm_bindgen]
 pub fn verify_mesh_faces(mesh_json: &str, segment_ids: &[f64], frames_json: &str, joints_json: &str) -> Result<String, JsError> {
     let (_, geometry) = skinned(mesh_json, segment_ids, frames_json, joints_json)?;
@@ -70,9 +71,10 @@ pub fn verify_mesh_faces(mesh_json: &str, segment_ids: &[f64], frames_json: &str
     let materials = list(geometry.materials.iter().map(|m| m.to_string()).collect());
     let colors = list(geometry.colors.iter().map(|c| format!("[{},{},{}]", c[0], c[1], c[2])).collect());
     let shadow_at = geometry.shadow.map_or("null".to_string(), |(at, _)| at.to_string());
-    let deep_at = geometry.deep.map_or("null".to_string(), |(at, _)| at.to_string());
-    let rim_at = geometry.rim.map_or("null".to_string(), |(at, _)| at.to_string());
-    Ok(format!("{{\"materials\":{materials},\"colors\":{colors},\"shadowAt\":{shadow_at},\"deepAt\":{deep_at},\"rimAt\":{rim_at}}}"))
+    use styk_eval::toon::Tone;
+    let at = |tone: Tone| geometry.tone(tone).map_or("null".to_string(), |(at, _)| at.to_string());
+    let (deep_at, rim_at, shine_at, soft_at) = (at(Tone::Deep), at(Tone::Rim), at(Tone::Shine), at(Tone::Soft(0)));
+    Ok(format!("{{\"materials\":{materials},\"colors\":{colors},\"shadowAt\":{shadow_at},\"deepAt\":{deep_at},\"rimAt\":{rim_at},\"shineAt\":{shine_at},\"softAt\":{soft_at}}}"))
 }
 
 /// A figure's mesh as the stage draws it in a whole project at `tick` (its camera, pose, swap choices and turn): `[x, y]`

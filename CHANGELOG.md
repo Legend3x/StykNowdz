@@ -29,6 +29,12 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 - Pick a Shadow colour in 3D Nowdz's Toon look: it's what white looks like in shadow, and every colour and texture in shadow takes its tint, such as a cool purple for an anime mood. Auto keeps the shadows as they were.
 - Turn on Deep shadow in 3D Nowdz's Toon look for a third, darker shadow tone where a character turns furthest from the light, and set how much of the shadow it covers with Deep size.
 - Turn on Rim light in 3D Nowdz's Toon look for a bright edge along a character's outline on the side facing the light, and set how far in it reaches with Rim width.
+- Key the light on a toon character: pick From the left, From the front, From behind and more under Light in the Choices section on the stage, and the shadows turn with it from pose to pose.
+- Tick Shine on a part in 3D Nowdz for an anime glint where the light catches hair, eyes or metal, and set how big it is with Shine size.
+- Soft edge in 3D Nowdz's Toon look puts a few in-between tones where light meets shadow, for a gentler look than a crisp line.
+- Paint where the shadows go: in Edit mode, Keep in shadow keeps the selected points shadowed whichever way the light falls, such as under the bangs, and Keep lit keeps them lit.
+- Mark ink line in 3D Nowdz's Edit mode draws a line along the selected edges, such as a nose, a jaw or cloth folds, in the part's outline colour.
+- Tick Casts shadows on a part, such as bangs or a hat brim, and it throws its shadow onto the rest of the character.
 - Make painted marks glow, like a power-up: in 3D Nowdz pick the marks' colours under Texture › Glowing marks, then turn Glow from Off to Full in the Choices section on the stage. A colour picked glows on every texture it's painted on, including a drawn face's eyelids and mouth shapes. The marks brighten and turn white-hot at full, and a drawn face's eyes stay in front of them.
 - Make cloud hair, smoke and other soft parts billow: set a part's Billow in 3D Nowdz to Gentle or Strong, and on the stage its surface churns slowly in soft lumps.
 - Add wind to a scene: a fan on the stage shows which way it blows, and with nothing selected you can drag its arrow or set strength, direction and gusts in the inspector. Capes, swaying hair (baked or not) and puffs blow with it.

@@ -6,9 +6,10 @@ import {messageError} from './localized-error.mjs';
 import {spatialBone} from './rig-spatial.mjs';
 
 export const MESH_LIMITS=Object.freeze({vertices:200000,triangles:400000,colors:1024,groups:1024});
-// The last eight are StykNowdz's (3D Nowdz models): shading, textures, a 2D face, the skinning method and glowing marks.
+// The last thirteen are StykNowdz's (3D Nowdz models): shading, textures, a 2D face, the skinning method, glowing marks,
+// billowing surfaces, puffs, cloth, swaying bones and ink lines.
 const KEYS=new Set(['positions','bones','weights','indices','colors','materials','basis','z','views','viewVertices','viewPoints','groups',
-  'toon','normals','textures','uvs','textureIndex','face','skinning','glow','billow','puffs','cloth','hair']);
+  'toon','normals','textures','uvs','textureIndex','face','skinning','glow','billow','puffs','cloth','hair','ink']);
 export const MESH_TEXTURES=32,MESH_TEXTURE_SIDE=4096;
 /** At most this many glowing marks: each texture on the faces and as a 2D face drawing (styk-eval glow.rs GLOW_MARKS). */
 export const MESH_GLOW_MARKS=2*MESH_TEXTURES;
@@ -110,9 +111,17 @@ function validateNowdzMesh(m,count,triangles,fail,figure){
     fail("errors.spatialMesh.invalid3dMeshNormals", {});
   // Toon (cel) shading: a view-space light, the lit/shadow cut-off, the shadow strength, parts drawn without shadows, and
   // the shadow colour picked (`shade`: what white looks like in shadow, three whole numbers 0..255) and the deep
-  // shadow's cut-off (`deep`, at or below the shadow's) and the rim light's (`rim`, 0..1).
+  // shadow's cut-off (`deep`, at or below the shadow's) and the rim light's (`rim`, 0..1), the shine's (`shine`, -1..1)
+  // on the `shiny` groups, a soft edge's width (`soft`, 0..1), each point's painted shadow (`paint`, -1..1), the groups
+  // that cast shadows (`casts`) and a keyed light (`lightControl`: a joint of the figure, the model's turn and height).
   if(m.toon!==undefined){
-    const t=m.toon,ok=t&&typeof t==='object'&&!Array.isArray(t)&&Object.keys(t).every(k=>['light','threshold','strength','flat','shade','deep','rim'].includes(k))&&
+    const t0=m.toon,groupList=g=>g===undefined||(Array.isArray(g)&&g.length<=MESH_LIMITS.groups&&g.every(i=>Number.isInteger(i)&&i>=0&&i<(m.groups?.length??0)));
+    const within=(v,lo,hi)=>typeof v==='number'&&Number.isFinite(v)&&v>=lo&&v<=hi,lc=t0?.lightControl;
+    const extras=t0&&typeof t0==='object'&&(t0.shine===undefined||within(t0.shine,-1,1))&&groupList(t0.shiny)&&groupList(t0.casts)&&
+      (t0.soft===undefined||(within(t0.soft,0,1)&&t0.soft>0))&&(t0.paint===undefined||(Array.isArray(t0.paint)&&t0.paint.length===count&&t0.paint.every(v=>within(v,-1,1))))&&
+      (lc===undefined||(lc&&typeof lc==='object'&&!Array.isArray(lc)&&Object.keys(lc).every(k=>['bone','turn','height'].includes(k))&&Number.isInteger(lc.bone)&&
+        figure.segments?.some(s=>s.segment_id===lc.bone)&&within(lc.turn,-180,180)&&within(lc.height,-89,89)));
+    const t=m.toon,ok=t&&typeof t==='object'&&!Array.isArray(t)&&extras&&Object.keys(t).every(k=>['light','threshold','strength','flat','shade','deep','rim','shine','shiny','soft','paint','casts','lightControl'].includes(k))&&
       (t.rim===undefined||(typeof t.rim==='number'&&Number.isFinite(t.rim)&&t.rim>=0&&t.rim<=1))&&
       (t.deep===undefined||(typeof t.deep==='number'&&Number.isFinite(t.deep)&&Math.abs(t.deep)<=1.5&&t.deep<=t.threshold))&&
       (t.shade===undefined||(Array.isArray(t.shade)&&t.shade.length===3&&t.shade.every(c=>Number.isInteger(c)&&c>=0&&c<=255)))&&
@@ -120,6 +129,14 @@ function validateNowdzMesh(m,count,triangles,fail,figure){
       typeof t.threshold==='number'&&Number.isFinite(t.threshold)&&Math.abs(t.threshold)<=1.5&&typeof t.strength==='number'&&t.strength>=0&&t.strength<=1&&
       (t.flat===undefined||(Array.isArray(t.flat)&&t.flat.length<=MESH_LIMITS.groups&&t.flat.every(i=>Number.isInteger(i)&&i>=0&&i<(m.groups?.length??0))));
     if(!ok)fail("errors.spatialMesh.invalid3dMeshToon", {});
+  }
+  // Ink lines (Mark Ink Line): [a, b, colour, half width] per line, two different points, one of its colours, a width
+  // over 0 and at most 100 figure units.
+  if(m.ink!==undefined){
+    const k=m.ink,point=v=>Number.isInteger(v)&&v>=0&&v<count;
+    let ok=Array.isArray(k)&&k.length>0&&k.length%4===0&&k.length<=triangles*12;
+    for(let i=0;ok&&i<k.length;i+=4)ok=point(k[i])&&point(k[i+1])&&k[i]!==k[i+1]&&Number.isInteger(k[i+2])&&k[i+2]>=0&&k[i+2]<m.colors.length&&typeof k[i+3]==='number'&&Number.isFinite(k[i+3])&&k[i+3]>0&&k[i+3]<=100;
+    if(!ok)fail("errors.spatialMesh.invalid3dMeshInk", {});
   }
   // Textures: images, each triangle corner's UV (v up) and each triangle's image (-1 keeps its colour). All three or none.
   if(m.textures!==undefined||m.uvs!==undefined||m.textureIndex!==undefined){

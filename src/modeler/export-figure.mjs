@@ -8,8 +8,8 @@ import {triangulate} from './mesh.mjs';
 import {textured} from './uv.mjs';
 import {scaling, transformPoint} from './matrix.mjs';
 import {assertValidMesh} from './topology.mjs';
-import {outlineHull, partOutline, toonSettings} from './toon.mjs';
-import {toonLight, toonThreshold, toonDeepThreshold, toonRimCut, inkColor} from '../toon-shading.mjs';
+import {outlineHull, partOutline, partInk, toonSettings} from './toon.mjs';
+import {toonLight, toonThreshold, toonDeepThreshold, toonRimCut, toonShineCut, toonSoftWidth, inkColor} from '../toon-shading.mjs';
 import {evaluateModel, readModel} from './model.mjs';
 import {uvSphere} from './primitives.mjs';
 import {boneOrder, partWeights, addBone, headBone, skinningMethod, swayOf, swayCollides} from './armature.mjs';
@@ -176,13 +176,21 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
     if (!used.has(key)) { const rgb = model.palette[index].map(v => Math.max(0, Math.min(255, Math.round(v)))); used.set(key, colors.length); colors.push(ink === undefined ? rgb : inkColor(rgb, ink)); }
     return used.get(key);
   };
-  const toon = toonSettings(model), flat = [];
+  // Toon groups: drawn without shadows (`flat`), glinting (`shiny`), casting shadows (`casts`); each point's painted shadow.
+  const toon = toonSettings(model), flat = [], shiny = [], casts = [], paint = [];
+  // Ink lines (Mark Ink Line): [a, b, colour, half width] per marked edge.
+  const ink = [];
   // One surface (the part, or its outline shell) skinned like the part. Model faces
   // wind counter-clockwise seen from outside; the engine shows triangles that
   // look clockwise on screen (positive area with Y down), so each is reversed.
-  const addSurface = (surface, skin, name, noShadow, direct = null, billow = null) => {
+  const addSurface = (surface, skin, name, noShadow, direct = null, billow = null, look = {}) => {
     const base = positions.length / 3, start = indices.length / 3;
     for (const p of surface.verts) positions.push(...place(p).map(v => Math.fround(v)));
+    for (let v = 0; v < surface.verts.length; v++) paint.push(look.painted ? Math.max(-1, Math.min(1, Number(surface.vdata?.shade?.[v]) || 0)) : 0);
+    if (look.ink) for (const key of Object.keys(surface.vdata?.ink ?? {})) {
+      const [a, b] = key.split(',').map(Number);
+      if (Number.isInteger(a) && Number.isInteger(b) && a !== b && a < surface.verts.length && b < surface.verts.length) ink.push(base + a, base + b, color(look.ink.color), look.ink.half);
+    }
     for (let v = 0; v < surface.verts.length; v++) billows.push(...(billow ?? [0, 0, 0]));
     // Custom shading normals, in figure space (Y flips as positions do); zero = smooth.
     surface.verts.forEach((_, i) => { const n = surface.vdata?.normal?.[i]; if (n) customNormals = true; normals.push(...(n ? [n[0], -n[1], n[2]].map(v => Math.fround(v)) : [0, 0, 0])); });
@@ -197,12 +205,19 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
       for (const v of [a, c, b]) { const uv = slot >= 0 ? face.uv[face.v.indexOf(v)] : [0, 0]; uvs.push(Math.fround(uv[0]), Math.fround(uv[1])); }
     }
     const count = indices.length / 3 - start;
-    if (count) { if (noShadow) flat.push(groups.length); groups.push({name: String(name).slice(0, 256), start, count}); }
+    if (count) {
+      if (noShadow) flat.push(groups.length);
+      if (look.shiny) shiny.push(groups.length);
+      if (look.casts) casts.push(groups.length);
+      groups.push({name: String(name).slice(0, 256), start, count});
+    }
   };
   // A part and its ink outline (an inverted hull sharing the part's skin, never shaded).
   function addPart(part, mesh, weights, direct) {
     const name = part.name || 'Part', billow = billowOf(part, mesh), from = positions.length / 3;
-    addSurface(mesh, weights, name, part.shadows === false, direct, billow);
+    // Ink lines take the part's outline colour (else the darkest), a little thinner than its outline.
+    const {color: inkOf, half} = partInk(part, model.palette), inkLook = {color: inkOf, half: Math.fround(half * PIXELS_PER_UNIT)};
+    addSurface(mesh, weights, name, part.shadows === false, direct, billow, {painted: true, shiny: part.shine === true, casts: part.castShadows === true, ink: inkLook});
     const outline = partOutline(part, model.palette.length), lined = positions.length / 3;
     if (outline) addSurface(outlineHull(mesh, outline.thickness, outline.color, outline), weights, `${name} outline`, true, direct, billow);
     // Puffs (styk-eval puffs.rs): little clouds of the part's own look, each one puff at a time, placed by the engine.
@@ -234,10 +249,14 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
   if (indices.length / 3 > MESH_LIMITS.triangles) throw problem(`The model has ${indices.length / 3} triangles after smoothing; the limit is ${MESH_LIMITS.triangles}. Lower Smooth on some parts, or use a Decimate modifier in Blender on detailed ones.`);
   segments.forEach((s, i) => { s.z_order = i + 1; });
   const faceMesh = loose ? {} : faceOf(model, textureSlot, meshTextures, boneSegment);
-  const {glowMesh, poseChoices} = glowOf(glow, textureSlot, faceDrawings(faceMesh.face, model.textures), bones, boneSegment, groupNames, unique, idFor, push, place, segments);
+  const {glowMesh, poseChoices: glowChoices} = glowOf(glow, textureSlot, faceDrawings(faceMesh.face, model.textures), bones, boneSegment, groupNames, unique, idFor, push, place, segments);
+  const {lightControl, poseChoices: lightChoices} = lightOf(toon, bones, boneSegment, groupNames, unique, idFor, push, place);
+  const poseChoices = [...(glowChoices ?? []), ...(lightChoices ?? [])];
   const figure = {figure_type_id: figureTypeId, name: String((loose ? props[0].name : model.name) || '3D model').slice(0, 250), segments, segment_count: segments.length, polyfills: [], image_assets: [], text_assets: [],
     _styk: {colorMode: 'segments', spatialMesh: {positions, bones: meshBones, weights, indices, colors, materials, basis: [0, surfaceX.segment_id, surfaceY.segment_id], groups,
-      ...(toon.shadows ? {toon: {light: [...toonLight(toon.turn, toon.height)], threshold: toonThreshold(toon.size), strength: toon.strength, flat, ...(toon.shade ? {shade: toon.shade} : {}), ...(toon.deep ? {deep: toonDeepThreshold(toon.size, toon.deepSize)} : {}), ...(toon.rim ? {rim: toonRimCut(toon.rimWidth)} : {})}} : {}),
+      ...(toon.shadows ? {toon: {light: [...toonLight(toon.turn, toon.height)], threshold: toonThreshold(toon.size), strength: toon.strength, flat, ...(toon.shade ? {shade: toon.shade} : {}), ...(toon.deep ? {deep: toonDeepThreshold(toon.size, toon.deepSize)} : {}), ...(toon.rim ? {rim: toonRimCut(toon.rimWidth)} : {}),
+        ...(shiny.length ? {shine: toonShineCut(toon.shineSize), shiny} : {}), ...(toon.softness > 0 ? {soft: toonSoftWidth(toon.softness)} : {}),
+        ...(paint.some(v => v !== 0) ? {paint} : {}), ...(casts.length ? {casts} : {}), ...(lightControl ? {lightControl} : {})}} : {}),
       ...(toon.shadows && customNormals ? {normals} : {}),
       ...(meshTextures.length ? {textures: meshTextures, uvs, textureIndex} : {}),
       // Preserve Volume off: the stage blends bones linearly, as the Pose preview does (skinning.mjs).
@@ -249,8 +268,9 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
       ...(billows.some(v => v > 0) ? {billow: billows} : {}),
       ...(puffs.length ? {puffs} : {}),
       ...(cloth ? {cloth} : {}),
-      ...(hair ? {hair} : {})},
-    ...(poseChoices ? {poseChoices} : {}), ...(loose ? {} : {modelSource: source})}};
+      ...(hair ? {hair} : {}),
+      ...(ink.length ? {ink} : {})},
+    ...(poseChoices.length ? {poseChoices} : {}), ...(loose ? {} : {modelSource: source})}};
   return {figure, hiddenChoices, stats: {vertices: positions.length / 3, triangles: indices.length / 3, bones: bones.length, parts: parts.length, props: props.map(p => p.name)}};
 }
 
@@ -429,6 +449,27 @@ function glowOf(glow, textureSlot, drawings, bones, boneSegment, groupNames, uni
   const group = unique('Glow', groupNames);
   const choices = GLOW_LEVELS.map(([label, amount], i) => ({id: i + 1, label, angles: [], lengths: [[control.segment_id, GLOW_REACH * (1 + amount)]]}));
   return {glowMesh: {control: control.segment_id, marks}, poseChoices: [{name: group, choices}]};
+}
+
+/** Where a keyed light comes from (docs/BLENDER-LITE.md "Toon look"): a Light choice's turn in degrees (as toonLight
+ * takes it), or null for the model's own light. */
+export const LIGHT_SIDES = Object.freeze([['As modelled', null], ['From the left', -90], ['Front left', -45], ['From the front', 0], ['Front right', 45], ['From the right', 90], ['From behind', 180]]);
+const LIGHT_REACH = 30;
+
+/** A toon model's keyed light on the stage (styk-eval toon.rs `LightControl`): a hidden Light control bone hung from the
+ * root and a Light choice per side, each the bone's length (its rest length is the model's light; a tenth longer turns
+ * it a further 36° to the right), so a light keyed at two frames swings between them. None without toon shadows. */
+function lightOf(toon, bones, boneSegment, groupNames, unique, idFor, push, place) {
+  const attached = bones.length ? boneSegment.get(bones[0].id) : null;
+  if (!toon.shadows || !attached) return {lightControl: null, poseChoices: null};
+  const name = 'Light control', origin = place(bones[0].head), tip = [origin[0], origin[1] - LIGHT_REACH, origin[2]];
+  const turn = push(0, 0, 0, `${name} turn`), tilt = push(0, 0, 0, `${name} tilt`);
+  const control = push(attached.segment_id, LIGHT_REACH, -Math.PI / 2, name, {aux_code: 0, flags: 0, is_static: false,
+    _stykRig: {spatial: {parent: attached.segment_id, origin, tip, turn: turn.segment_id, pitch: tilt.segment_id}}, _stykLight: true});
+  // The shortest way round from the model's light (a full turn either way at most half).
+  const across = to => ((to - toon.turn + 180) % 360 + 360) % 360 - 180;
+  const choices = LIGHT_SIDES.map(([label, to], i) => ({id: i + 1, label, angles: [], lengths: [[control.segment_id, LIGHT_REACH * (to === null ? 1 : 1 + across(to) / 360)]]}));
+  return {lightControl: {bone: control.segment_id, turn: toon.turn, height: toon.height}, poseChoices: [{name: unique('Light', groupNames), choices}]};
 }
 
 /** The textures a stage 2D face draws as its pictures (a face from layers: eyelids, mouth shapes, whites, irises), by

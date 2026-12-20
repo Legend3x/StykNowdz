@@ -38,6 +38,7 @@ pub mod spatial;
 pub mod sticknodes;
 pub mod style;
 pub mod text;
+pub mod toon;
 pub mod vfx;
 pub mod view;
 

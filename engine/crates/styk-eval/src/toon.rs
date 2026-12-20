@@ -1,0 +1,699 @@
+//! Toon tones (StykNowdz; docs/BLENDER-LITE.md "Toon look", docs/engine/spatial.md): the tones a toon mesh's faces
+//! take and their colours. Lit faces keep their colour and shadowed ones take its shadow; on top of that a model can
+//! have a deep shadow (the shadow of the shadow), a soft shadow edge (three steps between lit and shadow), a rim light
+//! and a shine (lit colours brightened toward white near the outline and where the light glints), shadows painted on
+//! (a lean toward lit or shadow per point), shadows cast by some parts onto the rest, and a light the pose keys.
+//!
+//! A face is cut along every line where its tone changes, each part a convex polygon drawn as a fan ([`BandCuts`]);
+//! cuts on the mesh's edges are shared with the face beyond, so nothing cracks.
+
+use crate::spatial::Faces;
+use std::collections::HashMap;
+use styk_doc::json::Value;
+
+/// How far a rim light brightens a colour toward white (StykNowdz `RIM_LIFT`, src/toon-shading.mjs).
+pub const RIM_LIFT: f64 = 0.45;
+/// How far a shine brightens a colour toward white (StykNowdz `SHINE_LIFT`).
+pub const SHINE_LIFT: f64 = 0.75;
+/// A soft shadow edge's three steps: how far each is from the lit colour toward the shadow (StykNowdz `SOFT_STEPS`).
+pub const SOFT_STEPS: [f64; 3] = [0.25, 0.5, 0.75];
+/// How far a point's painted shadow (-1 always in shadow .. 1 always lit) moves its lightness.
+pub const PAINT_REACH: f64 = 2.0;
+
+/// `shadowColor` (src/toon-shading.mjs): a colour's toon shadow. With a shadow colour picked (`shade`, what white looks
+/// like in shadow), the colour multiplied by it; otherwise for a strength 0..1, darker with blue kept a little more than
+/// red and green, as painted anime shadows are.
+pub fn shadow_color(rgb: [u8; 3], strength: f64, shade: Option<[u8; 3]>) -> [u8; 3] {
+    if let Some(shade) = shade {
+        // `Math.round(rgb * shade / 255)`, in that order.
+        return std::array::from_fn(|k| (rgb[k] as f64 * shade[k] as f64 / 255.0 + 0.5).floor().clamp(0.0, 255.0) as u8);
+    }
+    let s = strength.clamp(0.0, 1.0);
+    let keep = [1.0 - s, 1.0 - s * 0.92, 1.0 - s * 0.6];
+    // `Math.round` of a non-negative value.
+    std::array::from_fn(|k| (rgb[k] as f64 * keep[k] + 0.5).floor().clamp(0.0, 255.0) as u8)
+}
+
+/// A colour brightened toward white by `lift` (`Math.round(c + (255 - c) * lift)`).
+fn lifted(rgb: [u8; 3], lift: f64) -> [u8; 3] {
+    rgb.map(|c| (c as f64 + (255.0 - c as f64) * lift + 0.5).floor().clamp(0.0, 255.0) as u8)
+}
+
+/// `rimColor` (src/toon-shading.mjs): a colour under the rim light, brightened toward white by [`RIM_LIFT`].
+pub fn rim_color(rgb: [u8; 3]) -> [u8; 3] {
+    lifted(rgb, RIM_LIFT)
+}
+
+/// `shineColor` (src/toon-shading.mjs): a colour where the light glints, brightened toward white by [`SHINE_LIFT`].
+pub fn shine_color(rgb: [u8; 3]) -> [u8; 3] {
+    lifted(rgb, SHINE_LIFT)
+}
+
+/// `softColor` (src/toon-shading.mjs): a step `k` of the way from a colour to its shadow
+/// (`Math.round(c + (s - c) * k)`).
+pub fn soft_color(rgb: [u8; 3], shadow: [u8; 3], k: f64) -> [u8; 3] {
+    std::array::from_fn(|i| (rgb[i] as f64 + (shadow[i] as f64 - rgb[i] as f64) * k + 0.5).floor().clamp(0.0, 255.0) as u8)
+}
+
+/// `toonLight` (src/toon-shading.mjs): the view-space light from a turn and a height in degrees (x right, y down,
+/// z toward the viewer). A turn past half a circle comes round the other side.
+pub fn light_of(turn: f64, height: f64) -> [f64; 3] {
+    let turn = if turn.is_finite() { (turn + 180.0).rem_euclid(360.0) - 180.0 } else { 0.0 };
+    let (a, h) = (turn.to_radians(), height.clamp(-89.0, 89.0).to_radians());
+    [a.sin() * h.cos(), -h.sin(), a.cos() * h.cos()]
+}
+
+/// A light the pose keys (StykNowdz `lightControl`): a hidden bone whose stretch turns the light from the model's
+/// (`turn` and `height`, degrees): at its rest length the model's light, each tenth of its length longer or shorter a
+/// further 36° round to the right or left (a full turn at half or one and a half lengths).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LightControl {
+    pub index: usize,
+    pub turn: f64,
+    pub height: f64,
+}
+
+/// `toonPlan` (StykNowdz src/spatial-mesh.mjs): the light as a unit vector, the lit/shadow cut-off, the shadow
+/// strength, the triangles drawn without shadows (`flat` groups, such as ink outlines), the shadow colour picked
+/// (`shade`: what white looks like in shadow; none for the colour made from the strength), the deep shadow's cut-off
+/// (`deep`, at or below `threshold`: past it a face takes the shadow of its shadow), the rim light's (`rim`, 0..1: a lit
+/// face whose normal points toward the viewer by at most `rim` is brightened, [`RIM_LIFT`]), the shine's (`shine`: a
+/// lit point of a `shiny` triangle whose normal turns toward halfway between the light and the viewer past it glints,
+/// [`SHINE_LIFT`]), the soft edge's width (`soft`: lightness either side of the cut-off it spreads over), each point's
+/// painted shadow (`paint`, -1..1), the triangles that cast shadows onto the rest (`casts`), and a keyed light
+/// (`control`).
+#[derive(Clone, Debug, Default)]
+pub struct ToonPlan {
+    pub light: [f64; 3],
+    pub threshold: f64,
+    pub strength: f64,
+    pub flat: Vec<bool>,
+    pub shade: Option<[u8; 3]>,
+    pub deep: Option<f64>,
+    pub rim: Option<f64>,
+    pub shine: Option<f64>,
+    pub shiny: Vec<bool>,
+    pub soft: Option<f64>,
+    pub paint: Option<Vec<f64>>,
+    pub casts: Vec<bool>,
+    pub control: Option<LightControl>,
+}
+
+/// The triangles of the mesh's groups named by number in `key` (`flat`, `shiny`, `casts`).
+fn grouped(mesh: &Value, toon: &Value, key: &str, triangles: usize) -> Vec<bool> {
+    let mut on = vec![false; triangles];
+    let groups: Vec<Value> = mesh.get("groups").and_then(Value::elements).map(|g| g.into_iter().collect()).unwrap_or_default();
+    for g in toon.get(key).and_then(Value::numbers).unwrap_or_default() {
+        let Some(group) = groups.get(g as usize) else { continue };
+        let start = group.get("start").and_then(Value::as_f64).unwrap_or(0.0) as usize;
+        let count = group.get("count").and_then(Value::as_f64).unwrap_or(0.0) as usize;
+        on[start.min(triangles)..(start + count).min(triangles)].fill(true);
+    }
+    on
+}
+
+impl ToonPlan {
+    /// Reads a mesh's `toon` (checked where the figure is loaded): `index_of` finds the light's control bone.
+    pub(crate) fn compile(mesh: &Value, triangles: usize, vertices: usize, index_of: &dyn Fn(u32) -> Option<u32>) -> Option<ToonPlan> {
+        let toon = mesh.get("toon")?;
+        let light = toon.get("light")?.numbers()?;
+        if light.len() != 3 {
+            return None;
+        }
+        let len = styk_math::norm(&light);
+        let shade = toon.get("shade").and_then(Value::numbers).filter(|c| c.len() == 3 && c.iter().all(|v| v.fract() == 0.0 && (0.0..=255.0).contains(v)));
+        let threshold = toon.get("threshold").and_then(Value::as_f64)?;
+        let deep = toon.get("deep").and_then(Value::as_f64).filter(|d| d.is_finite() && *d <= threshold);
+        let rim = toon.get("rim").and_then(Value::as_f64).filter(|r| (0.0..=1.0).contains(r));
+        let shine = toon.get("shine").and_then(Value::as_f64).filter(|s| (-1.0..=1.0).contains(s));
+        let soft = toon.get("soft").and_then(Value::as_f64).filter(|w| *w > 0.0 && *w <= 1.0);
+        let paint = toon.get("paint").and_then(Value::numbers).filter(|p| p.len() == vertices && p.iter().all(|v| (-1.0..=1.0).contains(v)) && p.iter().any(|&v| v != 0.0));
+        let control = toon.get("lightControl").and_then(|c| {
+            let index = index_of(c.get("bone")?.as_f64()? as u32)? as usize;
+            let (turn, height) = (c.get("turn")?.as_f64()?, c.get("height")?.as_f64()?);
+            (turn.is_finite() && height.is_finite()).then_some(LightControl { index, turn, height })
+        });
+        let casts = grouped(mesh, toon, "casts", triangles);
+        Some(ToonPlan {
+            light: [light[0] / len, light[1] / len, light[2] / len],
+            threshold,
+            strength: toon.get("strength").and_then(Value::as_f64)?,
+            flat: grouped(mesh, toon, "flat", triangles),
+            shade: shade.map(|c| [c[0] as u8, c[1] as u8, c[2] as u8]),
+            deep,
+            rim,
+            shiny: if shine.is_some() { grouped(mesh, toon, "shiny", triangles) } else { Vec::new() },
+            shine,
+            soft,
+            paint,
+            casts: if casts.iter().any(|&c| c) { casts } else { Vec::new() },
+            control,
+        })
+    }
+
+    /// The light now: the model's, or turned by its control bone's stretch (its posed length over its rest length).
+    pub fn light_now(&self, stretch: impl Fn(usize) -> Option<f64>) -> [f64; 3] {
+        match self.control {
+            Some(control) => {
+                let stretch = stretch(control.index).filter(|s| s.is_finite()).unwrap_or(1.0);
+                light_of(control.turn + (stretch - 1.0) * 360.0, control.height)
+            }
+            None => self.light,
+        }
+    }
+
+    /// The lightness cut-offs from lit down to shadow: the cut-off, or with a soft edge its four steps.
+    pub fn levels(&self) -> Vec<f64> {
+        match self.soft {
+            Some(w) => vec![self.threshold + w / 2.0, self.threshold + w / 6.0, self.threshold - w / 6.0, self.threshold - w / 2.0],
+            None => vec![self.threshold],
+        }
+    }
+
+    /// The deep shadow's cut-off, never inside a soft edge.
+    pub fn deep_cut(&self) -> Option<f64> {
+        self.deep.map(|d| d.min(*self.levels().last().unwrap()))
+    }
+
+    /// A colour's deep shadow: the shadow of its shadow.
+    pub fn deep_color(&self, rgb: [u8; 3]) -> [u8; 3] {
+        shadow_color(shadow_color(rgb, self.strength, self.shade), self.strength, self.shade)
+    }
+
+    /// The shadow number a textured face in shadow carries to the renderer (styk-draw `toon_shade`).
+    pub fn shade_number(&self) -> f32 {
+        self.shade.map_or(self.strength as f32, styk_draw::toon_shade_code)
+    }
+
+    /// The colour of tone `tone` for palette colour `rgb`.
+    pub fn tone_color(&self, tone: Tone, rgb: [u8; 3]) -> [u8; 3] {
+        match tone {
+            Tone::Lit => rgb,
+            Tone::Shadow => shadow_color(rgb, self.strength, self.shade),
+            Tone::Deep => self.deep_color(rgb),
+            Tone::Rim => rim_color(rgb),
+            Tone::Shine => shine_color(rgb),
+            Tone::Soft(k) => soft_color(rgb, shadow_color(rgb, self.strength, self.shade), SOFT_STEPS[k as usize]),
+        }
+    }
+
+    /// The shadow number of a textured face in tone `tone` (styk-draw `toon_shade` / `toon_lift`): none lit, the
+    /// shadow's, the rim and shine as lifts, the others as what white looks like in them.
+    pub fn tone_number(&self, tone: Tone) -> f32 {
+        match tone {
+            Tone::Lit => 0.0,
+            Tone::Shadow => self.shade_number(),
+            Tone::Rim => styk_draw::toon_rim_code(RIM_LIFT as f32),
+            Tone::Shine => styk_draw::toon_rim_code(SHINE_LIFT as f32),
+            Tone::Deep | Tone::Soft(_) => styk_draw::toon_shade_code(self.tone_color(tone, [255, 255, 255])),
+        }
+    }
+
+    /// The tones beyond lit and shadow this plan draws, in the order their colours follow the shadows'.
+    pub fn extra_tones(&self) -> Vec<Tone> {
+        let mut tones = Vec::new();
+        if self.deep.is_some() {
+            tones.push(Tone::Deep);
+        }
+        if self.rim.is_some() {
+            tones.push(Tone::Rim);
+        }
+        if self.shine.is_some() {
+            tones.push(Tone::Shine);
+        }
+        if self.soft.is_some() {
+            tones.extend((0..3).map(Tone::Soft));
+        }
+        tones
+    }
+}
+
+/// A tone of a toon face: its own colour, its shadow, or one of the plan's further tones.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Tone {
+    Lit,
+    Shadow,
+    Deep,
+    Rim,
+    Shine,
+    /// A soft shadow edge's step (0..3, toward the shadow).
+    Soft(u8),
+}
+
+/// Where each tone's colours start in a toon mesh's colours: the palette's, then the shadows', then each further
+/// tone's, as many as the palette's each.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tones {
+    pub palette: u16,
+    pub starts: Vec<(Tone, u16)>,
+}
+
+impl Tones {
+    /// Adds every tone's colours after the palette's in `colors`.
+    pub fn build(toon: &ToonPlan, colors: &mut Vec<[u8; 3]>) -> Tones {
+        let palette = colors.len() as u16;
+        let mut starts = Vec::new();
+        for tone in std::iter::once(Tone::Shadow).chain(toon.extra_tones()) {
+            starts.push((tone, colors.len() as u16));
+            for i in 0..palette as usize {
+                let color = toon.tone_color(tone, colors[i]);
+                colors.push(color);
+            }
+        }
+        Tones { palette, starts }
+    }
+
+    /// The colour index of palette colour `m` in tone `tone`.
+    pub fn of(&self, tone: Tone, m: u16) -> u16 {
+        if tone == Tone::Lit {
+            return m;
+        }
+        self.starts.iter().find(|(t, _)| *t == tone).map_or(m, |&(_, at)| at + m)
+    }
+
+    /// Where a tone's colours start, if it has them.
+    pub fn start(&self, tone: Tone) -> Option<u16> {
+        self.starts.iter().find(|(t, _)| *t == tone).map(|&(_, at)| at)
+    }
+}
+
+/// Each mesh point's distances past the toon lines this frame: its lightness (how much it faces the light, its painted
+/// shadow added), and for a rim light and a shine how far past their cut-offs it is.
+pub(crate) struct Lightness {
+    pub(crate) light: Vec<f64>,
+    pub(crate) rim: Option<Vec<f64>>,
+    pub(crate) shine: Option<Vec<f64>>,
+}
+
+impl Lightness {
+    /// From each point's view-space normal (`normals`, three per point, any length) and the light now.
+    pub(crate) fn of(toon: &ToonPlan, normals: &[f64], light: [f64; 3]) -> Lightness {
+        let n = normals.len() / 3;
+        let unit = |v: usize| {
+            let (x, y, z) = (normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2]);
+            let l = styk_math::norm(&[x, y, z]);
+            (l > 0.0).then(|| [x / l, y / l, z / l])
+        };
+        let painted = |v: usize| toon.paint.as_ref().map_or(0.0, |p| p[v] * PAINT_REACH);
+        let lightness = (0..n).map(|v| unit(v).map_or(1.0, |u| u[0] * light[0] + u[1] * light[1] + u[2] * light[2]) + painted(v)).collect();
+        let rim = toon.rim.map(|rim| (0..n).map(|v| unit(v).map_or(-1.0, |u| rim - u[2].abs())).collect());
+        // Halfway between the light and the viewer (+z).
+        let half = {
+            let h = [light[0], light[1], light[2] + 1.0];
+            let l = styk_math::norm(&h);
+            if l > 0.0 { [h[0] / l, h[1] / l, h[2] / l] } else { [0.0, 0.0, 1.0] }
+        };
+        let shine = toon.shine.map(|cut| (0..n).map(|v| unit(v).map_or(-1.0, |u| u[0] * half[0] + u[1] * half[1] + u[2] * half[2] - cut)).collect());
+        Lightness { light: lightness, rim, shine }
+    }
+
+    /// The tone of a point with these values on a triangle that is `shiny` or not.
+    pub(crate) fn tone(toon: &ToonPlan, light: f64, rim: Option<f64>, shine: Option<f64>, shiny: bool) -> Tone {
+        let levels = toon.levels();
+        let below = levels.iter().filter(|&&level| light < level).count();
+        if below == 0 {
+            if shiny && shine.is_some_and(|s| s >= 0.0) {
+                return Tone::Shine;
+            }
+            if rim.is_some_and(|r| r >= 0.0) {
+                return Tone::Rim;
+            }
+            return Tone::Lit;
+        }
+        if below < levels.len() {
+            return Tone::Soft(below as u8 - 1);
+        }
+        if toon.deep_cut().is_some_and(|d| light < d) { Tone::Deep } else { Tone::Shadow }
+    }
+}
+
+/// A point of a toon tone's part of a face: its vertex and its weights on the face's corners.
+pub(crate) type BandPoint = (u32, [f64; 3]);
+
+/// The lines a face is cut along, by key: lightness steps 0..4, then the deep shadow, the rim, the shine, then the
+/// planes of the shadows cast by each casting triangle, four each (its three sides and its face).
+const KEY_DEEP: u32 = 4;
+const KEY_RIM: u32 = 5;
+const KEY_SHINE: u32 = 6;
+const KEY_CAST: u32 = 16;
+/// The most grid cells a face's cast-shadow lookup walks before it checks every caster instead.
+const MAX_CELLS: u64 = 4096;
+
+/// Cutting one face into toon tones: the face's corners, and where cuts go.
+pub(crate) struct BandCuts<'a> {
+    pub(crate) faces: &'a mut Faces,
+    pub(crate) cut_from: &'a mut HashMap<u32, (usize, usize, f64)>,
+    pub(crate) inside: &'a mut HashMap<u32, [f64; 3]>,
+    /// Cuts on the mesh's edges by edge and line: made once, so both faces of an edge share it.
+    pub(crate) shared: &'a mut HashMap<(usize, usize, u32), u32>,
+    pub(crate) corners: [usize; 3],
+}
+
+impl BandCuts<'_> {
+    /// A convex part of the face split along a line (`values`: its distance past the line at each corner of the face)
+    /// into the part at or past it and the part short of it, each convex, in the face's winding.
+    pub(crate) fn split(&mut self, polygon: &[BandPoint], values: [f64; 3], line: u32) -> (Vec<BandPoint>, Vec<BandPoint>) {
+        let value = |p: &BandPoint| p.1[0] * values[0] + p.1[1] * values[1] + p.1[2] * values[2];
+        let (mut past, mut short) = (Vec::with_capacity(polygon.len() + 1), Vec::with_capacity(polygon.len() + 1));
+        for i in 0..polygon.len() {
+            let (p, q) = (polygon[i], polygon[(i + 1) % polygon.len()]);
+            let (vp, vq) = (value(&p), value(&q));
+            if vp >= 0.0 {
+                past.push(p);
+            } else {
+                short.push(p);
+            }
+            if (vp >= 0.0) != (vq >= 0.0) {
+                let cut = self.cut(p, q, vp, vq, values, line);
+                past.push(cut);
+                short.push(cut);
+            }
+        }
+        (past, short)
+    }
+
+    /// Where segment `p`–`q` crosses the line (its ends `vp`, `vq` from it). On one of the face's edges (both ends off
+    /// the same corner) the cut is the edge's, shared with the face beyond; otherwise it is inside the face, its own.
+    fn cut(&mut self, p: BandPoint, q: BandPoint, vp: f64, vq: f64, values: [f64; 3], line: u32) -> BandPoint {
+        let corners = self.corners;
+        if let Some(off) = (0..3).find(|&k| p.1[k] == 0.0 && q.1[k] == 0.0) {
+            let (i, j) = ((off + 1) % 3, (off + 2) % 3);
+            // The edge's ends in the mesh's order, so the face beyond finds the same cut.
+            let (lo_k, hi_k) = if corners[i] < corners[j] { (i, j) } else { (j, i) };
+            let (lo, hi) = (corners[lo_k], corners[hi_k]);
+            let at = match self.shared.get(&(lo, hi, line)) {
+                Some(&at) => at,
+                None => {
+                    let s = values[lo_k] / (values[lo_k] - values[hi_k]);
+                    let at = self.vertex(lo, hi, s);
+                    self.shared.insert((lo, hi, line), at);
+                    self.cut_from.insert(at, (lo, hi, s));
+                    at
+                }
+            };
+            let s = self.cut_from[&at].2;
+            let mut w = [0.0; 3];
+            w[lo_k] = 1.0 - s;
+            w[hi_k] = s;
+            return (at, w);
+        }
+        let t = vp / (vp - vq);
+        let at = self.vertex(p.0 as usize, q.0 as usize, t);
+        let w: [f64; 3] = std::array::from_fn(|k| p.1[k] + (q.1[k] - p.1[k]) * t);
+        self.inside.insert(at, w);
+        (at, w)
+    }
+
+    /// A new vertex `s` of the way from vertex `from` to `to` on screen, with its depth and perspective divisor.
+    fn vertex(&mut self, from: usize, to: usize, s: f64) -> u32 {
+        let faces = &mut *self.faces;
+        let lerp = |a: f32, b: f32| a as f64 + (b as f64 - a as f64) * s;
+        let (x, y) = (lerp(faces.positions[from * 2], faces.positions[to * 2]), lerp(faces.positions[from * 2 + 1], faces.positions[to * 2 + 1]));
+        let d = lerp(faces.depth[from], faces.depth[to]);
+        let (wf, wt) = (faces.divisor(from), faces.divisor(to));
+        faces.vertex(x, y, d, wf + (wt - wf) * s)
+    }
+
+    /// The face cut into its toon tones: first the shadows cast on it, then its lightness steps (and in its lit part
+    /// the shine and the rim, in its shadow the deep shadow). `values` are the points' distances; `casts` the planes
+    /// of the cast shadows that may fall on it (each four: three sides, then the face, each ≥ 0 inside), with their
+    /// casting triangles.
+    pub(crate) fn tones(&mut self, toon: &ToonPlan, values: &Lightness, shiny: bool, casts: &[(usize, [[f64; 3]; 4])]) -> Vec<(Vec<BandPoint>, Tone)> {
+        let [a, b, c] = self.corners;
+        let whole = vec![(a as u32, [1.0, 0.0, 0.0]), (b as u32, [0.0, 1.0, 0.0]), (c as u32, [0.0, 0.0, 1.0])];
+        let at = |v: &Vec<f64>, offset: f64| [v[a] - offset, v[b] - offset, v[c] - offset];
+        let mut out = Vec::new();
+        // Shadows cast on the face: each casting triangle's prism of shadow taken out of what is still in the light.
+        let mut free = vec![whole];
+        let mut cast = Vec::new();
+        for &(caster, planes) in casts {
+            let mut next = Vec::with_capacity(free.len());
+            for piece in free {
+                let mut rest = piece;
+                for (k, plane) in planes.iter().enumerate() {
+                    let (inside, outside) = self.split(&rest, *plane, KEY_CAST + caster as u32 * 4 + k as u32);
+                    if outside.len() >= 3 {
+                        next.push(outside);
+                    }
+                    rest = inside;
+                    if rest.len() < 3 {
+                        break;
+                    }
+                }
+                if rest.len() >= 3 {
+                    cast.push(rest);
+                }
+            }
+            free = next;
+        }
+        let levels = toon.levels();
+        let deep = toon.deep_cut();
+        let mut shadowed = cast;
+        for piece in free {
+            let mut rest = piece;
+            for (i, &level) in levels.iter().enumerate() {
+                let (above, below) = self.split(&rest, at(&values.light, level), i as u32);
+                if i == 0 {
+                    self.lit(above, toon, values, shiny, &mut out);
+                } else if above.len() >= 3 {
+                    out.push((above, Tone::Soft(i as u8 - 1)));
+                }
+                rest = below;
+                if rest.len() < 3 {
+                    break;
+                }
+            }
+            if rest.len() >= 3 {
+                shadowed.push(rest);
+            }
+        }
+        for piece in shadowed {
+            match deep {
+                Some(deep) => {
+                    let (shallow, deepest) = self.split(&piece, at(&values.light, deep), KEY_DEEP);
+                    out.push((shallow, Tone::Shadow));
+                    out.push((deepest, Tone::Deep));
+                }
+                None => out.push((piece, Tone::Shadow)),
+            }
+        }
+        out.retain(|(polygon, _)| polygon.len() >= 3);
+        out
+    }
+
+    /// A lit part: where the light glints on a shiny face, then the rim, then plainly lit.
+    fn lit(&mut self, part: Vec<BandPoint>, toon: &ToonPlan, values: &Lightness, shiny: bool, out: &mut Vec<(Vec<BandPoint>, Tone)>) {
+        let [a, b, c] = self.corners;
+        let mut part = part;
+        if let Some(shine) = values.shine.as_ref().filter(|_| shiny && toon.shine.is_some()) {
+            let (glint, rest) = self.split(&part, [shine[a], shine[b], shine[c]], KEY_SHINE);
+            out.push((glint, Tone::Shine));
+            part = rest;
+        }
+        if let Some(rim) = values.rim.as_ref() {
+            let (rimmed, plain) = self.split(&part, [rim[a], rim[b], rim[c]], KEY_RIM);
+            out.push((rimmed, Tone::Rim));
+            part = plain;
+        }
+        out.push((part, Tone::Lit));
+    }
+}
+
+/// The shadows cast by a mesh's casting triangles this frame: each one's prism of shadow away from the light (three
+/// side planes and its face's), and a grid of where they fall, looking along the light.
+pub(crate) struct Casters {
+    /// The casting triangle, its corners, and its planes (normal and offset: a point's value is `normal · p - offset`).
+    tris: Vec<(usize, [usize; 3], [([f64; 3], f64); 4])>,
+    /// Across the light: two unit directions, and the grid's cells (`size` wide) holding the casters over them.
+    across: [[f64; 3]; 2],
+    size: f64,
+    cells: HashMap<(i64, i64), Vec<u32>>,
+}
+
+impl Casters {
+    /// From each point's view-space position (`points`, three per point) and the light now; none when nothing casts.
+    pub(crate) fn of(toon: &ToonPlan, indices: &[u32], points: &[f64], light: [f64; 3]) -> Option<Casters> {
+        if toon.casts.is_empty() {
+            return None;
+        }
+        let at = |v: usize| [points[v * 3], points[v * 3 + 1], points[v * 3 + 2]];
+        let sub = |p: [f64; 3], q: [f64; 3]| [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+        let dot = |p: [f64; 3], q: [f64; 3]| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+        let cross = |p: [f64; 3], q: [f64; 3]| [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+        // Two directions across the light.
+        let helper = if light[1].abs() < 0.9 { [0.0, 1.0, 0.0] } else { [1.0, 0.0, 0.0] };
+        let u = {
+            let u = cross(light, helper);
+            let l = styk_math::norm(&u);
+            [u[0] / l, u[1] / l, u[2] / l]
+        };
+        let w = cross(light, u);
+        let mut tris = Vec::new();
+        let mut span = 0.0f64;
+        for t in 0..toon.casts.len() {
+            if !toon.casts[t] || toon.flat.get(t).copied().unwrap_or(false) {
+                continue;
+            }
+            let corners = [indices[t * 3] as usize, indices[t * 3 + 1] as usize, indices[t * 3 + 2] as usize];
+            let p = corners.map(at);
+            let mut normal = cross(sub(p[1], p[0]), sub(p[2], p[0]));
+            let len = styk_math::norm(&normal);
+            // Edge-on to the light it casts no area.
+            if len.is_nan() || len <= 0.0 || dot(normal, light).abs() <= len * 1e-6 {
+                continue;
+            }
+            if dot(normal, light) < 0.0 {
+                normal = normal.map(|x| -x);
+            }
+            // Inside: behind the face from the light, and within each side's plane along the light.
+            let face = (normal.map(|x| -x), -dot(normal, p[0]));
+            let side = |i: usize| {
+                let (from, to, other) = (p[i], p[(i + 1) % 3], p[(i + 2) % 3]);
+                let mut m = cross(sub(to, from), light);
+                if dot(sub(other, from), m) < 0.0 {
+                    m = m.map(|x| -x);
+                }
+                (m, dot(m, from))
+            };
+            tris.push((t, corners, [side(0), side(1), side(2), face]));
+            for k in 0..3 {
+                span = span.max(styk_math::norm(&sub(p[k], p[(k + 1) % 3])));
+            }
+        }
+        if tris.is_empty() {
+            return None;
+        }
+        let size = if span > 0.0 { span } else { 1.0 };
+        let mut cells: HashMap<(i64, i64), Vec<u32>> = HashMap::new();
+        for (i, (_, corners, _)) in tris.iter().enumerate() {
+            let (lo, hi) = Self::extent(corners.map(at), u, w, size);
+            // The grid's cells are as wide as the longest caster's side, so a caster covers a few of them at most.
+            if Self::cells_across(lo, hi) > MAX_CELLS {
+                continue;
+            }
+            for x in lo.0..=hi.0 {
+                for y in lo.1..=hi.1 {
+                    cells.entry((x, y)).or_default().push(i as u32);
+                }
+            }
+        }
+        Some(Casters { tris, across: [u, w], size, cells })
+    }
+
+    /// How many grid cells lie from `lo` to `hi` (saturating).
+    fn cells_across(lo: (i64, i64), hi: (i64, i64)) -> u64 {
+        let side = |a: i64, b: i64| (b as i128 - a as i128 + 1).clamp(0, u32::MAX as i128) as u64;
+        side(lo.0, hi.0).saturating_mul(side(lo.1, hi.1))
+    }
+
+    /// The grid cells a triangle's corners span across the light.
+    fn extent(points: [[f64; 3]; 3], u: [f64; 3], w: [f64; 3], size: f64) -> ((i64, i64), (i64, i64)) {
+        let dot = |p: [f64; 3], q: [f64; 3]| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+        let (mut lo, mut hi) = ((i64::MAX, i64::MAX), (i64::MIN, i64::MIN));
+        for p in points {
+            let (x, y) = ((dot(p, u) / size).floor() as i64, (dot(p, w) / size).floor() as i64);
+            lo = (lo.0.min(x), lo.1.min(y));
+            hi = (hi.0.max(x), hi.1.max(y));
+        }
+        (lo, hi)
+    }
+
+    /// The cast shadows that may fall on triangle `t` (corners `corners`): each casting triangle over it across the
+    /// light that shares no corner with it, with its planes' values at the face's corners.
+    pub(crate) fn on(&self, t: usize, corners: [usize; 3], points: &[f64]) -> Vec<(usize, [[f64; 3]; 4])> {
+        let at = |v: usize| [points[v * 3], points[v * 3 + 1], points[v * 3 + 2]];
+        let p = corners.map(at);
+        let (lo, hi) = Self::extent(p, self.across[0], self.across[1], self.size);
+        let mut seen: Vec<u32> = Vec::new();
+        if Self::cells_across(lo, hi) > MAX_CELLS {
+            // A face far bigger than the grid's cells: every caster, rather than walk the cells.
+            seen.extend(0..self.tris.len() as u32);
+        } else {
+            for x in lo.0..=hi.0 {
+                for y in lo.1..=hi.1 {
+                    if let Some(list) = self.cells.get(&(x, y)) {
+                        seen.extend_from_slice(list);
+                    }
+                }
+            }
+        }
+        seen.sort_unstable();
+        seen.dedup();
+        let mut out = Vec::new();
+        for i in seen {
+            let (caster, cast_corners, planes) = &self.tris[i as usize];
+            if *caster == t || cast_corners.iter().any(|c| corners.contains(c)) {
+                continue;
+            }
+            let values: [[f64; 3]; 4] = planes.map(|(normal, offset)| p.map(|q| normal[0] * q[0] + normal[1] * q[1] + normal[2] * q[2] - offset));
+            // Wholly outside one plane: no shadow from it here.
+            if values.iter().any(|v| v.iter().all(|&x| x < 0.0)) {
+                continue;
+            }
+            out.push((*caster, values));
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_keyed_light_turns_with_its_control_bones_stretch() {
+        let toon = ToonPlan { light: light_of(-60.0, 30.0), control: Some(LightControl { index: 4, turn: -60.0, height: 30.0 }), ..Default::default() };
+        let near = |p: [f64; 3], q: [f64; 3]| (0..3).all(|k| (p[k] - q[k]).abs() < 1e-12);
+        assert!(near(toon.light_now(|_| Some(1.0)), light_of(-60.0, 30.0)), "at rest, the model's light");
+        assert!(near(toon.light_now(|_| Some(1.25)), light_of(30.0, 30.0)), "a quarter longer: a quarter turn right");
+        assert!(near(toon.light_now(|_| Some(0.75)), light_of(-150.0, 30.0)));
+        assert!(near(toon.light_now(|i| (i == 4).then_some(1.5)), light_of(120.0, 30.0)), "past half a circle it comes round");
+        assert!(near(toon.light_now(|_| None), light_of(-60.0, 30.0)));
+        assert!(near(light_of(200.0, 0.0), light_of(-160.0, 0.0)));
+        let plain = ToonPlan { light: [0.0, 0.0, 1.0], ..Default::default() };
+        assert_eq!(plain.light_now(|_| Some(2.0)), [0.0, 0.0, 1.0], "no control: the model's light");
+    }
+
+    #[test]
+    fn each_tone_has_its_colours_after_the_shadows_and_its_number_for_textures() {
+        let toon = ToonPlan { strength: 0.35, deep: Some(-0.5), rim: Some(0.3), shine: Some(0.9), soft: Some(0.3), ..Default::default() };
+        let mut colors = vec![[200, 100, 50], [10, 20, 30]];
+        let tones = Tones::build(&toon, &mut colors);
+        assert_eq!(tones.palette, 2);
+        let order = [Tone::Shadow, Tone::Deep, Tone::Rim, Tone::Shine, Tone::Soft(0), Tone::Soft(1), Tone::Soft(2)];
+        assert_eq!(tones.starts, order.iter().enumerate().map(|(i, &t)| (t, 2 + i as u16 * 2)).collect::<Vec<_>>());
+        assert_eq!(colors.len(), 16);
+        let base = [200, 100, 50];
+        let shadow = shadow_color(base, 0.35, None);
+        assert_eq!(colors[tones.of(Tone::Shine, 0) as usize], shine_color(base));
+        assert_eq!(shine_color(base), [241, 216, 204], "75% of the way to white");
+        assert_eq!(colors[tones.of(Tone::Soft(1), 0) as usize], soft_color(base, shadow, 0.5));
+        assert_eq!(soft_color(base, shadow, 0.5), [165, 84, 45]);
+        assert_eq!(tones.of(Tone::Lit, 1), 1);
+        assert_eq!(toon.tone_number(Tone::Lit), 0.0);
+        assert_eq!(toon.tone_number(Tone::Shine), styk_draw::toon_rim_code(0.75));
+        assert_eq!(styk_draw::toon_shade(toon.tone_number(Tone::Soft(2))), toon.tone_color(Tone::Soft(2), [255; 3]).map(|c| c as f32 / 255.0));
+        // The soft edge's steps around the cut-off, the deep shadow kept below them.
+        let levels = toon.levels();
+        assert_eq!(levels.len(), 4);
+        assert!(levels.iter().zip([0.15, 0.05, -0.05, -0.15]).all(|(a, b)| (a - b).abs() < 1e-12), "{levels:?}");
+        let shallow = ToonPlan { deep: Some(-0.1), ..toon.clone() };
+        assert_eq!(shallow.deep_cut(), Some(-0.15));
+        let tone = |light: f64| Lightness::tone(&toon, light, Some(-1.0), Some(-1.0), false);
+        assert_eq!([0.2, 0.1, 0.0, -0.1, -0.3, -0.6].map(tone), [Tone::Lit, Tone::Soft(0), Tone::Soft(1), Tone::Soft(2), Tone::Shadow, Tone::Deep]);
+        assert_eq!(Lightness::tone(&toon, 0.5, Some(0.1), Some(0.1), true), Tone::Shine, "a glint before the rim");
+        assert_eq!(Lightness::tone(&toon, 0.5, Some(0.1), Some(0.1), false), Tone::Rim, "only shiny faces glint");
+        assert_eq!(Lightness::tone(&toon, -0.3, Some(0.1), Some(0.1), true), Tone::Shadow, "neither in shadow");
+    }
+
+    #[test]
+    fn painted_shadow_leans_a_point_lit_or_into_shadow() {
+        let toon = ToonPlan { threshold: 0.0, paint: Some(vec![1.0, -1.0, 0.0]), ..Default::default() };
+        // All three face the light square on (lightness 1) or side on (0).
+        let values = Lightness::of(&toon, &[0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
+        assert_eq!(values.light, vec![3.0, -1.0, 0.0]);
+        assert_eq!(Lightness::tone(&toon, values.light[1], None, None, false), Tone::Shadow, "painted into shadow facing the light");
+        let turned = Lightness::of(&toon, &[0.0, 0.0, -1.0, 0.0, 0.0, -1.0, 0.0, 0.0, -1.0], [0.0, 0.0, 1.0]);
+        assert_eq!(Lightness::tone(&toon, turned.light[0], None, None, false), Tone::Lit, "painted lit facing away");
+    }
+}

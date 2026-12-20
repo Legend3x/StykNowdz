@@ -81,10 +81,14 @@ export const surfaceOf = mesh => ({verts: mesh.verts.map(v => v.slice()), faces:
 //   crease: {['a,b']: c} edge crease 0..1 for Smooth (Shift+E): 1 keeps the edge
 //           sharp, as Blender's Edge Crease; keyed by edge, not by point
 //   seam:   {['a,b']: 1} Mark Seam: Unwrap cuts the surface open along the edge (unwrap.mjs)
+//   shade:  {[i]: lean} painted toon shadow, -1 (always in shadow) .. 1 (always lit); 0 = as the light falls
+//   ink:    {['a,b']: 1} Mark Ink Line: the stage draws an ink line along the edge (export-figure.mjs)
 // Points without an entry use the default. Edits that renumber points remap it
 // (cleanup); edits that only add points leave the new points at the default.
-export const VDATA_KEYS = Object.freeze(['line', 'normal', 'skin', 'hide', 'crease', 'seam']);
-export const EDGE_KEYED = new Set(['crease', 'seam']);
+export const VDATA_KEYS = Object.freeze(['line', 'normal', 'skin', 'hide', 'crease', 'seam', 'shade', 'ink']);
+export const EDGE_KEYED = new Set(['crease', 'seam', 'ink']);
+/** A point's painted toon shadow (-1 .. 1; 0 as the light falls). */
+export const shadeOf = (mesh, v) => mesh.vdata?.shade?.[v] ?? 0;
 /** Renumber an edge key ('a,b'), or undefined when either end is gone. */
 const remapKey = (key, f) => { const [a, b] = keyVerts(key), x = f(a), y = f(b); return x === undefined || y === undefined || x === y ? undefined : edgeKey(x, y); };
 const hasVData = mesh => Boolean(mesh.vdata && VDATA_KEYS.some(k => mesh.vdata[k] && Object.keys(mesh.vdata[k]).length));

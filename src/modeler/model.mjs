@@ -68,6 +68,8 @@ export function readModel(value, {repaired = []} = {}) {
         ...(o.fromPart === true ? {fromPart: true} : {}), ...(Number.isFinite(o.darken) ? {darken: Math.max(0, Math.min(1, o.darken))} : {})};
     }
     if (part.shadows !== undefined) part.shadows = part.shadows !== false;
+    // Toon: a shine where the light glints (shiny parts), and shadows cast onto the rest; kept only when on.
+    for (const key of ['shine', 'castShadows']) if (part[key] !== undefined && part[key] !== true) delete part[key];
     if (part.billow !== undefined && !BILLOWS.includes(part.billow)) delete part.billow;
     if (part.puffs !== undefined && !PUFFS.includes(part.puffs)) delete part.puffs;
     if (part.cloth !== undefined && !CLOTHS.includes(part.cloth)) delete part.cloth;
@@ -91,6 +93,12 @@ export function readModel(value, {repaired = []} = {}) {
         const seam = {};
         for (const k of Object.keys(raw.seam ?? {})) { const [a, b] = k.split(',').map(Number); if (Number.isInteger(a) && Number.isInteger(b) && a !== b && a >= 0 && b >= 0 && a < n && b < n) seam[a < b ? `${a},${b}` : `${b},${a}`] = 1; }
         if (Object.keys(seam).length) clean.seam = seam;
+        // Painted toon shadow (-1 .. 1, none for 0) and ink line edges (Mark Ink Line, kept as 1).
+        const shade = {}, ink = {};
+        for (const [i, v] of Object.entries(raw.shade ?? {})) if (Number.isInteger(Number(i)) && Number(i) >= 0 && Number(i) < n && Number.isFinite(v) && v !== 0) shade[i] = Math.max(-1, Math.min(1, v));
+        for (const k of Object.keys(raw.ink ?? {})) { const [a, b] = k.split(',').map(Number); if (Number.isInteger(a) && Number.isInteger(b) && a !== b && a >= 0 && b >= 0 && a < n && b < n) ink[a < b ? `${a},${b}` : `${b},${a}`] = 1; }
+        if (Object.keys(shade).length) clean.shade = shade;
+        if (Object.keys(ink).length) clean.ink = ink;
         if (Object.keys(line).length) clean.line = line;
         if (Object.keys(normal).length) clean.normal = normal;
       }
@@ -239,6 +247,7 @@ export function catmullClark(mesh) {
     const blend = (key, sources) => {
       const src = mesh.vdata[key]; if (!src) return undefined;
       if (key === 'line') return sources.some(i => src[i] !== undefined) ? sources.reduce((sum, i) => sum + (src[i] ?? 1), 0) / sources.length : undefined;
+      if (key === 'shade') { const mean = sources.reduce((sum, i) => sum + (src[i] ?? 0), 0) / sources.length; return mean !== 0 ? mean : undefined; }
       if (!sources.every(i => src[i])) return undefined;
       if (key === 'skin') {
         // Mean of the sources' weights per group, every group kept (deformation picks the strongest
@@ -258,6 +267,13 @@ export function catmullClark(mesh) {
         const data = {};
         for (const [k, e] of edges) { const c = creaseOf(e); if (c > 0) { const m = edgeIndex.get(k); data[edgeKey(e.a, m)] = c; data[edgeKey(m, e.b)] = c; } }
         if (Object.keys(data).length) out.vdata.crease = data;
+        continue;
+      }
+      if (key === 'ink') {
+        // Each ink line's two halves keep it.
+        const data = {}, src = mesh.vdata.ink;
+        for (const [k, e] of edges) if (src[edgeKey(e.a, e.b)]) { const m = edgeIndex.get(k); data[edgeKey(e.a, m)] = 1; data[edgeKey(m, e.b)] = 1; }
+        if (Object.keys(data).length) out.vdata.ink = data;
         continue;
       }
       const data = {...mesh.vdata[key]};
@@ -288,7 +304,7 @@ export function solidify(mesh, thickness) {
     out.vdata = {};
     for (const key of VDATA_KEYS) {
       const src = mesh.vdata[key]; if (!src) continue;
-      if (key === 'crease' || key === 'seam') { out.vdata[key] = {...src}; continue; }
+      if (key === 'crease' || key === 'seam' || key === 'ink') { out.vdata[key] = {...src}; continue; }
       const data = {...src};
       for (const [i, value] of Object.entries(src)) data[Number(i) + n] = key === 'normal' ? value.map(v => -v) : value;
       out.vdata[key] = data;

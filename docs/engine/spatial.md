@@ -91,7 +91,21 @@ decided by a tolerance of 2e-7 relative to the face, so the last bits matter.
    shadow darkens its picture by the shadow of white (styk-draw `toon_shade`; its
    shadow number is the strength, or below 0 the picked `shade` packed exactly,
    `toon_shade_code`; past 1 a rim light's lift toward white, `toon_rim_code`, which
-   `toon_lift` adds after the multiply).
+   `toon_lift` adds after the multiply). The toon tones live in `styk_eval::toon`:
+   `Tones` puts each tone's colours after the shadows' (deep, rim, shine, then a soft
+   edge's three steps, as many as the palette's each; `MeshGeometry::tone` finds them,
+   and the drawlist gives a textured face the shadow number of the tone its colour is
+   in); `Lightness` is each point's lightness (its painted shadow, `paint`, times
+   `PAINT_REACH` added) and its rim and shine distances; a shine (`shine`, `shiny`
+   groups) glints where the normal turns toward halfway between the light and the
+   viewer; a soft edge (`soft`) cuts four lines either side of the cut-off; a keyed
+   light (`lightControl`) turns by its control bone's stretch (`light_now`).
+   `Casters` gives each casting triangle (`casts` groups) a prism of shadow along the
+   light (three side planes and its face's) and a grid across the light, so a face is
+   cut by the prisms over it (never its own or a neighbour sharing a corner) before its
+   lightness lines. Ink lines (`ink`, `InkLine`) are a band of two triangles along each
+   marked edge beside a face that shows, as wide as their half width at that depth, a
+   hair nearer than the surface (0.4% of its depth range) so its faces never cover them.
    `verify_mesh_faces` gives the tests the faces and colours. The mesh is then
    split where the figure's other visible primitives lie in painter order
    (`spatialMeshDrawables`; zero-width lines do not split it, a face tied with a

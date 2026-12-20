@@ -678,9 +678,13 @@ impl Ctx<'_> {
                         .map(|(image, entry)| {
                             // A toon face in shadow darkens its picture as the shadow of white (its shadow number: the
                             // strength, or the shadow colour picked; 0 when lit; styk-draw `toon_shade`).
-                            let in_band = |band: Option<(u16, f32)>| band.filter(|&(at, _)| mesh.materials[t] >= at).map(|(_, number)| number);
-                            // Highest first: the rim light's colours follow the deep shadow's, which follow the shadow's.
-                            let shadow = in_band(mesh.rim).or_else(|| in_band(mesh.deep)).or_else(|| in_band(mesh.shadow)).unwrap_or(0.0);
+                            // Each tone's colours are as many as the palette's (the shadow's first colour), from its start.
+                            let material = mesh.materials[t];
+                            let palette = mesh.shadow.map_or(0, |(at, _)| at);
+                            let in_tone = |at: u16| material >= at && material < at.saturating_add(palette);
+                            let shadow = mesh.tones.iter().find(|&&(_, at, _)| in_tone(at)).map(|&(_, _, number)| number)
+                                .or(mesh.shadow.filter(|&(at, _)| in_tone(at)).map(|(_, number)| number))
+                                .unwrap_or(0.0);
                             let mode = if mesh.overlays.contains(&image) { 2.0 } else { 0.0 };
                             (<[f32; 6]>::try_from(&mesh.uvs[t * 6..t * 6 + 6]).unwrap(), v.map(|v| mesh.w.get(v).copied().unwrap_or(1.0)), entry, shadow, mode)
                         });
@@ -2668,7 +2672,7 @@ mod tests {
         mesh.uvs = vec![0.5; faces * 6];
         let deep = styk_draw::toon_shade_code([60, 60, 70]);
         mesh.shadow = Some((base, 0.35));
-        mesh.deep = Some((base * 2, deep));
+        mesh.tones = vec![(crate::toon::Tone::Deep, base * 2, deep)];
         // Every face lit, then in shadow, then in deep shadow.
         for (band, number) in [(0u16, 0.0f32), (1, 0.35), (2, deep)] {
             let mut scene = scene.clone();

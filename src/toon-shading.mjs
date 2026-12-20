@@ -12,7 +12,7 @@
  * Directions are in view space: x right, y DOWN (screen), z toward the viewer.
  * Everything here is pure. */
 
-export const TOON_DEFAULTS = Object.freeze({turn: -60, height: 30, size: .5, strength: .35, deepSize: .35, rimWidth: .35});
+export const TOON_DEFAULTS = Object.freeze({turn: -60, height: 30, size: .5, strength: .35, deepSize: .35, rimWidth: .35, softness: 0, shineSize: .35});
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -40,6 +40,32 @@ export const rimColor = rgb => rgb.map(c => clamp(Math.round(c + (255 - c) * RIM
 /** A rim light's cut-off from its width 0..1: a lit surface whose normal points toward the viewer by at most this much
  * (0 at the outline, 1 facing the viewer) is brightened. A width of 0 is a hairline at the outline. */
 export const toonRimCut = (width = TOON_DEFAULTS.rimWidth) => clamp(Number(width) || 0, 0, 1) * .8;
+
+/** How far a shine brightens a colour toward white (styk-eval `SHINE_LIFT`). */
+export const SHINE_LIFT = .75;
+
+/** A colour where the light glints: brightened toward white by SHINE_LIFT. */
+export const shineColor = rgb => rgb.map(c => clamp(Math.round(c + (255 - c) * SHINE_LIFT), 0, 255));
+
+/** A shine's cut-off from its size 0..1: a lit point of a shiny part glints where its normal turns toward halfway
+ * between the light and the viewer by more than this (1 = square on). */
+export const toonShineCut = (size = TOON_DEFAULTS.shineSize) => .98 - .4 * clamp(Number(size) || 0, 0, 1);
+
+/** A soft shadow edge's three steps: how far each is from the lit colour toward the shadow (styk-eval `SOFT_STEPS`). */
+export const SOFT_STEPS = Object.freeze([.25, .5, .75]);
+
+/** A step `k` of the way from a colour to its shadow `shadow`. */
+export const softColor = (rgb, shadow, k) => rgb.map((c, i) => clamp(Math.round(c + (shadow[i] - c) * k), 0, 255));
+
+/** A soft edge's width in lightness from softness 0..1 (0: a hard edge, none). */
+export const toonSoftWidth = (softness = TOON_DEFAULTS.softness) => clamp(Number(softness) || 0, 0, 1) * .5;
+
+/** The lightness cut-offs from lit down to shadow (styk-eval `ToonPlan::levels`): the cut-off, or with a soft edge of
+ * width `soft` its four steps. */
+export const toonLevels = (threshold, soft = 0) => soft > 0 ? [threshold + soft / 2, threshold + soft / 6, threshold - soft / 6, threshold - soft / 2] : [threshold];
+
+/** How far a point's painted shadow (-1 always in shadow .. 1 always lit) moves its lightness (styk-eval `PAINT_REACH`). */
+export const PAINT_REACH = 2;
 
 export function toonDeepThreshold(size = TOON_DEFAULTS.size, deepSize = TOON_DEFAULTS.deepSize) {
   // Never past the shadow's cut-off, rounding included (the stage refuses a deep cut-off above it).

@@ -46,7 +46,8 @@ export function outlineHull(mesh, thickness = OUTLINE_DEFAULTS.thickness, color 
 
 /** Settings read from a stored model, filled with defaults and clamped. `shade` is the shadow colour picked
  * ([r, g, b], what white looks like in shadow), or null for Auto (darker by `strength`, toon-shading.mjs); `deep` adds a
- * deep shadow over `deepSize` of the shadow (toonDeepThreshold), and `rim` a rim light `rimWidth` wide (toonRimCut). */
+ * deep shadow over `deepSize` of the shadow (toonDeepThreshold), `rim` a rim light `rimWidth` wide (toonRimCut),
+ * `softness` a soft shadow edge (toonSoftWidth; 0 a hard one) and `shineSize` how big the shine of shiny parts is. */
 export function toonSettings(model) {
   const t = model?.toon ?? {};
   const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
@@ -61,6 +62,8 @@ export function toonSettings(model) {
     deepSize: num(t.deepSize, 0, 1, TOON_DEFAULTS.deepSize),
     rim: t.rim === true,
     rimWidth: num(t.rimWidth, 0, 1, TOON_DEFAULTS.rimWidth),
+    softness: num(t.softness, 0, 1, TOON_DEFAULTS.softness),
+    shineSize: num(t.shineSize, 0, 1, TOON_DEFAULTS.shineSize),
   };
 }
 
@@ -72,6 +75,17 @@ export function storedToon(model, patch = {}) {
 }
 
 /** A part's outline settings, or null when it has none. */
+/** An ink line's width as a share of its part's outline thickness (docs/BLENDER-LITE.md "Toon look"). */
+export const INK_SHARE = .75;
+
+/** A part's ink lines (Mark Ink Line): the part's outline colour (else the palette's darkest), and half their width in
+ * model units, a little thinner than its outline. */
+export function partInk(part, palette) {
+  const line = partOutline(part, palette.length);
+  const darkest = palette.reduce((best, c, i) => c[0] + c[1] + c[2] < palette[best][0] + palette[best][1] + palette[best][2] ? i : best, 0);
+  return {color: line?.color ?? darkest, half: (line?.thickness ?? OUTLINE_DEFAULTS.thickness) * INK_SHARE / 2};
+}
+
 export function partOutline(part, paletteSize = Infinity) {
   const o = part?.outline;
   if (!o || !o.on) return null;

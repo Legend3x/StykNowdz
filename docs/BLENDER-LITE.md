@@ -127,7 +127,23 @@ The anime look from Blender tutorials, built in:
   white (`model.toon.rim`, `RIM_LIFT`, like a Blender Fresnel rim mixed over
   the lit colour); **Rim width** (`rimWidth`, 0..1) is how far in from the
   outline it reaches (`toonRimCut`). A textured face's picture is brightened the
-  same way. On the stage
+  same way. **Soft edge** (`softness`, 0..1) puts three steps between lit and
+  shadow, a quarter, half and three quarters of the way to the shadow, like a
+  Blender Color Ramp with more stops (`toonSoftWidth`: the lightness they spread
+  over, `toonLevels`, `softColor`); 0 keeps the crisp edge. **Shine** (part
+  panel, Look) gives a part a glint where the surface turns toward halfway
+  between the light and the viewer, 75% of the way to white (`SHINE_LIFT`, like
+  a Blender specular step on hair or eyes); **Shine size** (`shineSize`, shown
+  once a part shines) sets how big it is (`toonShineCut`). **Casts shadows**
+  (part panel, Look) makes a part throw its shadow along the light onto the rest
+  of the model, as bangs shadow a forehead (Blender's shadow-casting lamp; each
+  casting triangle's prism of shadow cuts the faces behind it, never its own
+  neighbours). On the stage the light can be keyed: the figure gets a hidden
+  Light control bone and a Light choice in the Choices section (As modelled,
+  From the left, Front left, From the front, Front right, From the right, From
+  behind), so a pose turns the light round the character (`LIGHT_SIDES`: each
+  tenth of the bone's length longer is a further 36° to the right).
+  On the stage
   (`src/spatial-mesh.mjs`), each vertex gets a smooth normal from the posed
   mesh, and triangles that straddle the lit/shadow cut-off are split along the
   exact line, so the edge is a clean curve rather than a staircase of faces.
@@ -150,9 +166,22 @@ The anime look from Blender tutorials, built in:
   bumps), *Flatten* (one shared normal), *Reset*; *Strength* blends from the
   shape's own normal (`shadingNormals`). They change only shading: outlines
   still follow the shape.
+- **Painted shadow** (Edit mode, same section): *Keep lit* and *Keep in shadow*
+  lean the selected points toward light or shadow whichever way the light
+  falls (the hand-painted shadow map anime models use, such as a shadow under
+  the bangs); *Clear* lets them take the light again. Stored per point in
+  `vdata.shade` (-1 shadow .. 1 lit), it moves each point's lightness by up to
+  `PAINT_REACH` (2), so it wins over any light.
+- **Ink lines** (Edit mode, edges selected): *Mark ink line* draws a line along
+  edges where no outline reaches, such as a nose, a jaw or cloth folds, in the
+  part's outline colour (else the palette's darkest) at three quarters of its
+  outline thickness (`partInk`, `INK_SHARE`); *Clear ink line* removes it. The
+  edit cage shows marked edges in blue; the toon preview and the stage draw the
+  line only beside a face that shows. Stored in `vdata.ink` by edge.
 
 Per-point data lives in `mesh.vdata = {line: {[point]: weight}, normal:
-{[point]: [x, y, z]}}` (sparse; missing = default). `cleanup` renumbers it with
+{[point]: [x, y, z]}, shade: {[point]: -1..1}, ink: {[edge]: 1}}` (sparse; missing = default;
+Catmull-Clark blends `shade` and both halves of a split edge keep its `ink`; the Blender link carries both). `cleanup` renumbers it with
 the points, `atomic` restores it when an edit is refused, transforms turn
 normals with the inverse transpose, the mirror modifier and Symmetrize mirror
 it, and Catmull-Clark gives new points the mean of their sources (a normal
@@ -165,7 +194,11 @@ strength, flat, shade, deep}` (`flat` lists part groups drawn without shadows;
 `shade`, three whole numbers 0..255, only when a shadow colour is picked;
 `deep`, the deep shadow's cut-off at or below `threshold`, only when it is on;
 `rim`, 0..1, the most a rim-lit normal may point toward the viewer, only when
-the rim light is on), plus
+the rim light is on; `shine`, -1..1, the shine's cut-off, with `shiny`, the part
+groups that shine; `soft`, the soft edge's width; `paint`, each point's painted
+shadow; `casts`, the part groups that cast shadows; `lightControl = {bone, turn,
+height}`, the Light control bone and the model's light, each only when used), the
+mesh's `ink` (`[a, b, colour, half width]` per line), plus
 `normals` when any point has a custom shading normal; a model
 keeps `toon` and each part's `outline` / `shadows` for re-editing.
 

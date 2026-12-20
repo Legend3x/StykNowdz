@@ -233,11 +233,11 @@ fn at(elements: Elements, index: usize) -> Option<Value> {
 
 /// `validateSpatialMesh(figure)` (src/spatial-mesh.mjs).
 pub(super) fn spatial_mesh(figure: &Value) -> Result<(), EditError> {
-    // The last eleven are StykNowdz's (3D Nowdz models): shading, textures, a 2D face, the skinning method, glowing
-    // marks, billowing surfaces, puffs and cloth.
-    const KEYS: [&str; 24] = [
+    // The last thirteen are StykNowdz's (3D Nowdz models): shading, textures, a 2D face, the skinning method, glowing
+    // marks, billowing surfaces, puffs, cloth, swaying bones and ink lines.
+    const KEYS: [&str; 25] = [
         "positions", "bones", "weights", "indices", "colors", "materials", "basis", "z", "views", "viewVertices", "viewPoints", "groups",
-        "toon", "normals", "textures", "uvs", "textureIndex", "face", "skinning", "glow", "billow", "puffs", "cloth", "hair",
+        "toon", "normals", "textures", "uvs", "textureIndex", "face", "skinning", "glow", "billow", "puffs", "cloth", "hair", "ink",
     ];
     let mesh = path(Some(figure), &["_styk", "spatialMesh"]);
     if missing(mesh) {
@@ -471,15 +471,37 @@ fn nowdz_mesh(mesh: V, count: usize, triangles: usize, figure: &Value) -> Result
     }
     // Toon shading: a view-space light, the lit/shadow cut-off, the shadow strength, the parts drawn without shadows and
     // the shadow colour picked (`shade`, StykNowdz: what white looks like in shadow, three whole numbers 0..255) and the
-    // deep shadow's cut-off (`deep`, StykNowdz: at or below the shadow's) and the rim light's (`rim`, StykNowdz: 0..1).
+    // deep shadow's cut-off (`deep`, StykNowdz: at or below the shadow's) and the rim light's (`rim`, StykNowdz: 0..1),
+    // the shine's (`shine`, -1..1) on the `shiny` groups, a soft edge's width (`soft`, 0..1), each point's painted shadow
+    // (`paint`, -1..1), the groups that cast shadows (`casts`) and a keyed light (`lightControl`: a joint of the figure,
+    // the model's turn and height in degrees).
     let toon = get(mesh, "toon");
     if !missing(toon) {
+        let parts_of = |key: &str| {
+            let g = get(toon, key);
+            missing(g) || (is_array(g) && len(g) <= 1024 && items(g).iter().all(|i| integer_in(Some(i), 0.0, len(get(mesh, "groups")) as f64 - 1.0)))
+        };
+        let ids: Vec<f64> = items(get(Some(figure), "segments")).iter().filter_map(|s| num(get(Some(s), "segment_id"))).collect();
+        let (paint, control, soft) = (get(toon, "paint"), get(toon, "lightControl"), get(toon, "soft"));
+        let extras = (missing(get(toon, "shine")) || finite_in(get(toon, "shine"), -1.0, 1.0))
+            && parts_of("shiny")
+            && parts_of("casts")
+            && (missing(soft) || (finite_in(soft, 0.0, 1.0) && num(soft).is_some_and(|w| w > 0.0)))
+            && (missing(paint) || (is_array(paint) && len(paint) == count && items(paint).iter().all(|v| finite_in(Some(v), -1.0, 1.0))))
+            && (missing(control)
+                || (is_record(control)
+                    && entries(control).iter().all(|(key, _)| ["bone", "turn", "height"].contains(&&**key))
+                    && integer_in(get(control, "bone"), 1.0, 1e9)
+                    && num(get(control, "bone")).is_some_and(|id| ids.contains(&id))
+                    && finite_in(get(control, "turn"), -180.0, 180.0)
+                    && finite_in(get(control, "height"), -89.0, 89.0)));
         let light = get(toon, "light");
         let lights: Vec<f64> = items(light).iter().filter_map(Value::as_f64).collect();
         let parts = len(get(mesh, "groups")) as f64;
         let flat = get(toon, "flat");
         let ok = is_record(toon)
-            && entries(toon).iter().all(|(key, _)| ["light", "threshold", "strength", "flat", "shade", "deep", "rim"].contains(&&**key))
+            && entries(toon).iter().all(|(key, _)| ["light", "threshold", "strength", "flat", "shade", "deep", "rim", "shine", "shiny", "soft", "paint", "casts", "lightControl"].contains(&&**key))
+            && extras
             && (missing(get(toon, "rim")) || finite_in(get(toon, "rim"), 0.0, 1.0))
             && (missing(get(toon, "deep")) || (finite_in(get(toon, "deep"), -1.5, 1.5) && num(get(toon, "deep")).zip(num(get(toon, "threshold"))).is_some_and(|(deep, threshold)| deep <= threshold)))
             && (missing(get(toon, "shade")) || (is_array(get(toon, "shade")) && len(get(toon, "shade")) == 3 && items(get(toon, "shade")).iter().all(|c| integer_in(Some(c), 0.0, 255.0))))
@@ -493,6 +515,28 @@ fn nowdz_mesh(mesh: V, count: usize, triangles: usize, figure: &Value) -> Result
             && (missing(flat) || (is_array(flat) && len(flat) <= 1024 && items(flat).iter().all(|i| integer_in(Some(i), 0.0, parts - 1.0))));
         if !ok {
             return fail("errors.spatialMesh.invalid3dMeshToon");
+        }
+    }
+    // Ink lines (StykNowdz, Mark Ink Line): `[a, b, colour, half width]` per line, two different points of the mesh, one
+    // of its colours, a width over 0 and at most 100 figure units.
+    let ink = get(mesh, "ink");
+    if !missing(ink) {
+        let colors = len(get(mesh, "colors")) as f64;
+        let lines = items(ink);
+        let ok = is_array(ink)
+            && !lines.is_empty()
+            && lines.len() % 4 == 0
+            && lines.len() <= triangles * 12
+            && lines.chunks(4).all(|l| {
+                integer_in(Some(&l[0]), 0.0, count as f64 - 1.0)
+                    && integer_in(Some(&l[1]), 0.0, count as f64 - 1.0)
+                    && l[0].as_f64() != l[1].as_f64()
+                    && integer_in(Some(&l[2]), 0.0, colors - 1.0)
+                    && finite_in(Some(&l[3]), 0.0, 100.0)
+                    && l[3].as_f64().is_some_and(|w| w > 0.0)
+            });
+        if !ok {
+            return fail("errors.spatialMesh.invalid3dMeshInk");
         }
     }
     // Textures: up to 32 (styk_eval::spatial::MESH_TEXTURES) PNG, JPEG or WebP images, each triangle corner's UV and each triangle's image (-1 keeps its
