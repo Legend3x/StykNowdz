@@ -1816,7 +1816,7 @@ mod tests {
             assert!(uses >= 2, "cut point {cut} is shared ({uses})");
         }
         // Flat triangles (an outline) keep their colour.
-        let flat = bent_strip(Some(ToonPlan { flat: vec![true; 4], ..toon }), reversed);
+        let flat = bent_strip(Some(ToonPlan { flat: vec![true; 4], ..toon.clone() }), reversed);
         assert!(flat.materials.iter().all(|&m| m == 0));
         assert_eq!(shadow_color([200, 100, 50], 0.35, None), [130, 68, 40], "as StykNowdz rounds it");
         // A shadow colour picked: the same faces in shadow, each colour multiplied by it, and textures by it too.
@@ -1981,7 +1981,7 @@ mod tests {
         let plain = bent_strip(Some(toon.clone()), reversed);
         // The right column painted into shadow: all of the strip but the middle's lit edge is in shadow.
         let painted = bent_strip(Some(ToonPlan { paint: Some(vec![0.0, 0.0, -1.0, 0.0, 0.0, -1.0]), ..toon.clone() }), reversed);
-        let lit_area = |g: &MeshGeometry| g.triangles.chunks(3).zip(&g.materials).filter(|(_, &m)| m == 0).map(|(t, _)| {
+        let lit_area = |g: &MeshGeometry| g.triangles.chunks(3).zip(&g.materials).filter(|&(_, &m)| m == 0).map(|(t, _)| {
             let at = |v: u32| [g.positions[v as usize * 2] as f64, g.positions[v as usize * 2 + 1] as f64];
             let (a, b, c) = (at(t[0]), at(t[1]), at(t[2]));
             ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])).abs() / 2.0
