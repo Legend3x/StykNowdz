@@ -1391,8 +1391,7 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
             if camera.is_some() && (raw[a * 3 + 2] > near || raw[b * 3 + 2] > near) {
                 continue;
             }
-            let at = |v: usize| [faces.positions[v * 2] as f64, faces.positions[v * 2 + 1] as f64];
-            let (pa, pb) = (at(a), at(b));
+            let (pa, pb) = ([faces.positions[a * 2] as f64, faces.positions[a * 2 + 1] as f64], [faces.positions[b * 2] as f64, faces.positions[b * 2 + 1] as f64]);
             let (dx, dy) = (pb[0] - pa[0], pb[1] - pa[1]);
             let length = (dx * dx + dy * dy).sqrt();
             if !(length > 1e-9) {
@@ -1404,17 +1403,23 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
             let (wa, wb) = (width(a), width(b));
             let (da, db) = (faces.depth[a] as f64 + nearer, faces.depth[b] as f64 + nearer);
             let (qa, qb) = (faces.divisor(a), faces.divisor(b));
-            let corners = [
-                faces.vertex(pa[0] + ox * wa, pa[1] + oy * wa, da, qa),
-                faces.vertex(pb[0] + ox * wb, pb[1] + oy * wb, db, qb),
-                faces.vertex(pb[0] - ox * wb, pb[1] - oy * wb, db, qb),
-                faces.vertex(pa[0] - ox * wa, pa[1] - oy * wa, da, qa),
+            let places = [
+                [pa[0] + ox * wa, pa[1] + oy * wa],
+                [pb[0] + ox * wb, pb[1] + oy * wb],
+                [pb[0] - ox * wb, pb[1] - oy * wb],
+                [pa[0] - ox * wa, pa[1] - oy * wa],
             ];
             // Wound as the faces that show are.
             let turn = {
-                let (p, q, r) = (at(corners[0] as usize), at(corners[1] as usize), at(corners[2] as usize));
+                let (p, q, r) = (places[0], places[1], places[2]);
                 ((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])) * parity
             };
+            let corners = [
+                faces.vertex(places[0][0], places[0][1], da, qa),
+                faces.vertex(places[1][0], places[1][1], db, qb),
+                faces.vertex(places[2][0], places[2][1], db, qb),
+                faces.vertex(places[3][0], places[3][1], da, qa),
+            ];
             let order = if turn > 0.0 { [corners[0], corners[1], corners[2], corners[3]] } else { [corners[0], corners[3], corners[2], corners[1]] };
             let z = (da + db) / 2.0;
             for tri in [[order[0], order[1], order[2]], [order[0], order[2], order[3]]] {

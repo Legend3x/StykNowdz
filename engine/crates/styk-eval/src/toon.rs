@@ -9,7 +9,7 @@
 
 use crate::spatial::Faces;
 use std::collections::HashMap;
-use styk_doc::json::Value;
+use styk_doc::Value;
 
 /// How far a rim light brightens a colour toward white (StykNowdz `RIM_LIFT`, src/toon-shading.mjs).
 pub const RIM_LIFT: f64 = 0.45;

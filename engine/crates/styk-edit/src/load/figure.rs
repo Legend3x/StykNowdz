@@ -491,7 +491,7 @@ fn nowdz_mesh(mesh: V, count: usize, triangles: usize, figure: &Value) -> Result
             && (missing(control)
                 || (is_record(control)
                     && entries(control).iter().all(|(key, _)| ["bone", "turn", "height"].contains(&&**key))
-                    && integer_in(get(control, "bone"), 1.0, 1e9)
+                    && integer_in(get(control, "bone"), 0.0, 9007199254740991.0)
                     && num(get(control, "bone")).is_some_and(|id| ids.contains(&id))
                     && finite_in(get(control, "turn"), -180.0, 180.0)
                     && finite_in(get(control, "height"), -89.0, 89.0)));
