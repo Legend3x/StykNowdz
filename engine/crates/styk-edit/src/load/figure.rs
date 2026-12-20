@@ -469,7 +469,8 @@ fn nowdz_mesh(mesh: V, count: usize, triangles: usize, figure: &Value) -> Result
             return fail("errors.spatialMesh.invalid3dMeshHair");
         }
     }
-    // Toon shading: a view-space light, the lit/shadow cut-off, the shadow strength and the parts drawn without shadows.
+    // Toon shading: a view-space light, the lit/shadow cut-off, the shadow strength, the parts drawn without shadows and
+    // the shadow colour picked (`shade`, StykNowdz: what white looks like in shadow, three whole numbers 0..255).
     let toon = get(mesh, "toon");
     if !missing(toon) {
         let light = get(toon, "light");
@@ -477,7 +478,8 @@ fn nowdz_mesh(mesh: V, count: usize, triangles: usize, figure: &Value) -> Result
         let parts = len(get(mesh, "groups")) as f64;
         let flat = get(toon, "flat");
         let ok = is_record(toon)
-            && entries(toon).iter().all(|(key, _)| ["light", "threshold", "strength", "flat"].contains(&&**key))
+            && entries(toon).iter().all(|(key, _)| ["light", "threshold", "strength", "flat", "shade"].contains(&&**key))
+            && (missing(get(toon, "shade")) || (is_array(get(toon, "shade")) && len(get(toon, "shade")) == 3 && items(get(toon, "shade")).iter().all(|c| integer_in(Some(c), 0.0, 255.0))))
             && is_array(light)
             && len(light) == 3
             && lights.len() == 3

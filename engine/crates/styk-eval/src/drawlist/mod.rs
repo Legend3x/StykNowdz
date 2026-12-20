@@ -676,8 +676,9 @@ impl Ctx<'_> {
                         .filter(|&&image| image != crate::spatial::NO_IMAGE)
                         .and_then(|&image| self.assets.image(image).filter(|entry| entry.valid).map(|entry| (image, entry)))
                         .map(|(image, entry)| {
-                            // A toon face in shadow darkens its picture as the shadow of white (its strength; 0 when lit).
-                            let shadow = mesh.shadow.filter(|&(at, _)| mesh.materials[t] >= at).map_or(0.0, |(_, strength)| strength);
+                            // A toon face in shadow darkens its picture as the shadow of white (its shadow number: the
+                            // strength, or the shadow colour picked; 0 when lit; styk-draw `toon_shade`).
+                            let shadow = mesh.shadow.filter(|&(at, _)| mesh.materials[t] >= at).map_or(0.0, |(_, number)| number);
                             let mode = if mesh.overlays.contains(&image) { 2.0 } else { 0.0 };
                             (<[f32; 6]>::try_from(&mesh.uvs[t * 6..t * 6 + 6]).unwrap(), v.map(|v| mesh.w.get(v).copied().unwrap_or(1.0)), entry, shadow, mode)
                         });

@@ -39,8 +39,8 @@ import {defaultCamera, cameraFrame, VIEWS, paint, pickPolygon, insidePolygon, se
 import {createDepthPass} from './depth-pass.mjs';
 import * as X from './matrix.mjs';
 import {TopologyError, assertValidMesh} from './topology.mjs';
-import {outlineHull, partOutline, toonSettings, OUTLINE_DEFAULTS, OUTLINE_MAX, LINE_WEIGHT_MAX} from './toon.mjs';
-import {TOON_DEFAULTS} from '../toon-shading.mjs';
+import {outlineHull, partOutline, toonSettings, storedToon, OUTLINE_DEFAULTS, OUTLINE_MAX, LINE_WEIGHT_MAX} from './toon.mjs';
+import {TOON_DEFAULTS, shadowColor} from '../toon-shading.mjs';
 import {MESH_LIMITS} from '../spatial-mesh.mjs';
 import {icon as iconMarkup} from '../icons.mjs';
 
@@ -783,7 +783,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     ];
   }
   function toonLook() {
-    const toon = toonSettings(model), set = patch => { if (patch.shadows) S.toonPreview = true; commit(() => { model.toon = {...toonSettings(model), ...patch}; }); };
+    const toon = toonSettings(model), set = patch => { if (patch.shadows) S.toonPreview = true; commit(() => { model.toon = storedToon(model, patch); }); };
     const outlined = model.parts.filter(q => q.outline?.on).length;
     return [
       el('p', {class: 'modeler-hint', text: t("modeler.toonHint")}),
@@ -792,7 +792,13 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
         slider(t("modeler.lightTurn"), toon.turn, -180, 180, 5, v => set({turn: v}), t("modeler.lightTurnHint")),
         slider(t("modeler.lightHeight"), toon.height, -80, 80, 5, v => set({height: v})),
         slider(t("modeler.shadowSize"), toon.size, 0, 1, .02, v => set({size: v})),
-        slider(t("modeler.shadowStrength"), toon.strength, .05, .8, .01, v => set({strength: v})),
+        // Shadow colour: what white looks like in shadow (every colour and texture is multiplied by it); Auto is a cool
+        // darker shade set by Darkness, so Darkness shows only then.
+        el('div', {class: 'modeler-field modeler-wide', title: t("modeler.shadowColorHint")}, [el('span', {text: t("modeler.shadowColor")}),
+          el('input', {type: 'color', class: 'modeler-color-input', 'data-toon-shade': '', value: hex(toon.shade ?? shadowColor([255, 255, 255], toon.strength)),
+            'aria-label': t("modeler.shadowColor"), onchange: e => set({shade: rgbOf(e.target.value)})}),
+          toon.shade ? button(t("modeler.shadowColorAuto"), () => set({shade: null}), {title: t("modeler.shadowColorAutoHint")}) : el('span', {class: 'modeler-hint', text: t("modeler.shadowColorAuto")})]),
+        ...(toon.shade ? [] : [slider(t("modeler.shadowStrength"), toon.strength, .05, .8, .01, v => set({strength: v}))]),
         button(t("modeler.resetLight"), () => set({turn: TOON_DEFAULTS.turn, height: TOON_DEFAULTS.height, size: TOON_DEFAULTS.size, strength: TOON_DEFAULTS.strength}))] : []),
       el('p', {class: 'modeler-hint', text: t("modeler.outlinedCount", {count: outlined, total: model.parts.length})}),
       actions([[t("modeler.outlineEverything"), () => setOutline(model.parts, true), t("modeler.outlineEverythingHint")],
@@ -1717,7 +1723,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       if (hull) items.push({mesh: hull, palette: model.palette, partId: p.id, hull: true, flat: true, twoSided: false});
     }
     const look = toonSettings(model);
-    const toon = S.toonPreview && !showWeights ? {shadows: look.shadows, turn: look.turn, height: look.height, size: look.size, strength: look.strength} : null;
+    const toon = S.toonPreview && !showWeights ? {shadows: look.shadows, turn: look.turn, height: look.height, size: look.size, strength: look.strength, shade: look.shade} : null;
     S.polys = paint(ctx, frame, items, {xray: S.xray, wire: S.wire, references: model.references.filter(r => !r.hidden), selectedReference: S.ref, refImages: S.refImages, showGrid: S.grid, toon, depth: S.depth, textures: S.showTextures || S.mode === 'paint' ? textureImages() : null}).filter(poly => !poly.item.hull);
     drawAllWires(ctx);
     if (S.mode === 'object') drawObjectOutline(ctx);

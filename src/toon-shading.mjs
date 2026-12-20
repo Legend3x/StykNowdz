@@ -5,7 +5,9 @@
  * either lit (its own colour) or in shadow (a darker, cooler version of the
  * same colour): a hard edge, no gradients, like anime cel shading. Shadow
  * colours are derived from the colours actually shown, so recolouring a figure
- * recolours its shadows too.
+ * recolours its shadows too: by default darker with blue kept a little more,
+ * or, with a shadow colour picked (`shade`, what white looks like in shadow),
+ * each colour multiplied by it, as Blender's Multiply mix tints a toon shadow.
  *
  * Directions are in view space: x right, y DOWN (screen), z toward the viewer.
  * Everything here is pure. */
@@ -26,9 +28,15 @@ export function toonLight(turn = TOON_DEFAULTS.turn, height = TOON_DEFAULTS.heig
  * cos(angle between surface and light). */
 export const toonThreshold = (size = TOON_DEFAULTS.size) => clamp(Number(size), 0, 1) * 1.3 - .65;
 
-/** The shadow colour of `rgb` (0-255 each) for a strength 0..1: darker, with
- * blue kept a little more than red and green, as painted anime shadows are. */
-export function shadowColor(rgb, strength = TOON_DEFAULTS.strength) {
+/** A picked shadow colour as stored ([r, g, b], whole numbers 0..255), or null for none (Auto). */
+export const readShade = v => Array.isArray(v) && v.length === 3 && v.every(c => Number.isInteger(c) && c >= 0 && c <= 255) ? [...v] : null;
+
+/** The shadow colour of `rgb` (0-255 each). With a shadow colour `shade` picked ([r, g, b], what white looks like in
+ * shadow): `rgb` multiplied by it. Otherwise for a strength 0..1: darker, with blue kept a little more than red and
+ * green, as painted anime shadows are. */
+export function shadowColor(rgb, strength = TOON_DEFAULTS.strength, shade = null) {
+  const picked = readShade(shade);
+  if (picked) return [0, 1, 2].map(k => clamp(Math.round(rgb[k] * picked[k] / 255), 0, 255));
   const s = clamp(Number(strength) || 0, 0, 1), keep = [1 - s, 1 - s * .92, 1 - s * .6];
   return [0, 1, 2].map(k => clamp(Math.round(rgb[k] * keep[k]), 0, 255));
 }

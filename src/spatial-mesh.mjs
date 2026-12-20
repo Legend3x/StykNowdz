@@ -108,9 +108,11 @@ function validateNowdzMesh(m,count,triangles,fail,figure){
   // Custom shading normals: xyz per vertex in figure space, all zero for vertices that use the smooth normal of their faces.
   if(m.normals!==undefined&&(!Array.isArray(m.normals)||m.normals.length!==count*3||m.normals.some(v=>typeof v!=='number'||!Number.isFinite(v)||Math.abs(v)>1.01)))
     fail("errors.spatialMesh.invalid3dMeshNormals", {});
-  // Toon (cel) shading: a view-space light, the lit/shadow cut-off, the shadow strength, and parts drawn without shadows.
+  // Toon (cel) shading: a view-space light, the lit/shadow cut-off, the shadow strength, parts drawn without shadows, and
+  // the shadow colour picked (`shade`: what white looks like in shadow, three whole numbers 0..255).
   if(m.toon!==undefined){
-    const t=m.toon,ok=t&&typeof t==='object'&&!Array.isArray(t)&&Object.keys(t).every(k=>['light','threshold','strength','flat'].includes(k))&&
+    const t=m.toon,ok=t&&typeof t==='object'&&!Array.isArray(t)&&Object.keys(t).every(k=>['light','threshold','strength','flat','shade'].includes(k))&&
+      (t.shade===undefined||(Array.isArray(t.shade)&&t.shade.length===3&&t.shade.every(c=>Number.isInteger(c)&&c>=0&&c<=255)))&&
       Array.isArray(t.light)&&t.light.length===3&&t.light.every(v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=1e3)&&Math.hypot(...t.light)>1e-9&&
       typeof t.threshold==='number'&&Number.isFinite(t.threshold)&&Math.abs(t.threshold)<=1.5&&typeof t.strength==='number'&&t.strength>=0&&t.strength<=1&&
       (t.flat===undefined||(Array.isArray(t.flat)&&t.flat.length<=MESH_LIMITS.groups&&t.flat.every(i=>Number.isInteger(i)&&i>=0&&i<(m.groups?.length??0))));

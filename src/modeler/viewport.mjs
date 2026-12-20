@@ -238,7 +238,7 @@ export function paint(ctx, frame, items, {xray = false, wire = false, references
     }
     // Toon: flat lit colour, cut along the exact shadow line (as the stage does).
     const pieces = toon && !item.weights
-      ? (toonDir && !item.flat && poly.side ? splitByShadow(poly.pts, poly.side) : [[poly.pts, true]]).map(([pts, lit]) => [pts, shadeRgb(lit ? rgb : shadowColor(rgb, toon.strength), 1)])
+      ? (toonDir && !item.flat && poly.side ? splitByShadow(poly.pts, poly.side) : [[poly.pts, true]]).map(([pts, lit]) => [pts, shadeRgb(lit ? rgb : shadowColor(rgb, toon.strength, toon.shade), 1)])
       : [[poly.pts, shadeRgb(rgb, light)]];
     if (zbuffer) {
       const batch = poly.image ? batchOf(poly.image) : tris;

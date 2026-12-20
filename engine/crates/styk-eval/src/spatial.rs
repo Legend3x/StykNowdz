@@ -287,8 +287,9 @@ pub struct MeshGeometry {
     /// Those of [`MeshGeometry::images`] that are overlays (StykNowdz texture `overlay`): a texel shows over the face's
     /// colour by its opacity instead of cutting the face out under half opacity (styk-draw `F_TEXTURE` mode 2).
     pub overlays: Vec<u32>,
-    /// A toon mesh's (StykNowdz): the first shadow colour (faces at or past it are in shadow) and the shadow strength,
-    /// which darkens a textured face in shadow as the shadow of white.
+    /// A toon mesh's (StykNowdz): the first shadow colour (faces at or past it are in shadow) and the shadow number
+    /// that darkens a textured face in shadow as the shadow of white (styk-draw `toon_shade`: the strength, or the
+    /// shadow colour picked, [`ToonPlan::shade_number`]).
     pub shadow: Option<(u16, f32)>,
     /// A 2D face (StykNowdz): the document image it is painted on and its drawings for this pose.
     pub face: Option<Arc<crate::face::FaceDraw>>,
@@ -592,13 +593,15 @@ pub struct MeshPlan {
 }
 
 /// `toonPlan` (StykNowdz src/spatial-mesh.mjs): the light as a unit vector, the lit/shadow cut-off, the shadow
-/// strength, and the triangles drawn without shadows (`flat` groups, such as ink outlines).
+/// strength, the triangles drawn without shadows (`flat` groups, such as ink outlines), and the shadow colour picked
+/// (`shade`: what white looks like in shadow; none for the colour made from the strength).
 #[derive(Clone, Debug, Default)]
 pub struct ToonPlan {
     pub light: [f64; 3],
     pub threshold: f64,
     pub strength: f64,
     pub flat: Vec<bool>,
+    pub shade: Option<[u8; 3]>,
 }
 
 impl ToonPlan {
@@ -617,12 +620,19 @@ impl ToonPlan {
             let count = group.get("count").and_then(Value::as_f64).unwrap_or(0.0) as usize;
             flat[start.min(triangles)..(start + count).min(triangles)].fill(true);
         }
+        let shade = toon.get("shade").and_then(Value::numbers).filter(|c| c.len() == 3 && c.iter().all(|v| v.fract() == 0.0 && (0.0..=255.0).contains(v)));
         Some(ToonPlan {
             light: [light[0] / len, light[1] / len, light[2] / len],
             threshold: toon.get("threshold").and_then(Value::as_f64)?,
             strength: toon.get("strength").and_then(Value::as_f64)?,
             flat,
+            shade: shade.map(|c| [c[0] as u8, c[1] as u8, c[2] as u8]),
         })
+    }
+
+    /// The shadow number a textured face in shadow carries to the renderer (styk-draw `toon_shade`).
+    pub fn shade_number(&self) -> f32 {
+        self.shade.map_or(self.strength as f32, styk_draw::toon_shade_code)
     }
 }
 
@@ -644,9 +654,14 @@ fn custom_normals(mesh: &Value, vertices: usize) -> Option<(Vec<f64>, Vec<bool>)
     has.iter().any(|&h| h).then_some((out, has))
 }
 
-/// `shadowColor` (src/toon-shading.mjs): a colour's toon shadow for a strength 0..1, darker with blue kept a little
-/// more than red and green, as painted anime shadows are.
-pub fn shadow_color(rgb: [u8; 3], strength: f64) -> [u8; 3] {
+/// `shadowColor` (src/toon-shading.mjs): a colour's toon shadow. With a shadow colour picked (`shade`, what white looks
+/// like in shadow), the colour multiplied by it; otherwise for a strength 0..1, darker with blue kept a little more than
+/// red and green, as painted anime shadows are.
+pub fn shadow_color(rgb: [u8; 3], strength: f64, shade: Option<[u8; 3]>) -> [u8; 3] {
+    if let Some(shade) = shade {
+        // `Math.round(rgb * shade / 255)`, in that order.
+        return std::array::from_fn(|k| (rgb[k] as f64 * shade[k] as f64 / 255.0 + 0.5).floor().clamp(0.0, 255.0) as u8);
+    }
     let s = strength.clamp(0.0, 1.0);
     let keep = [1.0 - s, 1.0 - s * 0.92, 1.0 - s * 0.6];
     // `Math.round` of a non-negative value.
@@ -1148,7 +1163,7 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
     let shadow_at = colors.len() as u16;
     if let Some(toon) = toon {
         for i in 0..colors.len() {
-            let shadow = shadow_color(colors[i], toon.strength);
+            let shadow = shadow_color(colors[i], toon.strength, toon.shade);
             colors.push(shadow);
         }
     }
@@ -1330,7 +1345,7 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
         faces.include(v);
     }
     let mut geometry = faces.finish(colors);
-    geometry.shadow = toon.map(|toon| (shadow_at, toon.strength as f32));
+    geometry.shadow = toon.map(|toon| (shadow_at, toon.shade_number()));
     geometry.overlays = plan.texture_images.iter().zip(&plan.texture_overlays).filter(|&(&image, &overlay)| overlay && image != NO_IMAGE).map(|(&image, _)| image).collect();
     // A 2D face: its drawings for this pose, laid over the faces that show its texture.
     geometry.face = plan.face.as_ref().and_then(|plan_face| {
@@ -1695,9 +1710,9 @@ mod tests {
         // Whichever winding the strip shows from the front.
         let reversed = bent_strip(None, false).materials.is_empty();
         assert!(!bent_strip(None, reversed).materials.is_empty(), "one winding shows");
-        let toon = ToonPlan { light: [1.0, 0.0, 0.0], threshold: 0.0, strength: 0.35, flat: vec![false; 4] };
+        let toon = ToonPlan { light: [1.0, 0.0, 0.0], threshold: 0.0, strength: 0.35, flat: vec![false; 4], shade: None };
         let shaded = bent_strip(Some(toon.clone()), reversed);
-        assert_eq!(shaded.colors, vec![[200, 100, 50], shadow_color([200, 100, 50], 0.35)]);
+        assert_eq!(shaded.colors, vec![[200, 100, 50], shadow_color([200, 100, 50], 0.35, None)]);
         assert_eq!(shaded.shadow, Some((1, 0.35)));
         assert!(shaded.materials.contains(&0) && shaded.materials.contains(&1), "lit and shadow faces: {:?}", shaded.materials);
         // Faces that straddle the cut-off are cut along it, at points neighbouring faces share: no cracks.
@@ -1710,7 +1725,29 @@ mod tests {
         // Flat triangles (an outline) keep their colour.
         let flat = bent_strip(Some(ToonPlan { flat: vec![true; 4], ..toon }), reversed);
         assert!(flat.materials.iter().all(|&m| m == 0));
-        assert_eq!(shadow_color([200, 100, 50], 0.35), [130, 68, 40], "as StykNowdz rounds it");
+        assert_eq!(shadow_color([200, 100, 50], 0.35, None), [130, 68, 40], "as StykNowdz rounds it");
+        // A shadow colour picked: the same faces in shadow, each colour multiplied by it, and textures by it too.
+        let tinted = bent_strip(Some(ToonPlan { shade: Some([170, 150, 210]), ..toon.clone() }), reversed);
+        assert_eq!(tinted.materials, shaded.materials, "the shadow falls where it did");
+        assert_eq!(tinted.colors, vec![[200, 100, 50], [133, 59, 41]], "200·170/255, 100·150/255, 50·210/255, rounded as StykNowdz does");
+        assert_eq!(tinted.shadow, Some((1, styk_draw::toon_shade_code([170, 150, 210]))));
+        assert_eq!(styk_draw::toon_shade(tinted.shadow.unwrap().1), [170.0 / 255.0, 150.0 / 255.0, 210.0 / 255.0]);
+        assert_eq!(shadow_color([255, 255, 255], 0.9, Some([12, 34, 56])), [12, 34, 56], "white in shadow is the colour picked, whatever the strength");
+    }
+
+    #[test]
+    fn a_toon_plan_reads_the_shadow_colour_picked_and_ignores_a_bad_one() {
+        let plan = |toon: &str| {
+            let mesh = styk_doc::json::parse(format!(r#"{{"toon":{toon}}}"#).as_bytes()).unwrap();
+            ToonPlan::compile(&mesh, 2).unwrap()
+        };
+        let base = r#""light":[0,0,1],"threshold":0,"strength":0.35"#;
+        assert_eq!(plan(&format!("{{{base}}}")).shade, None, "Auto");
+        assert_eq!(plan(&format!("{{{base}}}")).shade_number(), 0.35);
+        assert_eq!(plan(&format!(r#"{{{base},"shade":[170,150,210]}}"#)).shade, Some([170, 150, 210]));
+        for bad in ["[170,150]", "[170,150,256]", "[170,150,-1]", "[170,150.5,0]", r#""purple""#] {
+            assert_eq!(plan(&format!(r#"{{{base},"shade":{bad}}}"#)).shade, None, "{bad}");
+        }
     }
 
     #[test]

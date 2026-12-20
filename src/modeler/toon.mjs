@@ -10,7 +10,7 @@
 
 import {add, sub, scale, lineWeightOf, vertexNormals} from './mesh.mjs';
 import {assertValidMesh} from './topology.mjs';
-import {TOON_DEFAULTS} from '../toon-shading.mjs';
+import {TOON_DEFAULTS, readShade} from '../toon-shading.mjs';
 
 export const OUTLINE_DEFAULTS = Object.freeze({thickness: .012, color: 9, fromPart: false, darken: .6});
 export const OUTLINE_MAX = .2;
@@ -44,7 +44,8 @@ export function outlineHull(mesh, thickness = OUTLINE_DEFAULTS.thickness, color 
   return hull;
 }
 
-/** Settings read from a stored model, filled with defaults and clamped. */
+/** Settings read from a stored model, filled with defaults and clamped. `shade` is the shadow colour picked
+ * ([r, g, b], what white looks like in shadow), or null for Auto (darker by `strength`, toon-shading.mjs). */
 export function toonSettings(model) {
   const t = model?.toon ?? {};
   const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
@@ -54,7 +55,15 @@ export function toonSettings(model) {
     height: num(t.height, -89, 89, TOON_DEFAULTS.height),
     size: num(t.size, 0, 1, TOON_DEFAULTS.size),
     strength: num(t.strength, 0, 1, TOON_DEFAULTS.strength),
+    shade: readShade(t.shade),
   };
+}
+
+/** The model's toon settings as stored, with `patch` applied: a shade of null (Auto) is left out. */
+export function storedToon(model, patch = {}) {
+  const {shade, ...rest} = {...toonSettings(model), ...patch};
+  const picked = readShade(shade);
+  return picked ? {...rest, shade: picked} : rest;
 }
 
 /** A part's outline settings, or null when it has none. */

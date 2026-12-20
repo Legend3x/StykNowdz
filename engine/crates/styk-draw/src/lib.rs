@@ -71,8 +71,8 @@ pub const F_DEPTH: u32 = 1 << 13;
 /// whose `c.w` holds the bits of the first of its four rows in [`DrawList::paints`]: `[u0, v0, u1, v1]` and `[u2, v2, w0, w1]`
 /// (each corner's texture coordinates, v up and repeating outside 0..1, and its perspective divisor), `[w2, atlas layer,
 /// shadow, 0]`, and the picture's atlas uv rectangle. A pixel takes the picture's texel there, with perspective; texels
-/// under half coverage are cut out, the rest draw opaque, multiplied by the toon shadow of white for strength `shadow`
-/// (0: lit, unshaded; [`toon_shade`]).
+/// under half coverage are cut out, the rest draw opaque, multiplied by the toon shadow of white for `shadow`
+/// (0: lit, unshaded; a strength up to 1; below 0 a picked shadow colour, [`toon_shade_code`]; [`toon_shade`]).
 ///
 /// The row's last number is its mode. 0 cuts the face out where a texel is under half opacity and draws the rest opaque.
 /// 2 is an *overlay* (StykNowdz texture `overlay`): nothing is cut out, and the picture shows over the face's own colour
@@ -87,11 +87,24 @@ pub const F_DEPTH: u32 = 1 << 13;
 /// colour, drawn while the picture is not in (and by renderers that draw no pictures). Its `paint` is [`NO_PAINT`].
 pub const F_TEXTURE: u32 = 1 << 14;
 
-/// The colour a textured toon face in shadow multiplies its picture by: the toon shadow of white (StykNowdz
-/// `shadowColor([255, 255, 255], strength)`, rounded to 0..255 as it is), per channel 0..1. 1s for strength 0.
-pub fn toon_shade(strength: f32) -> [f32; 3] {
-    let s = strength.clamp(0.0, 1.0);
+/// The colour a textured toon face in shadow multiplies its picture by, from its `shadow` number: the toon shadow of
+/// white (StykNowdz `shadowColor([255, 255, 255], strength, shade)`, rounded to 0..255 as it is), per channel 0..1. A
+/// strength (0 to 1; 1s for 0), or below 0 a shadow colour picked ([`toon_shade_code`]), white's shadow itself.
+pub fn toon_shade(shadow: f32) -> [f32; 3] {
+    if shadow < 0.0 {
+        // `-1 - packed`: whole numbers up to 2^24 are exact in an f32, so no rounding is needed (or wanted: adding a
+        // half near 2^24 would round to the next number).
+        let packed = (-shadow - 1.0).min(16_777_215.0) as u32;
+        return [packed >> 16, (packed >> 8) & 255, packed & 255].map(|c| c as f32 / 255.0);
+    }
+    let s = shadow.clamp(0.0, 1.0);
     [1.0 - s, 1.0 - s * 0.92, 1.0 - s * 0.6].map(|keep| (255.0 * keep + 0.5).floor() / 255.0)
+}
+
+/// The `shadow` number of a textured toon face whose model picked a shadow colour (StykNowdz toon `shade`, what white
+/// looks like in shadow): `-1 - (r·65536 + g·256 + b)`, below 0 so it never reads as a strength.
+pub fn toon_shade_code(shade: [u8; 3]) -> f32 {
+    -1.0 - (u32::from(shade[0]) << 16 | u32::from(shade[1]) << 8 | u32::from(shade[2])) as f32
 }
 
 /// The first of the four paint rows of an [`F_TEXTURE`] face.
@@ -547,6 +560,19 @@ pub fn sample_paint(paints: &[[f32; 4]], offset: u32, w: [f32; 2]) -> [f32; 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A textured toon face's shadow number: a strength as before, or a picked shadow colour carried exactly, the
+    /// extremes included.
+    #[test]
+    fn a_toon_shadow_number_is_a_strength_or_a_picked_colour() {
+        assert_eq!(toon_shade(0.0), [1.0; 3], "lit");
+        assert_eq!(toon_shade(0.35), [166.0 / 255.0, 173.0 / 255.0, 201.0 / 255.0], "white's shadow at the default strength");
+        for shade in [[0, 0, 0], [255, 255, 255], [170, 150, 210], [1, 0, 0], [0, 0, 1], [255, 254, 253]] {
+            let code = toon_shade_code(shade);
+            assert!(code < 0.0);
+            assert_eq!(toon_shade(code), shade.map(|c| c as f32 / 255.0), "{shade:?}");
+        }
+    }
 
     #[test]
     fn a_linear_paint_interpolates_between_its_stops() {

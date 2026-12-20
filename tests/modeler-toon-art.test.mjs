@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import * as M from '../src/modeler/mesh.mjs';
 import {cube, uvSphere} from '../src/modeler/primitives.mjs';
 import {emptyModel, addPart, evaluatePart, readModel, catmullClark} from '../src/modeler/model.mjs';
-import {outlineHull, partOutline} from '../src/modeler/toon.mjs';
-import {inkColor} from '../src/toon-shading.mjs';
+import {outlineHull, partOutline, toonSettings, storedToon} from '../src/modeler/toon.mjs';
+import {inkColor, shadowColor, readShade} from '../src/toon-shading.mjs';
 import {validateMesh} from '../src/modeler/topology.mjs';
 import {modelToFigure} from '../src/modeler/export-figure.mjs';
 import {validateSpatialMesh} from '../src/spatial-mesh.mjs';
@@ -108,4 +108,56 @@ test('custom normals shade the stage: a face pointed front stays lit from the fr
   // Without toon shadows nothing about normals is exported.
   const noToon = build(() => [0, 0, 1]); delete noToon.toon;
   assert.equal(modelToFigure(noToon).figure._styk.spatialMesh.normals, undefined);
+});
+
+test('a shadow colour picked tints every shadow: kept with the model, Auto left out, bad ones ignored', () => {
+  // Auto: darker, blue kept a little more (as before); picked: each colour multiplied by what white looks like in shadow.
+  assert.deepEqual(shadowColor([200, 100, 50], .35), [130, 68, 40]);
+  assert.deepEqual(shadowColor([200, 100, 50], .35, null), [130, 68, 40]);
+  assert.deepEqual(shadowColor([200, 100, 50], .35, [170, 150, 210]), [133, 59, 41]);
+  assert.deepEqual(shadowColor([255, 255, 255], .9, [12, 34, 56]), [12, 34, 56], 'white in shadow is the colour picked, whatever the darkness');
+  assert.deepEqual(shadowColor([0, 0, 0], .35, [255, 255, 255]), [0, 0, 0]);
+  for (const bad of [[1, 2], [1, 2, 256], [1, 2, -1], [1, 2.5, 3], 'purple', null, undefined, [1, 2, NaN]]) {
+    assert.equal(readShade(bad), null, String(bad));
+    assert.deepEqual(shadowColor([200, 100, 50], .35, bad), [130, 68, 40], 'a bad colour is Auto');
+  }
+  const model = {toon: {shadows: true, turn: -40, height: 20, size: .5, strength: .35}};
+  assert.equal(toonSettings(model).shade, null, 'Auto by default');
+  assert.equal(toonSettings({toon: {...model.toon, shade: [1, 2, 300]}}).shade, null);
+  // Stored as picked, and Auto leaves no trace, so a model saved with Auto is as it was.
+  assert.deepEqual(storedToon(model, {shade: [170, 150, 210]}), {...model.toon, shade: [170, 150, 210]});
+  model.toon = storedToon(model, {shade: [170, 150, 210]});
+  assert.deepEqual(storedToon(model, {turn: 10}).shade, [170, 150, 210], 'changing the light keeps the colour');
+  assert.ok(!('shade' in storedToon(model, {shade: null})), 'Auto: left out');
+  assert.deepEqual(readModel(JSON.parse(JSON.stringify({...emptyModel(), toon: model.toon}))).toon.shade, [170, 150, 210], 'saved and reopened');
+});
+
+test('the stage gets the shadow colour picked, and the mesh check refuses a bad one', () => {
+  const model = emptyModel();
+  addPart(model, {name: 'Head', mesh: uvSphere(.5, 8, 6), position: [0, 1, 0]});
+  model.toon = {shadows: true, turn: -40, height: 20, size: .5, strength: .35};
+  assert.equal(modelToFigure(model).figure._styk.spatialMesh.toon.shade, undefined, 'Auto sends none');
+  model.toon.shade = [170, 150, 210];
+  const {figure} = modelToFigure(model);
+  assert.deepEqual(figure._styk.spatialMesh.toon.shade, [170, 150, 210]);
+  assert.doesNotThrow(() => validateSpatialMesh(figure));
+  for (const bad of [[170, 150], [170, 150, 256], [170, 150.5, 0], '#aa96d2', [170, 150, -1]]) {
+    const f = structuredClone(figure); f._styk.spatialMesh.toon.shade = bad;
+    assert.throws(() => validateSpatialMesh(f), undefined, JSON.stringify(bad));
+  }
+  model.toon.shade = [1, 2, 999];
+  assert.equal(modelToFigure(model).figure._styk.spatialMesh.toon.shade, undefined, 'a bad stored colour is Auto');
+});
+
+test('on the stage a shadow colour picked tints the shadow faces exactly as 3D Nowdz shows them', {skip: !engineBuilt}, async () => {
+  const build = shade => {
+    const model = emptyModel(); addPart(model, {name: 'Head', mesh: uvSphere(.5, 16, 12), position: [0, 1, 0]});
+    model.toon = {shadows: true, turn: -40, height: 20, size: .5, strength: .35, ...(shade ? {shade} : {})};
+    return model;
+  };
+  const auto = await facesOnStage(stageOf(build(null))), tinted = await facesOnStage(stageOf(build([170, 150, 210])));
+  assert.deepEqual(tinted.materials, auto.materials, 'the shadow falls in the same place');
+  assert.equal(tinted.shadowAt, auto.shadowAt);
+  tinted.colors.slice(tinted.shadowAt).forEach((c, i) => assert.deepEqual(c, shadowColor(tinted.colors[i], .35, [170, 150, 210])));
+  auto.colors.slice(auto.shadowAt).forEach((c, i) => assert.deepEqual(c, shadowColor(auto.colors[i], .35)));
 });

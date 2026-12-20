@@ -113,7 +113,12 @@ The anime look from Blender tutorials, built in:
   topology is validated like any edit. Open shapes (a plane, a circle) get no
   rim, as in Blender.
 - **Toon shadows** (Toon look section): a light fixed to the viewer (side and
-  height), a shadow size and darkness. On the stage
+  height), a shadow size and darkness. **Shadow colour** picks what white
+  looks like in shadow (`model.toon.shade`), and every colour and texture in
+  shadow is multiplied by it, as Blender's Multiply mix tints a toon shadow
+  (a cool purple or blue for an anime mood); **Auto** goes back to a darker,
+  slightly blue version of each colour set by Darkness, which shows only then.
+  On the stage
   (`src/spatial-mesh.mjs`), each vertex gets a smooth normal from the posed
   mesh, and triangles that straddle the lit/shadow cut-off are split along the
   exact line, so the edge is a clean curve rather than a staircase of faces.
@@ -147,7 +152,8 @@ default. `readModel` keeps line weights in 0..4 and unit normals on existing
 points, and drops the rest.
 
 Stored on the figure as `_styk.spatialMesh.toon = {light, threshold,
-strength, flat}` (`flat` lists part groups drawn without shadows), plus
+strength, flat, shade}` (`flat` lists part groups drawn without shadows;
+`shade`, three whole numbers 0..255, only when a shadow colour is picked), plus
 `normals` when any point has a custom shading normal; a model
 keeps `toon` and each part's `outline` / `shadows` for re-editing.
 
