@@ -133,7 +133,10 @@ test('toon shadow cuts give textured corners perspective-correct UVs', () => {
   assert.ok(Math.abs(cut.uv[0] - .25) < 1e-9 && Math.abs(cut.w - 1.5) < 1e-9, JSON.stringify(cut));
   assert.ok(dark.includes(cut));
   const batch = vertexBatch({textured: true}); batch.push(0, 0, .5, [255, 255, 255], 255, .25, .75, 2);
-  assert.deepEqual([...batch.done().surface], [.25, .75, 2]);
+  // u, v, w and the toon rim light's lift (none here).
+  assert.deepEqual([...batch.done().surface], [.25, .75, 2, 0]);
+  batch.push(0, 0, .5, [255, 255, 255], 255, .5, .5, 1, .45);
+  assert.deepEqual([...batch.done().surface].slice(4).map(v => Math.round(v * 1e6) / 1e6), [.5, .5, 1, .45]);
   assert.equal(vertexBatch().done().surface, undefined);
 });
 
