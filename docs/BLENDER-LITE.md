@@ -1741,7 +1741,9 @@ Medium, High or Full (`_styk.poseChoices`, group Glow), and between keys the
 glow fades. The engine (styk-eval glow.rs, docs/engine/spatial.md) lays the
 pictures over the faces that show each texture, at their depth and never shaded:
 the colour at the glow's strength, then the core, which shows from past half and
-is all there at Full. The rest of the figure is as it was.
+is all there at Full. A 2D face's drawings go on over the glow, so an eye drawn
+over a glowing mark covers its glow as it covers the mark. The rest of the
+figure is as it was.
 
 ### Attachments
 

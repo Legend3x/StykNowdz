@@ -125,7 +125,8 @@ A textured face (StykNowdz) is followed, at its own depth, by what is laid over
 it as `F_TEXTURE` decals (mode 1): a 2D face's drawings (`face.rs`), then a 3D
 Nowdz figure's glowing marks (`glow.rs`). A glowing face's texture gets its marks'
 glow picture at the glow's strength and their white-hot core from past half of
-it, both mapped over the whole texture (`glow::WHOLE_TEXTURE`) and never shaded.
+it, both mapped over the whole texture (`glow::WHOLE_TEXTURE`) and never shaded, before the face's 2D face drawings
+(which therefore cover it).
 The glow is the stretch of the mesh's control bone past its rest length
 (`MeshPlan::glow`, `MeshGeometry::glow`); an onion skin draws neither.
 

@@ -684,6 +684,45 @@ impl Ctx<'_> {
                     let drawn = texture.is_some() && self.tint.is_none();
                     let shadow = texture.map_or(0.0, |(_, _, _, shadow, _)| shadow);
                     face(out, color, v.map(|v| [mesh.positions[v * 2], mesh.positions[v * 2 + 1]]), v.map(|v| mesh.depth[v]), texture);
+                    // Glowing marks (StykNowdz, crate::glow): over the faces that show their texture, at their depth and
+                    // never shaded, as a decal the texture's shape: the marks in the glow colour, then their white-hot core.
+                    // Before a 2D face's drawings, so an eye drawn over a glowing mark covers its glow as it covers the mark.
+                    if let Some(glow) = mesh.glow.as_ref().filter(|_| drawn) {
+                        for layer in glow.marks.iter().filter(|l| mesh.images.get(t) == Some(&l.image)) {
+                            let uv = &mesh.uvs[t * 6..t * 6 + 6];
+                            let m = crate::glow::WHOLE_TEXTURE;
+                            let st = [0, 1, 2].map(|k| {
+                                let (u, v) = (uv[k * 2] as f64, uv[k * 2 + 1] as f64);
+                                [(m[0] * u + m[1] * v + m[2]) as f32, (m[3] * u + m[4] * v + m[5]) as f32]
+                            });
+                            let p = v.map(|v| [mesh.positions[v * 2], mesh.positions[v * 2 + 1]]);
+                            let (d, w) = (v.map(|v| mesh.depth[v]), v.map(|v| mesh.w.get(v).copied().unwrap_or(1.0)));
+                            for (image, opacity) in [(layer.color, layer.color_opacity), (layer.core, layer.core_opacity)] {
+                                if opacity <= 0.0 || image == crate::spatial::NO_IMAGE {
+                                    continue;
+                                }
+                                let Some(picture) = self.assets.image(image).filter(|e| e.valid) else { continue };
+                                let row = out.paints.len() as u32;
+                                out.paints.push([st[0][0], st[0][1], st[1][0], st[1][1]]);
+                                out.paints.push([st[2][0], st[2][1], w[0], w[1]]);
+                                out.paints.push([w[2], picture.layer as f32, 0.0, 1.0]);
+                                out.paints.push(picture.uv());
+                                out.paints.push(crate::face::WHOLE.map(|x| x as f32));
+                                out.paints.push([-1.0, opacity, 0.0, 0.0]);
+                                out.paints.push([0.0; 4]);
+                                out.paints.push(crate::face::WHOLE.map(|x| x as f32));
+                                out.prims.push(Prim {
+                                    kind: K_TRI | F_DEPTH | F_TEXTURE,
+                                    group: 0,
+                                    color: rgba8([0, 0, 0], 0.0),
+                                    paint: NO_PAINT,
+                                    a: [p[0][0], p[0][1], p[1][0], p[1][1]],
+                                    b: [p[2][0], p[2][1], d[0], d[1]],
+                                    c: [d[2], z_min, range, f32::from_bits(row)],
+                                });
+                            }
+                        }
+                    }
                     // A 2D face (StykNowdz): its drawings over the faces that show its texture, at their depth, blended.
                     if let Some(drawing) = mesh.face.as_ref().filter(|f| drawn && mesh.images.get(t) == Some(&f.image)) {
                         let uv = &mesh.uvs[t * 6..t * 6 + 6];
@@ -721,44 +760,6 @@ impl Ctx<'_> {
                                 b: [p[2][0], p[2][1], d[0], d[1]],
                                 c: [d[2], z_min, range, f32::from_bits(row)],
                             });
-                        }
-                    }
-                    // Glowing marks (StykNowdz, crate::glow): over the faces that show their texture, at their depth and
-                    // never shaded, as a decal the texture's shape: the marks in the glow colour, then their white-hot core.
-                    if let Some(glow) = mesh.glow.as_ref().filter(|_| drawn) {
-                        for layer in glow.marks.iter().filter(|l| mesh.images.get(t) == Some(&l.image)) {
-                            let uv = &mesh.uvs[t * 6..t * 6 + 6];
-                            let m = crate::glow::WHOLE_TEXTURE;
-                            let st = [0, 1, 2].map(|k| {
-                                let (u, v) = (uv[k * 2] as f64, uv[k * 2 + 1] as f64);
-                                [(m[0] * u + m[1] * v + m[2]) as f32, (m[3] * u + m[4] * v + m[5]) as f32]
-                            });
-                            let p = v.map(|v| [mesh.positions[v * 2], mesh.positions[v * 2 + 1]]);
-                            let (d, w) = (v.map(|v| mesh.depth[v]), v.map(|v| mesh.w.get(v).copied().unwrap_or(1.0)));
-                            for (image, opacity) in [(layer.color, layer.color_opacity), (layer.core, layer.core_opacity)] {
-                                if opacity <= 0.0 || image == crate::spatial::NO_IMAGE {
-                                    continue;
-                                }
-                                let Some(picture) = self.assets.image(image).filter(|e| e.valid) else { continue };
-                                let row = out.paints.len() as u32;
-                                out.paints.push([st[0][0], st[0][1], st[1][0], st[1][1]]);
-                                out.paints.push([st[2][0], st[2][1], w[0], w[1]]);
-                                out.paints.push([w[2], picture.layer as f32, 0.0, 1.0]);
-                                out.paints.push(picture.uv());
-                                out.paints.push(crate::face::WHOLE.map(|x| x as f32));
-                                out.paints.push([-1.0, opacity, 0.0, 0.0]);
-                                out.paints.push([0.0; 4]);
-                                out.paints.push(crate::face::WHOLE.map(|x| x as f32));
-                                out.prims.push(Prim {
-                                    kind: K_TRI | F_DEPTH | F_TEXTURE,
-                                    group: 0,
-                                    color: rgba8([0, 0, 0], 0.0),
-                                    paint: NO_PAINT,
-                                    a: [p[0][0], p[0][1], p[1][0], p[1][1]],
-                                    b: [p[2][0], p[2][1], d[0], d[1]],
-                                    c: [d[2], z_min, range, f32::from_bits(row)],
-                                });
-                            }
                         }
                     }
                 }
@@ -2568,6 +2569,48 @@ mod tests {
         expected[radial as usize + 1] = [67.25, 51.5, 70.0, 80.0];
         out.translate([17.25, -8.5]);
         assert_eq!(out.paints, expected, "only gradient geometry moves; atlas references, stops and parameters stay unchanged");
+    }
+
+    /// On a face that both glows and shows a 2D face's drawings (StykNowdz), the glow is laid first and the drawings over
+    /// it, so an eye drawn over a glowing mark covers the mark's glow as it covers the mark.
+    #[test]
+    fn a_2d_faces_drawings_cover_the_glow_of_the_face_beneath_them() {
+        use std::path::Path;
+        let mut doc = crate::open(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/spatial/mesh-skinned.json")).unwrap();
+        let png = |shade: u8| {
+            let mut bytes = Vec::new();
+            image::RgbaImage::from_pixel(4, 4, image::Rgba([shade, shade, shade, 255])).write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png).unwrap();
+            crate::doc::ImageData { bytes: bytes.into(), color_key: None }
+        };
+        let first = doc.images.len() as u32;
+        doc.images.extend([png(90), png(200), png(255)]);
+        let (skin, eye, glow) = (first, first + 1, first + 2);
+        let assets = Assets::build(&doc);
+        let prepared = crate::prepare(doc);
+        let mut scene = crate::geometry::build(&prepared.doc, &prepared.evaluate(0.0));
+        let mesh = Arc::make_mut(scene.meshes.first_mut().expect("the fixture's mesh"));
+        let faces = mesh.triangles.len() / 3;
+        mesh.images = vec![skin; faces];
+        mesh.uvs = vec![0.5; faces * 6];
+        mesh.face = Some(Arc::new(crate::face::FaceDraw {
+            image: skin,
+            decals: vec![crate::face::Decal { image: eye, mask: crate::face::NO_IMAGE, opacity: 1.0, box_of: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0], picture: crate::face::WHOLE, mask_picture: crate::face::WHOLE }],
+        }));
+        mesh.glow = Some(Arc::new(crate::glow::GlowDraw { marks: vec![crate::glow::GlowLayer { image: skin, color: glow, core: crate::spatial::NO_IMAGE, color_opacity: 1.0, core_opacity: 0.0 }] }));
+        let list = encode(&prepared.doc, &assets, &scene);
+        // Which picture each textured triangle shows, in drawing order.
+        let place = |image: u32| assets.image(image).map(|entry| entry.uv()).unwrap();
+        let shown: Vec<char> = list
+            .prims
+            .iter()
+            .filter(|p| p.kind & 255 == K_TRI && p.kind & F_TEXTURE != 0)
+            .map(|p| {
+                let uv = list.paints[p.c[3].to_bits() as usize + 3];
+                [(skin, 's'), (eye, 'e'), (glow, 'g')].iter().find(|(image, _)| place(*image) == uv).map_or('?', |&(_, c)| c)
+            })
+            .collect();
+        assert!(!shown.is_empty() && shown.len() % 3 == 0 && shown.len() <= faces * 3, "each face drawn, its glow and its eye: {shown:?}");
+        assert!(shown.chunks(3).all(|face| face == ['s', 'g', 'e']), "the glow under the eye: {shown:?}");
     }
 
     /// A frame placed by the short way (no levels to open) is placed as the general walk places it, whatever the frame holds.
