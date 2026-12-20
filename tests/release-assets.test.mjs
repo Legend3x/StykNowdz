@@ -87,4 +87,9 @@ test('a build packages package.json’s version, or a beta of the next one, and 
   assert.ok(semver.lt('1.8.0-beta.2', '1.8.0'), 'the release replaces its betas');
   for (const bad of ['0', '-1', 'x', '1.5', '10000']) assert.throws(() => buildVersion('1.7.0', bad), undefined, bad);
   assert.throws(() => buildVersion('1.7.0-beta.1'));
+  // The notes the packaged app shows carry the version it's packaged as, and nothing else changes.
+  const {stampNotes} = await import('../scripts/build-version.mjs');
+  const notes = JSON.parse(await readFile('desktop/release-info.json', 'utf8'));
+  assert.deepEqual(stampNotes(notes, '1.8.0-beta.2'), {...notes, version: '1.8.0-beta.2'});
+  assert.throws(() => stampNotes(notes, 'x; rm'));
 });

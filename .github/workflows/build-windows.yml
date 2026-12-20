@@ -105,6 +105,7 @@ jobs:
         run: |
           version=$APP_VERSION
           npm run release:prepare
+          node scripts/build-version.mjs --stamp "$version"
           # Setup carries Blender's engine; Portable unpacks itself on every start, so it
           # leaves the engine out and uses the person's own Blender for Blender tools.
           npx electron-builder --win nsis --x64 --publish never "--config.extraMetadata.version=$version" "--config.directories.output=release/$version"
@@ -129,7 +130,10 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         # Without Blender's engine (the Portable configuration), so it installs quickly; the update brings it.
-        run: npx electron-builder --win nsis --x64 --publish never --config build/portable-builder.json "--config.extraMetadata.version=$BASELINE_VERSION" "--config.directories.output=release/baseline"
+        run: |
+          node scripts/build-version.mjs --stamp "$BASELINE_VERSION"
+          npx electron-builder --win nsis --x64 --publish never --config build/portable-builder.json "--config.extraMetadata.version=$BASELINE_VERSION" "--config.directories.output=release/baseline"
+          node scripts/build-version.mjs --stamp "$APP_VERSION"
       - name: An installed copy updates itself to this build
         env:
           STYK_BASELINE_SETUP: release/baseline/StykNowdz-${{ env.BASELINE_VERSION }}-Setup-x64.exe
@@ -216,6 +220,7 @@ jobs:
         run: |
           version=$APP_VERSION
           npm run release:prepare
+          node scripts/build-version.mjs --stamp "$version"
           npx electron-builder --linux AppImage --x64 --publish never "--config.extraMetadata.version=$version" "--config.directories.output=release/$version"
           ls -la "release/$version"
       - name: The packaged app starts
