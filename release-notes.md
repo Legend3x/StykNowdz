@@ -76,4 +76,4 @@ StykAnimate 1.3, textured 3D models and a deep purple look
 
 StykNowdz is free and open source, built on StykAnimate under the GPL-3.0 license.
 
-Automatic updates are off. Download new versions from the StykNowdz GitHub releases page.
+Installed with Setup or the Linux AppImage? StykNowdz updates itself: it checks when it starts, or use Help › Check for updates. Portable copies don't update; download the new version here.

@@ -77,7 +77,7 @@ export async function releaseOutputs(directory = root, { env = process.env } = {
   assert.equal(lock.packages?.['']?.version, metadata.version, 'Lockfile root package version must match package.json.');
   if (env.GITHUB_REF_TYPE === 'tag') assert.equal(env.GITHUB_REF_NAME, `v${metadata.version}`, 'Release tag must match package.json.');
   const info = { version: release.version, title: release.title, notes: release.groups.flatMap(group => group.notes), groups: release.groups };
-  const markdown = `# StykNowdz ${info.version}\n\n${info.title}\n\n${info.groups.map(group => `### ${group.name}\n\n${group.notes.map(note => `- ${note}`).join('\n')}`).join('\n\n')}\n\nStykNowdz is free and open source, built on StykAnimate under the GPL-3.0 license.\n\nAutomatic updates are off. Download new versions from the StykNowdz GitHub releases page.\n`;
+  const markdown = `# StykNowdz ${info.version}\n\n${info.title}\n\n${info.groups.map(group => `### ${group.name}\n\n${group.notes.map(note => `- ${note}`).join('\n')}`).join('\n\n')}\n\nStykNowdz is free and open source, built on StykAnimate under the GPL-3.0 license.\n\nInstalled with Setup or the Linux AppImage? StykNowdz updates itself: it checks when it starts, or use Help › Check for updates. Portable copies don't update; download the new version here.\n`;
   // StykNowdz's earlier releases, bundled for the What's new dialog's Recent releases list.
   const history = {releases: sections.slice(1).map(item => ({version: item.version,
     markdown: `# StykNowdz ${item.version}\n\n${item.title}\n\n${item.groups.map(group => `### ${group.name}\n\n${group.notes.map(note => `- ${note}`).join('\n')}`).join('\n\n')}\n`}))};

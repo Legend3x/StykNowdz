@@ -1,5 +1,20 @@
 # GitHub updates and releases
 
+## StykNowdz
+
+StykNowdz updates from its own releases, `Legend3x/StykNowdz` (`build.publish` in `package.json`, which electron-builder writes into the installed app as `resources/app-update.yml`; `"updates": true` in `desktop/service-config.json`). StykNowdz 1.7.0 shipped with updates off, so people on it install the next version by hand once; from then on it updates itself. The **Build Windows and Linux apps** workflow (`.github/workflows/build-windows.yml`) builds and publishes the releases; the rest of this page is StykAnimate's own process, which StykNowdz does not use.
+
+- **What a release carries.** The Setup and Portable executables, the Setup's `.blockmap`, the AppImage, and the update feeds the app reads: `latest.yml` and `latest-linux.yml`. The workflow checks each feed's version, file name, size and SHA-512 against the installer before it publishes (`scripts/release-assets.mjs --product=StykNowdz`) and that the packaged `app-update.yml` names StykNowdz's releases.
+- **Every build updates an installed copy for real.** The Windows job packages a second, older Setup from the same commit (version 0.0.1), installs it silently on the runner, and updates it to the build through the production updater from a loopback feed: the download, Cancel keeping an unsaved edit, Save and restart, the real NSIS replacement, the relaunch at the new version and the saved project opening there (`scripts/verify-release-install.mjs` with `STYK_BASELINE_SETUP`; evidence in the run's `StykNowdz-update-check` artifact). The Linux job runs the AppImage probe (`npm run test:updates:linux`). A build that fails either is never published.
+- **Betas.** Dispatch the workflow with a **Beta number** (1, 2, …) to package the next minor version's beta, such as `1.8.0-beta.1` (`scripts/build-version.mjs`; `package.json` keeps its version, the build overrides it with `extraMetadata.version`). Published, it is a GitHub pre-release with its own feeds, `beta.yml` and `beta-linux.yml`, and is never marked latest. A copy installed from a beta Setup takes pre-releases (`allowPrerelease`, `desktop/updates.cjs`) and so updates to newer betas and to the release; a copy installed from a release only ever sees releases.
+
+### Test it by hand
+
+1. Build **Beta 1** without publishing (untick Publish) and install its Setup from the run's `StykNowdz-windows` artifact.
+2. Build and publish **Beta 2**: a pre-release, so nobody on a release is offered it.
+3. Open Beta 1 and choose Help › Check for updates (it also checks 10 seconds after it starts). It downloads Beta 2, offers **Restart to update**, saves or keeps your work, installs and reopens as Beta 2. Help › About shows the version.
+4. Delete the Beta 2 pre-release and its tag afterwards if you like; installed betas then stay where they are until the next beta or release.
+
 The private `filippocalippo/StykAnimate-App` repository builds the application. Public installers and update metadata go to `filippocalippo/styk-animate-releases`. Customers need no GitHub credentials. `RELEASES_TOKEN` is an Actions secret restricted to Contents write access on the releases repository; it is used only by the upload step and is never bundled in the app.
 
 ## Runtime

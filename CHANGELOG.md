@@ -44,6 +44,7 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 - Capes, coat tails and hair can sway: set a bone's Sway in 3D Nowdz to Soft, Medium or Stiff, and on the stage it swings behind the character's moves and settles on its own. Bake it into keys on 1s, 2s or 3s to fine-tune the swing by hand. Swaying hair and capes stop at the body instead of passing through it.
 - Give characters props like a sword and sheath: model them in a folder named Attachments and add a bone named Handle where the hand holds each one. On the stage, pick In sheath, Left hand or Right hand for each prop in the Choices section, or Let go to throw or drop it and move it freely.
 - Mark seams in 3D Nowdz so Unwrap cuts sleeves, legs and hair strands open into flat strips, and Follow Active Quads straightens them into neat grids. The UV editor can also align points in a row or column.
+- StykNowdz now updates itself: installed with Setup or as the Linux AppImage, it downloads new versions in the background and installs them when you choose Restart to update. Install this version by hand once to start.
 - Report a bug from the Help menu or Settings: it opens a bug report on the StykNowdz GitHub page with your version, computer and recent error messages already filled in.
 
 ### Changed

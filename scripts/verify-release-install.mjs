@@ -1,6 +1,9 @@
 // Installs the previous public release and updates it to the exact candidate
 // through the real updater and NSIS installer. Run only on a disposable Windows
 // GitHub runner: the application identity/file associations are real.
+// StykNowdz (Build Windows and Linux apps): STYK_BASELINE_SETUP names an older Setup built from the same commit, and
+// STYK_BASELINE_VERSION its version, since StykNowdz 1.7.0 shipped with updates off; STYK_CANDIDATE_VERSION is the
+// version the candidate was packaged as when that isn't package.json's (a beta).
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {createReadStream, createWriteStream, existsSync} from 'node:fs';
@@ -13,17 +16,19 @@ import {pipeline} from 'node:stream/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {_electron as electron, electronEnvironment} from '../tests/support/playwright.mjs';
-import {verifyReleaseAssets, fileHash} from './release-assets.mjs';
+import {verifyReleaseAssets, fileHash, feedName} from './release-assets.mjs';
 import {readNativeDocument} from './read-native-document.mjs';
 
 if (process.platform !== 'win32' || process.env.GITHUB_ACTIONS !== 'true') throw new Error('Use a disposable Windows GitHub Actions runner for the real installer check.');
-const root = process.cwd(), {version} = JSON.parse(await readFile('package.json', 'utf8'));
+const root = process.cwd(), metadata = JSON.parse(await readFile('package.json', 'utf8'));
+const version = process.env.STYK_CANDIDATE_VERSION || metadata.version, product = metadata.build.productName;
+const localBaseline = process.env.STYK_BASELINE_SETUP ? {setup: process.env.STYK_BASELINE_SETUP, version: process.env.STYK_BASELINE_VERSION} : null;
 const directory = path.join(root, 'release', version), evidenceDirectory = path.join(root, 'artifacts', 'release-install');
 await mkdir(evidenceDirectory, {recursive: true});
 // Windows TEMP can contain an 8.3 alias. WMI reports the executable's long
 // path, so use the same canonical directory for installation and observation.
 const work = await realpath(await mkdtemp(path.join(os.tmpdir(), 'styk-release-install-')));
-const install = path.join(work, 'installed'), executable = path.join(install, 'StykAnimate.exe'), profile = path.join(work, 'profile');
+const install = path.join(work, 'installed'), executable = path.join(install, `${product}.exe`), profile = path.join(work, 'profile');
 await mkdir(profile);
 // The profile of someone who declined the old consent window: the previous public release reads this file (without
 // it, its first-run window covers the update notice), and the candidate must carry that answer over as statistics
@@ -31,11 +36,15 @@ await mkdir(profile);
 await writeFile(path.join(profile, 'telemetry-state.json'), JSON.stringify({decided: true, consent: {analytics: false, diagnostics: false, policyVersion: '2026-09-10', updatedAt: Date.now()}}));
 const env = {...electronEnvironment(), STYK_USER_DATA_DIR: profile, STYK_LIBRARY_DIR: path.join(work, 'library'), STYK_INSTALL_TEST_EXE: executable};
 const exec = promisify(execFile);
-const run = (file, args) => exec(file, args, {env, windowsHide: true, timeout: 180000, maxBuffer: 5 * 1024 * 1024});
+// Setup carries Blender's engine: give a silent install time to copy it.
+const run = (file, args) => exec(file, args, {env, windowsHide: true, timeout: 600000, maxBuffer: 5 * 1024 * 1024});
 const powershell = command => run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command]);
-const requests = [], allowed = new Set((await verifyReleaseAssets(directory, version, 'win32')).map(file => path.basename(file)));
+const requests = [], allowed = new Set((await verifyReleaseAssets(directory, version, 'win32', {product})).map(file => path.basename(file)));
+// The installed app asks for latest.yml (or its own channel's, beta.yml): either is the candidate's feed.
+const feedFile = feedName(version, 'win32');
 const server = createServer(async (request, response) => {
-  const name = decodeURIComponent(new URL(request.url, 'http://127.0.0.1').pathname.slice(1));
+  const asked = decodeURIComponent(new URL(request.url, 'http://127.0.0.1').pathname.slice(1));
+  const name = /^[a-z]+\.yml$/.test(asked) ? feedFile : asked;
   if (!allowed.has(name)) { response.writeHead(404).end(); return; }
   try {
     const filename = path.join(directory, name), info = await stat(filename);
@@ -49,7 +58,7 @@ const feed = `http://127.0.0.1:${server.address().port}`;
 const evidence = {passed: false, candidate: version, commit: process.env.GITHUB_SHA, candidateRun: process.env.STYK_CANDIDATE_RUN || null, loopbackFeed: true, installDirectory: install, checks: []};
 const check = name => { evidence.checks.push(name); console.log(`PASS ${name}`); };
 const until = async (name, condition) => {
-  const deadline = Date.now() + 120000;
+  const deadline = Date.now() + 600000;
   while (Date.now() < deadline) {
     if (await condition()) return;
     await new Promise(resolve => setTimeout(resolve, 500));
@@ -57,12 +66,19 @@ const until = async (name, condition) => {
   throw new Error(`Timed out waiting for ${name}.`);
 };
 const processIds = async () => {
-  const {stdout} = await powershell("ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process -Filter \"Name = 'StykAnimate.exe'\" | Select-Object ProcessId, ExecutablePath)");
+  const {stdout} = await powershell("ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process -Filter \"Name = '${product}.exe'\" | Select-Object ProcessId, ExecutablePath)");
   evidence.observedProcesses = JSON.parse(stdout);
   return evidence.observedProcesses.filter(item => item.ExecutablePath?.toLowerCase() === executable.toLowerCase()).map(item => item.ProcessId);
 };
 let app, installed = false;
 try {
+  let baseline;
+  if (localBaseline) {
+    assert.ok(localBaseline.version && existsSync(localBaseline.setup), 'The older Setup to update from is there');
+    assert.ok(createRequire(import.meta.url)('semver').lt(localBaseline.version, version), 'The candidate must be newer than the installed baseline');
+    evidence.baseline = localBaseline.version;
+    baseline = localBaseline.setup;
+  } else {
   const repository = 'https://github.com/filippocalippo/styk-animate-releases';
   const response = await fetch('https://api.github.com/repos/filippocalippo/styk-animate-releases/releases/latest', {headers: {'User-Agent': 'StykAnimate-release-verification'}, signal: AbortSignal.timeout(30000)});
   assert.ok(response.ok, 'Previous public release metadata is reachable');
@@ -73,18 +89,20 @@ try {
   evidence.baseline = match[1];
   const name = `StykAnimate-${match[1]}-Setup-x64.exe`, asset = previous.assets.find(item => item.name === name);
   assert.ok(asset?.size > 0 && /^sha256:[a-f0-9]{64}$/.test(asset.digest), 'The public baseline has a verified SHA-256');
-  const baseline = path.join(work, name), download = await fetch(`${repository}/releases/download/${previous.tag_name}/${name}`, {signal: AbortSignal.timeout(120000)});
+  baseline = path.join(work, name);
+  const download = await fetch(`${repository}/releases/download/${previous.tag_name}/${name}`, {signal: AbortSignal.timeout(120000)});
   assert.ok(download.ok && download.body);
   await pipeline(Readable.fromWeb(download.body), createWriteStream(baseline));
   assert.equal((await stat(baseline)).size, asset.size);
   assert.equal(`sha256:${await fileHash(baseline, 'sha256', 'hex')}`, asset.digest);
   evidence.baselineSHA256 = asset.digest.slice(7);
+  }
   evidence.candidateArchiveSHA256 = await fileHash(path.join(directory, 'win-unpacked', 'resources', 'app.asar'), 'sha256', 'hex');
-  evidence.candidateSHA256 = await fileHash(path.join(directory, `StykAnimate-${version}-Setup-x64.exe`), 'sha256', 'hex');
+  evidence.candidateSHA256 = await fileHash(path.join(directory, `${product}-${version}-Setup-x64.exe`), 'sha256', 'hex');
   await run(baseline, ['/S', '/currentuser', `/D=${install}`]);
   installed = true;
   assert.ok(existsSync(executable));
-  check('Previous public Setup installs into the isolated directory');
+  check(localBaseline ? 'The older Setup installs into the isolated directory' : 'Previous public Setup installs into the isolated directory');
   app = await electron.launch({executablePath: executable, args: [], cwd: root, env, timeout: 60000});
   let page = await app.firstWindow();
   await page.waitForFunction(() => window.styk?.ready, undefined, {timeout: 60000});
@@ -102,6 +120,10 @@ try {
   const downloaded = await app.evaluate(async ({app}, url) => {
     const service = globalThis.releaseUpdate;
     service.dispose();
+    // The installed app's own check (10 s after it starts) may be under way against the real releases: let it finish,
+    // and start from a clean slate whatever it found.
+    while (service.busy) await new Promise(resolve => setTimeout(resolve, 200));
+    service.set({status: 'idle', version: null, message: ''});
     const updater = service.updater;
     updater.setFeedURL({provider: 'generic', url});
     updater.disableDifferentialDownload = true;
@@ -111,7 +133,7 @@ try {
   }, feed);
   assert.equal(downloaded.status, 'ready');
   assert.equal(downloaded.version, version);
-  assert.ok(requests.includes(`StykAnimate-${version}-Setup-x64.exe`));
+  assert.ok(requests.includes(`${product}-${version}-Setup-x64.exe`));
   check('Installed app downloads and verifies the exact candidate through electron-updater');
   await page.evaluate(() => window.styk.editor.setCanvasSize(961, 540));
   await app.evaluate(({dialog}) => { dialog.showMessageBox = async () => ({response: 1}); });
@@ -153,10 +175,13 @@ try {
   await page.evaluate(() => window.styk.actions.open());
   await page.waitForFunction(() => window.styk.editor.report.canvas_width === 961);
   assert.equal((await page.evaluate(() => window.stykDesktop.getUpdateState())).status === 'unavailable', false);
-  const statistics = JSON.parse(await readFile(path.join(profile, 'stats-state.json'), 'utf8'));
-  assert.equal(statistics.enabled, false, 'the declined consent carries over as statistics off');
-  assert.equal(statistics.noticeSeen, true, 'someone who declined is not shown the statistics line again');
-  check('Installed candidate reopens the saved project and keeps statistics off as the declined consent chose');
+  if (localBaseline) check('Installed candidate reopens the saved project');
+  else {
+    const statistics = JSON.parse(await readFile(path.join(profile, 'stats-state.json'), 'utf8'));
+    assert.equal(statistics.enabled, false, 'the declined consent carries over as statistics off');
+    assert.equal(statistics.noticeSeen, true, 'someone who declined is not shown the statistics line again');
+    check('Installed candidate reopens the saved project and keeps statistics off as the declined consent chose');
+  }
   evidence.passed = true;
 } catch (error) {
   evidence.error = error.stack;
@@ -165,7 +190,7 @@ try {
   await writeFile(path.join(evidenceDirectory, 'evidence.json'), JSON.stringify({...evidence, requests}, null, 2) + '\n');
   if (app) await app.evaluate(({app}) => app.exit(0)).catch(() => {});
   await powershell('Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -eq $env:STYK_INSTALL_TEST_EXE } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }').catch(() => {});
-  if (installed) await run(path.join(install, 'Uninstall StykAnimate.exe'), ['/S']).catch(error => console.warn('Test uninstall:', error.message));
+  if (installed) await run(path.join(install, `Uninstall ${product}.exe`), ['/S']).catch(error => console.warn('Test uninstall:', error.message));
   server.closeAllConnections();
   await new Promise(resolve => server.close(resolve));
 }

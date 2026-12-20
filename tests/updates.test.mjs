@@ -109,15 +109,26 @@ test('checks after startup and every hour, without duplicate timers', t => {
   t.mock.timers.tick(3600000); assert.equal(checks, 3);
 });
 
-test('this version ships with automatic updates turned off, in every install type', async () => {
+test('StykNowdz updates itself from its own GitHub releases, and a beta build also takes the beta pre-releases', async () => {
   const {readFile} = await import('node:fs/promises');
   const config = JSON.parse(await readFile(new URL('../desktop/service-config.json', import.meta.url), 'utf8'));
-  assert.equal(config.updates, false);
+  assert.equal(config.updates, true, 'automatic updates are on');
+  // electron-builder writes this feed into the installed app (resources/app-update.yml): the fork's releases, never StykAnimate's.
+  const {build} = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.deepEqual(build.publish, [{provider: 'github', owner: 'Legend3x', repo: 'StykNowdz'}]);
+  assert.equal(updateAvailabilityDetails({packaged: true, platform: 'win32', portable: false, installed: true, disabled: !config.updates}).message, '', 'an installed Windows app can update');
+  // The switch still turns them off, in every install type.
   for (const platform of ['win32', 'linux', 'darwin']) {
     const details = updateAvailabilityDetails({packaged: true, platform, portable: false, installed: true, appImage: '/x.AppImage', disabled: true});
     assert.equal(details.messageKey, 'desktop.updates.turnedOff'); assert.ok(details.message);
   }
-  assert.equal(updateAvailabilityDetails({packaged: true, platform: 'win32', portable: false, installed: true}).message, '', 'without the switch an installed Windows app can update');
-  const service = new UpdateService({updater: null, currentVersion: '1.0.0', unavailable: 'off', unavailableMessageKey: 'desktop.updates.turnedOff'});
-  assert.equal(service.snapshot().status, 'unavailable');
+  const off = new UpdateService({updater: null, currentVersion: '1.0.0', unavailable: 'off', unavailableMessageKey: 'desktop.updates.turnedOff'});
+  assert.equal(off.snapshot().status, 'unavailable');
+  // Releases only, unless this build is itself a beta.
+  for (const [version, beta] of [['1.8.0', false], ['1.8.0-beta.2', true]]) {
+    const updater = new EventEmitter();
+    new UpdateService({updater, currentVersion: version});
+    assert.equal(updater.allowPrerelease, beta, version);
+    assert.equal(updater.allowDowngrade, false);
+  }
 });

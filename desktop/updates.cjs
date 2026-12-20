@@ -27,7 +27,8 @@ class UpdateService {
     if (unavailable) return;
     updater.autoDownload = false;
     updater.autoInstallOnAppQuit = false;
-    updater.allowPrerelease = false;
+    // A beta build (a version such as 1.8.0-beta.2) takes the beta pre-releases too; every other build only releases.
+    updater.allowPrerelease = /-/.test(String(currentVersion));
     updater.allowDowngrade = false;
     updater.on('checking-for-update', () => this.set({ status: 'checking', message: '', percent: 0, transferred: 0, total: 0 }));
     updater.on('update-available', info => this.set({ status: 'downloading', version: info.version, message: '' }));

@@ -20,11 +20,11 @@ test('release verification rejects wrong versions, corrupt installers and incomp
     await assert.rejects(verifyReleaseAssets(directory, '0.5.0', 'win32'));
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
-test('StykNowdz builds have no update feed: automatic updates are off and nothing private is published', async () => {
+test('StykNowdz builds update from StykNowdz’s own releases, and nothing private is published', async () => {
   const config = JSON.parse(await readFile('package.json', 'utf8'));
-  // StykNowdz releases are published by the Build Windows and Linux apps workflow, not by
-  // electron-builder, so the packaged app carries no update feed at all.
-  assert.ok(config.build.publish === undefined || config.build.publish === null || (Array.isArray(config.build.publish) && !config.build.publish.length), JSON.stringify(config.build.publish));
+  // The installed app's feed (resources/app-update.yml) is the fork's GitHub releases, never StykAnimate's. The Build
+  // Windows and Linux apps workflow publishes the files it reads (latest.yml, latest-linux.yml), not electron-builder.
+  assert.deepEqual(config.build.publish, [{provider: 'github', owner: 'Legend3x', repo: 'StykNowdz'}]);
   const notes = JSON.parse(await readFile('desktop/release-info.json', 'utf8'));
   assert.equal(notes.version, config.version);
   const { DONATE_URL } = await import('../src/support-ui.mjs');
@@ -57,4 +57,34 @@ test('a coordinated release requires verified Windows and Linux assets and exclu
     await assert.rejects(verifyReleaseAssets(directory, version));
     await assert.rejects(verifyReleaseAssets(directory, version, 'darwin'), /Choose/);
   } finally { await rm(directory, {recursive: true, force: true}); }
+});
+
+test('a StykNowdz beta is checked against its own channel’s feed, beta.yml and beta-linux.yml', async () => {
+  const {feedName} = await import('../scripts/release-assets.mjs');
+  assert.equal(feedName('1.8.0', 'win32'), 'latest.yml'); assert.equal(feedName('1.8.0', 'linux'), 'latest-linux.yml');
+  assert.equal(feedName('1.8.0-beta.2', 'win32'), 'beta.yml'); assert.equal(feedName('1.8.0-beta.2', 'linux'), 'beta-linux.yml');
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'styk-beta-release-'));
+  const version = '1.8.0-beta.2', setup = `StykNowdz-${version}-Setup-x64.exe`, appimage = `StykNowdz-${version}-linux-x86_64.AppImage`;
+  try {
+    for (const [feed, name] of [['beta.yml', setup], ['beta-linux.yml', appimage]]) {
+      await writeFile(path.join(directory, name), 'fixture');
+      const sha512 = await fileHash(path.join(directory, name));
+      await writeFile(path.join(directory, feed), JSON.stringify({version, path: name, sha512, files: [{url: name, size: 7, sha512}]}));
+    }
+    for (const name of [`${setup}.blockmap`, `StykNowdz-${version}-Portable-x64.exe`]) await writeFile(path.join(directory, name), 'fixture');
+    const assets = (await verifyReleaseAssets(directory, version, 'all', {product: 'StykNowdz'})).map(file => path.basename(file));
+    assert.deepEqual(assets.sort(), [setup, `${setup}.blockmap`, `StykNowdz-${version}-Portable-x64.exe`, 'beta.yml', appimage, 'beta-linux.yml'].sort());
+    await assert.rejects(verifyReleaseAssets(directory, version, 'win32'), undefined, 'StykAnimate’s names are not there');
+  } finally { await rm(directory, {recursive: true, force: true}); }
+});
+
+test('a build packages package.json’s version, or a beta of the next one, and an older Setup to update from', async () => {
+  const {buildVersion} = await import('../scripts/build-version.mjs');
+  assert.deepEqual(buildVersion('1.7.0'), {APP_VERSION: '1.7.0', BASELINE_VERSION: '0.0.1', FEED: 'latest.yml', FEED_LINUX: 'latest-linux.yml', BETA: ''});
+  assert.deepEqual(buildVersion('1.7.0', ' 2 '), {APP_VERSION: '1.8.0-beta.2', BASELINE_VERSION: '0.0.1-beta.1', FEED: 'beta.yml', FEED_LINUX: 'beta-linux.yml', BETA: '2'});
+  const semver = (await import('node:module')).createRequire(import.meta.url)('semver');
+  for (const beta of ['', '1', '9999']) { const v = buildVersion('1.7.0', beta); assert.ok(semver.lt(v.BASELINE_VERSION, v.APP_VERSION), beta); assert.ok(semver.gte(v.APP_VERSION, '1.7.0')); }
+  assert.ok(semver.lt('1.8.0-beta.2', '1.8.0'), 'the release replaces its betas');
+  for (const bad of ['0', '-1', 'x', '1.5', '10000']) assert.throws(() => buildVersion('1.7.0', bad), undefined, bad);
+  assert.throws(() => buildVersion('1.7.0-beta.1'));
 });

@@ -125,6 +125,13 @@
     ],
     "productName": "StykNowdz",
     "artifactName": "StykNowdz-${version}-${os}-${arch}.${ext}",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Legend3x",
+        "repo": "StykNowdz"
+      }
+    ],
     "toolsets": {
       "appimage": "1.0.3"
     },

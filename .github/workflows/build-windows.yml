@@ -7,6 +7,11 @@
 #   download "StykNowdz-windows" and "StykNowdz-linux" from the run's Artifacts.
 # - Pushing a version tag (v1.6.2) does the same build and release.
 # Publishing again for the same version replaces its files and notes.
+# Automatic updates: installed copies (Setup, AppImage) update from these releases. Each release carries the update
+#   feed the app reads (latest.yml and latest-linux.yml) with the Setup's .blockmap, and every build first installs an
+#   older Setup on the runner and updates it to this one through the real updater (scripts/verify-release-install.mjs).
+# - Beta: type a number (1, 2, …) to build <next minor version>-beta.<number>, such as 1.8.0-beta.1. Published, it's a
+#   GitHub pre-release with its own feed (beta.yml): beta copies update to it, everyone else never sees it.
 # The Linux job waits for Windows, which creates the release, then adds the AppImage.
 # The exe files are not code-signed, so Windows SmartScreen warns on first run.
 # (desktop-release.yml is StykAnimate's own signed release workflow; StykNowdz
@@ -19,6 +24,10 @@ on:
         description: Publish a GitHub Release for this version
         type: boolean
         default: true
+      beta:
+        description: Beta number (1, 2, …) for a test pre-release of the next version; leave empty for a normal build
+        type: string
+        default: ''
   push:
     tags: ['v*']
 permissions:
@@ -66,6 +75,10 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           python -m pip install -r scripts/requirements-build.txt
+      - name: Choose the app's version
+        env:
+          BETA: ${{ inputs.beta }}
+        run: node scripts/build-version.mjs >> "$GITHUB_ENV"
       # The Rust engine (WebAssembly) holds and draws every document: no app ships without it.
       - name: Build the engine
         uses: ./.github/actions/engine-build
@@ -79,7 +92,7 @@ jobs:
           npm run build:vfw
           npm run build:video-encoder
       - name: Check the tag matches the app version
-        if: startsWith(github.ref, 'refs/tags/')
+        if: startsWith(github.ref, 'refs/tags/') && !inputs.beta
         run: |
           version=$(node -p 'JSON.parse(require("fs").readFileSync("package.json")).version')
           if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
@@ -90,25 +103,51 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: |
-          version=$(node -p 'JSON.parse(require("fs").readFileSync("package.json")).version')
+          version=$APP_VERSION
           npm run release:prepare
           # Setup carries Blender's engine; Portable unpacks itself on every start, so it
           # leaves the engine out and uses the person's own Blender for Blender tools.
-          npx electron-builder --win nsis --x64 --publish never "--config.directories.output=release/$version"
+          npx electron-builder --win nsis --x64 --publish never "--config.extraMetadata.version=$version" "--config.directories.output=release/$version"
           node -e "const b=require('./package.json').build; b.win.extraResources=b.win.extraResources.filter(r=>r.to!=='blender-engine'); require('fs').writeFileSync('build/portable-builder.json', JSON.stringify(b))"
-          npx electron-builder --win portable --x64 --publish never --config build/portable-builder.json "--config.directories.output=release/$version-portable"
+          npx electron-builder --win portable --x64 --publish never --config build/portable-builder.json "--config.extraMetadata.version=$version" "--config.directories.output=release/$version-portable"
           mv release/$version-portable/*.exe "release/$version/"
           ls -la "release/$version"
           cat build/blender-engine/build-info.json
       - name: Blender tools work in the packaged app
         run: |
-          version=$(node -p 'JSON.parse(require("fs").readFileSync("package.json")).version')
-          STYK_ENGINE_ROOT="release/$version/win-unpacked/resources/blender-engine" node scripts/blender-engine-check.mjs "$RUNNER_TEMP/engine.json"
+          STYK_ENGINE_ROOT="release/$APP_VERSION/win-unpacked/resources/blender-engine" node scripts/blender-engine-check.mjs "$RUNNER_TEMP/engine.json"
+      # The installed app reads its feed from resources/app-update.yml: StykNowdz's releases, never StykAnimate's.
+      - name: The app updates from StykNowdz's releases
+        run: |
+          cat "release/$APP_VERSION/win-unpacked/resources/app-update.yml"
+          grep -qx 'owner: Legend3x' "release/$APP_VERSION/win-unpacked/resources/app-update.yml"
+          grep -qx 'repo: StykNowdz' "release/$APP_VERSION/win-unpacked/resources/app-update.yml"
+          node scripts/release-assets.mjs "release/$APP_VERSION" --platform=win32 --product=StykNowdz "--version=$APP_VERSION"
+      # An older Setup from this same commit, installed on the runner and updated to this build through the real
+      # updater and installer: the update downloads, restarts, keeps the open project and opens the new version.
+      - name: Package an older Setup to update from
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        # Without Blender's engine (the Portable configuration), so it installs quickly; the update brings it.
+        run: npx electron-builder --win nsis --x64 --publish never --config build/portable-builder.json "--config.extraMetadata.version=$BASELINE_VERSION" "--config.directories.output=release/baseline"
+      - name: An installed copy updates itself to this build
+        env:
+          STYK_BASELINE_SETUP: release/baseline/StykNowdz-${{ env.BASELINE_VERSION }}-Setup-x64.exe
+          STYK_CANDIDATE_VERSION: ${{ env.APP_VERSION }}
+        run: STYK_BASELINE_VERSION="$BASELINE_VERSION" node scripts/verify-release-install.mjs
+      - name: Upload the update check's evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: StykNowdz-update-check
+          path: artifacts/release-install
+          retention-days: 14
+          if-no-files-found: ignore
       - name: Upload the app
         uses: actions/upload-artifact@v4
         with:
           name: StykNowdz-windows
-          path: release/*/*.exe
+          path: release/${{ env.APP_VERSION }}/*.exe
           retention-days: 30
           if-no-files-found: error
       - name: Publish the GitHub Release
@@ -116,13 +155,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=$(node -p 'JSON.parse(require("fs").readFileSync("package.json")).version')
+          version=$APP_VERSION
           tag="v${version}" title="StykNowdz ${version}"
+          # The installers, and the update feed and Setup's blockmap the installed app downloads updates with.
+          files=(release/${version}/*.exe release/${version}/*.blockmap "release/${version}/${FEED}")
+          notes=release-notes.md kind=(--latest)
+          if [ -n "$BETA" ]; then
+            notes="$RUNNER_TEMP/beta-notes.md" kind=(--prerelease --latest=false) title="StykNowdz ${version} (beta)"
+            printf '# StykNowdz %s (beta)\n\nA test build of the next version. Copies installed from a beta Setup update to newer betas and releases; everyone else stays on releases and never sees this one.\n' "$version" > "$notes"
+          fi
           if gh release view "${tag}" >/dev/null 2>&1; then
-            gh release upload "${tag}" release/${version}/*.exe --clobber
-            gh release edit "${tag}" --title "${title}" --notes-file release-notes.md
+            gh release upload "${tag}" "${files[@]}" --clobber
+            gh release edit "${tag}" --title "${title}" --notes-file "$notes" "${kind[@]}"
           else
-            gh release create "${tag}" release/${version}/*.exe --target "${GITHUB_SHA}" --title "${title}" --notes-file release-notes.md --latest
+            gh release create "${tag}" "${files[@]}" --target "${GITHUB_SHA}" --title "${title}" --notes-file "$notes" "${kind[@]}"
           fi
           echo "Published ${title}: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${tag}" >> "$GITHUB_STEP_SUMMARY"
   linux:
@@ -151,6 +197,10 @@ jobs:
           command -v xvfb-run > /dev/null || { sudo apt-get update; sudo apt-get install -y xvfb; }
           # Chromium's sandbox needs unprivileged user namespaces, which Ubuntu 24.04 runners restrict.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Choose the app's version
+        env:
+          BETA: ${{ inputs.beta }}
+        run: node scripts/build-version.mjs >> "$GITHUB_ENV"
       # The Rust engine (WebAssembly) holds and draws every document: no app ships without it.
       - name: Build the engine
         uses: ./.github/actions/engine-build
@@ -164,19 +214,23 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: |
-          version=$(node -p 'JSON.parse(require("fs").readFileSync("package.json")).version')
+          version=$APP_VERSION
           npm run release:prepare
-          npx electron-builder --linux AppImage --x64 --publish never "--config.directories.output=release/$version"
+          npx electron-builder --linux AppImage --x64 --publish never "--config.extraMetadata.version=$version" "--config.directories.output=release/$version"
           ls -la "release/$version"
       - name: The packaged app starts
         run: |
-          version=$(node -p 'JSON.parse(require("fs").readFileSync("package.json")).version')
-          STYK_PACKAGED_EXECUTABLE="$GITHUB_WORKSPACE/release/$version/StykNowdz-$version-linux-x86_64.AppImage" xvfb-run -a npm run test:boot:packaged
+          STYK_PACKAGED_EXECUTABLE="$GITHUB_WORKSPACE/release/$APP_VERSION/StykNowdz-$APP_VERSION-linux-x86_64.AppImage" xvfb-run -a npm run test:boot:packaged
+      - name: The AppImage updates from StykNowdz's releases
+        run: node scripts/release-assets.mjs "release/$APP_VERSION" --platform=linux --product=StykNowdz "--version=$APP_VERSION"
+      # Two real AppImages: the production updater's checksum check, retry, cancel, replacement and relaunch.
+      - name: An AppImage updates itself
+        run: xvfb-run -a npm run test:updates:linux
       - name: Upload the app
         uses: actions/upload-artifact@v4
         with:
           name: StykNowdz-linux
-          path: release/*/*.AppImage
+          path: release/${{ env.APP_VERSION }}/*.AppImage
           retention-days: 30
           if-no-files-found: error
       - name: Add the AppImage to the GitHub Release
@@ -184,6 +238,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=$(node -p 'JSON.parse(require("fs").readFileSync("package.json")).version')
-          gh release upload "v${version}" release/${version}/*.AppImage --clobber
+          version=$APP_VERSION
+          gh release upload "v${version}" release/${version}/*.AppImage "release/${version}/${FEED_LINUX}" --clobber
           echo "Added the Linux AppImage to StykNowdz ${version}: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/v${version}" >> "$GITHUB_STEP_SUMMARY"
