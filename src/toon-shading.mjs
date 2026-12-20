@@ -12,7 +12,7 @@
  * Directions are in view space: x right, y DOWN (screen), z toward the viewer.
  * Everything here is pure. */
 
-export const TOON_DEFAULTS = Object.freeze({turn: -60, height: 30, size: .5, strength: .35});
+export const TOON_DEFAULTS = Object.freeze({turn: -60, height: 30, size: .5, strength: .35, deepSize: .35});
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -27,6 +27,15 @@ export function toonLight(turn = TOON_DEFAULTS.turn, height = TOON_DEFAULTS.heig
 /** Shadow size 0..1 (none .. most of the figure) to the lit/shadow cut-off on
  * cos(angle between surface and light). */
 export const toonThreshold = (size = TOON_DEFAULTS.size) => clamp(Number(size), 0, 1) * 1.3 - .65;
+
+/** A deep shadow's cut-off: `deepSize` 0..1 of the shadow (none .. all of it) taken from its darkest side, where the
+ * surface turns furthest from the light (-1), up to the shadow's own cut-off. Past it a colour takes the shadow of its
+ * shadow, the third step of a Blender toon colour ramp. */
+export function toonDeepThreshold(size = TOON_DEFAULTS.size, deepSize = TOON_DEFAULTS.deepSize) {
+  // Never past the shadow's cut-off, rounding included (the stage refuses a deep cut-off above it).
+  const cut = toonThreshold(size);
+  return Math.min(cut, -1 + (cut + 1) * clamp(Number(deepSize) || 0, 0, 1));
+}
 
 /** A picked shadow colour as stored ([r, g, b], whole numbers 0..255), or null for none (Auto). */
 export const readShade = v => Array.isArray(v) && v.length === 3 && v.every(c => Number.isInteger(c) && c >= 0 && c <= 255) ? [...v] : null;

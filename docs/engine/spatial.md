@@ -81,7 +81,10 @@ decided by a tolerance of 2e-7 relative to the face, so the last bits matter.
    parity; a custom `normals` entry, turned by the point's bone rotation and the
    figure's, replaces it); a face whose corners turn from the light takes the
    shadow, a face straddling the cut-off is cut along it at points its neighbours
-   share, `flat` groups (outlines) keep their colour, and a textured face in
+   share, `flat` groups (outlines) keep their colour; with a deep shadow (`deep`, a
+   second cut-off at or below the first) each colour's deep twin (the shadow of its
+   shadow) follows the shadows, and a face across both lines is cut into a lit, a
+   shadow and a deep part (`band_cut`, cut points shared by edge and line), and a textured face in
    shadow darkens its picture by the shadow of white (styk-draw `toon_shade`; its
    shadow number is the strength, or below 0 the picked `shade` packed exactly,
    `toon_shade_code`).

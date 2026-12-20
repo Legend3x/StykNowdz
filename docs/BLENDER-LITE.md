@@ -118,7 +118,11 @@ The anime look from Blender tutorials, built in:
   shadow is multiplied by it, as Blender's Multiply mix tints a toon shadow
   (a cool purple or blue for an anime mood); **Auto** goes back to a darker,
   slightly blue version of each colour set by Darkness, which shows only then.
-  On the stage
+  **Deep shadow** adds a third step, as a three-colour Blender toon ramp has:
+  where the surface turns furthest from the light each colour takes the
+  shadow of its shadow (`model.toon.deep`); **Deep size** (`deepSize`, 0..1)
+  is how much of the shadow it covers, from where the surface faces straight
+  away from the light (`toonDeepThreshold`). On the stage
   (`src/spatial-mesh.mjs`), each vertex gets a smooth normal from the posed
   mesh, and triangles that straddle the lit/shadow cut-off are split along the
   exact line, so the edge is a clean curve rather than a staircase of faces.
@@ -152,8 +156,9 @@ default. `readModel` keeps line weights in 0..4 and unit normals on existing
 points, and drops the rest.
 
 Stored on the figure as `_styk.spatialMesh.toon = {light, threshold,
-strength, flat, shade}` (`flat` lists part groups drawn without shadows;
-`shade`, three whole numbers 0..255, only when a shadow colour is picked), plus
+strength, flat, shade, deep}` (`flat` lists part groups drawn without shadows;
+`shade`, three whole numbers 0..255, only when a shadow colour is picked;
+`deep`, the deep shadow's cut-off at or below `threshold`, only when it is on), plus
 `normals` when any point has a custom shading normal; a model
 keeps `toon` and each part's `outline` / `shadows` for re-editing.
 

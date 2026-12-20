@@ -3,7 +3,7 @@
  * (grid, cage, bones, gizmos) draw on top. No app state lives here. */
 import {sub, dot, cross, normalize, add, scale, length, isOpenMesh, fanCorners} from './mesh.mjs';
 import {about, rotationAxis, transformPoint} from './matrix.mjs';
-import {toonLight, toonThreshold, shadowColor, inkColor} from '../toon-shading.mjs';
+import {toonLight, toonThreshold, toonDeepThreshold, shadowColor, inkColor} from '../toon-shading.mjs';
 import {vertexBatch} from './depth-pass.mjs';
 import {weightRgb, weightUv, weightRampImage, fillWeightPolygon} from './weight-display.mjs';
 
@@ -152,6 +152,20 @@ export function splitByShadow(pts, side) {
   return [[lit, true], [dark, false]];
 }
 
+/** Split a screen polygon into toon bands, as the stage does: lit (0), shadow (1) and, with a deep shadow `gap` past the
+ * shadow's cut-off (its cut-off minus the deep one's, ≥ 0), deep shadow (2). `side` is each corner's distance past the
+ * shadow's cut-off. Returns [[points, band], ...]. */
+export function splitBands(pts, side, gap = null) {
+  if (gap === null) return splitByShadow(pts, side).map(([piece, lit]) => [piece, lit ? 0 : 1]);
+  // Each corner carries its distance (`s`); points the first cut makes lie on the shadow's cut-off (0).
+  const [first, second] = splitByShadow(pts.map((p, i) => ({...p, s: side[i]})), side);
+  const pieces = second ? [first] : (first[1] ? [first] : []);
+  const dark = second ? second[0] : (first[1] ? null : first[0]);
+  const out = pieces.map(([piece]) => [piece, 0]);
+  if (dark) for (const [piece, lit] of splitByShadow(dark, dark.map(p => (p.s ?? 0) + gap))) out.push([piece, lit ? 1 : 2]);
+  return out;
+}
+
 /** Draw the model. With `toon` (the toon preview) faces are flat colours as on
  * the stage: lit or, when `toon.shadows`, in shadow (toon-shading.mjs), and
  * items marked `hull` are outline shells drawn with their far side only. */
@@ -176,6 +190,8 @@ export function paint(ctx, frame, items, {xray = false, wire = false, references
   // The stage's toon light is fixed to the viewer: x right, y down, z toward the viewer.
   const toonDir = toon?.shadows ? (([x, y, z]) => add(add(scale(frame.right, x), scale(frame.up, -y)), scale(frame.back, z)))(toonLight(toon.turn, toon.height)) : null;
   const cut = toon ? toonThreshold(toon.size) : 0;
+  // A deep shadow: how far below the shadow's cut-off its own is.
+  const gap = toon?.deep ? cut - toonDeepThreshold(toon.size, toon.deepSize) : null;
   const polys = [];
   for (const item of items) {
     const {mesh} = item, projected = mesh.verts.map(frame.project);
@@ -238,7 +254,10 @@ export function paint(ctx, frame, items, {xray = false, wire = false, references
     }
     // Toon: flat lit colour, cut along the exact shadow line (as the stage does).
     const pieces = toon && !item.weights
-      ? (toonDir && !item.flat && poly.side ? splitByShadow(poly.pts, poly.side) : [[poly.pts, true]]).map(([pts, lit]) => [pts, shadeRgb(lit ? rgb : shadowColor(rgb, toon.strength, toon.shade), 1)])
+      ? (toonDir && !item.flat && poly.side ? splitBands(poly.pts, poly.side, gap) : [[poly.pts, 0]]).map(([pts, band]) => {
+        const shadow = band ? shadowColor(rgb, toon.strength, toon.shade) : rgb;
+        return [pts, shadeRgb(band === 2 ? shadowColor(shadow, toon.strength, toon.shade) : shadow, 1)];
+      })
       : [[poly.pts, shadeRgb(rgb, light)]];
     if (zbuffer) {
       const batch = poly.image ? batchOf(poly.image) : tris;

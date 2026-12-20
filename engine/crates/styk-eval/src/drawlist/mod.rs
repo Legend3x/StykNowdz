@@ -678,7 +678,8 @@ impl Ctx<'_> {
                         .map(|(image, entry)| {
                             // A toon face in shadow darkens its picture as the shadow of white (its shadow number: the
                             // strength, or the shadow colour picked; 0 when lit; styk-draw `toon_shade`).
-                            let shadow = mesh.shadow.filter(|&(at, _)| mesh.materials[t] >= at).map_or(0.0, |(_, number)| number);
+                            let in_band = |band: Option<(u16, f32)>| band.filter(|&(at, _)| mesh.materials[t] >= at).map(|(_, number)| number);
+                            let shadow = in_band(mesh.deep).or_else(|| in_band(mesh.shadow)).unwrap_or(0.0);
                             let mode = if mesh.overlays.contains(&image) { 2.0 } else { 0.0 };
                             (<[f32; 6]>::try_from(&mesh.uvs[t * 6..t * 6 + 6]).unwrap(), v.map(|v| mesh.w.get(v).copied().unwrap_or(1.0)), entry, shadow, mode)
                         });
@@ -2641,6 +2642,42 @@ mod tests {
             .collect();
         assert!(!shown.is_empty() && shown.len() % 3 == 0 && shown.len() <= faces * 3, "each face drawn, its glow and its eye: {shown:?}");
         assert!(shown.chunks(3).all(|face| face == ['s', 'g', 'e']), "the glow under the eye: {shown:?}");
+    }
+
+    /// A textured toon face's shadow number (StykNowdz): none lit, the shadow's in shadow, the deep shadow's in deep
+    /// shadow, whatever order the faces draw in.
+    #[test]
+    fn a_textured_face_in_deep_shadow_carries_the_deep_shadow_number() {
+        use std::path::Path;
+        let mut doc = crate::open(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/spatial/mesh-skinned.json")).unwrap();
+        let mut bytes = Vec::new();
+        image::RgbaImage::from_pixel(4, 4, image::Rgba([200, 200, 200, 255])).write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png).unwrap();
+        let skin = doc.images.len() as u32;
+        doc.images.push(crate::doc::ImageData { bytes: bytes.into(), color_key: None });
+        let assets = Assets::build(&doc);
+        let prepared = crate::prepare(doc);
+        let mut scene = crate::geometry::build(&prepared.doc, &prepared.evaluate(0.0));
+        let mesh = Arc::make_mut(scene.meshes.first_mut().expect("the fixture's mesh"));
+        let faces = mesh.triangles.len() / 3;
+        assert!(faces >= 3);
+        let base = mesh.colors.len() as u16;
+        let first = mesh.colors.clone();
+        mesh.colors.extend(first.iter().copied().chain(first.iter().copied()));
+        mesh.images = vec![skin; faces];
+        mesh.uvs = vec![0.5; faces * 6];
+        let deep = styk_draw::toon_shade_code([60, 60, 70]);
+        mesh.shadow = Some((base, 0.35));
+        mesh.deep = Some((base * 2, deep));
+        // Every face lit, then in shadow, then in deep shadow.
+        for (band, number) in [(0u16, 0.0f32), (1, 0.35), (2, deep)] {
+            let mut scene = scene.clone();
+            let mesh = Arc::make_mut(scene.meshes.first_mut().unwrap());
+            mesh.materials = vec![band * base; faces];
+            let list = encode(&prepared.doc, &assets, &scene);
+            let numbers: Vec<f32> = list.prims.iter().filter_map(styk_draw::texture_row).map(|row| list.paints[row + 2][2]).collect();
+            assert!(!numbers.is_empty(), "textured faces draw");
+            assert!(numbers.iter().all(|&n| n == number), "band {band}: {numbers:?}");
+        }
     }
 
     /// A glowing mark on a 2D face drawing (StykNowdz: an eyelid picture) glows right over that drawing, at the

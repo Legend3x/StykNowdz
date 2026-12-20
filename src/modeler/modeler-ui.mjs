@@ -799,6 +799,9 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
             'aria-label': t("modeler.shadowColor"), onchange: e => set({shade: rgbOf(e.target.value)})}),
           toon.shade ? button(t("modeler.shadowColorAuto"), () => set({shade: null}), {title: t("modeler.shadowColorAutoHint")}) : el('span', {class: 'modeler-hint', text: t("modeler.shadowColorAuto")})]),
         ...(toon.shade ? [] : [slider(t("modeler.shadowStrength"), toon.strength, .05, .8, .01, v => set({strength: v}))]),
+        // Deep shadow: a third, darker step where the surface turns furthest from the light (the shadow of the shadow).
+        el('label', {class: 'modeler-check', title: t("modeler.deepShadowHint")}, [el('input', {type: 'checkbox', 'data-toon-deep': '', checked: toon.deep, onchange: e => set({deep: e.target.checked})}), t("modeler.deepShadow")]),
+        ...(toon.deep ? [slider(t("modeler.deepShadowSize"), toon.deepSize, .02, 1, .02, v => set({deepSize: v}), t("modeler.deepShadowSizeHint"))] : []),
         button(t("modeler.resetLight"), () => set({turn: TOON_DEFAULTS.turn, height: TOON_DEFAULTS.height, size: TOON_DEFAULTS.size, strength: TOON_DEFAULTS.strength}))] : []),
       el('p', {class: 'modeler-hint', text: t("modeler.outlinedCount", {count: outlined, total: model.parts.length})}),
       actions([[t("modeler.outlineEverything"), () => setOutline(model.parts, true), t("modeler.outlineEverythingHint")],
@@ -1723,7 +1726,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       if (hull) items.push({mesh: hull, palette: model.palette, partId: p.id, hull: true, flat: true, twoSided: false});
     }
     const look = toonSettings(model);
-    const toon = S.toonPreview && !showWeights ? {shadows: look.shadows, turn: look.turn, height: look.height, size: look.size, strength: look.strength, shade: look.shade} : null;
+    const toon = S.toonPreview && !showWeights ? {shadows: look.shadows, turn: look.turn, height: look.height, size: look.size, strength: look.strength, shade: look.shade, deep: look.deep, deepSize: look.deepSize} : null;
     S.polys = paint(ctx, frame, items, {xray: S.xray, wire: S.wire, references: model.references.filter(r => !r.hidden), selectedReference: S.ref, refImages: S.refImages, showGrid: S.grid, toon, depth: S.depth, textures: S.showTextures || S.mode === 'paint' ? textureImages() : null}).filter(poly => !poly.item.hull);
     drawAllWires(ctx);
     if (S.mode === 'object') drawObjectOutline(ctx);

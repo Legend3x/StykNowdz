@@ -291,6 +291,9 @@ pub struct MeshGeometry {
     /// that darkens a textured face in shadow as the shadow of white (styk-draw `toon_shade`: the strength, or the
     /// shadow colour picked, [`ToonPlan::shade_number`]).
     pub shadow: Option<(u16, f32)>,
+    /// A toon mesh with a deep shadow's (StykNowdz): the first deep shadow colour (faces at or past it are in deep
+    /// shadow, the shadow of their shadow) and its shadow number for textured faces.
+    pub deep: Option<(u16, f32)>,
     /// A 2D face (StykNowdz): the document image it is painted on and its drawings for this pose.
     pub face: Option<Arc<crate::face::FaceDraw>>,
     /// Glowing marks (StykNowdz): what glows on this pose and how much, drawn over the faces that show each texture.
@@ -475,6 +478,7 @@ impl Faces {
             z: self.z,
             colors,
             shadow: None,
+            deep: None,
             overlays: Vec::new(),
             face: None,
             glow: None,
@@ -593,8 +597,9 @@ pub struct MeshPlan {
 }
 
 /// `toonPlan` (StykNowdz src/spatial-mesh.mjs): the light as a unit vector, the lit/shadow cut-off, the shadow
-/// strength, the triangles drawn without shadows (`flat` groups, such as ink outlines), and the shadow colour picked
-/// (`shade`: what white looks like in shadow; none for the colour made from the strength).
+/// strength, the triangles drawn without shadows (`flat` groups, such as ink outlines), the shadow colour picked
+/// (`shade`: what white looks like in shadow; none for the colour made from the strength), and the deep shadow's
+/// cut-off (`deep`, at or below `threshold`: past it a face takes the shadow of its shadow; none for no deep shadow).
 #[derive(Clone, Debug, Default)]
 pub struct ToonPlan {
     pub light: [f64; 3],
@@ -602,6 +607,7 @@ pub struct ToonPlan {
     pub strength: f64,
     pub flat: Vec<bool>,
     pub shade: Option<[u8; 3]>,
+    pub deep: Option<f64>,
 }
 
 impl ToonPlan {
@@ -621,13 +627,26 @@ impl ToonPlan {
             flat[start.min(triangles)..(start + count).min(triangles)].fill(true);
         }
         let shade = toon.get("shade").and_then(Value::numbers).filter(|c| c.len() == 3 && c.iter().all(|v| v.fract() == 0.0 && (0.0..=255.0).contains(v)));
+        let threshold = toon.get("threshold").and_then(Value::as_f64)?;
+        let deep = toon.get("deep").and_then(Value::as_f64).filter(|d| d.is_finite() && *d <= threshold);
         Some(ToonPlan {
             light: [light[0] / len, light[1] / len, light[2] / len],
-            threshold: toon.get("threshold").and_then(Value::as_f64)?,
+            threshold,
             strength: toon.get("strength").and_then(Value::as_f64)?,
             flat,
             shade: shade.map(|c| [c[0] as u8, c[1] as u8, c[2] as u8]),
+            deep,
         })
+    }
+
+    /// A colour's deep shadow: the shadow of its shadow.
+    pub fn deep_color(&self, rgb: [u8; 3]) -> [u8; 3] {
+        shadow_color(shadow_color(rgb, self.strength, self.shade), self.strength, self.shade)
+    }
+
+    /// The shadow number a textured face in deep shadow carries: white's deep shadow, as a picked colour.
+    pub fn deep_number(&self) -> f32 {
+        styk_draw::toon_shade_code(self.deep_color([255, 255, 255]))
     }
 
     /// The shadow number a textured face in shadow carries to the renderer (styk-draw `toon_shade`).
@@ -666,6 +685,33 @@ pub fn shadow_color(rgb: [u8; 3], strength: f64, shade: Option<[u8; 3]>) -> [u8;
     let keep = [1.0 - s, 1.0 - s * 0.92, 1.0 - s * 0.6];
     // `Math.round` of a non-negative value.
     std::array::from_fn(|k| (rgb[k] as f64 * keep[k] + 0.5).floor().clamp(0.0, 255.0) as u8)
+}
+
+/// A deep-shadow face's cut on edge `p`–`q` along line `line` (0 the shadow line, 1 the deep one; `values` each point's
+/// distance past it): made once per edge and line, so the faces on both sides of the edge share it.
+#[allow(clippy::too_many_arguments)]
+fn band_cut(
+    faces: &mut Faces,
+    cut_from: &mut std::collections::HashMap<u32, (usize, usize, f64)>,
+    cuts: &mut std::collections::HashMap<(usize, usize, u8), u32>,
+    values: &[f64],
+    line: u8,
+    p: usize,
+    q: usize,
+) -> u32 {
+    let (lo, hi) = (p.min(q), p.max(q));
+    if let Some(&at) = cuts.get(&(lo, hi, line)) {
+        return at;
+    }
+    let s = values[lo] / (values[lo] - values[hi]);
+    let lerp = |from: f32, to: f32| from as f64 + (to as f64 - from as f64) * s;
+    let (x, y) = (lerp(faces.positions[lo * 2], faces.positions[hi * 2]), lerp(faces.positions[lo * 2 + 1], faces.positions[hi * 2 + 1]));
+    let d = lerp(faces.depth[lo], faces.depth[hi]);
+    let (wl, wh) = (faces.divisor(lo), faces.divisor(hi));
+    let at = faces.vertex(x, y, d, wl + (wh - wl) * s);
+    cuts.insert((lo, hi, line), at);
+    cut_from.insert(at, (lo, hi, s));
+    at
 }
 
 impl MeshPlan {
@@ -1167,6 +1213,15 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
             colors.push(shadow);
         }
     }
+    // A deep shadow (StykNowdz): each colour's deep twin after the shadows, the shadow of its shadow.
+    let deep = toon.and_then(|toon| toon.deep);
+    let deep_at = shadow_at.saturating_mul(2);
+    if let Some(toon) = toon.filter(|_| deep.is_some()) {
+        for i in 0..shadow_at as usize {
+            let shadow = toon.deep_color(colors[i]);
+            colors.push(shadow);
+        }
+    }
     let normals: Option<Vec<f64>> = toon.filter(|_| parity == 1.0 || parity == -1.0).map(|_| {
         let mut normals = vec![0.0; n * 3];
         for t in 0..plan.triangles {
@@ -1206,19 +1261,30 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
         }
         let len = styk_math::norm(&[nx, ny, nz]);
         let l = toon.light;
-        if len > 0.0 && (nx * l[0] + ny * l[1] + nz * l[2]) / len < toon.threshold { m + shadow_at } else { m }
+        let lit = if len > 0.0 { (nx * l[0] + ny * l[1] + nz * l[2]) / len } else { 1.0 };
+        match (lit < toon.threshold, deep.is_some_and(|deep| lit < deep)) {
+            (false, _) => m,
+            (true, true) => m + deep_at,
+            (true, false) => m + shadow_at,
+        }
     };
     // A clean shadow edge: each point's distance past the cut-off; faces that straddle it are cut along the exact line,
     // at points shared by neighbouring faces so nothing cracks.
-    let side: Option<Vec<f64>> = toon.zip(normals.as_ref()).map(|(toon, normals)| {
-        (0..n)
-            .map(|v| {
-                let (x, y, w) = (normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2]);
-                let l = styk_math::norm(&[x, y, w]);
-                if l > 0.0 { (x * toon.light[0] + y * toon.light[1] + w * toon.light[2]) / l - toon.threshold } else { 1.0 }
-            })
-            .collect()
-    });
+    let past = |cut: f64| -> Option<Vec<f64>> {
+        toon.zip(normals.as_ref()).map(|(toon, normals)| {
+            (0..n)
+                .map(|v| {
+                    let (x, y, w) = (normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2]);
+                    let l = styk_math::norm(&[x, y, w]);
+                    if l > 0.0 { (x * toon.light[0] + y * toon.light[1] + w * toon.light[2]) / l - cut } else { 1.0 }
+                })
+                .collect()
+        })
+    };
+    let side: Option<Vec<f64>> = toon.and_then(|toon| past(toon.threshold));
+    // With a deep shadow, each point's distance past its cut-off too: faces are cut along both lines (`band_cuts`).
+    let deep_side: Option<Vec<f64>> = deep.and_then(past);
+    let mut band_cuts: std::collections::HashMap<(usize, usize, u8), u32> = std::collections::HashMap::new();
     let mut cuts: std::collections::HashMap<(usize, usize), u32> = std::collections::HashMap::new();
     let mut cut_from: std::collections::HashMap<u32, (usize, usize, f64)> = std::collections::HashMap::new();
     // Triangle `t`'s corner texture coordinates and the picture it shows.
@@ -1259,9 +1325,60 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
                     }
                 };
                 let m = plan.materials[t];
-                match side.as_ref().filter(|_| !toon.is_some_and(|toon| toon.flat[t])) {
-                    None => emit(&mut faces, &cut_from, [a as u32, b as u32, c as u32], m),
-                    Some(side) => {
+                let flat_face = toon.is_some_and(|toon| toon.flat[t]);
+                match (side.as_ref().filter(|_| !flat_face), deep_side.as_ref()) {
+                    (None, _) => emit(&mut faces, &cut_from, [a as u32, b as u32, c as u32], m),
+                    (Some(side), Some(deep_side)) => {
+                        // Three bands (StykNowdz deep shadow): lit, shadow and deep. A face across them is cut along
+                        // both lines, each band's part of it a convex polygon drawn as a fan, at points its neighbours
+                        // share (by edge and line) so nothing cracks.
+                        let band = |v: usize| -> u16 {
+                            if side[v] >= 0.0 {
+                                0
+                            } else if deep_side[v] >= 0.0 {
+                                1
+                            } else {
+                                2
+                            }
+                        };
+                        let offset = [0, shadow_at, deep_at];
+                        let corners = [a, b, c];
+                        let bands = corners.map(band);
+                        if bands[0] == bands[1] && bands[1] == bands[2] {
+                            emit(&mut faces, &cut_from, [a as u32, b as u32, c as u32], m + offset[bands[0] as usize]);
+                        } else {
+                            let lines: [&Vec<f64>; 2] = [side, deep_side];
+                            for k in 0..3u16 {
+                                let mut polygon: Vec<u32> = Vec::with_capacity(5);
+                                for e in 0..3 {
+                                    let (u, w) = (corners[e], corners[(e + 1) % 3]);
+                                    if bands[e] == k {
+                                        polygon.push(u as u32);
+                                    }
+                                    // Where the edge crosses the lines that bound this band (the shadow line bounds the
+                                    // lit band, the deep line the deep one, both the shadow between), in order from `u`.
+                                    let mut crossings: Vec<(f64, u32)> = Vec::with_capacity(2);
+                                    for (line, values) in lines.iter().enumerate() {
+                                        let bounds = match k {
+                                            0 => line == 0,
+                                            1 => true,
+                                            _ => line == 1,
+                                        };
+                                        if bounds && (values[u] >= 0.0) != (values[w] >= 0.0) {
+                                            let along = values[u] / (values[u] - values[w]);
+                                            crossings.push((along, band_cut(&mut faces, &mut cut_from, &mut band_cuts, values, line as u8, u, w)));
+                                        }
+                                    }
+                                    crossings.sort_by(|x, y| x.0.total_cmp(&y.0));
+                                    polygon.extend(crossings.into_iter().map(|(_, at)| at));
+                                }
+                                for i in 1..polygon.len().saturating_sub(1) {
+                                    emit(&mut faces, &cut_from, [polygon[0], polygon[i], polygon[i + 1]], m + offset[k as usize]);
+                                }
+                            }
+                        }
+                    }
+                    (Some(side), None) => {
                         let (la, lb, lc) = (side[a] >= 0.0, side[b] >= 0.0, side[c] >= 0.0);
                         if la == lb && lb == lc {
                             emit(&mut faces, &cut_from, [a as u32, b as u32, c as u32], if la { m } else { m + shadow_at });
@@ -1346,6 +1463,7 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
     }
     let mut geometry = faces.finish(colors);
     geometry.shadow = toon.map(|toon| (shadow_at, toon.shade_number()));
+    geometry.deep = toon.filter(|toon| toon.deep.is_some()).map(|toon| (deep_at, toon.deep_number()));
     geometry.overlays = plan.texture_images.iter().zip(&plan.texture_overlays).filter(|&(&image, &overlay)| overlay && image != NO_IMAGE).map(|(&image, _)| image).collect();
     // A 2D face: its drawings for this pose, laid over the faces that show its texture.
     geometry.face = plan.face.as_ref().and_then(|plan_face| {
@@ -1710,7 +1828,7 @@ mod tests {
         // Whichever winding the strip shows from the front.
         let reversed = bent_strip(None, false).materials.is_empty();
         assert!(!bent_strip(None, reversed).materials.is_empty(), "one winding shows");
-        let toon = ToonPlan { light: [1.0, 0.0, 0.0], threshold: 0.0, strength: 0.35, flat: vec![false; 4], shade: None };
+        let toon = ToonPlan { light: [1.0, 0.0, 0.0], threshold: 0.0, strength: 0.35, flat: vec![false; 4], shade: None, deep: None };
         let shaded = bent_strip(Some(toon.clone()), reversed);
         assert_eq!(shaded.colors, vec![[200, 100, 50], shadow_color([200, 100, 50], 0.35, None)]);
         assert_eq!(shaded.shadow, Some((1, 0.35)));
@@ -1733,6 +1851,52 @@ mod tests {
         assert_eq!(tinted.shadow, Some((1, styk_draw::toon_shade_code([170, 150, 210]))));
         assert_eq!(styk_draw::toon_shade(tinted.shadow.unwrap().1), [170.0 / 255.0, 150.0 / 255.0, 210.0 / 255.0]);
         assert_eq!(shadow_color([255, 255, 255], 0.9, Some([12, 34, 56])), [12, 34, 56], "white in shadow is the colour picked, whatever the strength");
+    }
+
+    /// The strip's screen area, face by face (absolute).
+    fn drawn_area(mesh: &MeshGeometry) -> f64 {
+        mesh.triangles.chunks(3).map(|t| {
+            let at = |v: u32| [mesh.positions[v as usize * 2] as f64, mesh.positions[v as usize * 2 + 1] as f64];
+            let (a, b, c) = (at(t[0]), at(t[1]), at(t[2]));
+            ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])).abs() / 2.0
+        }).sum()
+    }
+
+    #[test]
+    fn a_deep_shadow_cuts_faces_into_three_bands_without_gaps_or_overlaps() {
+        let reversed = bent_strip(None, false).materials.is_empty();
+        let toon = ToonPlan { light: [1.0, 0.0, 0.0], threshold: 0.0, strength: 0.35, flat: vec![false; 4], shade: None, deep: Some(-0.3) };
+        let deep = bent_strip(Some(toon.clone()), reversed);
+        // Colours: the palette, its shadows, then their deep shadows (the shadow of the shadow).
+        let base = [200, 100, 50];
+        let shadow = shadow_color(base, 0.35, None);
+        assert_eq!(deep.colors, vec![base, shadow, shadow_color(shadow, 0.35, None)]);
+        assert_eq!(deep.shadow, Some((1, 0.35)));
+        assert_eq!(deep.deep, Some((2, styk_draw::toon_shade_code(shadow_color(shadow_color([255, 255, 255], 0.35, None), 0.35, None)))));
+        // The left column's smooth normal turns from the light (-0.5): deep; the middle's faces across it (0): lit. The faces between
+        // are cut along both lines, so all three bands show.
+        for band in 0..3u16 {
+            assert!(deep.materials.contains(&band), "band {band}: {:?}", deep.materials);
+        }
+        // Cut, not overlapped or holed: the same area as the strip drawn plain, and every cut point shared.
+        let plain = bent_strip(None, reversed);
+        assert!((drawn_area(&deep) - drawn_area(&plain)).abs() < drawn_area(&plain) * 1e-6, "{} vs {}", drawn_area(&deep), drawn_area(&plain));
+        for cut in 6..deep.positions.len() / 2 {
+            let uses = deep.triangles.iter().filter(|&&v| v as usize == cut).count();
+            assert!(uses >= 2, "cut point {cut} is shared ({uses})");
+        }
+        // Without a deep shadow, the faces are exactly as before; a deep cut-off above the shadow's is ignored.
+        let shaded = bent_strip(Some(ToonPlan { deep: None, ..toon.clone() }), reversed);
+        assert_eq!(shaded.deep, None);
+        assert_eq!((shaded.colors.len(), shaded.materials.iter().max()), (2, Some(&1)));
+        let mesh = styk_doc::json::parse(br#"{"toon":{"light":[0,0,1],"threshold":0,"strength":0.35,"deep":0.2}}"#).unwrap();
+        assert_eq!(ToonPlan::compile(&mesh, 2).unwrap().deep, None, "above the shadow's cut-off");
+        let mesh = styk_doc::json::parse(br#"{"toon":{"light":[0,0,1],"threshold":0,"strength":0.35,"deep":-0.4}}"#).unwrap();
+        assert_eq!(ToonPlan::compile(&mesh, 2).unwrap().deep, Some(-0.4));
+        // A picked shadow colour: the deep shadow multiplies by it twice.
+        let tinted = bent_strip(Some(ToonPlan { shade: Some([170, 150, 210]), ..toon }), reversed);
+        assert_eq!(tinted.colors[2], shadow_color(shadow_color(base, 0.35, Some([170, 150, 210])), 0.35, Some([170, 150, 210])));
+        assert_eq!(tinted.materials, deep.materials, "the bands fall where they did");
     }
 
     #[test]

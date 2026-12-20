@@ -9,7 +9,7 @@ import {textured} from './uv.mjs';
 import {scaling, transformPoint} from './matrix.mjs';
 import {assertValidMesh} from './topology.mjs';
 import {outlineHull, partOutline, toonSettings} from './toon.mjs';
-import {toonLight, toonThreshold, inkColor} from '../toon-shading.mjs';
+import {toonLight, toonThreshold, toonDeepThreshold, inkColor} from '../toon-shading.mjs';
 import {evaluateModel, readModel} from './model.mjs';
 import {uvSphere} from './primitives.mjs';
 import {boneOrder, partWeights, addBone, headBone, skinningMethod, swayOf, swayCollides} from './armature.mjs';
@@ -237,7 +237,7 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
   const {glowMesh, poseChoices} = glowOf(glow, textureSlot, faceDrawings(faceMesh.face, model.textures), bones, boneSegment, groupNames, unique, idFor, push, place, segments);
   const figure = {figure_type_id: figureTypeId, name: String((loose ? props[0].name : model.name) || '3D model').slice(0, 250), segments, segment_count: segments.length, polyfills: [], image_assets: [], text_assets: [],
     _styk: {colorMode: 'segments', spatialMesh: {positions, bones: meshBones, weights, indices, colors, materials, basis: [0, surfaceX.segment_id, surfaceY.segment_id], groups,
-      ...(toon.shadows ? {toon: {light: [...toonLight(toon.turn, toon.height)], threshold: toonThreshold(toon.size), strength: toon.strength, flat, ...(toon.shade ? {shade: toon.shade} : {})}} : {}),
+      ...(toon.shadows ? {toon: {light: [...toonLight(toon.turn, toon.height)], threshold: toonThreshold(toon.size), strength: toon.strength, flat, ...(toon.shade ? {shade: toon.shade} : {}), ...(toon.deep ? {deep: toonDeepThreshold(toon.size, toon.deepSize)} : {})}} : {}),
       ...(toon.shadows && customNormals ? {normals} : {}),
       ...(meshTextures.length ? {textures: meshTextures, uvs, textureIndex} : {}),
       // Preserve Volume off: the stage blends bones linearly, as the Pose preview does (skinning.mjs).

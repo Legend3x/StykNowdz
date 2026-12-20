@@ -7,7 +7,8 @@ import * as M from '../src/modeler/mesh.mjs';
 import {cube, uvSphere} from '../src/modeler/primitives.mjs';
 import {emptyModel, addPart, evaluatePart, readModel, catmullClark} from '../src/modeler/model.mjs';
 import {outlineHull, partOutline, toonSettings, storedToon} from '../src/modeler/toon.mjs';
-import {inkColor, shadowColor, readShade} from '../src/toon-shading.mjs';
+import {inkColor, shadowColor, readShade, toonThreshold, toonDeepThreshold} from '../src/toon-shading.mjs';
+import {splitBands, splitByShadow} from '../src/modeler/viewport.mjs';
 import {validateMesh} from '../src/modeler/topology.mjs';
 import {modelToFigure} from '../src/modeler/export-figure.mjs';
 import {validateSpatialMesh} from '../src/spatial-mesh.mjs';
@@ -125,7 +126,7 @@ test('a shadow colour picked tints every shadow: kept with the model, Auto left 
   assert.equal(toonSettings(model).shade, null, 'Auto by default');
   assert.equal(toonSettings({toon: {...model.toon, shade: [1, 2, 300]}}).shade, null);
   // Stored as picked, and Auto leaves no trace, so a model saved with Auto is as it was.
-  assert.deepEqual(storedToon(model, {shade: [170, 150, 210]}), {...model.toon, shade: [170, 150, 210]});
+  assert.deepEqual(storedToon(model, {shade: [170, 150, 210]}), {...toonSettings(model), shade: [170, 150, 210]});
   model.toon = storedToon(model, {shade: [170, 150, 210]});
   assert.deepEqual(storedToon(model, {turn: 10}).shade, [170, 150, 210], 'changing the light keeps the colour');
   assert.ok(!('shade' in storedToon(model, {shade: null})), 'Auto: left out');
@@ -160,4 +161,64 @@ test('on the stage a shadow colour picked tints the shadow faces exactly as 3D N
   assert.equal(tinted.shadowAt, auto.shadowAt);
   tinted.colors.slice(tinted.shadowAt).forEach((c, i) => assert.deepEqual(c, shadowColor(tinted.colors[i], .35, [170, 150, 210])));
   auto.colors.slice(auto.shadowAt).forEach((c, i) => assert.deepEqual(c, shadowColor(auto.colors[i], .35)));
+});
+
+test('a deep shadow: its cut-off sits inside the shadow, and the preview cuts faces into three bands', () => {
+  for (let i = 0; i <= 50; i++) {
+    const size = i / 50;
+    assert.equal(toonDeepThreshold(size, 0), -1, 'none of the shadow');
+    assert.ok(toonDeepThreshold(size, 1) <= toonThreshold(size), `never past the shadow's cut-off (size ${size})`);
+    near(toonDeepThreshold(size, 1), toonThreshold(size), 1e-12);
+    const half = toonDeepThreshold(size, .5);
+    assert.ok(half > -1 && half < toonThreshold(size));
+  }
+  // A square whose left corners turn furthest from the light: lit on the right, then shadow, then deep on the left.
+  const pts = [{x: 0, y: 0, d: 0}, {x: 10, y: 0, d: 0}, {x: 10, y: 10, d: 0}, {x: 0, y: 10, d: 0}];
+  const side = [-1, 1, 1, -1], area = poly => Math.abs(poly.reduce((s, p, i) => { const q = poly[(i + 1) % poly.length]; return s + p.x * q.y - q.x * p.y; }, 0)) / 2;
+  const bands = splitBands(pts, side, .5);
+  assert.deepEqual(bands.map(([, band]) => band), [0, 1, 2]);
+  near(bands.reduce((s, [poly]) => s + area(poly), 0), 100, 1e-9);
+  near(area(bands[0][0]), 50); near(area(bands[1][0]), 25); near(area(bands[2][0]), 25);
+  // Without a deep shadow it is the two-band split as before; whole faces stay whole.
+  assert.deepEqual(splitBands(pts, side).map(([poly, band]) => [poly.length, band]), splitByShadow(pts, side).map(([poly, lit]) => [poly.length, lit ? 0 : 1]));
+  assert.deepEqual(splitBands(pts, [1, 1, 1, 1], .5).map(([, band]) => band), [0]);
+  assert.deepEqual(splitBands(pts, [-1, -1, -1, -1], .5).map(([, band]) => band), [2]);
+  assert.deepEqual(splitBands(pts, [-.2, -.2, -.2, -.2], .5).map(([, band]) => band), [1]);
+});
+
+test('a deep shadow is kept with the model and sent to the stage, and the mesh check refuses a bad one', () => {
+  const model = emptyModel();
+  addPart(model, {name: 'Head', mesh: uvSphere(.5, 8, 6), position: [0, 1, 0]});
+  model.toon = {shadows: true, turn: -40, height: 20, size: .5, strength: .35};
+  assert.deepEqual([toonSettings(model).deep, toonSettings(model).deepSize], [false, .35], 'off by default');
+  assert.equal(modelToFigure(model).figure._styk.spatialMesh.toon.deep, undefined, 'off sends none');
+  model.toon = storedToon(model, {deep: true, deepSize: .6});
+  assert.deepEqual(readModel(JSON.parse(JSON.stringify({...emptyModel(), toon: model.toon}))).toon.deep, true, 'saved and reopened');
+  const {figure} = modelToFigure(model), toon = figure._styk.spatialMesh.toon;
+  assert.equal(toon.deep, toonDeepThreshold(.5, .6));
+  assert.ok(toon.deep < toon.threshold);
+  assert.doesNotThrow(() => validateSpatialMesh(figure));
+  for (const bad of [toon.threshold + .01, 'deep', 2, NaN]) {
+    const f = structuredClone(figure); f._styk.spatialMesh.toon.deep = bad;
+    assert.throws(() => validateSpatialMesh(f), undefined, String(bad));
+  }
+  model.toon.deepSize = 1;
+  const all = modelToFigure(model).figure;
+  assert.ok(all._styk.spatialMesh.toon.deep <= all._styk.spatialMesh.toon.threshold);
+  assert.doesNotThrow(() => validateSpatialMesh(all), 'the whole shadow deep');
+});
+
+test('on the stage a deep shadow darkens the faces turned furthest from the light, as 3D Nowdz shows them', {skip: !engineBuilt}, async () => {
+  const build = deep => {
+    const model = emptyModel(); addPart(model, {name: 'Head', mesh: uvSphere(.5, 16, 12), position: [0, 1, 0]});
+    model.toon = {shadows: true, turn: -40, height: 20, size: .5, strength: .35, deep, deepSize: .5, shade: [170, 150, 210]};
+    return model;
+  };
+  const two = await facesOnStage(stageOf(build(false))), three = await facesOnStage(stageOf(build(true)));
+  assert.equal(two.deepAt, null);
+  assert.equal(three.deepAt, three.shadowAt * 2);
+  three.colors.slice(three.deepAt).forEach((c, i) => assert.deepEqual(c, shadowColor(shadowColor(three.colors[i], .35, [170, 150, 210]), .35, [170, 150, 210])));
+  const deep = three.materials.filter(m => m >= three.deepAt).length, shadow = three.materials.filter(m => m >= three.shadowAt && m < three.deepAt).length;
+  assert.ok(deep > 0 && shadow > 0, `${deep} deep and ${shadow} shadow faces`);
+  assert.ok(three.materials.filter(m => m < three.shadowAt).length > 0, 'and lit ones');
 });
