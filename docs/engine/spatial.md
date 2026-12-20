@@ -84,10 +84,14 @@ decided by a tolerance of 2e-7 relative to the face, so the last bits matter.
    share, `flat` groups (outlines) keep their colour; with a deep shadow (`deep`, a
    second cut-off at or below the first) each colour's deep twin (the shadow of its
    shadow) follows the shadows, and a face across both lines is cut into a lit, a
-   shadow and a deep part (`band_cut`, cut points shared by edge and line), and a textured face in
+   shadow and a deep part; with a rim light (`rim`) a lit face whose normal points toward
+   the viewer by at most `rim` takes its rim twin (`rim_color`, after the deep ones) and is
+   cut along that line too (`BandCuts`: cuts on mesh edges shared by edge and line, cuts
+   inside a face its own with weights on its corners for its texture), and a textured face in
    shadow darkens its picture by the shadow of white (styk-draw `toon_shade`; its
    shadow number is the strength, or below 0 the picked `shade` packed exactly,
-   `toon_shade_code`).
+   `toon_shade_code`; past 1 a rim light's lift toward white, `toon_rim_code`, which
+   `toon_lift` adds after the multiply).
    `verify_mesh_faces` gives the tests the faces and colours. The mesh is then
    split where the figure's other visible primitives lie in painter order
    (`spatialMeshDrawables`; zero-width lines do not split it, a face tied with a

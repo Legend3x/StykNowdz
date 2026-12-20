@@ -7,7 +7,7 @@ import * as M from '../src/modeler/mesh.mjs';
 import {cube, uvSphere} from '../src/modeler/primitives.mjs';
 import {emptyModel, addPart, evaluatePart, readModel, catmullClark} from '../src/modeler/model.mjs';
 import {outlineHull, partOutline, toonSettings, storedToon} from '../src/modeler/toon.mjs';
-import {inkColor, shadowColor, readShade, toonThreshold, toonDeepThreshold} from '../src/toon-shading.mjs';
+import {inkColor, shadowColor, readShade, toonThreshold, toonDeepThreshold, toonRimCut, rimColor, RIM_LIFT} from '../src/toon-shading.mjs';
 import {splitBands, splitByShadow} from '../src/modeler/viewport.mjs';
 import {validateMesh} from '../src/modeler/topology.mjs';
 import {modelToFigure} from '../src/modeler/export-figure.mjs';
@@ -221,4 +221,62 @@ test('on the stage a deep shadow darkens the faces turned furthest from the ligh
   const deep = three.materials.filter(m => m >= three.deepAt).length, shadow = three.materials.filter(m => m >= three.shadowAt && m < three.deepAt).length;
   assert.ok(deep > 0 && shadow > 0, `${deep} deep and ${shadow} shadow faces`);
   assert.ok(three.materials.filter(m => m < three.shadowAt).length > 0, 'and lit ones');
+});
+
+test('a rim light brightens lit edges, and the preview cuts it along its line (the shadow and deep shadow too)', () => {
+  assert.equal(RIM_LIFT, .45);
+  assert.deepEqual(rimColor([200, 100, 50]), [225, 170, 142], 'as the stage rounds it');
+  assert.deepEqual(rimColor([255, 255, 255]), [255, 255, 255]);
+  assert.deepEqual(rimColor([0, 0, 0]), [115, 115, 115]);
+  assert.equal(toonRimCut(0), 0); assert.equal(toonRimCut(1), .8); near(toonRimCut(.35), .28);
+  const pts = [{x: 0, y: 0, d: 0}, {x: 10, y: 0, d: 0}, {x: 10, y: 10, d: 0}, {x: 0, y: 10, d: 0}];
+  const area = poly => Math.abs(poly.reduce((s, p, i) => { const q = poly[(i + 1) % poly.length]; return s + p.x * q.y - q.x * p.y; }, 0)) / 2;
+  // All lit, the left half past the rim's line: rim on the left, plain lit on the right.
+  const rimmed = splitBands(pts, [1, 1, 1, 1], null, [1, -1, -1, 1]);
+  assert.deepEqual(rimmed.map(([, band]) => band), [3, 0]);
+  near(area(rimmed[0][0]), 50); near(area(rimmed[1][0]), 50);
+  // The rim only lights the lit part: shadow on the left, so the rim line runs across the cut.
+  const mixed = splitBands(pts, [-1, 1, 1, -1], .5, [1, -1, 1, 1]);
+  assert.deepEqual(mixed.map(([, band]) => band).sort(), [0, 1, 2, 3]);
+  near(mixed.reduce((s, [poly]) => s + area(poly), 0), 100, 1e-9);
+  for (const [poly, band] of mixed) assert.ok(poly.length >= 3 && area(poly) > 0, `band ${band}`);
+  // Off, the bands are as before.
+  assert.deepEqual(splitBands(pts, [-1, 1, 1, -1], .5).map(([, band]) => band), [0, 1, 2]);
+});
+
+test('a rim light is kept with the model and sent to the stage, and the mesh check refuses a bad one', () => {
+  const model = emptyModel();
+  addPart(model, {name: 'Head', mesh: uvSphere(.5, 8, 6), position: [0, 1, 0]});
+  model.toon = {shadows: true, turn: -40, height: 20, size: .5, strength: .35};
+  assert.deepEqual([toonSettings(model).rim, toonSettings(model).rimWidth], [false, .35], 'off by default');
+  assert.equal(modelToFigure(model).figure._styk.spatialMesh.toon.rim, undefined, 'off sends none');
+  model.toon = storedToon(model, {rim: true, rimWidth: .5});
+  assert.equal(readModel(JSON.parse(JSON.stringify({...emptyModel(), toon: model.toon}))).toon.rim, true, 'saved and reopened');
+  const {figure} = modelToFigure(model);
+  assert.equal(figure._styk.spatialMesh.toon.rim, toonRimCut(.5));
+  assert.doesNotThrow(() => validateSpatialMesh(figure));
+  for (const bad of [-.1, 1.1, 'rim', NaN]) {
+    const f = structuredClone(figure); f._styk.spatialMesh.toon.rim = bad;
+    assert.throws(() => validateSpatialMesh(f), undefined, String(bad));
+  }
+  for (const width of [0, 1]) { model.toon.rimWidth = width; assert.doesNotThrow(() => validateSpatialMesh(modelToFigure(model).figure)); }
+});
+
+test('on the stage a rim light brightens the lit faces near the outline, as 3D Nowdz shows them', {skip: !engineBuilt}, async () => {
+  const build = (rim, deep = false) => {
+    const model = emptyModel(); addPart(model, {name: 'Head', mesh: uvSphere(.5, 16, 12), position: [0, 1, 0]});
+    model.toon = {shadows: true, turn: -40, height: 20, size: .5, strength: .35, rim, rimWidth: .5, deep, deepSize: .5};
+    return model;
+  };
+  const off = await facesOnStage(stageOf(build(false))), on = await facesOnStage(stageOf(build(true)));
+  assert.equal(off.rimAt, null);
+  assert.equal(on.rimAt, on.shadowAt * 2, 'after the shadows');
+  on.colors.slice(on.rimAt).forEach((c, i) => assert.deepEqual(c, rimColor(on.colors[i])));
+  const rimmed = on.materials.filter(m => m >= on.rimAt).length, lit = on.materials.filter(m => m < on.shadowAt).length;
+  assert.ok(rimmed > 0 && lit > 0, `${rimmed} rim and ${lit} lit faces`);
+  const both = await facesOnStage(stageOf(build(true, true)));
+  assert.deepEqual([both.deepAt, both.rimAt], [both.shadowAt * 2, both.shadowAt * 3], 'the rim after the deep shadow');
+  for (const [from, to] of [[0, both.shadowAt], [both.shadowAt, both.deepAt], [both.deepAt, both.rimAt], [both.rimAt, Infinity]]) {
+    assert.ok(both.materials.some(m => m >= from && m < to), `faces in ${from}..${to}`);
+  }
 });

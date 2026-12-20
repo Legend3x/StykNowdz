@@ -110,9 +110,10 @@ function validateNowdzMesh(m,count,triangles,fail,figure){
     fail("errors.spatialMesh.invalid3dMeshNormals", {});
   // Toon (cel) shading: a view-space light, the lit/shadow cut-off, the shadow strength, parts drawn without shadows, and
   // the shadow colour picked (`shade`: what white looks like in shadow, three whole numbers 0..255) and the deep
-  // shadow's cut-off (`deep`, at or below the shadow's).
+  // shadow's cut-off (`deep`, at or below the shadow's) and the rim light's (`rim`, 0..1).
   if(m.toon!==undefined){
-    const t=m.toon,ok=t&&typeof t==='object'&&!Array.isArray(t)&&Object.keys(t).every(k=>['light','threshold','strength','flat','shade','deep'].includes(k))&&
+    const t=m.toon,ok=t&&typeof t==='object'&&!Array.isArray(t)&&Object.keys(t).every(k=>['light','threshold','strength','flat','shade','deep','rim'].includes(k))&&
+      (t.rim===undefined||(typeof t.rim==='number'&&Number.isFinite(t.rim)&&t.rim>=0&&t.rim<=1))&&
       (t.deep===undefined||(typeof t.deep==='number'&&Number.isFinite(t.deep)&&Math.abs(t.deep)<=1.5&&t.deep<=t.threshold))&&
       (t.shade===undefined||(Array.isArray(t.shade)&&t.shade.length===3&&t.shade.every(c=>Number.isInteger(c)&&c>=0&&c<=255)))&&
       Array.isArray(t.light)&&t.light.length===3&&t.light.every(v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=1e3)&&Math.hypot(...t.light)>1e-9&&

@@ -679,7 +679,8 @@ impl Ctx<'_> {
                             // A toon face in shadow darkens its picture as the shadow of white (its shadow number: the
                             // strength, or the shadow colour picked; 0 when lit; styk-draw `toon_shade`).
                             let in_band = |band: Option<(u16, f32)>| band.filter(|&(at, _)| mesh.materials[t] >= at).map(|(_, number)| number);
-                            let shadow = in_band(mesh.deep).or_else(|| in_band(mesh.shadow)).unwrap_or(0.0);
+                            // Highest first: the rim light's colours follow the deep shadow's, which follow the shadow's.
+                            let shadow = in_band(mesh.rim).or_else(|| in_band(mesh.deep)).or_else(|| in_band(mesh.shadow)).unwrap_or(0.0);
                             let mode = if mesh.overlays.contains(&image) { 2.0 } else { 0.0 };
                             (<[f32; 6]>::try_from(&mesh.uvs[t * 6..t * 6 + 6]).unwrap(), v.map(|v| mesh.w.get(v).copied().unwrap_or(1.0)), entry, shadow, mode)
                         });

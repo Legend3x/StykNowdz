@@ -28,6 +28,7 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 - Colour for new parts in 3D Nowdz has a + to add any colour you like.
 - Pick a Shadow colour in 3D Nowdz's Toon look: it's what white looks like in shadow, and every colour and texture in shadow takes its tint, such as a cool purple for an anime mood. Auto keeps the shadows as they were.
 - Turn on Deep shadow in 3D Nowdz's Toon look for a third, darker shadow tone where a character turns furthest from the light, and set how much of the shadow it covers with Deep size.
+- Turn on Rim light in 3D Nowdz's Toon look for a bright edge along a character's outline on the side facing the light, and set how far in it reaches with Rim width.
 - Make painted marks glow, like a power-up: in 3D Nowdz pick the marks' colours under Texture › Glowing marks, then turn Glow from Off to Full in the Choices section on the stage. A colour picked glows on every texture it's painted on, including a drawn face's eyelids and mouth shapes. The marks brighten and turn white-hot at full, and a drawn face's eyes stay in front of them.
 - Make cloud hair, smoke and other soft parts billow: set a part's Billow in 3D Nowdz to Gentle or Strong, and on the stage its surface churns slowly in soft lumps.
 - Add wind to a scene: a fan on the stage shows which way it blows, and with nothing selected you can drag its arrow or set strength, direction and gusts in the inspector. Capes, swaying hair (baked or not) and puffs blow with it.

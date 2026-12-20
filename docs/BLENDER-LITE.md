@@ -122,7 +122,12 @@ The anime look from Blender tutorials, built in:
   where the surface turns furthest from the light each colour takes the
   shadow of its shadow (`model.toon.deep`); **Deep size** (`deepSize`, 0..1)
   is how much of the shadow it covers, from where the surface faces straight
-  away from the light (`toonDeepThreshold`). On the stage
+  away from the light (`toonDeepThreshold`). **Rim light** brightens the lit
+  side's edge, where the surface turns away from the viewer, 45% of the way to
+  white (`model.toon.rim`, `RIM_LIFT`, like a Blender Fresnel rim mixed over
+  the lit colour); **Rim width** (`rimWidth`, 0..1) is how far in from the
+  outline it reaches (`toonRimCut`). A textured face's picture is brightened the
+  same way. On the stage
   (`src/spatial-mesh.mjs`), each vertex gets a smooth normal from the posed
   mesh, and triangles that straddle the lit/shadow cut-off are split along the
   exact line, so the edge is a clean curve rather than a staircase of faces.
@@ -158,7 +163,9 @@ points, and drops the rest.
 Stored on the figure as `_styk.spatialMesh.toon = {light, threshold,
 strength, flat, shade, deep}` (`flat` lists part groups drawn without shadows;
 `shade`, three whole numbers 0..255, only when a shadow colour is picked;
-`deep`, the deep shadow's cut-off at or below `threshold`, only when it is on), plus
+`deep`, the deep shadow's cut-off at or below `threshold`, only when it is on;
+`rim`, 0..1, the most a rim-lit normal may point toward the viewer, only when
+the rim light is on), plus
 `normals` when any point has a custom shading normal; a model
 keeps `toon` and each part's `outline` / `shadows` for re-editing.
 

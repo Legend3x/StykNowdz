@@ -12,7 +12,7 @@
  * Directions are in view space: x right, y DOWN (screen), z toward the viewer.
  * Everything here is pure. */
 
-export const TOON_DEFAULTS = Object.freeze({turn: -60, height: 30, size: .5, strength: .35, deepSize: .35});
+export const TOON_DEFAULTS = Object.freeze({turn: -60, height: 30, size: .5, strength: .35, deepSize: .35, rimWidth: .35});
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -31,6 +31,16 @@ export const toonThreshold = (size = TOON_DEFAULTS.size) => clamp(Number(size), 
 /** A deep shadow's cut-off: `deepSize` 0..1 of the shadow (none .. all of it) taken from its darkest side, where the
  * surface turns furthest from the light (-1), up to the shadow's own cut-off. Past it a colour takes the shadow of its
  * shadow, the third step of a Blender toon colour ramp. */
+/** How far a rim light brightens a colour toward white (styk-eval `RIM_LIFT`). */
+export const RIM_LIFT = .45;
+
+/** A colour under the rim light: brightened toward white by RIM_LIFT. */
+export const rimColor = rgb => rgb.map(c => clamp(Math.round(c + (255 - c) * RIM_LIFT), 0, 255));
+
+/** A rim light's cut-off from its width 0..1: a lit surface whose normal points toward the viewer by at most this much
+ * (0 at the outline, 1 facing the viewer) is brightened. A width of 0 is a hairline at the outline. */
+export const toonRimCut = (width = TOON_DEFAULTS.rimWidth) => clamp(Number(width) || 0, 0, 1) * .8;
+
 export function toonDeepThreshold(size = TOON_DEFAULTS.size, deepSize = TOON_DEFAULTS.deepSize) {
   // Never past the shadow's cut-off, rounding included (the stage refuses a deep cut-off above it).
   const cut = toonThreshold(size);

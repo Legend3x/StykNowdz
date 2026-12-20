@@ -62,7 +62,7 @@ pub fn verify_skinned_mesh(mesh_json: &str, segment_ids: &[f64], frames_json: &s
 
 /// The faces the stage draws for those frames, as JSON: `{materials, colors, shadowAt, deepAt}`, each visible face's
 /// colour index into `colors` (the palette, then a toon mesh's shadow colours from `shadowAt` on, and with a deep shadow
-/// its deep shadow colours from `deepAt` on; null without).
+/// its deep shadow colours from `deepAt` on, and with a rim light its rim colours from `rimAt` on; null without).
 #[wasm_bindgen]
 pub fn verify_mesh_faces(mesh_json: &str, segment_ids: &[f64], frames_json: &str, joints_json: &str) -> Result<String, JsError> {
     let (_, geometry) = skinned(mesh_json, segment_ids, frames_json, joints_json)?;
@@ -71,7 +71,8 @@ pub fn verify_mesh_faces(mesh_json: &str, segment_ids: &[f64], frames_json: &str
     let colors = list(geometry.colors.iter().map(|c| format!("[{},{},{}]", c[0], c[1], c[2])).collect());
     let shadow_at = geometry.shadow.map_or("null".to_string(), |(at, _)| at.to_string());
     let deep_at = geometry.deep.map_or("null".to_string(), |(at, _)| at.to_string());
-    Ok(format!("{{\"materials\":{materials},\"colors\":{colors},\"shadowAt\":{shadow_at},\"deepAt\":{deep_at}}}"))
+    let rim_at = geometry.rim.map_or("null".to_string(), |(at, _)| at.to_string());
+    Ok(format!("{{\"materials\":{materials},\"colors\":{colors},\"shadowAt\":{shadow_at},\"deepAt\":{deep_at},\"rimAt\":{rim_at}}}"))
 }
 
 /// A figure's mesh as the stage draws it in a whole project at `tick` (its camera, pose, swap choices and turn): `[x, y]`

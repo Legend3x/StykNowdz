@@ -488,16 +488,21 @@ impl<'a> Frame<'a> {
                         let at = [at_uv(0), at_uv(1)];
                         if let Some(decal) = decal {
                             let Some(texel) = decal_texel(picture.as_ref(), *rect, decal, at) else { return };
-                            textured = Some([texel[0] * shade[0], texel[1] * shade[1], texel[2] * shade[2], texel[3]]);
+                            let (mul, lift) = shade;
+                            textured = Some([texel[0] * mul[0] + lift[0] * texel[3], texel[1] * mul[1] + lift[1] * texel[3], texel[2] * mul[2] + lift[2] * texel[3], texel[3]]);
                         } else {
                             match picture.as_ref().map(|picture| texture_texel(picture, *rect, at)) {
                                 // An overlay texture (mode 2): the picture over the face's colour by its opacity, as prim.wgsl.
                                 Some(texel) if *overlay => {
                                     let base = unpack(face.color);
-                                    textured = Some([0, 1, 2, 3].map(|c| if c == 3 { 1.0 } else { (base[c] * (1.0 - texel[3]) + texel[c] * shade[c]).clamp(0.0, 1.0) }));
+                                    let (mul, lift) = shade;
+                                    textured = Some([0, 1, 2, 3].map(|c| if c == 3 { 1.0 } else { (base[c] * (1.0 - texel[3]) + texel[c] * mul[c] + lift[c] * texel[3]).clamp(0.0, 1.0) }));
                                 }
                                 Some(texel) if texel[3] < 0.5 => return,
-                                Some(texel) => textured = Some([0, 1, 2, 3].map(|c| if c == 3 { 1.0 } else { (texel[c] / texel[3] * shade[c]).clamp(0.0, 1.0) })),
+                                Some(texel) => {
+                                    let (mul, lift) = shade;
+                                    textured = Some([0, 1, 2, 3].map(|c| if c == 3 { 1.0 } else { (texel[c] / texel[3] * mul[c] + lift[c]).clamp(0.0, 1.0) }));
+                                }
                                 None => {}
                             }
                         }
@@ -529,9 +534,11 @@ impl<'a> Frame<'a> {
     }
 
     /// A textured depth face's corner texture coordinates and divisors, its picture's atlas rectangle, and the picture when this
-    /// frame holds it (styk-draw `F_TEXTURE`; one not in yet draws the face's colour).
+    /// frame holds it (styk-draw `F_TEXTURE`; one not in yet draws the face's colour), its toon tone (the multiply and the
+    /// lift after it, styk-draw `toon_shade` and `toon_lift`) and its 2D face decal.
     /// The last value: whether it is an overlay texture (mode 2), shown over the face's colour by opacity.
-    fn face_texture(&self, face: &Prim) -> Option<([[f32; 2]; 3], [f32; 3], [f32; 4], Option<crate::shade::Texture<'_>>, [f32; 3], Option<Decal<'_>>, bool)> {
+    #[allow(clippy::type_complexity)]
+    fn face_texture(&self, face: &Prim) -> Option<([[f32; 2]; 3], [f32; 3], [f32; 4], Option<crate::shade::Texture<'_>>, ([f32; 3], [f32; 3]), Option<Decal<'_>>, bool)> {
         let row = texture_row(face)?;
         let rows = self.list.paints.get(row..row + 4)?;
         let uv = [[rows[0][0], rows[0][1]], [rows[0][2], rows[0][3]], [rows[1][0], rows[1][1]]];
@@ -545,7 +552,7 @@ impl<'a> Frame<'a> {
             to_mask: more[3],
             opacity: more[1][1],
         });
-        Some((uv, w, rect, self.images.sprite(crate::atlas_key(rows[2][1], rect)), styk_draw::toon_shade(rows[2][2]), decal, rows[2][3] == 2.0))
+        Some((uv, w, rect, self.images.sprite(crate::atlas_key(rows[2][1], rect)), (styk_draw::toon_shade(rows[2][2]), styk_draw::toon_lift(rows[2][2])), decal, rows[2][3] == 2.0))
     }
 
     /// A sprite or a drawing cel tile over its world quad.

@@ -72,7 +72,8 @@ pub const F_DEPTH: u32 = 1 << 13;
 /// (each corner's texture coordinates, v up and repeating outside 0..1, and its perspective divisor), `[w2, atlas layer,
 /// shadow, 0]`, and the picture's atlas uv rectangle. A pixel takes the picture's texel there, with perspective; texels
 /// under half coverage are cut out, the rest draw opaque, multiplied by the toon shadow of white for `shadow`
-/// (0: lit, unshaded; a strength up to 1; below 0 a picked shadow colour, [`toon_shade_code`]; [`toon_shade`]).
+/// (0: lit, unshaded; a strength up to 1; below 0 a picked shadow colour, [`toon_shade_code`]; past 1 a rim light,
+/// [`toon_rim_code`]; [`toon_shade`] and [`toon_lift`]).
 ///
 /// The row's last number is its mode. 0 cuts the face out where a texel is under half opacity and draws the rest opaque.
 /// 2 is an *overlay* (StykNowdz texture `overlay`): nothing is cut out, and the picture shows over the face's own colour
@@ -91,6 +92,10 @@ pub const F_TEXTURE: u32 = 1 << 14;
 /// white (StykNowdz `shadowColor([255, 255, 255], strength, shade)`, rounded to 0..255 as it is), per channel 0..1. A
 /// strength (0 to 1; 1s for 0), or below 0 a shadow colour picked ([`toon_shade_code`]), white's shadow itself.
 pub fn toon_shade(shadow: f32) -> [f32; 3] {
+    if shadow > 1.0 {
+        // A rim light: the picture brightened toward white, `picture × (1 − lift) + lift`.
+        return [1.0 - rim_lift(shadow); 3];
+    }
     if shadow < 0.0 {
         // `-1 - packed`: whole numbers up to 2^24 are exact in an f32, so no rounding is needed (or wanted: adding a
         // half near 2^24 would round to the next number).
@@ -99,6 +104,22 @@ pub fn toon_shade(shadow: f32) -> [f32; 3] {
     }
     let s = shadow.clamp(0.0, 1.0);
     [1.0 - s, 1.0 - s * 0.92, 1.0 - s * 0.6].map(|keep| (255.0 * keep + 0.5).floor() / 255.0)
+}
+
+/// What a textured toon face adds to its picture after [`toon_shade`]'s multiply (straight colour; times its alpha
+/// premultiplied): a rim light's lift toward white, nothing otherwise.
+pub fn toon_lift(shadow: f32) -> [f32; 3] {
+    [if shadow > 1.0 { rim_lift(shadow) } else { 0.0 }; 3]
+}
+
+fn rim_lift(shadow: f32) -> f32 {
+    (shadow - 1.0).min(1.0)
+}
+
+/// The `shadow` number of a textured toon face under a rim light (StykNowdz) brightening it `lift` (0..1) toward white:
+/// `1 + lift`, past every strength.
+pub fn toon_rim_code(lift: f32) -> f32 {
+    1.0 + lift.clamp(0.0, 1.0)
 }
 
 /// The `shadow` number of a textured toon face whose model picked a shadow colour (StykNowdz toon `shade`, what white
@@ -567,6 +588,15 @@ mod tests {
     fn a_toon_shadow_number_is_a_strength_or_a_picked_colour() {
         assert_eq!(toon_shade(0.0), [1.0; 3], "lit");
         assert_eq!(toon_shade(0.35), [166.0 / 255.0, 173.0 / 255.0, 201.0 / 255.0], "white's shadow at the default strength");
+        assert_eq!(toon_shade(1.0), [0.0, 20.0 / 255.0, 102.0 / 255.0], "the strongest strength is a strength, not a rim");
+        assert_eq!(toon_lift(1.0), [0.0; 3]);
+        assert_eq!(toon_lift(0.35), [0.0; 3]);
+        // A rim light: the picture brightened toward white, white staying white.
+        let rim = toon_rim_code(0.45);
+        assert!(rim > 1.0);
+        let (mul, lift) = (toon_shade(rim)[0], toon_lift(rim)[0]);
+        assert!((mul - 0.55).abs() < 1e-6 && (lift - 0.45).abs() < 1e-6, "{mul} {lift}");
+        assert!((1.0 * mul + lift - 1.0).abs() < 1e-6, "white stays white");
         for shade in [[0, 0, 0], [255, 255, 255], [170, 150, 210], [1, 0, 0], [0, 0, 1], [255, 254, 253]] {
             let code = toon_shade_code(shade);
             assert!(code < 0.0);

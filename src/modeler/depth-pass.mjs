@@ -25,19 +25,23 @@
 const VERTEX = `
 attribute vec3 position;
 attribute vec4 color;
-attribute vec3 surface;
+attribute vec4 surface;
 varying vec4 tint;
 varying vec2 uv;
-void main() { tint = color; uv = surface.xy; gl_Position = vec4(position.xy, position.z * 2.0 - 1.0, 1.0) * surface.z; }`;
+varying float lift;
+void main() { tint = color; uv = surface.xy; lift = surface.w; gl_Position = vec4(position.xy, position.z * 2.0 - 1.0, 1.0) * surface.z; }`;
 const FRAGMENT = `
 precision mediump float;
 uniform sampler2D image;
 varying vec4 tint;
 varying vec2 uv;
+varying float lift;
 void main() {
   vec4 texel = texture2D(image, vec2(fract(uv.x), 1.0 - fract(uv.y)));
   if (texel.a < 0.5) discard;
-  gl_FragColor = vec4(texel.rgb * tint.rgb, tint.a);
+  // A toon rim light brightens a textured face toward white (lift; 0 otherwise).
+  vec3 rgb = texel.rgb * tint.rgb;
+  gl_FragColor = vec4(rgb + (vec3(1.0) - rgb) * lift * tint.a, tint.a);
 }`;
 
 export function createDepthPass(makeCanvas = () => (typeof document === 'undefined' ? null : document.createElement('canvas'))) {
@@ -102,8 +106,8 @@ export function createDepthPass(makeCanvas = () => (typeof document === 'undefin
     gl.enableVertexAttribArray(tint); gl.vertexAttribPointer(tint, 4, gl.UNSIGNED_BYTE, true, 0, 0);
     if (batch.surface) {
       gl.bindBuffer(gl.ARRAY_BUFFER, buffers.surface); gl.bufferData(gl.ARRAY_BUFFER, batch.surface, gl.STREAM_DRAW);
-      gl.enableVertexAttribArray(surface); gl.vertexAttribPointer(surface, 3, gl.FLOAT, false, 0, 0);
-    } else { gl.disableVertexAttribArray(surface); gl.vertexAttrib3f(surface, 0, 0, 1); }
+      gl.enableVertexAttribArray(surface); gl.vertexAttribPointer(surface, 4, gl.FLOAT, false, 0, 0);
+    } else { gl.disableVertexAttribArray(surface); gl.vertexAttrib4f(surface, 0, 0, 1, 0); }
   }
 
   return {
@@ -155,21 +159,21 @@ export function createDepthPass(makeCanvas = () => (typeof document === 'undefin
 /** Growable buffers of coloured vertices for one draw. With `textured`, each
  * vertex also takes its UV and eye distance w (push(..., u, v, w)). */
 export function vertexBatch({textured = false} = {}) {
-  let positions = new Float32Array(3 * 4096), colors = new Uint8Array(4 * 4096), surface = textured ? new Float32Array(3 * 4096) : null, n = 0;
+  let positions = new Float32Array(3 * 4096), colors = new Uint8Array(4 * 4096), surface = textured ? new Float32Array(4 * 4096) : null, n = 0;
   const grow = () => {
     const p = new Float32Array(positions.length * 2), c = new Uint8Array(colors.length * 2); p.set(positions); c.set(colors); positions = p; colors = c;
     if (surface) { const s = new Float32Array(surface.length * 2); s.set(surface); surface = s; }
   };
   return {
-    push(x, y, d, [r, g, b], a = 255, u = 0, v = 0, w = 1) {
+    push(x, y, d, [r, g, b], a = 255, u = 0, v = 0, w = 1, lift = 0) {
       if ((n + 1) * 3 > positions.length) grow();
       positions[n * 3] = x; positions[n * 3 + 1] = y; positions[n * 3 + 2] = d;
       // Premultiplied, as the canvas is.
       colors[n * 4] = r * a / 255; colors[n * 4 + 1] = g * a / 255; colors[n * 4 + 2] = b * a / 255; colors[n * 4 + 3] = a;
-      if (surface) { surface[n * 3] = u; surface[n * 3 + 1] = v; surface[n * 3 + 2] = w; }
+      if (surface) { surface[n * 4] = u; surface[n * 4 + 1] = v; surface[n * 4 + 2] = w; surface[n * 4 + 3] = lift; }
       n++;
     },
     get count() { return n; },
-    done() { return {positions: positions.subarray(0, n * 3), colors: colors.subarray(0, n * 4), ...(surface ? {surface: surface.subarray(0, n * 3)} : {})}; },
+    done() { return {positions: positions.subarray(0, n * 3), colors: colors.subarray(0, n * 4), ...(surface ? {surface: surface.subarray(0, n * 4)} : {})}; },
   };
 }

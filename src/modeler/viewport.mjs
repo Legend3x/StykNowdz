@@ -3,7 +3,7 @@
  * (grid, cage, bones, gizmos) draw on top. No app state lives here. */
 import {sub, dot, cross, normalize, add, scale, length, isOpenMesh, fanCorners} from './mesh.mjs';
 import {about, rotationAxis, transformPoint} from './matrix.mjs';
-import {toonLight, toonThreshold, toonDeepThreshold, shadowColor, inkColor} from '../toon-shading.mjs';
+import {toonLight, toonThreshold, toonDeepThreshold, toonRimCut, shadowColor, rimColor, inkColor, RIM_LIFT} from '../toon-shading.mjs';
 import {vertexBatch} from './depth-pass.mjs';
 import {weightRgb, weightUv, weightRampImage, fillWeightPolygon} from './weight-display.mjs';
 
@@ -146,23 +146,29 @@ export function splitByShadow(pts, side) {
         const ia = 1 / (pts[i].w ?? 1), ib = 1 / (pts[j].w ?? 1), iw = ia + (ib - ia) * t;
         p.uv = [0, 1].map(k => (pts[i].uv[k] * ia + (pts[j].uv[k] * ib - pts[i].uv[k] * ia) * t) / iw); p.w = 1 / iw;
       }
+      // Toon distances (splitBands) follow the cut too.
+      if (pts[i].vals && pts[j].vals) p.vals = pts[i].vals.map((v, k) => v + (pts[j].vals[k] - v) * t);
       lit.push(p); dark.push(p);
     }
   }
   return [[lit, true], [dark, false]];
 }
 
-/** Split a screen polygon into toon bands, as the stage does: lit (0), shadow (1) and, with a deep shadow `gap` past the
- * shadow's cut-off (its cut-off minus the deep one's, ≥ 0), deep shadow (2). `side` is each corner's distance past the
- * shadow's cut-off. Returns [[points, band], ...]. */
-export function splitBands(pts, side, gap = null) {
-  if (gap === null) return splitByShadow(pts, side).map(([piece, lit]) => [piece, lit ? 0 : 1]);
-  // Each corner carries its distance (`s`); points the first cut makes lie on the shadow's cut-off (0).
-  const [first, second] = splitByShadow(pts.map((p, i) => ({...p, s: side[i]})), side);
-  const pieces = second ? [first] : (first[1] ? [first] : []);
-  const dark = second ? second[0] : (first[1] ? null : first[0]);
-  const out = pieces.map(([piece]) => [piece, 0]);
-  if (dark) for (const [piece, lit] of splitByShadow(dark, dark.map(p => (p.s ?? 0) + gap))) out.push([piece, lit ? 1 : 2]);
+/** Split a screen polygon into toon bands, as the stage does: lit (0), shadow (1), deep shadow (2) with a deep shadow
+ * `gap` past the shadow's cut-off (its cut-off minus the deep one's, ≥ 0), and rim light (3, lit only) where `rim` (each
+ * corner's distance past the rim's cut-off, or null) is ≥ 0. `side` is each corner's distance past the shadow's cut-off.
+ * Returns [[points, band], ...]. */
+export function splitBands(pts, side, gap = null, rim = null) {
+  if (gap === null && rim === null) return splitByShadow(pts, side).map(([piece, lit]) => [piece, lit ? 0 : 1]);
+  // Each corner carries its distances (`vals`: shadow, rim); cut points get theirs blended along the cut.
+  const by = (piece, k, offset = 0) => splitByShadow(piece, piece.map(p => p.vals[k] + offset));
+  const out = [];
+  for (const [piece, lit] of by(pts.map((p, i) => ({...p, vals: [side[i], rim ? rim[i] : 0]})), 0)) {
+    if (lit && rim) for (const [part, rimmed] of by(piece, 1)) out.push([part, rimmed ? 3 : 0]);
+    else if (lit) out.push([piece, 0]);
+    else if (gap === null) out.push([piece, 1]);
+    else for (const [part, shallow] of by(piece, 0, gap)) out.push([part, shallow ? 1 : 2]);
+  }
   return out;
 }
 
@@ -192,6 +198,8 @@ export function paint(ctx, frame, items, {xray = false, wire = false, references
   const cut = toon ? toonThreshold(toon.size) : 0;
   // A deep shadow: how far below the shadow's cut-off its own is.
   const gap = toon?.deep ? cut - toonDeepThreshold(toon.size, toon.deepSize) : null;
+  // A rim light: how far toward the viewer a lit surface may face and still be brightened.
+  const rimCut = toon?.rim ? toonRimCut(toon.rimWidth) : null;
   const polys = [];
   for (const item of items) {
     const {mesh} = item, projected = mesh.verts.map(frame.project);
@@ -213,7 +221,8 @@ export function paint(ctx, frame, items, {xray = false, wire = false, references
       const facing = dot(n, frame.toEye(p0));
       if (!xray && facing <= 0 && !twoSided) return;
       const z = pts.reduce((s, p) => s + p.z, 0) / pts.length;
-      polys.push({pts, v, z, n, facing, face, fi, item, image, side: smooth ? v.map(i => dot(smooth[i], toonDir) - cut) : null});
+      polys.push({pts, v, z, n, facing, face, fi, item, image, side: smooth ? v.map(i => dot(smooth[i], toonDir) - cut) : null,
+        rim: smooth && rimCut !== null ? v.map(i => rimCut - Math.abs(dot(smooth[i], frame.back))) : null});
     });
   }
   polys.sort((a, b) => a.z - b.z);
@@ -254,22 +263,24 @@ export function paint(ctx, frame, items, {xray = false, wire = false, references
     }
     // Toon: flat lit colour, cut along the exact shadow line (as the stage does).
     const pieces = toon && !item.weights
-      ? (toonDir && !item.flat && poly.side ? splitBands(poly.pts, poly.side, gap) : [[poly.pts, 0]]).map(([pts, band]) => {
+      ? (toonDir && !item.flat && poly.side ? splitBands(poly.pts, poly.side, gap, poly.rim) : [[poly.pts, 0]]).map(([pts, band]) => {
+        // A textured face's rim light brightens its picture (`lift`) rather than its white tint.
+        if (band === 3) return poly.image ? [pts, [255, 255, 255], RIM_LIFT] : [pts, rimColor(rgb)];
         const shadow = band ? shadowColor(rgb, toon.strength, toon.shade) : rgb;
         return [pts, shadeRgb(band === 2 ? shadowColor(shadow, toon.strength, toon.shade) : shadow, 1)];
       })
       : [[poly.pts, shadeRgb(rgb, light)]];
     if (zbuffer) {
       const batch = poly.image ? batchOf(poly.image) : tris;
-      for (const [pts, fill] of pieces) for (let i = 1; i + 1 < pts.length; i++) for (const p of [pts[0], pts[i], pts[i + 1]]) batch.push(sx(p.x), sy(p.y), p.d, fill, 255, p.uv?.[0] ?? 0, p.uv?.[1] ?? 0, p.w ?? 1);
+      for (const [pts, fill, lift = 0] of pieces) for (let i = 1; i + 1 < pts.length; i++) for (const p of [pts[0], pts[i], pts[i + 1]]) batch.push(sx(p.x), sy(p.y), p.d, fill, 255, p.uv?.[0] ?? 0, p.uv?.[1] ?? 0, p.w ?? 1, lift);
       if (lines) poly.pts.forEach((p, i) => { const q = poly.pts[(i + 1) % poly.pts.length]; lines.push(sx(p.x), sy(p.y), p.d, WIRE_RGBA[0], WIRE_RGBA[1]); lines.push(sx(q.x), sy(q.y), q.d, WIRE_RGBA[0], WIRE_RGBA[1]); });
       continue;
     }
     ctx.globalAlpha = xray ? .55 : 1;
-    for (const [pts, rgbFill] of pieces) {
+    for (const [pts, rgbFill, lift = 0] of pieces) {
       if (pts.length < 3) continue;
       const fill = css(rgbFill);
-      if (poly.image) { drawTexturedPolygon(ctx, poly.image, pts, fill); continue; }
+      if (poly.image) { drawTexturedPolygon(ctx, poly.image, pts, fill, lift); continue; }
       ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath();
       ctx.fillStyle = fill; ctx.fill();
       // Hairline seams in the face colour hide gaps between neighbouring faces.
@@ -288,9 +299,10 @@ export function paint(ctx, frame, items, {xray = false, wire = false, references
 
 /** Without the depth pass (X-ray, no WebGL): a textured polygon as a fan of
  * triangles, each the image mapped by the affine transform taking its UVs to
- * its screen corners, then multiplied by the lighting colour `multiply`.
+ * its screen corners, then multiplied by the lighting colour `multiply` and,
+ * under a toon rim light, brightened toward white by `lift` (0..1).
  * Affine per triangle, so perspective bends textures slightly here. */
-export function drawTexturedPolygon(ctx, image, pts, multiply) {
+export function drawTexturedPolygon(ctx, image, pts, multiply, lift = 0) {
   const W = image.naturalWidth ?? image.width, H = image.naturalHeight ?? image.height;
   if (!(W > 0 && H > 0)) return;
   for (let i = 1; i + 1 < pts.length; i++) {
@@ -312,6 +324,11 @@ export function drawTexturedPolygon(ctx, image, pts, multiply) {
     ctx.restore();
     if (multiply !== 'rgb(255,255,255)') {
       ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = multiply;
+      ctx.beginPath(); tri.map(out).forEach(([x, y], k) => k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fill(); ctx.restore();
+    }
+    if (lift > 0) {
+      // White over it at `lift`: picture × (1 − lift) + lift, as the stage's rim light.
+      ctx.save(); ctx.globalAlpha = Math.min(1, lift); ctx.fillStyle = '#ffffff';
       ctx.beginPath(); tri.map(out).forEach(([x, y], k) => k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); ctx.fill(); ctx.restore();
     }
   }

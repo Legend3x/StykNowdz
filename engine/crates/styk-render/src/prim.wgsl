@@ -1503,27 +1503,42 @@ fn shade_texture(in: VsOut, p: Prim, base: vec4<f32>) -> vec4<f32> {
         let q = clamp(raw, rect.xy + texel * 0.5, rect.zw - texel * 0.5);
         tex = textureSampleLevel(sprites, linear_sampler, q, layer, 0.0);
     }
-    // A toon face in shadow: the shadow of white for its shadow number (styk-draw `toon_shade`).
+    // A toon face in shadow: the shadow of white for its shadow number (styk-draw `toon_shade`), and under a rim light
+    // brightened toward white (`toon_lift`).
     let shade = toon_shade(page.z);
+    let lift = toon_lift(page.z);
     if (overlay) {
-        // Premultiplied over the face's colour (its toon shadow colour already in it).
-        return vec4<f32>(clamp(base.rgb * (1.0 - tex.a) + tex.rgb * shade, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
+        // Premultiplied over the face's colour (its toon colour already in it).
+        return vec4<f32>(clamp(base.rgb * (1.0 - tex.a) + tex.rgb * shade + lift * tex.a, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
     }
     if (tex.a < 0.5) {
         discard;
     }
-    return vec4<f32>(clamp(tex.rgb / tex.a * shade, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
+    return vec4<f32>(clamp(tex.rgb / tex.a * shade + lift, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }
 
 // What a textured toon face in shadow multiplies its picture by (styk-draw `toon_shade`): from a strength (0 to 1, 0 lit)
 // the shadow of white, or below 0 the shadow colour picked, `-1 - (r·65536 + g·256 + b)`, exact in an f32.
 fn toon_shade(shadow: f32) -> vec3<f32> {
+    if (shadow > 1.0) {
+        // A rim light, `1 + lift`: the picture times `1 - lift`, plus `lift` (`toon_lift`).
+        return vec3<f32>(1.0 - min(shadow - 1.0, 1.0));
+    }
     if (shadow < 0.0) {
         let packed = u32(min(-shadow - 1.0, 16777215.0));
         return vec3<f32>(f32(packed >> 16u), f32((packed >> 8u) & 255u), f32(packed & 255u)) / 255.0;
     }
     let s = clamp(shadow, 0.0, 1.0);
     return floor(255.0 * vec3<f32>(1.0 - s, 1.0 - s * 0.92, 1.0 - s * 0.6) + 0.5) / 255.0;
+}
+
+// What a textured toon face adds after `toon_shade`'s multiply (straight colour; times alpha premultiplied): a rim
+// light's lift toward white (styk-draw `toon_lift`), nothing otherwise.
+fn toon_lift(shadow: f32) -> vec3<f32> {
+    if (shadow > 1.0) {
+        return vec3<f32>(min(shadow - 1.0, 1.0));
+    }
+    return vec3<f32>(0.0);
 }
 
 // A picture of the sprite atlas at `at` (0..1 across its rectangle, top to bottom), premultiplied, bilinear, clamped to its
@@ -1562,7 +1577,7 @@ fn shade_decal(in: VsOut, row: u32, page: vec4<f32>, rect: vec4<f32>) -> vec4<f3
     if (tex.a <= 0.0) {
         discard;
     }
-    return vec4<f32>(tex.rgb * toon_shade(page.z), tex.a);
+    return vec4<f32>(tex.rgb * toon_shade(page.z) + toon_lift(page.z) * tex.a, tex.a);
 }
 
 // An isolated group's layer composited into its parent (K_COMPOSITE), in `base`'s opacity.

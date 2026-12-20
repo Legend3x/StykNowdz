@@ -46,7 +46,7 @@ export function outlineHull(mesh, thickness = OUTLINE_DEFAULTS.thickness, color 
 
 /** Settings read from a stored model, filled with defaults and clamped. `shade` is the shadow colour picked
  * ([r, g, b], what white looks like in shadow), or null for Auto (darker by `strength`, toon-shading.mjs); `deep` adds a
- * deep shadow over `deepSize` of the shadow (toonDeepThreshold). */
+ * deep shadow over `deepSize` of the shadow (toonDeepThreshold), and `rim` a rim light `rimWidth` wide (toonRimCut). */
 export function toonSettings(model) {
   const t = model?.toon ?? {};
   const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
@@ -59,6 +59,8 @@ export function toonSettings(model) {
     shade: readShade(t.shade),
     deep: t.deep === true,
     deepSize: num(t.deepSize, 0, 1, TOON_DEFAULTS.deepSize),
+    rim: t.rim === true,
+    rimWidth: num(t.rimWidth, 0, 1, TOON_DEFAULTS.rimWidth),
   };
 }
 
