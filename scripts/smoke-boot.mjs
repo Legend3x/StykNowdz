@@ -60,8 +60,8 @@ try {
   expect('The update service starts without an error', facts.updates !== 'error', facts.updates);
   if (!packaged) expect('Source builds do not update', facts.updates === 'unavailable', facts.updates);
   if (packaged && process.platform === 'linux' && executablePath?.endsWith('.AppImage')) {
-    // StykNowdz ships with automatic updates off: new versions come from its GitHub releases page.
-    expect('The Linux AppImage has automatic updates off', facts.updates === 'unavailable', facts.updates);
+    // A writable AppImage updates itself from StykNowdz's releases (docs/UPDATES.md).
+    expect('The Linux AppImage can update itself', facts.updates !== 'unavailable', facts.updates);
   }
   if (packaged) expect('Statistics are forced off in a packaged smoke run', facts.stats.forcedOff === true && facts.stats.enabled === false && facts.stats.uploads === false);
   else {
