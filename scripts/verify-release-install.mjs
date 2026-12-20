@@ -78,10 +78,14 @@ const observeInstall = async () => {
     "$windows = @([System.Windows.Automation.AutomationElement]::RootElement.FindAll('Children', $all) | Where-Object { $ids -contains $_.Current.ProcessId } | ForEach-Object { @{pid = $_.Current.ProcessId; title = $_.Current.Name; text = (@($_.FindAll('Descendants', $all) | ForEach-Object { $_.Current.Name } | Where-Object { $_ }) -join ' / ')} })",
     "ConvertTo-Json -Compress -Depth 4 -InputObject @{processes = $procs; windows = $windows}",
   ].join('; ');
-  try { return JSON.parse((await powershell(script)).stdout); } catch (error) { return {error: error.message}; }
+  const brief = value => typeof value === 'string' ? value.slice(0, 300) : value;
+  try {
+    const {processes = [], windows = []} = JSON.parse((await powershell(script)).stdout) ?? {};
+    return {processes: [processes].flat().filter(Boolean).map(item => ({...item, CommandLine: brief(item.CommandLine)})), windows: [windows].flat().filter(Boolean).map(item => ({...item, text: brief(item.text)}))};
+  } catch (error) { return {error: error.message}; }
 };
 const processIds = async () => {
-  const {stdout} = await powershell("ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process -Filter \"Name = '${product}.exe'\" | Select-Object ProcessId, ExecutablePath)");
+  const {stdout} = await powershell(`ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process -Filter "Name = '${product}.exe'" | Select-Object ProcessId, ExecutablePath)`);
   evidence.observedProcesses = JSON.parse(stdout);
   return evidence.observedProcesses.filter(item => item.ExecutablePath?.toLowerCase() === executable.toLowerCase()).map(item => item.ProcessId);
 };
