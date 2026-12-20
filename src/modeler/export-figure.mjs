@@ -233,7 +233,8 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
   if (positions.length / 3 > MESH_LIMITS.vertices) throw problem(`The model has ${positions.length / 3} vertices after smoothing; the limit is ${MESH_LIMITS.vertices}. Lower Smooth on some parts, or use a Decimate modifier in Blender on detailed ones.`);
   if (indices.length / 3 > MESH_LIMITS.triangles) throw problem(`The model has ${indices.length / 3} triangles after smoothing; the limit is ${MESH_LIMITS.triangles}. Lower Smooth on some parts, or use a Decimate modifier in Blender on detailed ones.`);
   segments.forEach((s, i) => { s.z_order = i + 1; });
-  const {glowMesh, poseChoices} = glowOf(glow, textureSlot, bones, boneSegment, groupNames, unique, idFor, push, place, segments);
+  const faceMesh = loose ? {} : faceOf(model, textureSlot, meshTextures, boneSegment);
+  const {glowMesh, poseChoices} = glowOf(glow, textureSlot, faceDrawings(faceMesh.face, model.textures), bones, boneSegment, groupNames, unique, idFor, push, place, segments);
   const figure = {figure_type_id: figureTypeId, name: String((loose ? props[0].name : model.name) || '3D model').slice(0, 250), segments, segment_count: segments.length, polyfills: [], image_assets: [], text_assets: [],
     _styk: {colorMode: 'segments', spatialMesh: {positions, bones: meshBones, weights, indices, colors, materials, basis: [0, surfaceX.segment_id, surfaceY.segment_id], groups,
       ...(toon.shadows ? {toon: {light: [...toonLight(toon.turn, toon.height)], threshold: toonThreshold(toon.size), strength: toon.strength, flat}} : {}),
@@ -242,7 +243,7 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
       // Preserve Volume off: the stage blends bones linearly, as the Pose preview does (skinning.mjs).
       ...(skinningMethod(model) === 'linear' ? {skinning: 'linear'} : {}),
       // The 2D face (docs/FACE-RIG.md) draws on its texture's slot, when that texture is shown.
-      ...(loose ? {} : faceOf(model, textureSlot, meshTextures, boneSegment)),
+      ...faceMesh,
       ...(glowMesh ? {glow: glowMesh} : {}),
       // Billowing parts (styk-eval billow.rs): each vertex's churn, lump size and speed; none when no part billows.
       ...(billows.some(v => v > 0) ? {billow: billows} : {}),
@@ -403,20 +404,23 @@ export function modelDocument(model, {glow = null} = {}) {
 
 /** Glowing marks for the stage (docs/BLENDER-LITE.md, "Glowing marks"; drawn by the engine's styk-eval glow.rs): `glow`
  * holds each texture's marks pictures by texture id ({src, core}, made at Done by glow-images.mjs), kept for the textures the
- * mesh shows. They get one Glow control for the figure: a hidden bone whose length is the glow (its rest length off, twice
+ * mesh shows (`texture`: the slot) and the 2D face draws (`image`: the drawing's picture). They get one Glow control for the figure: a hidden bone whose length is the glow (its rest length off, twice
  * it full), so it keys and tweens like any length, picked in the inspector's Choices from Off to Full. */
 export const GLOW_LEVELS = Object.freeze([['Off', 0], ['Low', .25], ['Medium', .5], ['High', .75], ['Full', 1]]);
 const GLOW_REACH = 30;
-function glowOf(glow, textureSlot, bones, boneSegment, groupNames, unique, idFor, push, place, segments) {
-  const marks = [];
+function glowOf(glow, textureSlot, drawings, bones, boneSegment, groupNames, unique, idFor, push, place, segments) {
+  const onFaces = [], onDrawings = [];
   for (const [id, pictures] of Object.entries(glow ?? {})) {
-    const slot = textureSlot.get(Number(id));
-    if (!(slot >= 0) || !(pictures?.src || pictures?.core)) continue;
-    marks.push({texture: slot, ...(pictures.src ? {src: pictures.src} : {}), ...(pictures.core ? {core: pictures.core} : {})});
+    if (!(pictures?.src || pictures?.core)) continue;
+    const both = {...(pictures.src ? {src: pictures.src} : {}), ...(pictures.core ? {core: pictures.core} : {})};
+    // On the faces that show the texture, and on the 2D face where it is drawn (an eyelid, a mouth shape): either or both.
+    const slot = textureSlot.get(Number(id)), drawn = drawings.get(Number(id));
+    if (slot >= 0) onFaces.push({texture: slot, ...both});
+    if (drawn) onDrawings.push({image: drawn, ...both});
   }
+  const marks = [...onFaces.sort((a, b) => a.texture - b.texture), ...onDrawings];
   const attached = bones.length ? boneSegment.get(bones[0].id) : null;
   if (!marks.length || !attached) return {glowMesh: null, poseChoices: null};
-  marks.sort((a, b) => a.texture - b.texture);
   const name = 'Glow control', origin = place(bones[0].head), tip = [origin[0], origin[1] - GLOW_REACH, origin[2]];
   const turn = push(0, 0, 0, `${name} turn`), tilt = push(0, 0, 0, `${name} tilt`);
   const control = segment(idFor(name), attached.segment_id, GLOW_REACH, -Math.PI / 2, name, {aux_code: 0, flags: 0, is_static: false,
@@ -425,6 +429,17 @@ function glowOf(glow, textureSlot, bones, boneSegment, groupNames, unique, idFor
   const group = unique('Glow', groupNames);
   const choices = GLOW_LEVELS.map(([label, amount], i) => ({id: i + 1, label, angles: [], lengths: [[control.segment_id, GLOW_REACH * (1 + amount)]]}));
   return {glowMesh: {control: control.segment_id, marks}, poseChoices: [{name: group, choices}]};
+}
+
+/** The textures a stage 2D face draws as its pictures (a face from layers: eyelids, mouth shapes, whites, irises), by
+ * texture id: each one's data URL, as the face carries it, so a glow mark on it names the same picture. */
+function faceDrawings(face, textures = []) {
+  const drawn = new Set();
+  for (const f of face?.features ?? []) {
+    for (const s of f.states ?? []) for (const src of [s.under, s.over]) if (typeof src === 'string') drawn.add(src);
+    if (typeof f.pupil?.src === 'string') drawn.add(f.pupil.src);
+  }
+  return new Map(textures.filter(t => drawn.has(t.src)).map(t => [t.id, t.src]));
 }
 
 /** The model's 2D face for the stage mesh: drawing on its texture's slot (only when that texture is shown). */

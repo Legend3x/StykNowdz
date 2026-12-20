@@ -760,6 +760,35 @@ impl Ctx<'_> {
                                 b: [p[2][0], p[2][1], d[0], d[1]],
                                 c: [d[2], z_min, range, f32::from_bits(row)],
                             });
+                            // Glowing marks on this drawing (an eyelid, a mouth shape): right over it, placed and cut as
+                            // it is and never shaded, so the drawings laid after it cover its glow too.
+                            for layer in mesh.glow.iter().flat_map(|g| g.marks.iter()).filter(|l| l.image == decal.image) {
+                                for (image, opacity) in [(layer.color, layer.color_opacity), (layer.core, layer.core_opacity)] {
+                                    let opacity = opacity * decal.opacity;
+                                    if opacity <= 0.0 || image == crate::spatial::NO_IMAGE {
+                                        continue;
+                                    }
+                                    let Some(glow) = self.assets.image(image).filter(|e| e.valid) else { continue };
+                                    let row = out.paints.len() as u32;
+                                    out.paints.push([st[0][0], st[0][1], st[1][0], st[1][1]]);
+                                    out.paints.push([st[2][0], st[2][1], w[0], w[1]]);
+                                    out.paints.push([w[2], glow.layer as f32, 0.0, 1.0]);
+                                    out.paints.push(glow.uv());
+                                    out.paints.push(decal.picture.map(|x| x as f32));
+                                    out.paints.push([mask.map_or(-1.0, |m| m.layer as f32), opacity, 0.0, 0.0]);
+                                    out.paints.push(mask.map_or([0.0; 4], |m| m.uv()));
+                                    out.paints.push(decal.mask_picture.map(|x| x as f32));
+                                    out.prims.push(Prim {
+                                        kind: K_TRI | F_DEPTH | F_TEXTURE,
+                                        group: 0,
+                                        color: rgba8([0, 0, 0], 0.0),
+                                        paint: NO_PAINT,
+                                        a: [p[0][0], p[0][1], p[1][0], p[1][1]],
+                                        b: [p[2][0], p[2][1], d[0], d[1]],
+                                        c: [d[2], z_min, range, f32::from_bits(row)],
+                                    });
+                                }
+                            }
                         }
                     }
                 }
@@ -2611,6 +2640,48 @@ mod tests {
             .collect();
         assert!(!shown.is_empty() && shown.len() % 3 == 0 && shown.len() <= faces * 3, "each face drawn, its glow and its eye: {shown:?}");
         assert!(shown.chunks(3).all(|face| face == ['s', 'g', 'e']), "the glow under the eye: {shown:?}");
+    }
+
+    /// A glowing mark on a 2D face drawing (StykNowdz: an eyelid picture) glows right over that drawing, at the
+    /// drawing's opacity, and the drawings laid after it cover its glow.
+    #[test]
+    fn a_2d_face_drawing_with_marks_glows_under_the_drawings_after_it() {
+        use std::path::Path;
+        let mut doc = crate::open(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/spatial/mesh-skinned.json")).unwrap();
+        let png = |shade: u8| {
+            let mut bytes = Vec::new();
+            image::RgbaImage::from_pixel(4, 4, image::Rgba([shade, shade, shade, 255])).write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png).unwrap();
+            crate::doc::ImageData { bytes: bytes.into(), color_key: None }
+        };
+        let first = doc.images.len() as u32;
+        doc.images.extend([png(90), png(150), png(200), png(255)]);
+        let (skin, lid, brow, glow) = (first, first + 1, first + 2, first + 3);
+        let assets = Assets::build(&doc);
+        let prepared = crate::prepare(doc);
+        let mut scene = crate::geometry::build(&prepared.doc, &prepared.evaluate(0.0));
+        let mesh = Arc::make_mut(scene.meshes.first_mut().expect("the fixture's mesh"));
+        let faces = mesh.triangles.len() / 3;
+        mesh.images = vec![skin; faces];
+        mesh.uvs = vec![0.5; faces * 6];
+        let decal = |image: u32, opacity: f32| crate::face::Decal { image, mask: crate::face::NO_IMAGE, opacity, box_of: [1.0, 0.0, 0.0, 0.0, 1.0, 0.0], picture: crate::face::WHOLE, mask_picture: crate::face::WHOLE };
+        mesh.face = Some(Arc::new(crate::face::FaceDraw { image: skin, decals: vec![decal(lid, 0.5), decal(brow, 1.0)] }));
+        mesh.glow = Some(Arc::new(crate::glow::GlowDraw { marks: vec![crate::glow::GlowLayer { image: lid, color: glow, core: crate::spatial::NO_IMAGE, color_opacity: 0.8, core_opacity: 0.0 }] }));
+        let list = encode(&prepared.doc, &assets, &scene);
+        let place = |image: u32| assets.image(image).map(|entry| entry.uv()).unwrap();
+        let textured: Vec<&Prim> = list.prims.iter().filter(|p| p.kind & 255 == K_TRI && p.kind & F_TEXTURE != 0).collect();
+        let shown: Vec<char> = textured
+            .iter()
+            .map(|p| {
+                let uv = list.paints[p.c[3].to_bits() as usize + 3];
+                [(skin, 's'), (lid, 'l'), (brow, 'b'), (glow, 'g')].iter().find(|(image, _)| place(*image) == uv).map_or('?', |&(_, c)| c)
+            })
+            .collect();
+        assert!(!shown.is_empty() && shown.len() % 4 == 0, "each face drawn, its lid, the lid's glow and the brow: {shown:?}");
+        assert!(shown.chunks(4).all(|face| face == ['s', 'l', 'g', 'b']), "the lid's glow over the lid, under the brow: {shown:?}");
+        let glowing = textured.iter().find(|p| list.paints[p.c[3].to_bits() as usize + 3] == place(glow)).unwrap();
+        let rows = glowing.c[3].to_bits() as usize;
+        assert_eq!(list.paints[rows + 5][1], 0.4, "the glow at the lid's opacity");
+        assert_eq!(list.paints[rows + 2][2], 0.0, "never shaded");
     }
 
     /// A frame placed by the short way (no levels to open) is placed as the general walk places it, whatever the frame holds.

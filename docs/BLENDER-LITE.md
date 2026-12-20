@@ -1719,22 +1719,28 @@ Marks painted on a model's textures, such as a character's power markings, can
 glow on the stage: the anime power-up cue (src/modeler/glow.mjs). **Texture ▾ ›
 Glowing marks…** in the UV editor shows the texture's main colours as swatches
 (near shades counted as one, none under 0.15% of the picture); pressing one
-makes that colour glow (up to eight a texture, kept as `texture.glow.picks`),
-and a small picture shows the texture dimmed with what glows lit. **Glow
-colour** is one for the model (`model.glow.color`); left alone it is the first
-colour picked made bright and vivid, dark purples leaning toward violet. Each
-change is one undo step; **Stop glowing** clears the texture's picks.
+makes that colour glow for the whole model (up to eight, kept as
+`model.glow.picks`): every texture it is painted on glows, the eyelids and mouth
+shapes of a face from layers too. A small picture shows the texture dimmed with
+what glows lit, and a line names the textures the colours picked are found in.
+**Glow colour** is one for the model (`model.glow.color`); left alone it is the
+first colour picked made bright and vivid, dark purples leaning toward violet.
+Each change is one undo step; **Stop glowing** clears the picks. A model saved
+when picks were kept with each texture (`texture.glow.picks`) opens with them
+gathered into the model's, near copies counted once.
 
 A pixel glows by how near it is to a colour picked: all of it within 28 (RGB
 distance), fading out over 18 more, so smoothed edges glow too and black
-outlines stay out of dark purple marks. At Done (glow-images.mjs) each texture
-with picks gets two pictures its shape, at most 1024 pixels a side: the marks in
+outlines stay out of dark purple marks. At Done (glow-images.mjs) every texture
+is looked through, and each one a colour picked shows in gets two pictures its shape, at most 1024 pixels a side: the marks in
 the glow colour with a soft fringe a little past their edges, and their
 white-hot core. They are made then, from the texture as last painted, so a
 colour painted over no longer glows.
 
 On the stage (export-figure.mjs) the mesh's `glow` names a hidden **Glow
-control** bone (`_stykGlow`, no handle) and each texture slot's pictures. The
+control** bone (`_stykGlow`, no handle) and the pictures of each texture slot
+that glows (`texture`) and of each 2D face drawing that glows (`image`, the
+same picture the face draws, so the engine finds it as the same image). The
 bone's length is the glow: its rest length is off and twice it full, so it keys
 and tweens like any length. The inspector's **Choices** sets it, Off, Low,
 Medium, High or Full (`_styk.poseChoices`, group Glow), and between keys the
@@ -1742,8 +1748,10 @@ glow fades. The engine (styk-eval glow.rs, docs/engine/spatial.md) lays the
 pictures over the faces that show each texture, at their depth and never shaded:
 the colour at the glow's strength, then the core, which shows from past half and
 is all there at Full. A 2D face's drawings go on over the glow, so an eye drawn
-over a glowing mark covers its glow as it covers the mark. The rest of the
-figure is as it was.
+over a glowing mark covers its glow as it covers the mark. A drawing with marks
+of its own (closed eyelids painted with them) glows right over itself, placed,
+cut and faded as it is, and the drawings laid after it (brows, say) cover that
+glow. The rest of the figure is as it was.
 
 ### Attachments
 

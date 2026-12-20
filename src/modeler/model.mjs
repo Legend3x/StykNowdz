@@ -99,7 +99,7 @@ export function readModel(value, {repaired = []} = {}) {
     if (part.clip !== undefined) part.clip = part.clip !== false;
   }
   if (model.toon !== undefined && (!model.toon || typeof model.toon !== 'object')) delete model.toon;
-  // Glowing marks' colour (glow.mjs); the colours picked are kept with each texture.
+  // Glowing marks (glow.mjs): the colours picked, for every texture, and the glow colour.
   readModelGlow(model);
   model.bones = Array.isArray(model.bones) ? model.bones : [];
   // Models saved with Automatic weights off (before bone layers) open with their bones loose:

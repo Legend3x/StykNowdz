@@ -26,7 +26,7 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 - Paint straight on your 3D Nowdz models: Paint mode puts the paint on the model's texture where you see it, across seams, with Draw, Soften, Smear, Erase, Fill and Sample. It works with X-ray to paint the back too, and Mirror painting does both sides at once.
 - Layers you paint on a texture in the Draw tab are kept, so it opens with the same layers next time.
 - Colour for new parts in 3D Nowdz has a + to add any colour you like.
-- Make painted marks glow, like a power-up: in 3D Nowdz pick the marks' colours under Texture › Glowing marks, then turn Glow from Off to Full in the Choices section on the stage. The marks brighten and turn white-hot at full, and a drawn face's eyes stay in front of them.
+- Make painted marks glow, like a power-up: in 3D Nowdz pick the marks' colours under Texture › Glowing marks, then turn Glow from Off to Full in the Choices section on the stage. A colour picked glows on every texture it's painted on, including a drawn face's eyelids and mouth shapes. The marks brighten and turn white-hot at full, and a drawn face's eyes stay in front of them.
 - Make cloud hair, smoke and other soft parts billow: set a part's Billow in 3D Nowdz to Gentle or Strong, and on the stage its surface churns slowly in soft lumps.
 - Add wind to a scene: a fan on the stage shows which way it blows, and with nothing selected you can drag its arrow or set strength, direction and gusts in the inspector. Capes, swaying hair (baked or not) and puffs blow with it.
 - Key the wind on the Scene track so it picks up, dies down or turns during a shot, and give it a Reach to make it blow from a spot you can drag, like a fan.

@@ -1809,7 +1809,7 @@ mod tests {
             uvs: vec![0.0, 0.0, 1.0, 0.0, 0.0, 1.0],
             texture_slots: vec![0],
             texture_images: vec![100],
-            glow: Some(Arc::new(crate::glow::GlowPlan { control: 1, marks: vec![crate::glow::GlowMarks { slot: 0, color: 11, core: 12 }] })),
+            glow: Some(Arc::new(crate::glow::GlowPlan { control: 1, marks: vec![crate::glow::GlowMarks { on: crate::glow::GlowOn::Slot(0), color: 11, core: 12 }] })),
             ..Default::default()
         };
         let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });

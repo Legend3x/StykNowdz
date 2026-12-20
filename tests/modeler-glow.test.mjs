@@ -4,7 +4,8 @@ import {emptyModel, addPart, readModel} from '../src/modeler/model.mjs';
 import {baseCharacter} from '../src/modeler/primitives.mjs';
 import {baseCharacterSkeleton} from '../src/modeler/armature.mjs';
 import {addTexture} from '../src/modeler/uv.mjs';
-import {mainColors, glowMask, glowPictures, glowColor, brightened, hasGlow, glowSize, blurred} from '../src/modeler/glow.mjs';
+import {mainColors, glowMask, glowPictures, glowColor, brightened, hasGlow, glowSize, blurred, GLOW_PICKS} from '../src/modeler/glow.mjs';
+import {newLayerFace} from '../src/modeler/face-layers.mjs';
 import {glowImages} from '../src/modeler/glow-images.mjs';
 import {modelToFigure, GLOW_LEVELS} from '../src/modeler/export-figure.mjs';
 import {encodeDrawingPNG} from '../src/drawing-png.mjs';
@@ -58,26 +59,37 @@ test('the glow colour: the model’s, or the first marks’ colour made bright, 
   const [r, g, b] = brightened(MARK);
   assert.ok(r > 200 && b > 200 && g < 120, `${[r, g, b]}`);
   assert.deepEqual(brightened([80, 80, 80]), [235, 240, 255], 'grey glows a cool white');
-  const model = {textures: [{glow: {picks: [MARK]}}]};
+  const model = {glow: {picks: [MARK]}};
   assert.deepEqual(glowColor(model), brightened(MARK));
-  assert.deepEqual(glowColor({...model, glow: {color: [10, 200, 30]}}), [10, 200, 30]);
-  assert.ok(hasGlow(model) && !hasGlow({textures: [{}]}));
+  assert.deepEqual(glowColor({glow: {...model.glow, color: [10, 200, 30]}}), [10, 200, 30]);
+  assert.ok(hasGlow(model) && !hasGlow({textures: [{}]}) && !hasGlow({glow: {color: [1, 2, 3]}}));
 });
 
 test('the colours picked and the glow colour are kept with the model, bad ones dropped', async () => {
-  const {model, tex} = await texturedHero();
-  tex.glow = {picks: [MARK, [300, 0, 0], 'purple']}; model.glow = {color: [1, 2, 3]};
+  const {model} = await texturedHero();
+  model.glow = {color: [1, 2, 3], picks: [MARK, [300, 0, 0], 'purple']};
   const opened = readModel(structuredClone(model));
-  assert.deepEqual(opened.textures[0].glow, {picks: [MARK]});
-  assert.deepEqual(opened.glow, {color: [1, 2, 3]});
-  model.glow = {color: 'red'}; delete tex.glow;
+  assert.deepEqual(opened.glow, {color: [1, 2, 3], picks: [MARK]});
+  model.glow = {color: 'red'};
   const plain = readModel(structuredClone(model));
-  assert.equal(plain.glow, undefined); assert.equal(plain.textures[0].glow, undefined);
+  assert.equal(plain.glow, undefined);
+});
+
+test('colours picked on one texture before become the whole model’s, each once', async () => {
+  const {model, tex} = await texturedHero();
+  const other = addTexture(model, {name: 'Lids', src: tex.src, width: 64, height: 64});
+  // Saved before picks were the model's: kept with each texture.
+  tex.glow = {picks: [MARK, SKIN]}; other.glow = {picks: [[46, 8, 34], [9, 9, 250]]}; model.glow = {color: [1, 2, 3]};
+  const opened = readModel(structuredClone(model));
+  assert.deepEqual(opened.glow, {color: [1, 2, 3], picks: [MARK, SKIN, [9, 9, 250]]}, 'a near copy of a colour already picked counts once');
+  assert.ok(opened.textures.every(t => t.glow === undefined), 'the textures keep none');
+  const many = structuredClone(model); many.textures[0].glow = {picks: Array.from({length: 12}, (_, i) => [(i % 6) * 50, i < 6 ? 0 : 200, 0])};
+  assert.equal(readModel(many).glow.picks.length, GLOW_PICKS);
 });
 
 test('at Done the marked textures get their pictures, and the stage figure a Glow from Off to Full', async () => {
   const {model, tex} = await texturedHero();
-  tex.glow = {picks: [MARK]};
+  model.glow = {picks: [MARK]};
   const glow = await glowImages(model);
   assert.deepEqual(Object.keys(glow), [String(tex.id)]);
   assert.match(glow[tex.id].src, /^data:image\/png;base64,/); assert.match(glow[tex.id].core, /^data:image\/png;base64,/);
@@ -99,13 +111,36 @@ test('at Done the marked textures get their pictures, and the stage figure a Glo
   }
   // Painted over since: the colour isn't in the texture any more, so it has no pictures.
   const {model: repainted, tex: plainTex} = await texturedHero(new Uint8ClampedArray(64 * 64 * 4).fill(200));
-  plainTex.glow = {picks: [MARK]};
+  repainted.glow = {picks: [MARK]};
   assert.deepEqual(await glowImages(repainted), {});
+});
+
+test('a colour picked glows on every texture it’s painted on, a 2D face’s eyelids too', async () => {
+  const {model, tex} = await texturedHero();
+  // Closed lids painted with the marks, on no faces: the face from layers draws them over the eyes.
+  const lidPixels = new Uint8ClampedArray(64 * 64 * 4);
+  for (let y = 20; y < 30; y++) for (let x = 10; x < 54; x++) lidPixels.set([...MARK, 255], (y * 64 + x) * 4);
+  const lid = addTexture(model, {name: 'Lids closed', src: await encodeDrawingPNG(lidPixels, 64, 64), width: 64, height: 64});
+  const blank = addTexture(model, {name: 'Lids open', src: await encodeDrawingPNG(new Uint8ClampedArray(64 * 64 * 4), 64, 64), width: 64, height: 64});
+  model.face = {...newLayerFace(tex.id), eyes: {...newLayerFace(tex.id).eyes, lids: [{name: 'Open', texture: blank.id}, {name: 'Closed', texture: lid.id}], boxes: {L: [.7, .6, .2, .1], R: [.3, .6, .2, .1]}}};
+  model.glow = {picks: [MARK]};
+  const glow = await glowImages(model);
+  assert.deepEqual(Object.keys(glow).map(Number).sort(), [tex.id, lid.id].sort(), 'the skin and the closed lids; not the empty open lids');
+  const {figure} = modelToFigure(model, {glow});
+  const mesh = figure._styk.spatialMesh;
+  assert.equal(mesh.face.features[0].states[1].over, lid.src, 'the face draws the lid picture');
+  assert.deepEqual(mesh.glow.marks, [{texture: 0, ...glow[tex.id]}, {image: lid.src, ...glow[lid.id]}], 'its glow names the same picture');
+  validateSpatialMesh(figure);
+  // A face texture also shown on faces glows there and as a drawing.
+  const lidFaces = model.parts.find(p => p.name === 'Head');
+  for (const f of lidFaces.mesh.faces) { f.t = lid.id; f.uv = f.v.map(() => [.5, .5]); }
+  const both = modelToFigure(model, {glow}).figure._styk.spatialMesh.glow.marks;
+  assert.deepEqual(both.map(m => m.texture ?? 'drawn'), [0, 1, 'drawn']);
 });
 
 test('the mesh check refuses glow it can’t draw', async () => {
   const {model, tex} = await texturedHero();
-  tex.glow = {picks: [MARK]};
+  model.glow = {picks: [MARK]};
   const {figure} = modelToFigure(model, {glow: await glowImages(model)});
   const broken = change => { const f = structuredClone(figure); change(f._styk.spatialMesh.glow, f); return () => validateSpatialMesh(f); };
   assert.throws(broken(g => { g.control = 9999; }));
@@ -113,6 +148,12 @@ test('the mesh check refuses glow it can’t draw', async () => {
   assert.throws(broken(g => { g.marks[0].texture = 5; }));
   assert.throws(broken(g => { g.marks[0].src = 'https://example.com/a.png'; }));
   assert.throws(broken(g => { g.shine = 1; }));
+  assert.throws(broken(g => { g.marks[0].image = g.marks[0].src; }), 'on a slot or a drawing, not both');
+  assert.throws(broken(g => { delete g.marks[0].texture; }), 'on neither');
+  assert.throws(broken(g => { delete g.marks[0].texture; g.marks[0].image = 'https://example.com/a.png'; }));
+  const drawn = structuredClone(figure), mark = drawn._styk.spatialMesh.glow.marks[0];
+  delete mark.texture; mark.image = mark.src;
+  validateSpatialMesh(drawn);
 });
 
 test('on the stage: Glow › Full keys the control’s length, one undo step', {skip: !engineBuilt}, async () => {
@@ -120,7 +161,7 @@ test('on the stage: Glow › Full keys the control’s length, one undo step', {
   const {modelDocument} = await import('../src/modeler/export-figure.mjs');
   const {poseChoiceGroups} = await import('../src/rig-pose-choices.mjs');
   const {model, tex} = await texturedHero();
-  tex.glow = {picks: [MARK]};
+  model.glow = {picks: [MARK]};
   const e = ownedEditorFor({demo: false, layerTimeline: true, propertyChannels: true});
   e.importFigure(modelDocument(model, {glow: await glowImages(model)}).document, {position: {x: 200, y: 200}});
   const glow = () => poseChoiceGroups(e.figure, e.object).find(g => g.name === 'Glow');

@@ -10,6 +10,8 @@ export const MESH_LIMITS=Object.freeze({vertices:200000,triangles:400000,colors:
 const KEYS=new Set(['positions','bones','weights','indices','colors','materials','basis','z','views','viewVertices','viewPoints','groups',
   'toon','normals','textures','uvs','textureIndex','face','skinning','glow','billow','puffs','cloth','hair']);
 export const MESH_TEXTURES=32,MESH_TEXTURE_SIDE=4096;
+/** At most this many glowing marks: each texture on the faces and as a 2D face drawing (styk-eval glow.rs GLOW_MARKS). */
+export const MESH_GLOW_MARKS=2*MESH_TEXTURES;
 const TEXTURE_URL=/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 const spatialMeshOf=figure=>figure?._styk?.spatialMesh;
 
@@ -127,12 +129,15 @@ function validateNowdzMesh(m,count,triangles,fail,figure){
   // A 2D face (docs/FACE-RIG.md) draws on one of the textures; the rest of it is read by the face rig.
   if(m.face!==undefined&&!(m.face&&typeof m.face==='object'&&!Array.isArray(m.face)&&Number.isInteger(m.face.texture)&&m.face.texture>=0&&m.face.texture<(m.textures?.length??0)))
     fail("errors.spatialMesh.invalid3dMeshTextures", {});
-  // Glowing marks (docs/BLENDER-LITE.md): a joint of the figure that sets the glow, and per texture the marks' pictures.
+  // Glowing marks (docs/BLENDER-LITE.md): a joint of the figure that sets the glow, and per texture slot or 2D face drawing
+  // (`image`, the drawing's own picture) the marks' pictures.
   if(m.glow!==undefined){
     const g=m.glow,ids=new Set(figure.segments?.map(s=>s.segment_id)),picture=v=>v===undefined||(typeof v==='string'&&TEXTURE_URL.test(v));
     const ok=g&&typeof g==='object'&&!Array.isArray(g)&&Object.keys(g).every(k=>['control','marks'].includes(k))&&Number.isInteger(g.control)&&ids.has(g.control)&&
-      Array.isArray(g.marks)&&g.marks.length>=1&&g.marks.length<=MESH_TEXTURES&&g.marks.every(k=>k&&typeof k==='object'&&!Array.isArray(k)&&
-        Object.keys(k).every(key=>['texture','src','core'].includes(key))&&Number.isInteger(k.texture)&&k.texture>=0&&k.texture<(m.textures?.length??0)&&picture(k.src)&&picture(k.core));
+      Array.isArray(g.marks)&&g.marks.length>=1&&g.marks.length<=MESH_GLOW_MARKS&&g.marks.every(k=>k&&typeof k==='object'&&!Array.isArray(k)&&
+        Object.keys(k).every(key=>['texture','image','src','core'].includes(key))&&
+        (k.texture===undefined?typeof k.image==='string'&&TEXTURE_URL.test(k.image):k.image===undefined&&Number.isInteger(k.texture)&&k.texture>=0&&k.texture<(m.textures?.length??0))&&
+        picture(k.src)&&picture(k.core));
     if(!ok)fail("errors.spatialMesh.invalid3dMeshTextures", {});
   }
 }

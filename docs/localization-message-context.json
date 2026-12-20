@@ -16815,191 +16815,191 @@
   },
   "errors.spatialMesh.a3dMeshCanHaveUpToTriangles": {
     "locations": [
-      "src/spatial-mesh.mjs:42"
+      "src/spatial-mesh.mjs:44"
     ],
     "context": "if(triangles>MESH_LIMITS.triangles)fail(\"errors.spatialMesh.a3dMeshCanHaveUpToTriangles\", {triangles: MESH_LIMITS.triangles});"
   },
   "errors.spatialMesh.a3dMeshCanHaveUpToVertices": {
     "locations": [
-      "src/spatial-mesh.mjs:23"
+      "src/spatial-mesh.mjs:25"
     ],
     "context": "if(count>MESH_LIMITS.vertices)fail(\"errors.spatialMesh.a3dMeshCanHaveUpToVertices\", {vertices: MESH_LIMITS.vertices});"
   },
   "errors.spatialMesh.a3dMeshNeeds1RgbColours": {
     "locations": [
-      "src/spatial-mesh.mjs:49"
+      "src/spatial-mesh.mjs:51"
     ],
     "context": "fail(\"errors.spatialMesh.a3dMeshNeeds1RgbColours\", {colors: MESH_LIMITS.colors});"
   },
   "errors.spatialMesh.a3dMeshNeedsItsOriginXAnd": {
     "locations": [
-      "src/spatial-mesh.mjs:52"
+      "src/spatial-mesh.mjs:54"
     ],
     "context": "fail(\"errors.spatialMesh.a3dMeshNeedsItsOriginXAnd\", {});"
   },
   "errors.spatialMesh.a3dMeshNeedsTriangleIndices": {
     "locations": [
-      "src/spatial-mesh.mjs:40"
+      "src/spatial-mesh.mjs:42"
     ],
     "context": "if(!Array.isArray(indices)||!indices.length||indices.length%3)fail(\"errors.spatialMesh.a3dMeshNeedsTriangleIndices\", {});"
   },
   "errors.spatialMesh.a3dMeshNeedsXyzPositionsForAt": {
     "locations": [
-      "src/spatial-mesh.mjs:21"
+      "src/spatial-mesh.mjs:23"
     ],
     "context": "if(!Array.isArray(positions)||positions.length<9||positions.length%3)fail(\"errors.spatialMesh.a3dMeshNeedsXyzPositionsForAt\", {});"
   },
   "errors.spatialMesh.a3dMeshVertexCannotBindOneBone": {
     "locations": [
-      "src/spatial-mesh.mjs:34"
+      "src/spatial-mesh.mjs:36"
     ],
     "context": "for(let j=0;j<k;j++)if(bones[v*4+j]===bone)fail(\"errors.spatialMesh.a3dMeshVertexCannotBindOneBone\", {});"
   },
   "errors.spatialMesh.bindEvery3dMeshVertexToAtLeast": {
     "locations": [
-      "src/spatial-mesh.mjs:32"
+      "src/spatial-mesh.mjs:34"
     ],
     "context": "if((bone===0)!==(weight===0)||(k===0&&bone===0))fail(\"errors.spatialMesh.bindEvery3dMeshVertexToAtLeast\", {});"
   },
   "errors.spatialMesh.each3dMeshTriangleNeedsAColour": {
     "locations": [
-      "src/spatial-mesh.mjs:50"
+      "src/spatial-mesh.mjs:52"
     ],
     "context": "if(!Array.isArray(materials)||materials.length!==triangles||materials.some(i=>!Number.isInteger(i)||i<0||i>=colors.length))fail(\"errors.spatialMesh.each3dMeshTr"
   },
   "errors.spatialMesh.each3dMeshVertexNeedsFourBoneAnd": {
     "locations": [
-      "src/spatial-mesh.mjs:25"
+      "src/spatial-mesh.mjs:27"
     ],
     "context": "if(!Array.isArray(bones)||bones.length!==count*4||!Array.isArray(weights)||weights.length!==count*4)fail(\"errors.spatialMesh.each3dMeshVertexNeedsFourBoneAnd\", "
   },
   "errors.spatialMesh.failure3dMeshBindingsNeedBoneIdsAndWeights": {
     "locations": [
-      "src/spatial-mesh.mjs:31"
+      "src/spatial-mesh.mjs:33"
     ],
     "context": "if(!Number.isInteger(bone)||bone<0||bone>65535||typeof weight!=='number'||!Number.isFinite(weight)||weight<0||weight>1)fail(\"errors.spatialMesh.failure3dMeshBin"
   },
   "errors.spatialMesh.failure3dMeshDepthOrderMustBeFinite": {
     "locations": [
-      "src/spatial-mesh.mjs:53"
+      "src/spatial-mesh.mjs:55"
     ],
     "context": "if(m.z!==undefined&&(typeof m.z!=='number'||!Number.isFinite(m.z)||Math.abs(m.z)>1e6))fail(\"errors.spatialMesh.failure3dMeshDepthOrderMustBeFinite\", {});"
   },
   "errors.spatialMesh.failure3dMeshPartsNeedNamesAndOrderedTriangle": {
     "locations": [
-      "src/spatial-mesh.mjs:71"
+      "src/spatial-mesh.mjs:73"
     ],
     "context": "!Number.isInteger(g.start)||!Number.isInteger(g.count)||g.count<1||g.start<end||g.start+g.count>triangles)fail(\"errors.spatialMesh.failure3dMeshPartsNeedNamesAn"
   },
   "errors.spatialMesh.failure3dMeshPositionsMustBeFinite": {
     "locations": [
-      "src/spatial-mesh.mjs:24"
+      "src/spatial-mesh.mjs:26"
     ],
     "context": "for(const v of positions)if(typeof v!=='number'||!Number.isFinite(v)||Math.abs(v)>1e6)fail(\"errors.spatialMesh.failure3dMeshPositionsMustBeFinite\", {});"
   },
   "errors.spatialMesh.failure3dMeshTrianglesMustReferenceExistingVertices": {
     "locations": [
-      "src/spatial-mesh.mjs:45"
+      "src/spatial-mesh.mjs:47"
     ],
     "context": "for(const n of [a,b,c])if(!Number.isInteger(n)||n<0||n>=count)fail(\"errors.spatialMesh.failure3dMeshTrianglesMustReferenceExistingVertices\", {});"
   },
   "errors.spatialMesh.failure3dMeshTrianglesNeedThreeDifferentVertices": {
     "locations": [
-      "src/spatial-mesh.mjs:46"
+      "src/spatial-mesh.mjs:48"
     ],
     "context": "if(a===b||b===c||a===c)fail(\"errors.spatialMesh.failure3dMeshTrianglesNeedThreeDifferentVertices\", {});"
   },
   "errors.spatialMesh.failure3dMeshVertexWeightsMustAddUpTo": {
     "locations": [
-      "src/spatial-mesh.mjs:38"
+      "src/spatial-mesh.mjs:40"
     ],
     "context": "if(Math.abs(sum-1)>1e-6)fail(\"errors.spatialMesh.failure3dMeshVertexWeightsMustAddUpTo\", {});"
   },
   "errors.spatialMesh.failure3dMeshVerticesMustBindArticulatedSpatialJoints": {
     "locations": [
-      "src/spatial-mesh.mjs:35"
+      "src/spatial-mesh.mjs:37"
     ],
     "context": "if(!checked.has(bone)){if(!spatialBone(figure.segments[ids.get(bone)]))fail(\"errors.spatialMesh.failure3dMeshVerticesMustBindArticulatedSpatialJoints\", {});chec"
   },
   "errors.spatialMesh.failure3dMeshViewPositionsMustBeFinite": {
     "locations": [
-      "src/spatial-mesh.mjs:64"
+      "src/spatial-mesh.mjs:66"
     ],
     "context": "for(const n of viewPoints)if(typeof n!=='number'||!Number.isFinite(n)||Math.abs(n)>1e6)fail(\"errors.spatialMesh.failure3dMeshViewPositionsMustBeFinite\", {});"
   },
   "errors.spatialMesh.invalid3dMesh": {
     "locations": [
-      "src/spatial-mesh.mjs:19",
-      "src/spatial-mesh.mjs:81"
+      "src/spatial-mesh.mjs:21",
+      "src/spatial-mesh.mjs:83"
     ],
     "context": "if(!m||typeof m!=='object'||Array.isArray(m)||Object.keys(m).some(k=>!KEYS.has(k)))fail(\"errors.spatialMesh.invalid3dMesh\", {});"
   },
   "errors.spatialMesh.invalid3dMeshBillow": {
     "locations": [
-      "src/spatial-mesh.mjs:83"
+      "src/spatial-mesh.mjs:85"
     ],
     "context": "if(m.billow!==undefined&&(!Array.isArray(m.billow)||m.billow.length!==count*3||m.billow.some(v=>typeof v!=='number'||!Number.isFinite(v)||v<0||v>1e5)))fail(\"err"
   },
   "errors.spatialMesh.invalid3dMeshCloth": {
     "locations": [
-      "src/spatial-mesh.mjs:96"
+      "src/spatial-mesh.mjs:98"
     ],
     "context": "if(!ok)fail(\"errors.spatialMesh.invalid3dMeshCloth\", {});}"
   },
   "errors.spatialMesh.invalid3dMeshHair": {
     "locations": [
-      "src/spatial-mesh.mjs:105"
+      "src/spatial-mesh.mjs:107"
     ],
     "context": "if(!ok)fail(\"errors.spatialMesh.invalid3dMeshHair\", {});}"
   },
   "errors.spatialMesh.invalid3dMeshNormals": {
     "locations": [
-      "src/spatial-mesh.mjs:108"
+      "src/spatial-mesh.mjs:110"
     ],
     "context": "fail(\"errors.spatialMesh.invalid3dMeshNormals\", {});"
   },
   "errors.spatialMesh.invalid3dMeshParts": {
     "locations": [
-      "src/spatial-mesh.mjs:67"
+      "src/spatial-mesh.mjs:69"
     ],
     "context": "if(!Array.isArray(m.groups)||m.groups.length>MESH_LIMITS.groups)fail(\"errors.spatialMesh.invalid3dMeshParts\", {});"
   },
   "errors.spatialMesh.invalid3dMeshPuffs": {
     "locations": [
-      "src/spatial-mesh.mjs:86",
-      "src/spatial-mesh.mjs:88"
+      "src/spatial-mesh.mjs:88",
+      "src/spatial-mesh.mjs:90"
     ],
     "context": "if(!Array.isArray(p)||p.length%7||p.length>7*64)fail(\"errors.spatialMesh.invalid3dMeshPuffs\", {});"
   },
   "errors.spatialMesh.invalid3dMeshTextures": {
     "locations": [
-      "src/spatial-mesh.mjs:125",
-      "src/spatial-mesh.mjs:129",
-      "src/spatial-mesh.mjs:136"
+      "src/spatial-mesh.mjs:127",
+      "src/spatial-mesh.mjs:131",
+      "src/spatial-mesh.mjs:141"
     ],
     "context": "if(!ok)fail(\"errors.spatialMesh.invalid3dMeshTextures\", {});"
   },
   "errors.spatialMesh.invalid3dMeshToon": {
     "locations": [
-      "src/spatial-mesh.mjs:115"
+      "src/spatial-mesh.mjs:117"
     ],
     "context": "if(!ok)fail(\"errors.spatialMesh.invalid3dMeshToon\", {});"
   },
   "errors.spatialMesh.viewCorrectedMeshVerticesMustFollowOneBone": {
     "locations": [
-      "src/spatial-mesh.mjs:61"
+      "src/spatial-mesh.mjs:63"
     ],
     "context": "if(weights[v*4]!==1)fail(\"errors.spatialMesh.viewCorrectedMeshVerticesMustFollowOneBone\", {});"
   },
   "errors.spatialMesh.viewCorrectedMeshVerticesNeedFourOrEight": {
     "locations": [
-      "src/spatial-mesh.mjs:57"
+      "src/spatial-mesh.mjs:59"
     ],
     "context": "fail(\"errors.spatialMesh.viewCorrectedMeshVerticesNeedFourOrEight\", {});"
   },
   "errors.spatialMesh.viewCorrectedVerticesMustBeListedOnceIn": {
     "locations": [
-      "src/spatial-mesh.mjs:60"
+      "src/spatial-mesh.mjs:62"
     ],
     "context": "if(!Number.isInteger(v)||v<=previous||v>=count)fail(\"errors.spatialMesh.viewCorrectedVerticesMustBeListedOnceIn\", {});"
   },
@@ -26255,20 +26255,20 @@
   },
   "modeler.glow.color": {
     "locations": [
-      "src/modeler/glow-ui.mjs:36",
-      "src/modeler/glow-ui.mjs:43"
+      "src/modeler/glow-ui.mjs:37",
+      "src/modeler/glow-ui.mjs:45"
     ],
     "context": "const colorInput = el('input', {type: 'color', class: 'modeler-color-input modeler-glow-color', 'aria-label': t(\"modeler.glow.color\"), title: t(\"modeler.glow.co"
   },
   "modeler.glow.colorHint": {
     "locations": [
-      "src/modeler/glow-ui.mjs:36"
+      "src/modeler/glow-ui.mjs:37"
     ],
     "context": "const colorInput = el('input', {type: 'color', class: 'modeler-color-input modeler-glow-color', 'aria-label': t(\"modeler.glow.color\"), title: t(\"modeler.glow.co"
   },
   "modeler.glow.colors": {
     "locations": [
-      "src/modeler/glow-ui.mjs:34"
+      "src/modeler/glow-ui.mjs:35"
     ],
     "context": "const swatches = el('div', {class: 'modeler-swatch-row', role: 'group', 'aria-label': t(\"modeler.glow.colors\")}, [el('span', {class: 'modeler-hint', text: t(\"mo"
   },
@@ -26280,7 +26280,7 @@
   },
   "modeler.glow.hint": {
     "locations": [
-      "src/modeler/glow-ui.mjs:41"
+      "src/modeler/glow-ui.mjs:43"
     ],
     "context": "el('p', {class: 'modeler-hint', text: t(\"modeler.glow.hint\")}),"
   },
@@ -26296,41 +26296,59 @@
     ],
     "context": "item(t(\"modeler.glow.item\"), t(\"modeler.glow.itemHint\"), () => glowMarks.open(anchor), {disabled: !tex}),"
   },
+  "modeler.glow.looking": {
+    "locations": [
+      "src/modeler/glow-ui.mjs:66"
+    ],
+    "context": "where.textContent = t(\"modeler.glow.looking\");"
+  },
+  "modeler.glow.nowhere": {
+    "locations": [
+      "src/modeler/glow-ui.mjs:75"
+    ],
+    "context": "where.textContent = names.length ? t(\"modeler.glow.where\", {names: names.join(', ')}) : t(\"modeler.glow.nowhere\");"
+  },
   "modeler.glow.pick": {
     "locations": [
-      "src/modeler/glow-ui.mjs:63"
+      "src/modeler/glow-ui.mjs:86"
     ],
     "context": "const b = el('button', {type: 'button', class: 'modeler-swatch', 'aria-pressed': String(on), title: t(on ? \"modeler.glow.unpick\" : \"modeler.glow.pick\", {percent"
   },
   "modeler.glow.reading": {
     "locations": [
-      "src/modeler/glow-ui.mjs:34"
+      "src/modeler/glow-ui.mjs:35"
     ],
     "context": "const swatches = el('div', {class: 'modeler-swatch-row', role: 'group', 'aria-label': t(\"modeler.glow.colors\")}, [el('span', {class: 'modeler-hint', text: t(\"mo"
   },
   "modeler.glow.stop": {
     "locations": [
-      "src/modeler/glow-ui.mjs:38"
+      "src/modeler/glow-ui.mjs:40"
     ],
-    "context": "const stop = el('button', {type: 'button', class: 'modeler-button modeler-quiet', title: t(\"modeler.glow.stopHint\"), onclick: () => setPicks([])}, t(\"modeler.gl"
+    "context": "const stop = el('button', {type: 'button', class: 'modeler-button modeler-quiet', title: t(\"modeler.glow.stopHint\"), onclick: () => { setPicks([]); showWhere();"
   },
   "modeler.glow.stopHint": {
     "locations": [
-      "src/modeler/glow-ui.mjs:38"
+      "src/modeler/glow-ui.mjs:40"
     ],
-    "context": "const stop = el('button', {type: 'button', class: 'modeler-button modeler-quiet', title: t(\"modeler.glow.stopHint\"), onclick: () => setPicks([])}, t(\"modeler.gl"
+    "context": "const stop = el('button', {type: 'button', class: 'modeler-button modeler-quiet', title: t(\"modeler.glow.stopHint\"), onclick: () => { setPicks([]); showWhere();"
   },
   "modeler.glow.title": {
     "locations": [
-      "src/modeler/glow-ui.mjs:40"
+      "src/modeler/glow-ui.mjs:42"
     ],
     "context": "el('div', {class: 'modeler-subhead', text: t(\"modeler.glow.title\", {name: shown.name})}),"
   },
   "modeler.glow.unpick": {
     "locations": [
-      "src/modeler/glow-ui.mjs:63"
+      "src/modeler/glow-ui.mjs:86"
     ],
     "context": "const b = el('button', {type: 'button', class: 'modeler-swatch', 'aria-pressed': String(on), title: t(on ? \"modeler.glow.unpick\" : \"modeler.glow.pick\", {percent"
+  },
+  "modeler.glow.where": {
+    "locations": [
+      "src/modeler/glow-ui.mjs:75"
+    ],
+    "context": "where.textContent = names.length ? t(\"modeler.glow.where\", {names: names.join(', ')}) : t(\"modeler.glow.nowhere\");"
   },
   "modeler.gradientType": {
     "locations": [
@@ -29511,7 +29529,7 @@
   },
   "modeler.uv.badImage": {
     "locations": [
-      "src/modeler/glow-ui.mjs:84",
+      "src/modeler/glow-ui.mjs:108",
       "src/modeler/modeler-ui.mjs:1885",
       "src/modeler/modeler-ui.mjs:1916",
       "src/modeler/modeler-ui.mjs:1970",
@@ -29671,7 +29689,7 @@
   },
   "modeler.uv.noTextureShown": {
     "locations": [
-      "src/modeler/glow-ui.mjs:31",
+      "src/modeler/glow-ui.mjs:32",
       "src/modeler/modeler-ui.mjs:1901",
       "src/modeler/modeler-ui.mjs:1908"
     ],

@@ -1,8 +1,8 @@
-/** Glowing marks' pictures, made at Done (glow.mjs): for each texture with colours picked, the marks in the glow colour
- * and their white-hot core, as PNG data URLs the stage mesh carries (export-figure.mjs `glow`). */
+/** Glowing marks' pictures, made at Done (glow.mjs): for each texture the colours picked show in, the marks in the glow
+ * colour and their white-hot core, as PNG data URLs the stage mesh carries (export-figure.mjs `glow`). */
 import {decodeDrawingPNGBytes, encodeDrawingPNG} from '../drawing-png.mjs';
 import {base64ToBytes} from '../base64.mjs';
-import {glowColor, glowMask, glowPictures, glowSize} from './glow.mjs';
+import {glowColor, glowMask, glowPicks, glowPictures, glowSize} from './glow.mjs';
 
 /** A picture's straight RGBA pixels at `width` × `height`: a PNG of that size as stored, anything else drawn through a
  * canvas (the browser only), smoothed unless `smooth` is false (to keep its colours as they are). */
@@ -23,13 +23,12 @@ export async function texturePixels(src, width, height, {smooth = true} = {}) {
   return g.getImageData(0, 0, width, height).data;
 }
 
-/** The glow pictures of every texture with marks, by texture id: {src, core}. A texture whose colours no longer appear
- * in it (painted over since) has none. */
+/** The glow pictures of every texture where a colour picked shows (the model's, glow.mjs), by texture id: {src, core}.
+ * Every texture is looked through, a face's eyelids and mouth shapes too; a texture none shows in has none. */
 export async function glowImages(model, {decode = texturePixels, encode = encodeDrawingPNG} = {}) {
-  const out = {}, color = glowColor(model);
+  const out = {}, color = glowColor(model), picks = glowPicks(model);
+  if (!picks.length) return out;
   for (const tex of model.textures ?? []) {
-    const picks = tex.glow?.picks ?? [];
-    if (!picks.length) continue;
     const [width, height] = glowSize(tex.width, tex.height);
     const mask = glowMask(await decode(tex.src, width, height), width, height, picks);
     if (!mask.some(v => v > 0)) continue;

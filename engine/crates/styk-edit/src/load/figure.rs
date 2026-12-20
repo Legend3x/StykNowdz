@@ -522,7 +522,8 @@ fn nowdz_mesh(mesh: V, count: usize, triangles: usize, figure: &Value) -> Result
     if !missing(face) && !(is_record(face) && integer_in(get(face, "texture"), 0.0, len(textures) as f64 - 1.0)) {
         return fail("errors.spatialMesh.invalid3dMeshTextures");
     }
-    // Glowing marks (StykNowdz, styk_eval::glow): a control joint and, per texture, the marks' pictures (either may be left out).
+    // Glowing marks (StykNowdz, styk_eval::glow): a control joint and, per texture slot or 2D face drawing (`image`, the
+    // drawing's own picture), the marks' pictures (either may be left out).
     let glow = get(mesh, "glow");
     if !missing(glow) {
         let ids: Vec<f64> = items(get(Some(figure), "segments")).iter().filter_map(|s| num(get(Some(s), "segment_id"))).collect();
@@ -537,8 +538,12 @@ fn nowdz_mesh(mesh: V, count: usize, triangles: usize, figure: &Value) -> Result
             && items(marks).iter().all(|m| {
                 let m = Some(m);
                 is_record(m)
-                    && entries(m).iter().all(|(key, _)| ["texture", "src", "core"].contains(&&**key))
-                    && integer_in(get(m, "texture"), 0.0, len(textures) as f64 - 1.0)
+                    && entries(m).iter().all(|(key, _)| ["texture", "image", "src", "core"].contains(&&**key))
+                    && if missing(get(m, "texture")) {
+                        text(get(m, "image")).is_some_and(texture_url)
+                    } else {
+                        missing(get(m, "image")) && integer_in(get(m, "texture"), 0.0, len(textures) as f64 - 1.0)
+                    }
                     && picture(m, "src")
                     && picture(m, "core")
             });

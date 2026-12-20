@@ -126,7 +126,9 @@ it as `F_TEXTURE` decals (mode 1): a 2D face's drawings (`face.rs`), then a 3D
 Nowdz figure's glowing marks (`glow.rs`). A glowing face's texture gets its marks'
 glow picture at the glow's strength and their white-hot core from past half of
 it, both mapped over the whole texture (`glow::WHOLE_TEXTURE`) and never shaded, before the face's 2D face drawings
-(which therefore cover it).
+(which therefore cover it). A mark on a 2D face drawing (`glow` mark `image`, `GlowOn::Drawing`: the drawing's own
+document image) is drawn right after each decal of that picture with the decal's mapping, mask and opacity times the
+glow's, so the decals after it cover it; a picture both shown on faces and drawn glows from one layer.
 The glow is the stretch of the mesh's control bone past its rest length
 (`MeshPlan::glow`, `MeshGeometry::glow`); an onion skin draws neither.
 

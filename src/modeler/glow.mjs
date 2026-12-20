@@ -1,34 +1,41 @@
-/** Glowing marks (docs/BLENDER-LITE.md, "Glowing marks"): a model's marks, picked by their colours on its textures, light
- * up together on the stage when its Glow is turned up, the anime power-up cue. A texture keeps the colours picked
- * (`texture.glow.picks`); the model keeps the glow colour (`model.glow.color`, left out for a bright version of the
- * first colour picked). At Done each texture with picks gets two pictures its shape (glow-images.mjs): the marks in the
- * glow colour with a soft fringe, and their white-hot core, which the engine lays over the texture unshaded (styk-eval
- * glow.rs). Made then, not when picking, so the marks always match the texture as last painted.
+/** Glowing marks (docs/BLENDER-LITE.md, "Glowing marks"): a model's marks, picked by their colours, light up together on
+ * the stage when its Glow is turned up, the anime power-up cue. The model keeps the colours picked (`model.glow.picks`,
+ * for every texture: a mark painted on an eyelid or a mouth shape glows with the face's) and the glow colour
+ * (`model.glow.color`, left out for a bright version of the first colour picked). At Done each texture where a colour
+ * picked shows gets two pictures its shape (glow-images.mjs): the marks in the glow colour with a soft fringe, and their
+ * white-hot core, which the engine lays over the texture, or over a 2D face's drawing, unshaded (styk-eval glow.rs). Made
+ * then, not when picking, so the marks always match the textures as last painted.
  *
  * Pure: pixels in, pixels out. */
 
-/** At most this many colours picked on one texture. */
+/** At most this many colours picked for a model. */
 export const GLOW_PICKS = 8;
 /** The largest side the glow pictures are made at: the glow is soft, so a 4K texture's marks glow from a 1K picture. */
 export const GLOW_SIDE = 1024;
 
 const rgb = v => Array.isArray(v) && v.length === 3 && v.every(n => Number.isInteger(n) && n >= 0 && n <= 255);
-/** A texture's `glow` as saved: {picks: [[r, g, b], …]}; nothing for none. */
-export function readTextureGlow(texture) {
-  const picks = Array.isArray(texture?.glow?.picks) ? texture.glow.picks.filter(rgb).slice(0, GLOW_PICKS).map(c => [...c]) : [];
-  return picks.length ? {glow: {picks}} : {};
-}
-/** The model's `glow` as saved: {color: [r, g, b]}, or nothing for the default colour. */
+const NEAR = 36;
+/** Whether two colours count as one swatch (mainColors' `near`). */
+export const sameColor = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) <= NEAR;
+/** The model's `glow` as saved: {color: [r, g, b], picks: [[r, g, b], …]}, each left out when unset. Colours a model
+ * saved before picked on one texture (`texture.glow.picks`) become the model's, read before its textures are. */
 export function readModelGlow(model) {
-  if (rgb(model.glow?.color)) model.glow = {color: [...model.glow.color]}; else delete model.glow;
+  const picks = [];
+  const add = c => { if (rgb(c) && picks.length < GLOW_PICKS && !picks.some(p => sameColor(p, c))) picks.push([...c]); };
+  for (const c of Array.isArray(model.glow?.picks) ? model.glow.picks : []) add(c);
+  for (const tex of Array.isArray(model.textures) ? model.textures : []) for (const c of Array.isArray(tex?.glow?.picks) ? tex.glow.picks : []) add(c);
+  const glow = {...(rgb(model.glow?.color) ? {color: [...model.glow.color]} : {}), ...(picks.length ? {picks} : {})};
+  if (Object.keys(glow).length) model.glow = glow; else delete model.glow;
 }
-/** Whether any texture of the model has marks. */
-export const hasGlow = model => (model.textures ?? []).some(t => t.glow?.picks?.length);
+/** The colours the model glows in. */
+export const glowPicks = model => model.glow?.picks ?? [];
+/** Whether the model has colours picked to glow. */
+export const hasGlow = model => glowPicks(model).length > 0;
 
 /** The glow colour: the model's, or the first colour picked made bright and vivid (dark purple marks glow violet). */
 export function glowColor(model) {
   if (rgb(model.glow?.color)) return model.glow.color;
-  const first = (model.textures ?? []).find(t => t.glow?.picks?.length)?.glow.picks[0];
+  const first = glowPicks(model)[0];
   return first ? brightened(first) : [190, 110, 255];
 }
 /** A colour at much the same hue, saturated and light. A grey glows a cool white. */

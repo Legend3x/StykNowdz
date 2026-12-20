@@ -1,13 +1,14 @@
 /** 3D Nowdz's Glowing marks panel (Texture ▾ › Glowing marks…; glow.mjs): the shown texture's main colours as swatches,
- * a press marking or unmarking one as glowing, the model's one glow colour, and a small picture of the texture with its
- * marks lit, to see what will glow. Each change is one undo step. */
-import {mainColors, glowMask, glowColor, glowSize, GLOW_PICKS} from './glow.mjs';
+ * a press marking or unmarking one as glowing for the whole model (every texture it shows in glows), the model's one glow
+ * colour, a small picture of the texture with its marks lit, and the textures the colours picked show in, to see what
+ * will glow. Each change is one undo step. */
+import {mainColors, glowMask, glowColor, glowPicks, glowSize, sameColor, GLOW_PICKS} from './glow.mjs';
 import {texturePixels} from './glow-images.mjs';
 
-const PREVIEW = 160, NEAR = 36;
+const PREVIEW = 160;
 const hex = c => `#${c.map(v => v.toString(16).padStart(2, '0')).join('')}`;
 const rgbOf = value => [1, 3, 5].map(i => parseInt(value.slice(i, i + 2), 16));
-const same = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) <= NEAR;
+const same = sameColor;
 
 /** `deps`: t, el, getModel, currentTexture, popover (anchor, children), isOpen (whether a node is still the open panel),
  * commit (an undo step; true when made), toast. */
@@ -34,22 +35,44 @@ export function createGlowMarks(deps) {
     const swatches = el('div', {class: 'modeler-swatch-row', role: 'group', 'aria-label': t("modeler.glow.colors")}, [el('span', {class: 'modeler-hint', text: t("modeler.glow.reading")})]);
     const preview = el('canvas', {class: 'modeler-glow-preview', width: PREVIEW, height: PREVIEW, 'aria-hidden': 'true'});
     const colorInput = el('input', {type: 'color', class: 'modeler-color-input modeler-glow-color', 'aria-label': t("modeler.glow.color"), title: t("modeler.glow.colorHint"),
-      onchange: e => { const color = rgbOf(e.target.value); deps.commit(() => { deps.getModel().glow = {color}; return true; }); draw(); }});
-    const stop = el('button', {type: 'button', class: 'modeler-button modeler-quiet', title: t("modeler.glow.stopHint"), onclick: () => setPicks([])}, t("modeler.glow.stop"));
+      onchange: e => { const color = rgbOf(e.target.value); deps.commit(() => { const model = deps.getModel(); model.glow = {...model.glow, color}; return true; }); draw(); }});
+    const where = el('p', {class: 'modeler-hint', 'aria-live': 'polite'});
+    const stop = el('button', {type: 'button', class: 'modeler-button modeler-quiet', title: t("modeler.glow.stopHint"), onclick: () => { setPicks([]); showWhere(); }}, t("modeler.glow.stop"));
     const body = el('div', {class: 'modeler-layer-panel modeler-glow-panel'}, [
       el('div', {class: 'modeler-subhead', text: t("modeler.glow.title", {name: shown.name})}),
       el('p', {class: 'modeler-hint', text: t("modeler.glow.hint")}),
       swatches,
       el('div', {class: 'modeler-glow-row'}, [preview, el('label', {class: 'modeler-glow-colour'}, [el('span', {class: 'modeler-label', text: t("modeler.glow.color")}), colorInput])]),
+      where,
       stop,
     ]);
     deps.popover(anchor, [body]);
-    const picksOf = () => texture()?.glow?.picks ?? [];
+    const picksOf = () => glowPicks(deps.getModel());
     function setPicks(picks) {
-      const tex = texture();
-      if (!tex) return;
-      deps.commit(() => { if (picks.length) tex.glow = {picks: picks.slice(0, GLOW_PICKS)}; else delete tex.glow; return true; });
+      deps.commit(() => {
+        const model = deps.getModel(), {color} = model.glow ?? {};
+        const glow = {...(color ? {color} : {}), ...(picks.length ? {picks: picks.slice(0, GLOW_PICKS)} : {})};
+        if (Object.keys(glow).length) model.glow = glow; else delete model.glow;
+        return true;
+      });
       draw();
+    }
+    // The textures the colours picked show in, looked through after each change (the latest one wins).
+    let asked = 0;
+    async function showWhere() {
+      const picks = picksOf(), turn = ++asked;
+      where.hidden = !picks.length;
+      if (!picks.length) return;
+      where.textContent = t("modeler.glow.looking");
+      const names = [];
+      for (const tex of deps.getModel().textures ?? []) {
+        try {
+          const {w, h, pixels} = await look(tex);
+          if (glowMask(pixels, w, h, picks).some(v => v > 0)) names.push(tex.name);
+        } catch { /* a picture that can't be read glows nowhere */ }
+        if (turn !== asked || !deps.isOpen(body)) return;
+      }
+      where.textContent = names.length ? t("modeler.glow.where", {names: names.join(', ')}) : t("modeler.glow.nowhere");
     }
     let seen = null;
     function draw() {
@@ -61,7 +84,7 @@ export function createGlowMarks(deps) {
       swatches.replaceChildren(...seen.colors.map(({color, share}) => {
         const on = picks.some(c => same(c, color));
         const b = el('button', {type: 'button', class: 'modeler-swatch', 'aria-pressed': String(on), title: t(on ? "modeler.glow.unpick" : "modeler.glow.pick", {percent: Math.max(1, Math.round(share * 100))}),
-          onclick: () => setPicks(on ? picks.filter(c => !same(c, color)) : [...picks, color])}, [el('span', {class: 'modeler-swatch-fill'})]);
+          onclick: () => { setPicks(on ? picks.filter(c => !same(c, color)) : [...picks, color]); showWhere(); }}, [el('span', {class: 'modeler-swatch-fill'})]);
         b.firstChild.style.background = hex(color);
         return b;
       }));
@@ -80,6 +103,7 @@ export function createGlowMarks(deps) {
       g.drawImage(scratch, (PREVIEW - w * k) / 2, (PREVIEW - h * k) / 2, w * k, h * k);
     }
     draw();
+    showWhere();
     look(shown).then(entry => { seen = entry; draw(); }, () => {
       if (deps.isOpen(body)) swatches.replaceChildren(el('span', {class: 'modeler-hint', text: t("modeler.uv.badImage")}));
     });
