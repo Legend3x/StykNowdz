@@ -18,6 +18,9 @@ function updateAvailabilityDetails({ packaged, platform, portable, installed, ap
 }
 function updateAvailability(options) { return updateAvailabilityDetails(options).message; }
 
+// electron-updater's codes for a release feed that isn't there.
+const NO_FEED = new Set(['ERR_UPDATER_CHANNEL_FILE_NOT_FOUND', 'ERR_UPDATER_LATEST_VERSION_NOT_FOUND', 'ERR_UPDATER_NO_PUBLISHED_VERSIONS']);
+
 class UpdateService {
   constructor({ updater, currentVersion, unavailable = '', unavailableMessageKey, onState = () => {} }) {
     this.updater = updater;
@@ -47,6 +50,9 @@ class UpdateService {
     Object.assign(this.state, next); this.onState(this.snapshot());
   }
   fail(error) {
+    // A newest release without an update feed yet (StykNowdz 1.7.0, or a release whose files are still uploading)
+    // has nothing to update to: this copy is up to date, not failing.
+    if (NO_FEED.has(error?.code)) { console.warn('No update feed in the newest release:', error.message); this.set({ status: 'current', version: null, message: '' }); return; }
     console.warn('Update failed:', error?.message || error);
     this.set({ status: 'error', message: 'The update could not be completed. Check your connection and try again.', messageKey: 'desktop.updates.retryConnection' });
   }

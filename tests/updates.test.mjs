@@ -132,3 +132,18 @@ test('StykNowdz updates itself from its own GitHub releases, and a beta build al
     assert.equal(updater.allowDowngrade, false);
   }
 });
+
+test('a newest release without an update feed yet means up to date, not a failed update', async () => {
+  for (const code of ['ERR_UPDATER_CHANNEL_FILE_NOT_FOUND', 'ERR_UPDATER_LATEST_VERSION_NOT_FOUND', 'ERR_UPDATER_NO_PUBLISHED_VERSIONS']) {
+    const { updater, service } = fixture();
+    updater.checkForUpdates = async () => { const error = new Error('Cannot find latest.yml in the latest release artifacts (404)'); error.code = code; updater.emit('error', error); throw error; };
+    await service.check();
+    assert.equal(service.snapshot().status, 'current', code);
+    assert.equal(service.snapshot().messageKey, undefined);
+  }
+  // Anything else still fails, and can be retried.
+  const { updater, service } = fixture();
+  updater.checkForUpdates = async () => { const error = new Error('net::ERR_INTERNET_DISCONNECTED'); error.code = 'ERR_INTERNET_DISCONNECTED'; throw error; };
+  await service.check();
+  assert.equal(service.snapshot().status, 'error');
+});
