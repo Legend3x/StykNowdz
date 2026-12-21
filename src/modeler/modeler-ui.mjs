@@ -3,6 +3,8 @@
  * Bones mode builds the skeleton the figure is posed with. Everything works
  * on a plain model document (model.mjs); `onDone(model)` hands it back. */
 import {skeletonFile, readSkeletonFile, applySkeleton} from './skeleton-file.mjs';
+import {appendParts} from './append-model.mjs';
+import {appendPicker} from './append-picker.mjs';
 import {t} from '../localization.mjs';
 import {faceCopy, reversedFace, adoptTextures, remapFaceTextures, addTexture, removeTexture, facesUsingTexture, textureFromBytes, dataUrlBytes, TEXTURE_LIMIT, withStageTextures, textureMiddle} from './uv.mjs';
 import {bakeColours as bakeFaceColours, blankTexture, canvasOf, overlayPicture, overlayKey, layoutPicture, TEXTURE_SIZES, newTextureSide, resizedTexture} from './texture-picture.mjs';
@@ -290,6 +292,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
         onSave ? el('button', {type: 'button', class: 'modeler-menu-item', title: t("modeler.saveProgressHint"), onclick: () => { closePopover(); saveProgress(); }}, [t("modeler.saveProgress"), el('kbd', {text: 'Ctrl S'})]) : null,
         el('button', {type: 'button', class: 'modeler-menu-item', title: t("modeler.saveModelFileHint"), onclick: () => { closePopover(); saveModelFile(); }}, t("modeler.saveModelFile")),
         el('button', {type: 'button', class: 'modeler-menu-item', title: t("modeler.openModelFileHint"), onclick: () => { closePopover(); openModelFile(); }}, t("modeler.openModelFile")),
+        el('button', {type: 'button', class: 'modeler-menu-item', title: t("modeler.appendHint"), onclick: () => { closePopover(); appendModelFile(); }}, t("modeler.append")),
         el('button', {type: 'button', class: 'modeler-menu-item', title: t("modeler.saveSkeletonHint"), onclick: () => { closePopover(); saveSkeletonFile(); }}, t("modeler.saveSkeleton")),
         el('button', {type: 'button', class: 'modeler-menu-item', title: t("modeler.loadSkeletonHint"), onclick: () => { closePopover(); loadSkeletonFile(); }}, t("modeler.loadSkeleton")),
         el('button', {type: 'button', class: 'modeler-menu-item', onclick: () => { closePopover(); importObjFile(); }}, t("modeler.importObj")),
@@ -3584,15 +3587,19 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     input.addEventListener('change', async () => { const file = input.files[0]; if (file) openModelData(await file.text(), file.name); });
     input.click();
   }
-  /** Open a .nowdz model file's text in place of this model (asking first when there is work; one undo step). */
-  function openModelData(text, name) {
-    let loaded;
-    const repaired = [];
+  /** A .nowdz model file's model, read and repaired (the names of repaired parts go in `repaired`), or null after
+   * saying why it can't be opened. */
+  function readModelFileText(text, repaired = []) {
     try {
       const data = JSON.parse(text);
       if (data?.format !== MODEL_FILE_FORMAT || !data.model) throw new Error(t("modeler.notAModelFile"));
-      loaded = readModel(data.model, {repaired});
-    } catch (error) { toast(error instanceof SyntaxError ? t("modeler.notAModelFile") : error.message); return; }
+      return readModel(data.model, {repaired});
+    } catch (error) { toast(error instanceof SyntaxError ? t("modeler.notAModelFile") : error.message); return null; }
+  }
+  /** Open a .nowdz model file's text in place of this model (asking first when there is work; one undo step). */
+  function openModelData(text, name) {
+    const repaired = [], loaded = readModelFileText(text, repaired);
+    if (!loaded) return;
     const open = () => {
       commit(() => {
         model = loaded; S.parts = new Set(); S.active = model.parts[0]?.id ?? null; S.verts = new Set(); S.bones = new Set(); S.mode = 'object'; S.ref = null;
@@ -3601,6 +3608,35 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       refresh(); frameSelected(); toast(repaired.length ? t("modeler.partsRepaired", {parts: repaired.join(', ')}) : t("modeler.modelFileOpened", {name}));
     };
     if (hasWork()) askConfirm(t("modeler.replaceWithFile"), open, {yesLabel: t("modeler.openModelFile"), noLabel: t("modeler.keepModeling")}); else open();
+  }
+  /** File › Append from model file (append-model.mjs): tick parts of another .nowdz model, and they join this one with
+   * their textures, colors, settings and the bones they need (joined by name). One undo step. */
+  function appendModelFile() {
+    const input = el('input', {type: 'file', accept: '.nowdz,application/json'});
+    input.addEventListener('change', async () => {
+      const file = input.files[0]; if (!file) return;
+      const source = readModelFileText(await file.text());
+      if (!source) return;
+      if (!source.parts.length) { toast(t("modeler.appendNoParts")); return; }
+      showAppendChoices(source, file.name.replace(/\.nowdz$/i, ''));
+    });
+    input.click();
+  }
+  function showAppendChoices(source, name) {
+    const picker = appendPicker({source, target: model, el, t});
+    askConfirm(t("modeler.appendWhat", {name}), () => {
+      const {parts, bones} = picker.wanted();
+      if (!parts.size) { toast(t("modeler.appendPickAPart")); return; }
+      const result = commit(() => {
+        try { return appendParts(model, source, {parts, bones}); }
+        catch (error) { if (error.code === 'textures') throw Object.assign(new Error(t("modeler.appendTooManyTextures", {limit: error.limit})), {modelerMessage: true}); throw error; }
+      });
+      if (!result) return;
+      setMode('object');
+      S.parts = new Set(model.parts.slice(-result.parts).map(p => p.id)); S.active = model.parts.at(-1)?.id ?? S.active;
+      refresh(); frameSelected();
+      toast(t("modeler.appended", {parts: result.parts, bones: result.bonesAdded, joined: result.bonesJoined}));
+    }, {yesLabel: t("modeler.appendButton"), noLabel: t("app.cancel"), extra: picker.element});
   }
   /** glTF (.glb, or .gltf with its .bin): parts, colours, and the skeleton with its
    * weights. Imported bones join the model's; points keep the file's weights. */

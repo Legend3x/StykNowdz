@@ -357,6 +357,11 @@
   .modeler-controls-card.modeler-confirm { inline-size: min(400px, 100%); gap: var(--space-2); }
   .modeler-confirm-text { margin: 0; color: var(--text-1); font: var(--type-ui); line-height: 1.45; }
   .modeler-confirm-row { justify-content: flex-end; }
+  /* Append from model file: the parts and bones to bring in, each list scrolling on its own. */
+  .modeler-append-head { margin: var(--space-2) 0 0; color: var(--text-2); font: var(--type-small); }
+  .modeler-append-list { max-block-size: 30vh; overflow: auto; padding-inline-end: var(--space-1-5); }
+  .modeler-append-list .modeler-check { margin: var(--space-1) 0; }
+  .modeler-append-path { color: var(--text-3); }
   .modeler-menu-item {
     min-block-size: var(--control-md);
     padding: 0 var(--space-2-5);

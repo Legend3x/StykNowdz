@@ -17,7 +17,7 @@ docs/SPATIAL-MESHES.md and docs/RIG-CONSTRAINTS.md).
 
 | Area | What's there |
 | --- | --- |
-| Top bar | Object / Edit / Bones modes; Points / Edges / Faces in Edit; Move, Rotate, Scale (keys only on narrow windows); Undo, Redo; Front, Side, Top; perspective or flat view; Frame; File (Import OBJ or glTF, Export OBJ, Export GLB, Open in Blender and Choose Blender… in the desktop app, Start over); the keyboard button (the controls card); Close (or any other workspace tab: the unfinished model is kept as a draft, see below); **Add to animation** (or **Update figure**) |
+| Top bar | Object / Edit / Bones modes; Points / Edges / Faces in Edit; Move, Rotate, Scale (keys only on narrow windows); Undo, Redo; Front, Side, Top; perspective or flat view; Frame; File (Save model file, Open model file, Append from model file, Import OBJ or glTF, Export OBJ, Export GLB, Open in Blender and Choose Blender… in the desktop app, Start over); the keyboard button (the controls card); Close (or any other workspace tab: the unfinished model is kept as a draft, see below); **Add to animation** (or **Update figure**) |
 | Left | Parts list (click, Shift-click, double-click to rename, ● to hide), Add (Base character and primitives), Duplicate, Delete; the color palette (click to paint, right-click to change a color, + to add one) |
 | Right | Properties for the mode: part position, rotation, size, Mirror left and right, Smooth 0–3, Moves with (a rigid bone or automatic); Edit tools; Skeleton tools and the selected bone; View toggles; reference images |
 | Controls card | Shown over the viewport when 3D Nowdz opens: the main keys in four groups (Look around, Select, Shape, Bones). "Don't show this when 3D Nowdz opens" remembers the choice on this computer (`localStorage` key `stykNowdz.modeler.hideControls`); the keyboard button in the bar opens it again. Esc, Got it or a click outside closes it |
@@ -581,6 +581,17 @@ the session only (app.mjs `modelHistories`, per document).
   references, textures, the 2D face) as a `.nowdz` file
   (`{"format": "stykNowdz.model", "version": 1, "model"}`), and **Open model
   file** opens one in place of the current model (asking first; one undo step).
+- **File › Append from model file…** (Blender's File › Append, `src/modeler/append-model.mjs`) brings parts of
+  another `.nowdz` model into this one and replaces nothing: one undo step. A window lists the file's parts (with
+  their folders; All parts ticks every one) and its bones parent first. Each appended part keeps its shape, place,
+  modifiers, painted data and Look settings; its colors are matched in this palette or added; its textures come with
+  their painted layers (a picture this model already has is shared; when they don't fit in 32 textures nothing
+  changes). Bones join by name: the bones a ticked part needs (painted weights, Follows bone, its swap set's bone)
+  are always ticked, a bone this model has is shown as joining it, and a missing one is added under the nearest bone
+  above it that this model has, so Kara's hair chain hangs from your Head. Painted weights and vertex groups
+  without a bone move with them. Folders come by name (a sword from Attachments lands in your Attachments; a new
+  swap set keeps the choice it showed). The other model's face, glowing marks, toon look and reference images
+  belong to a whole model and stay with it.
 - **File › Start over** asks once and clears parts, bones and references as one
   undoable step.
 

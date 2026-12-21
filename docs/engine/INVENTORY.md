@@ -15,7 +15,7 @@ the old module is deleted; **stays** not engine logic. Shares are of the engine 
 | `styk-drawing` | 36 | 169 KiB | 9 | 7 | 8 | 0 | 12 | 27 % | 23 % | 4 % |
 | `styk-edit` | 96 | 611 KiB | 22 | 14 | 1 | 4 | 55 | 66 % | 10 % | 62 % |
 | `styk-engine` | 24 | 31 KiB | 6 | 0 | 0 | 0 | 18 | 56 % | 0 % | 56 % |
-| `styk-eval` | 83 | 360 KiB | 13 | 32 | 2 | 2 | 34 | 29 % | 54 % | 16 % |
+| `styk-eval` | 83 | 361 KiB | 13 | 32 | 2 | 2 | 34 | 29 % | 54 % | 16 % |
 | `styk-export` | 16 | 80 KiB | 10 | 2 | 0 | 0 | 4 | 0 % | 6 % | 0 % |
 | `styk-formats` | 56 | 726 KiB | 21 | 7 | 1 | 22 | 5 | 66 % | 8 % | 7 % |
 | `styk-render` | 52 | 82 KiB | 5 | 1 | 0 | 0 | 46 | 32 % | 27 % | 32 % |
@@ -574,6 +574,8 @@ Interface: stays in JS.
 | `src/make-3d-ui.mjs` |  | stays | StykNowdz: the figure menu's Make 3D, Make free 3D joint and Make whole group 3D |
 | `src/message-error-core.mjs` |  | stays |  |
 | `src/model-workspace.mjs` |  | stays | StykNowdz: the Model tab (3D Nowdz, Paint texture, the face panel) wired into the app |
+| `src/modeler/append-model.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
+| `src/modeler/append-picker.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
 | `src/modeler/armature.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
 | `src/modeler/attachments.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
 | `src/modeler/blender-engine.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
