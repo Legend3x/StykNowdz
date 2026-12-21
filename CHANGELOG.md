@@ -8,44 +8,45 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 ### Added
 
+- Layout view shows your scene in 3D: orbit around the camera, your layers and 3D figures, drag a layer nearer or farther, swing or dolly the camera, and pose 3D figures from any angle. Find it as Layout in the stage header.
+
+## [1.7.3]
+
+Automatic updates, anime toon shading, cloth and wind
+
+### Added
+
+- StykNowdz now updates itself: installed with Setup or as the Linux AppImage, it downloads new versions in the background and installs them when you choose Restart to update. Install this version by hand once to start.
+- Anime shading in 3D Nowdz's Toon look: pick a shadow color, add a Deep shadow, a Rim light and a Soft edge, and tick Shine on hair, eyes or metal for a glint.
+- Tick Casts shadows on a part, such as bangs or a hat brim, and it throws its shadow onto the rest of the character.
+- Paint where the shadows go: in Edit mode, Keep in shadow keeps the selected points shadowed whichever way the light falls, and Keep lit keeps them lit.
+- Mark ink line in 3D Nowdz's Edit mode draws a line along the selected edges, such as a nose, a jaw or cloth folds.
+- Key the light on a toon character: pick From the left, From the front, From behind and more under Light in the Choices section on the stage.
+- Make painted marks glow, like a power-up: pick their colors under Texture › Glowing marks in 3D Nowdz, then turn Glow up in the Choices section on the stage. A drawn face's eyes stay in front of the glow.
+- Paint straight on your 3D Nowdz models: Paint mode puts the paint where you see it, across seams, with Draw, Soften, Smear, Erase, Fill and Sample, X-ray and Mirror painting.
 - Paint 3D Nowdz textures in any painting program: the UV editor's Texture menu saves a texture or its UV layout as an image, and Replace image brings your painting back.
-- Overlay textures show the model's own colours through their clear parts, so a few painted marks sit on top of the colours instead of cutting holes. New clear texture starts one.
+- Overlay textures show the model's own colors through their clear parts, so a few painted marks sit on top instead of cutting holes. New clear texture starts one.
+- 3D Nowdz textures can be 1K, 2K or 4K for sharper painted lines up close, and a model can hold 32 of them.
+- Mark seams in 3D Nowdz so Unwrap cuts sleeves, legs and hair strands into flat strips, and Follow Active Quads straightens them into neat grids. The UV editor can also align points in a row or column.
+- Build a face from painted pictures, the way 2D eye rigs are made in Blender: eye whites, iris, eyelids, mouth shapes, blush and sweat, picked from the face's right-click menu. One pupil picture works for both eyes, and pictures named Wink.L or Wink.R make winks.
+- Name a bone Iris.L or Pupil.R and right-click it for Eye rig: the bone moves the iris on the stage, and Pair with moves both eyes together.
+- Brows from a painted picture that raise, tilt and bend on the stage: Place brow bones puts controls on each brow's inner end, middle and outer end.
+- Paint each face picture right in the Draw tab: the Paint button on a face panel row opens it over the face, lined up.
 - 3D Nowdz models come into your animation with IK on their arms and legs, so dragging a hand or foot moves the whole limb. For figures added before, use IK on arms and legs in the 3D rig panel.
 - Turn on Stretchy arms and legs in the 3D rig panel, and an arm or leg stretches to follow a hand or foot dragged past its reach, then springs back.
-- Layer parallax is now Distance from camera: set how far a layer is from the stage, from Sky to right in front of the camera, and camera pans move it to match. Existing projects look the same.
-- The camera has a Dolly and a Lens, as in Blender: move it toward the stage and nearer layers rush past while faraway ones barely change. A wider lens makes the same move more dramatic.
-- Swing and Tilt the camera around the stage: the stage stays in frame while far layers slide one way, near layers the other, and 3D figures turn so you see them from the side or from above.
-- Layout view shows your scene in 3D: orbit around the camera, your layers and 3D figures, drag a layer nearer or farther, swing or dolly the camera, and pose 3D figures from any angle. Find it as Layout in the stage header.
-- 3D Nowdz textures can be 1K, 2K or 4K: pick a Resolution in the Texture menu for sharper painted lines up close.
-- 3D Nowdz models can hold 32 textures, and Delete texture in the Texture menu frees one up.
-- Build a face the way 2D eye rigs are made in Blender: paint the eye whites, iris, eyelids, mouth shapes, blush and sweat as textures, then pick them from the face's right-click menu. A single pupil picture works for both eyes, and pictures named Wink.L or Wink.R make winks.
-- Name a bone Iris.L or Pupil.R and right-click it for Eye rig: the bone moves the iris on the stage, and Pair with moves both eyes together.
-- Brows from a painted picture that raise, tilt and bend on the stage: Place brow bones puts brow controls on each brow's inner end, middle and outer end.
-- Paint each face picture right in the Draw tab: the Paint button on a face panel row opens it over the face, lined up.
-- 3D Nowdz's Bones mode shows the model with its textures, and the weight colours only while weight painting.
-- Paint straight on your 3D Nowdz models: Paint mode puts the paint on the model's texture where you see it, across seams, with Draw, Soften, Smear, Erase, Fill and Sample. It works with X-ray to paint the back too, and Mirror painting does both sides at once.
+- Capes, coat tails and hair can sway: set a bone's Sway in 3D Nowdz to Soft, Medium or Stiff, and on the stage it swings behind the character's moves and stops at the body. Bake it into keys on 1s, 2s or 3s to fine-tune it by hand.
+- Capes, hoods and skirts can move like cloth: set a part's Cloth in 3D Nowdz to Silk, Cotton or Heavy, and on the stage it flows with the character's moves without passing through the body.
+- Make cloud hair, smoke and other soft parts billow: set a part's Billow in 3D Nowdz to Gentle or Strong, and on the stage it churns slowly in soft lumps.
+- Parts can shed little clouds: set a part's Puffs in 3D Nowdz, and puffs break off when the character moves fast or lands.
+- Add wind to a scene: a fan on the stage shows which way it blows, and capes, swaying hair and puffs blow with it. Key it on the Scene track, or give it a Reach to blow from a spot you drag.
+- Give characters props like a sword and sheath: model them in a folder named Attachments with a Handle bone, then pick In sheath, Left hand, Right hand or Let go for each in the Choices section.
+- Layer parallax is now Distance from camera: set how far a layer is from the stage, from Sky to right in front of the camera. Existing projects look the same.
+- The camera has a Dolly and a Lens, as in Blender: move it toward the stage and nearer layers rush past while faraway ones barely change.
+- Swing and Tilt the camera around the stage: far layers slide one way, near layers the other, and 3D figures turn so you see them from the side or from above.
+- 3D Nowdz's Bones mode shows the model with its textures, and the weight colors only while weight painting.
 - Layers you paint on a texture in the Draw tab are kept, so it opens with the same layers next time.
-- Colour for new parts in 3D Nowdz has a + to add any colour you like.
-- Pick a Shadow colour in 3D Nowdz's Toon look: it's what white looks like in shadow, and every colour and texture in shadow takes its tint, such as a cool purple for an anime mood. Auto keeps the shadows as they were.
-- Turn on Deep shadow in 3D Nowdz's Toon look for a third, darker shadow tone where a character turns furthest from the light, and set how much of the shadow it covers with Deep size.
-- Turn on Rim light in 3D Nowdz's Toon look for a bright edge along a character's outline on the side facing the light, and set how far in it reaches with Rim width.
-- Key the light on a toon character: pick From the left, From the front, From behind and more under Light in the Choices section on the stage, and the shadows turn with it from pose to pose.
-- Tick Shine on a part in 3D Nowdz for an anime glint where the light catches hair, eyes or metal, and set how big it is with Shine size.
-- Soft edge in 3D Nowdz's Toon look puts a few in-between tones where light meets shadow, for a gentler look than a crisp line.
-- Paint where the shadows go: in Edit mode, Keep in shadow keeps the selected points shadowed whichever way the light falls, such as under the bangs, and Keep lit keeps them lit.
-- Mark ink line in 3D Nowdz's Edit mode draws a line along the selected edges, such as a nose, a jaw or cloth folds, in the part's outline colour.
-- Tick Casts shadows on a part, such as bangs or a hat brim, and it throws its shadow onto the rest of the character.
-- Make painted marks glow, like a power-up: in 3D Nowdz pick the marks' colours under Texture › Glowing marks, then turn Glow from Off to Full in the Choices section on the stage. A colour picked glows on every texture it's painted on, including a drawn face's eyelids and mouth shapes. The marks brighten and turn white-hot at full, and a drawn face's eyes stay in front of them.
-- Make cloud hair, smoke and other soft parts billow: set a part's Billow in 3D Nowdz to Gentle or Strong, and on the stage its surface churns slowly in soft lumps.
-- Add wind to a scene: a fan on the stage shows which way it blows, and with nothing selected you can drag its arrow or set strength, direction and gusts in the inspector. Capes, swaying hair (baked or not) and puffs blow with it.
-- Key the wind on the Scene track so it picks up, dies down or turns during a shot, and give it a Reach to make it blow from a spot you can drag, like a fan.
-- Capes, hoods and skirts can move like cloth: set a part's Cloth in 3D Nowdz to Silk, Cotton or Heavy, and on the stage it hangs from where it touches the body and flows with the character's moves without passing through it. A cloth part can billow too.
-- Parts can shed little clouds: set a part's Puffs in 3D Nowdz, and on the stage puffs break off when the character moves fast or lands, then drift away.
-- Capes, coat tails and hair can sway: set a bone's Sway in 3D Nowdz to Soft, Medium or Stiff, and on the stage it swings behind the character's moves and settles on its own. Bake it into keys on 1s, 2s or 3s to fine-tune the swing by hand. Swaying hair and capes stop at the body instead of passing through it.
-- Give characters props like a sword and sheath: model them in a folder named Attachments and add a bone named Handle where the hand holds each one. On the stage, pick In sheath, Left hand or Right hand for each prop in the Choices section, or Let go to throw or drop it and move it freely.
-- Mark seams in 3D Nowdz so Unwrap cuts sleeves, legs and hair strands open into flat strips, and Follow Active Quads straightens them into neat grids. The UV editor can also align points in a row or column.
-- StykNowdz now updates itself: installed with Setup or as the Linux AppImage, it downloads new versions in the background and installs them when you choose Restart to update. Install this version by hand once to start.
-- Report a bug from the Help menu or Settings: it opens a bug report on the StykNowdz GitHub page with your version, computer and recent error messages already filled in.
+- Color for new parts in 3D Nowdz has a + to add any color you like.
+- Report a bug from the Help menu or Settings: it opens a bug report on the StykNowdz GitHub page with your version, computer and recent errors already filled in.
 
 ### Changed
 
@@ -53,14 +54,17 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 ### Fixed
 
-- When the graphics card keeps resetting, as on some Linux computers, the canvas switches to a steadier way of drawing instead of reconnecting over and over.
+- Fixed the canvas reconnecting over and over on computers whose graphics keep resetting, as on some Linux computers.
 - Fixed a "Failed to fetch" error when opening a 2D face drawing or an imported texture to paint.
-- The Model preview while painting a texture now shows lines where they'll really land on the model, without the extra bending it used to add.
-- 3D Nowdz no longer keeps old copies of changed textures in graphics memory, which could slow things down with big textures.
+- The Model preview while painting a texture now shows lines where they'll really land on the model.
 - If a texture or 2D face drawing can't be opened for painting, you go back to 3D Nowdz instead of being left in an empty project.
-- Painting a texture in the Draw tab no longer loses what you painted on layers you added there: Done keeps every layer.
+- Done keeps every layer you painted on when painting a texture in the Draw tab.
 - Pressing Enter finishes renaming a part, bone or folder in 3D Nowdz, and Esc cancels it.
 - Menus and panels in 3D Nowdz, such as Eyelids, close when you click anywhere outside them and no longer reopen on their own.
+
+### Performance
+
+- 3D Nowdz stays quick when you change big textures again and again.
 
 ## [1.7.0]
 
