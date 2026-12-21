@@ -9144,7 +9144,7 @@
   },
   "desktop.updates.errors.updateCheckDidNotRun": {
     "locations": [
-      "desktop/updates.cjs:61"
+      "desktop/updates.cjs:67"
     ],
     "context": "else if (!result && this.state.status === 'checking') throw messageError(new Error(''), 'desktop.updates.errors.updateCheckDidNotRun', {});"
   },
@@ -9156,7 +9156,7 @@
   },
   "desktop.updates.retryConnection": {
     "locations": [
-      "desktop/updates.cjs:51"
+      "desktop/updates.cjs:57"
     ],
     "context": "this.set({ status: 'error', message: 'The update could not be completed. Check your connection and try again.', messageKey: 'desktop.updates.retryConnection' })"
   },
