@@ -32,6 +32,16 @@ const pictureTurn = view => [view.yaw, view.pitch].map(a => Math.round(a * 180 /
 
 const scaled = (a, k) => a.map(v => v * k);
 
+/** Layout view is hidden until it's ready (docs/LAYOUT-VIEW.md, "Hidden for now"): the stage header has no Layout
+ * button and the view never opens. Set this to true to bring it back. */
+export const LAYOUT_VIEW_READY = false;
+
+/** Layout view while it's hidden: the Layout button leaves the stage header, and nothing opens. */
+export function hiddenLayoutView(button = null) {
+  button?.remove();
+  return {open: () => false, close: () => false, toggle: () => false, session: null, get active() { return false; }, invalidate() {}, dispose() {}};
+}
+
 /**
  * @param {object} options
  * @param {HTMLElement} options.stage the stage (#viewport) Layout view lies over
@@ -42,8 +52,10 @@ const scaled = (a, k) => a.map(v => v * k);
  * @param {() => boolean} [options.allowed] whether Layout view may show (the Animate workspace, no dialog in the way)
  * @param {(kind: string) => void} [options.onEdit] Layout view edited the document (draw the app again)
  * @param {(message: string) => void} [options.toast]
+ * @param {boolean} [options.ready] whether Layout view is offered (LAYOUT_VIEW_READY)
  */
-export function createLayoutView({stage, button = null, editor, pictureSource, isPlaying = () => false, pause = () => {}, allowed = () => true, onEdit = () => {}, onLayer = () => {}, toast = () => {}}) {
+export function createLayoutView({stage, button = null, editor, pictureSource, isPlaying = () => false, pause = () => {}, allowed = () => true, onEdit = () => {}, onLayer = () => {}, toast = () => {}, ready = LAYOUT_VIEW_READY}) {
+  if (!ready) return hiddenLayoutView(button);
   const doc = stage.ownerDocument;
   const root = doc.createElement('section');
   root.className = 'layout-view';

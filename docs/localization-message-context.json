@@ -24207,55 +24207,55 @@
   },
   "layoutView.back": {
     "locations": [
-      "src/layout/layout-view.mjs:57"
+      "src/layout/layout-view.mjs:69"
     ],
     "context": "<button type=\"button\" class=\"ui-button\" data-variant=\"outline\" data-size=\"sm\" data-layout-back>${interfaceText('layoutView.back')}</button>"
   },
   "layoutView.camera": {
     "locations": [
-      "src/layout/layout-view.mjs:165"
+      "src/layout/layout-view.mjs:177"
     ],
     "context": "ctx.fillStyle = COLORS.camera; ctx.font = '12px system-ui, sans-serif'; ctx.fillText(interfaceText('layoutView.camera'), eye.x + 12, eye.y - 10);"
   },
   "layoutView.cameraLocked": {
     "locations": [
-      "src/layout/layout-view.mjs:276"
+      "src/layout/layout-view.mjs:288"
     ],
     "context": "toast(press.mode === 'card' ? interfaceText('layoutView.locked', {name: press.hit.card.name}) : interfaceText('layoutView.cameraLocked'));"
   },
   "layoutView.distance": {
     "locations": [
-      "src/layout/layout-view.mjs:297"
+      "src/layout/layout-view.mjs:309"
     ],
     "context": "readoutText(interfaceText('layoutView.distance', {name: card.name, value: distanceText(distance)}));"
   },
   "layoutView.figureLocked": {
     "locations": [
-      "src/layout/layout-view.mjs:249"
+      "src/layout/layout-view.mjs:261"
     ],
     "context": "toast(interfaceText('layoutView.figureLocked'));"
   },
   "layoutView.hint": {
     "locations": [
-      "src/layout/layout-view.mjs:59"
+      "src/layout/layout-view.mjs:71"
     ],
     "context": "<p class=\"layout-hint\">${interfaceText('layoutView.hint')}</p>"
   },
   "layoutView.locked": {
     "locations": [
-      "src/layout/layout-view.mjs:276"
+      "src/layout/layout-view.mjs:288"
     ],
     "context": "toast(press.mode === 'card' ? interfaceText('layoutView.locked', {name: press.hit.card.name}) : interfaceText('layoutView.cameraLocked'));"
   },
   "layoutView.title": {
     "locations": [
-      "src/layout/layout-view.mjs:53"
+      "src/layout/layout-view.mjs:65"
     ],
     "context": "root.setAttribute('aria-label', interfaceText('layoutView.title'));"
   },
   "layoutView.views": {
     "locations": [
-      "src/layout/layout-view.mjs:55"
+      "src/layout/layout-view.mjs:67"
     ],
     "context": "<div class=\"layout-bar\" role=\"toolbar\" aria-label=\"${interfaceText('layoutView.views')}\">"
   },

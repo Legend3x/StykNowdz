@@ -2,6 +2,10 @@
 
 Layout view shows the scene in 3D: the camera, each layer as a card at its Distance from camera, and each 3D figure standing on its layer. It is step 3 of StykNowdz's 2D + 3D roadmap. The stage stays the camera's view; Layout view is where you look around the scene and arrange it in depth.
 
+## Hidden for now
+
+Layout view is hidden until it's ready: `LAYOUT_VIEW_READY` in `src/layout/layout-view.mjs` is `false`, so the Layout button leaves the stage header when the app starts and the view never opens (`hiddenLayoutView`, tested in `tests/layout-view.test.mjs`). Everything below still holds, and its tests still run. To bring it back, set the switch to `true`, update that test, and move its CHANGELOG note (kept in Unreleased) into the release that ships it.
+
 The **Layout** toggle in the stage header (Animate) switches the stage to Layout view; **Back to stage**, the toggle again, or Escape switch back. Leaving the Animate workspace (Draw, Rig, Home) closes it.
 
 ## Switching never touches your work
