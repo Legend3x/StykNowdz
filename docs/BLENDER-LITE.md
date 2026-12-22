@@ -138,7 +138,11 @@ The anime look from Blender tutorials, built in:
   (part panel, Look) makes a part throw its shadow along the light onto the rest
   of the model, as bangs shadow a forehead (Blender's shadow-casting lamp; each
   casting triangle's prism of shadow cuts the faces behind it, never its own
-  neighbours). On the stage the light can be keyed: the figure gets a hidden
+  neighbours). Takes shadows has no say in it, as in Blender, where an object's
+  shading and its shadow are separate: a part with Takes shadows off casts, and
+  takes the shadows cast on it while staying evenly lit everywhere else, so a
+  flat drawn face still gets the bangs' shadow (`flat` in `BandCuts::tones` and
+  `toonParts`). On the stage the light can be keyed: the figure gets a hidden
   Light control bone and a Light choice in the Choices section (As modelled,
   From the left, Front left, From the front, Front right, From the right, From
   behind), so a pose turns the light round the character (`LIGHT_SIDES`: each

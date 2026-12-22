@@ -418,7 +418,8 @@ impl BandCuts<'_> {
     /// the shine and the rim, in its shadow the deep shadow). `values` are the points' distances; `casts` the planes
     /// of the cast shadows that may fall on it (each four: three sides, then the face, each ≥ 0 inside), with their
     /// casting triangles.
-    pub(crate) fn tones(&mut self, toon: &ToonPlan, values: &Lightness, shiny: bool, casts: &[(usize, [[f64; 3]; 4])]) -> Vec<(Vec<BandPoint>, Tone)> {
+    /// `flat`: a part with Shadows off, evenly lit but for the shadows cast on it.
+    pub(crate) fn tones(&mut self, toon: &ToonPlan, values: &Lightness, shiny: bool, flat: bool, casts: &[(usize, [[f64; 3]; 4])]) -> Vec<(Vec<BandPoint>, Tone)> {
         let [a, b, c] = self.corners;
         let whole = vec![(a as u32, [1.0, 0.0, 0.0]), (b as u32, [0.0, 1.0, 0.0]), (c as u32, [0.0, 0.0, 1.0])];
         let at = |v: &Vec<f64>, offset: f64| [v[a] - offset, v[b] - offset, v[c] - offset];
@@ -445,6 +446,12 @@ impl BandCuts<'_> {
                 }
             }
             free = next;
+        }
+        if flat {
+            out.extend(free.into_iter().map(|piece| (piece, Tone::Lit)));
+            out.extend(cast.into_iter().map(|piece| (piece, Tone::Shadow)));
+            out.retain(|(polygon, _)| polygon.len() >= 3);
+            return out;
         }
         let levels = toon.levels();
         let deep = toon.deep_cut();
@@ -531,7 +538,7 @@ impl Casters {
         let mut tris = Vec::new();
         let mut span = 0.0f64;
         for t in 0..toon.casts.len() {
-            if !toon.casts[t] || toon.flat.get(t).copied().unwrap_or(false) {
+            if !toon.casts[t] {
                 continue;
             }
             let corners = [indices[t * 3] as usize, indices[t * 3 + 1] as usize, indices[t * 3 + 2] as usize];

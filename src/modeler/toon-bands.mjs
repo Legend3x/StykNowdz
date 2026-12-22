@@ -51,8 +51,9 @@ function split(pts, at, offset = 0, plane = null) {
 }
 
 /** A screen polygon (corners carrying `vals`) cut into its tones: [[points, tone], ...]. `casts` are the planes of the
- * shadows that may fall on it ([[side, side, side, face], ...], each [nx, ny, nz, offset], ≥ 0 inside). */
-export function toonParts(pts, look, shiny, casts = []) {
+ * shadows that may fall on it ([[side, side, side, face], ...], each [nx, ny, nz, offset], ≥ 0 inside). `flat`: a part
+ * with Shadows off, evenly lit but for the shadows cast on it. */
+export function toonParts(pts, look, shiny, casts = [], flat = false) {
   const out = [], levels = toonLevels(look.threshold, look.soft ?? 0);
   let free = [pts];
   const cast = [];
@@ -70,6 +71,8 @@ export function toonParts(pts, look, shiny, casts = []) {
     }
     free = next;
   }
+  // A part with Shadows off: evenly lit, with only the shadows cast on it.
+  if (flat) return [...free.map(piece => [piece, 'lit']), ...cast.map(piece => [piece, 'shadow'])];
   const shadowed = cast;
   for (const piece of free) {
     let rest = piece;
@@ -123,7 +126,7 @@ export function castersOf(items, dir) {
   const u = unit(cross(dir, helper)), w = cross(dir, u), across = p => [dot(p, u), dot(p, w)];
   const casters = [];
   for (const item of items) {
-    if (!item.casts || item.flat || item.hull) continue;
+    if (!item.casts || item.hull) continue;
     for (const face of item.mesh.faces) {
       for (let k = 1; k + 1 < face.v.length; k++) {
         const ids = [face.v[0], face.v[k], face.v[k + 1]], p = ids.map(i => item.mesh.verts[i]);

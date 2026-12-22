@@ -333,6 +333,15 @@ test('a part that casts shadows throws them onto what is behind it from the ligh
   // Lit from behind the receiver: nothing falls on it.
   assert.deepEqual(castsOn(castersOf([receiver, caster], [0, 0, -1]), receiver, [0, 1, 2, 3], receiver.mesh.verts), []);
   assert.equal(castersOf([receiver], [0, 0, 1]), null, 'nothing casts');
+  // Shadows off on both (a face picture under a bang): the bang still casts, and the face takes the shadow, evenly
+  // lit everywhere else even where it turns from the light.
+  const flatShadows = castersOf([{...receiver, flat: true}, {...caster, flat: true}], [0, 0, 1]);
+  assert.equal(flatShadows.casters.length, 2, 'a part with Shadows off casts');
+  const away = receiver.mesh.verts.map(([x, y, z]) => ({x, y, d: 0, vals: [-1, 1, 1, x, y, z]}));
+  const flatParts = toonParts(away, {...OFF, rim: .3, shine: .9}, true, castsOn(flatShadows, receiver, [0, 1, 2, 3], receiver.mesh.verts), true);
+  assert.deepEqual([...new Set(flatParts.map(([, tone]) => tone))].sort(), ['lit', 'shadow']);
+  near(flatParts.filter(([, tone]) => tone === 'shadow').reduce((s, [poly]) => s + area(poly), 0), 4, 1e-9);
+  assert.deepEqual(toonParts(away, OFF, false, [], true).map(([, tone]) => tone), ['lit'], 'no shadow side');
 });
 
 test('painted shadow, ink lines, shine and cast shadows are kept with the model, follow smoothing, and reach the stage', () => {

@@ -1262,14 +1262,15 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
                 };
                 let m = plan.materials[t];
                 let flat_face = toon.is_some_and(|toon| toon.flat[t]);
-                match (side.as_ref().filter(|_| !flat_face), banded) {
+                // The shadows other parts cast on this face; a part with Shadows off takes them too, evenly lit otherwise.
+                let falling = if banded { casters.as_ref().map(|casters| casters.on(t, [a, b, c], &view)).unwrap_or_default() } else { Vec::new() };
+                match (side.as_ref().filter(|_| !flat_face || !falling.is_empty()), banded) {
                     (None, _) => emit(&mut faces, &cut_from, &inside, [a as u32, b as u32, c as u32], m),
                     (Some(_), true) => {
                         // Toon tones (StykNowdz, crate::toon): the face cut along every line where its tone changes.
                         let (toon, values, tones) = (toon.unwrap(), values.as_ref().unwrap(), tones.as_ref().unwrap());
                         let shiny = toon.shiny.get(t).copied().unwrap_or(false);
                         let corners = [a, b, c];
-                        let falling = casters.as_ref().map(|casters| casters.on(t, corners, &view)).unwrap_or_default();
                         let quick = falling.is_empty() && {
                             let tone = |v: usize| crate::toon::Lightness::tone(toon, values.light[v], values.rim.as_ref().map(|r| r[v]), values.shine.as_ref().map(|s| s[v]), shiny);
                             let first = tone(a);
@@ -1280,7 +1281,7 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
                             emit(&mut faces, &cut_from, &inside, [a as u32, b as u32, c as u32], tones.of(tone, m));
                         } else {
                             let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut band_cuts, corners };
-                            let parts = cutter.tones(toon, values, shiny, &falling);
+                            let parts = cutter.tones(toon, values, shiny, flat_face, &falling);
                             for (polygon, tone) in parts {
                                 for i in 1..polygon.len().saturating_sub(1) {
                                     emit(&mut faces, &cut_from, &inside, [polygon[0].0, polygon[i].0, polygon[i + 1].0], tones.of(tone, m));
@@ -2044,7 +2045,7 @@ mod tests {
         let (mut cut_from, mut inside, mut shared) = Default::default();
         let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut shared, corners: [0, 1, 2] };
         let values = crate::toon::Lightness { light: vec![1.0; 6], rim: None, shine: None };
-        let parts = cutter.tones(&toon, &values, false, &falling);
+        let parts = cutter.tones(&toon, &values, false, false, &falling);
         let place = |v: u32| [faces.positions[v as usize * 2] as f64, faces.positions[v as usize * 2 + 1] as f64];
         let area = |polygon: &[crate::toon::BandPoint]| (0..polygon.len()).map(|i| {
             let (p, q) = (place(polygon[i].0), place(polygon[(i + 1) % polygon.len()].0));
@@ -2060,7 +2061,26 @@ mod tests {
         let mut faces = Faces::new(points.chunks(3).flat_map(|p| [p[0] as f32, p[1] as f32]).collect(), vec![0.0; 6], 2);
         let (mut cut_from, mut inside, mut shared) = Default::default();
         let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut shared, corners: [0, 1, 2] };
-        assert!(cutter.tones(&toon, &values, false, &falling).iter().all(|(_, tone)| *tone == crate::toon::Tone::Lit));
+        assert!(cutter.tones(&toon, &values, false, false, &falling).iter().all(|(_, tone)| *tone == crate::toon::Tone::Lit));
+        // Shadows off on both (a face picture, a bang of flat paint): the caster still casts, and the receiver takes
+        // its shadow, evenly lit everywhere else, even where it turns from the light.
+        let flat = ToonPlan { flat: vec![true; 2], ..toon.clone() };
+        let casters = crate::toon::Casters::of(&flat, &indices, &points, [0.0, 0.0, 1.0]).expect("a part with Shadows off casts");
+        let falling = casters.on(0, [0, 1, 2], &points);
+        let mut faces = Faces::new(points.chunks(3).flat_map(|p| [p[0] as f32, p[1] as f32]).collect(), vec![0.0; 6], 2);
+        let (mut cut_from, mut inside, mut shared) = Default::default();
+        let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut shared, corners: [0, 1, 2] };
+        let turned = crate::toon::Lightness { light: vec![-1.0; 6], rim: Some(vec![1.0; 6]), shine: None };
+        let parts = cutter.tones(&flat, &turned, false, true, &falling);
+        let place = |v: u32| [faces.positions[v as usize * 2] as f64, faces.positions[v as usize * 2 + 1] as f64];
+        let area = |polygon: &[crate::toon::BandPoint]| (0..polygon.len()).map(|i| {
+            let (p, q) = (place(polygon[i].0), place(polygon[(i + 1) % polygon.len()].0));
+            p[0] * q[1] - q[0] * p[1]
+        }).sum::<f64>().abs() / 2.0;
+        let of = |want: crate::toon::Tone| parts.iter().filter(|(_, tone)| *tone == want).map(|(p, _)| area(p)).sum::<f64>();
+        assert!((of(crate::toon::Tone::Shadow) - 2.0).abs() < 1e-6, "the cast shadow");
+        assert!((of(crate::toon::Tone::Lit) - 48.0).abs() < 1e-6, "lit everywhere else, with no shadow side, rim or deep");
+        assert!(parts.iter().all(|(_, tone)| matches!(tone, crate::toon::Tone::Lit | crate::toon::Tone::Shadow)));
     }
 
     #[test]

@@ -226,10 +226,12 @@ export function paint(ctx, frame, items, {xray = false, wire = false, references
         continue;
       }
     }
-    // Toon: flat lit colour, cut along the exact shadow line (as the stage does).
+    // Toon: flat lit colour, cut along the exact shadow line (as the stage does). A part with Shadows off stays evenly
+    // lit but still takes the shadows other parts cast on it.
+    const falling = toon && !item.weights && toonDir && poly.vals ? castsOn(shadows, item, poly.v, poly.v.map(i => item.mesh.verts[i])) : [];
     const pieces = toon && !item.weights
-      ? (toonDir && !item.flat && poly.vals
-        ? toonParts(poly.pts.map((p, k) => ({...p, vals: poly.vals[k]})), look, item.shiny, castsOn(shadows, item, poly.v, poly.v.map(i => item.mesh.verts[i])))
+      ? (toonDir && poly.vals && (!item.flat || falling.length)
+        ? toonParts(poly.pts.map((p, k) => ({...p, vals: poly.vals[k]})), look, item.shiny, falling, item.flat)
         : [[poly.pts, 'lit']]).map(([pts, tone]) => {
         // A textured face's tone multiplies its picture and, under a rim light or a shine, brightens it (`lift`).
         if (poly.image) { const {fill, lift} = toneTint(look ?? {}, tone); return [pts, shadeRgb(fill, 1), lift]; }
