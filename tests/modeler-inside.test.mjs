@@ -100,23 +100,26 @@ test('3D Nowdz shows the inside on the back of an open part, shaded from the sid
   assert.equal(asTurned.back, false);
   const light = poly => poly.vals.map(v => v[0].toFixed(9)).sort();
   assert.deepEqual(light(fromBelow), light(asTurned), 'lit from the side you see');
-  // Without an inside the back shows the outside, as before.
-  const plain = paint(ctx, cameraFrame({...defaultCamera(), yaw: 0, pitch: -1, target: [0, 0, 0]}, 400, 300), [item], {textures, showGrid: false, depth})[0];
+  // Without an inside the back shows the outside, lit as before.
+  const plain = paint(ctx, cameraFrame({...defaultCamera(), yaw: 0, pitch: -1, target: [0, 0, 0]}, 400, 300), [item], {textures, showGrid: false, toon: {shadows: true}, depth})[0];
   assert.equal(plain.image, outsidePicture);
+  assert.notDeepEqual(light(plain), light(fromBelow));
 });
 
 test('the stage shows an open part\'s back, with the inside, casting nothing on its own front', () => {
   const {model, tex} = hooded();
   const count = figure => figure._styk.spatialMesh.groups.map(g => [g.name, g.count]);
   const before = modelToFigure(model).figure;
-  assert.deepEqual(count(before).filter(([n]) => n.startsWith('Hood')), [['Hood', 2], ['Hood inside', 2]], 'the back shows even without an inside');
-  assert.ok(!count(before).some(([n]) => n === 'Head inside'), 'a closed part needs no back');
+  // Without a painted inside, open parts show from the front alone, as models are made to look.
+  assert.ok(!count(before).some(([n]) => n.endsWith(' inside')));
+  assert.equal(before._styk.spatialMesh.toon?.twins, undefined);
   const inside = addInside(model, tex.id);
   inside.src = OTHER;
   model.parts[0].castShadows = true;
   const {figure} = modelToFigure(model), mesh = figure._styk.spatialMesh;
   validateSpatialMesh(figure);
   const group = name => mesh.groups.find(g => g.name === name), at = name => mesh.groups.indexOf(group(name));
+  assert.ok(!group('Head inside'), 'a closed part needs no back');
   const front = group('Hood'), back = group('Hood inside');
   const slots = g => new Set(Array.from({length: g.count}, (_, k) => mesh.textureIndex[g.start + k]));
   assert.deepEqual([...slots(front)].map(s => mesh.textures[s].src), [PNG]);
@@ -141,7 +144,8 @@ test('the stage shows an open part\'s back, with the inside, casting nothing on 
 });
 
 test('an open cloth\'s back moves with it on the stage', () => {
-  const {model} = hooded();
+  const {model, tex} = hooded();
+  addInside(model, tex.id);
   const cape = model.parts[0];
   cape.cloth = 'silk';
   const {figure} = modelToFigure(model), mesh = figure._styk.spatialMesh, cloth = mesh.cloth;

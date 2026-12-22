@@ -183,11 +183,11 @@ export function paint(ctx, frame, items, {xray = false, wire = false, references
       n = normalize(n);
       const facing = dot(n, frame.toEye(p0));
       if (!xray && facing <= 0 && !twoSided) return;
-      // The back of an open part's face (the inside of a hood): its texture's inside when it has one (uv.mjs insidesOf),
-      // and shaded by the side you see, as on the stage.
+      // The back of an open part's face (the inside of a hood) whose texture has an inside (uv.mjs insidesOf): the
+      // inside, shaded by the side you see, as on the stage.
       const back = twoSided && facing <= 0, inside = back && face.t !== undefined ? insides?.get(face.t) : undefined;
       if (image && inside !== undefined) image = textures.get(inside) ?? image;
-      const side = back ? -1 : 1;
+      const side = inside !== undefined ? -1 : 1;
       const z = pts.reduce((s, p) => s + p.z, 0) / pts.length;
       // Each corner's toon values (toon-bands.mjs `VAL`): lightness with its painted shadow, rim, shine, position.
       const vals = smooth ? v.map(i => [side * dot(smooth[i], toonDir) + PAINT_REACH * (mesh.vdata?.shade?.[i] ?? 0), look.rim !== null ? look.rim - Math.abs(dot(smooth[i], frame.back)) : 0,

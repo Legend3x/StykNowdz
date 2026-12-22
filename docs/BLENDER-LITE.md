@@ -1011,18 +1011,24 @@ the inside of a hood used to paint its outside too. Now:
   Append from model file brings a texture's inside with it.
 - **The view**: the back of an open part's face shows its texture's inside, and
   is toon-shaded by the side you see (its lightness and shine from the turned
-  normal), as on the stage. Paint mode paints the inside there (`poly.tex`);
+  normal), as on the stage; a back without an inside is drawn as before. Paint
+  mode paints the inside there (`poly.tex`);
   for Mirror painting, Fill and Bleed, `meshTriangles` with `insides` gives an
   open part's faces their back triangles too (`poly.back`, turned round).
 - **The stage** culls every triangle turned from the viewer, so an open part
-  showed nothing from behind. Each open part now also gets its back: the same
-  triangles turned round (the front's split kept), on points of their own at the
-  same places (so the stage's smooth normals don't cancel), skinned, painted and
+  shows nothing from behind, and models are made to look that way (a cape the
+  arms pass through, hair with nothing inside it). So only the faces of open
+  parts whose texture has an inside get a back on the stage: the same triangles
+  turned round (the front's split kept), on points of their own at the same
+  places (so the stage's smooth normals don't cancel), skinned, painted and
   billowing like the front, custom normals turned round, in a group of its own
-  ("<part> inside") with the part's Takes shadows and Shine. It shows the inside
-  where there is one. It casts no shadow (the front does), and `toon.twins`
-  (`[from, to, count]` runs: the back's points standing for the front's) keeps
-  the front's shadow off its own back and its neighbours' backs, as the stage
+  ("<part> inside") with the part's Takes shadows and Shine, showing the inside.
+  Every other face, and every model without an inside, reaches the stage as
+  before. (Giving every open part a back changed how existing characters looked:
+  hair and cape insides showed through the head and arms.) The back casts no
+  shadow (the front does), and `toon.twins` (`[from, to, count]` runs: the back's
+  points standing for the front's) keeps the front's shadow off its own back and
+  its neighbours' backs, as the stage
   never lets a face shade a face it shares a corner with (styk-eval toon.rs
   `Casters::on`). An open cloth's back points follow its cloth points.
 

@@ -217,12 +217,15 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
       groups.push({name: String(name).slice(0, 256), start, count});
     }
   };
-  // An open part's back (docs/BLENDER-LITE.md, "Inside of open parts"): the engine shows only the faces turned toward
-  // the viewer, so a part with open edges (a hood, a cape, a bang) gets its faces again on points of their own, turned
-  // round, shaded from their own side and showing each texture's inside. It casts nothing (its front does) and takes
-  // no shadow from its own front (`twins`).
+  // An open part's painted inside (docs/BLENDER-LITE.md, "Inside of open parts"): the engine shows only the faces
+  // turned toward the viewer, so the faces of a part with open edges (a hood, a cape) whose texture has an inside get
+  // a back: the same faces on points of their own, turned round, shaded from their own side and showing the inside.
+  // Only those: a part's other faces keep showing from the front alone, as models are made to look. The back casts
+  // nothing (its front does) and takes no shadow from its own front (`twins`).
   const addBack = (mesh, front, weights, name, part, direct, billow) => {
-    const back = {...mesh, faces: mesh.faces.map(f => (f.t !== undefined && insides.has(f.t) ? {...f, t: insides.get(f.t)} : f)),
+    const faces = mesh.faces.filter(f => f.t !== undefined && insides.has(f.t) && textured(f)).map(f => ({...f, t: insides.get(f.t)}));
+    if (!faces.length) return -1;
+    const back = {...mesh, faces,
       vdata: {...mesh.vdata, ...(mesh.vdata?.normal ? {normal: mesh.vdata.normal.map(n => n && n.map(v => -v))} : {})}};
     const from = positions.length / 3;
     addSurface(back, weights, `${name} inside`, part.shadows === false, direct, billow, {painted: true, shiny: part.shine === true, flip: true});
@@ -236,7 +239,7 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
     const {color: inkOf, half} = partInk(part, model.palette), inkLook = {color: inkOf, half: Math.fround(half * PIXELS_PER_UNIT)};
     addSurface(mesh, weights, name, part.shadows === false, direct, billow, {painted: true, shiny: part.shine === true, casts: part.castShadows === true, ink: inkLook});
     let back = -1;
-    if (isOpenMesh(mesh)) back = addBack(mesh, from, weights, name, part, direct, billow);
+    if (insides.size && isOpenMesh(mesh)) back = addBack(mesh, from, weights, name, part, direct, billow);
     const outline = partOutline(part, model.palette.length), lined = positions.length / 3;
     if (outline) addSurface(outlineHull(mesh, outline.thickness, outline.color, outline), weights, `${name} outline`, true, direct, billow);
     // Puffs (styk-eval puffs.rs): little clouds of the part's own look, each one puff at a time, placed by the engine.
