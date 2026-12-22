@@ -579,6 +579,12 @@ function deleteFacesEdit(mesh, faces) {
  * by side walls along the region's border. Returns the new vertex selection. */
 function extrudeFacesEdit(mesh, faces) {
   if (!faces.size) return new Set();
+  // A piece of the region standing alone (open edges, no other face joined to it: a plane or circle shaped into an ear
+  // or a button) keeps a copy of itself where it was, turned round, so the extrusion is a closed solid, as Blender's
+  // extrude of a lone plane gives a box rather than a box with no lid. A piece joined to other faces leaves its place
+  // open, as the walls take over from it; a closed piece just moves.
+  const uses = edgeFaces(mesh), alone = aloneFaces(mesh, faces, uses);
+  const bases = [...alone].map(fi => { const f = mesh.faces[fi]; return reversedFace(f, f.v.slice().reverse()); });
   const edges = new Map();
   for (const fi of faces) {
     const v = mesh.faces[fi].v;
@@ -590,6 +596,8 @@ function extrudeFacesEdit(mesh, faces) {
   // part gets its own walls and the mesh stays one clean surface.
   const border = new Set();
   for (const [, uses] of edges) if (uses.length === 1) { border.add(uses[0][0]); border.add(uses[0][1]); }
+  // A piece left behind as a base needs every corner where it was.
+  for (const fi of alone) for (const v of mesh.faces[fi].v) border.add(v);
   const parent = new Map(), key = (v, fi) => `${v}:${fi}`;
   const root = k => { while (parent.get(k) !== k) { parent.set(k, parent.get(parent.get(k))); k = parent.get(k); } return k; };
   for (const fi of faces) for (const v of mesh.faces[fi].v) if (border.has(v)) parent.set(key(v, fi), key(v, fi));
@@ -611,7 +619,46 @@ function extrudeFacesEdit(mesh, faces) {
     mesh.faces.push({v: [a, b, n[f.indexOf(b)], n[f.indexOf(a)]], c: mesh.faces[fi].c});
   }
   for (const [fi, v] of next) mesh.faces[fi].v = v;
+  mesh.faces.push(...bases);
   return new Set([...copies.values(), ...moved]);
+}
+
+/** The faces of `faces` in pieces (joined by edges) that touch no other face and have an open edge (extrudeFacesEdit
+ * keeps their base). `uses`: edgeFaces(mesh). */
+export function aloneFaces(mesh, faces, uses = edgeFaces(mesh)) {
+  const out = new Set(), seen = new Set();
+  const edgesOf = fi => mesh.faces[fi].v.map((a, i, v) => edgeKey(a, v[(i + 1) % v.length]));
+  for (const start of faces) {
+    if (seen.has(start)) continue;
+    const piece = [], todo = [start]; seen.add(start);
+    let joined = false, open = false;
+    while (todo.length) {
+      const fi = todo.pop(); piece.push(fi);
+      for (const e of edgesOf(fi)) {
+        const users = uses.get(e) ?? [];
+        if (users.length === 1) open = true;
+        for (const g of users) if (!faces.has(g)) joined = true; else if (!seen.has(g)) { seen.add(g); todo.push(g); }
+      }
+    }
+    if (open && !joined) for (const fi of piece) out.add(fi);
+  }
+  return out;
+}
+
+/** After a lone piece was extruded and moved: when the closed solid its faces now belong to is inside out (moved
+ * against its faces' side, its walls face in), turn it round, so it shows from outside. Returns whether it turned. */
+export function turnSolidOutward(mesh, faces) {
+  const around = vertexFaces(mesh), piece = new Set(), todo = [...faces].filter(fi => fi < mesh.faces.length);
+  while (todo.length) { const fi = todo.pop(); if (piece.has(fi)) continue; piece.add(fi); for (const v of mesh.faces[fi].v) for (const g of around[v]) if (!piece.has(g)) todo.push(g); }
+  const uses = new Map();
+  for (const fi of piece) mesh.faces[fi].v.forEach((a, i, v) => { const k = edgeKey(a, v[(i + 1) % v.length]); uses.set(k, (uses.get(k) ?? 0) + 1); });
+  if (!piece.size || [...uses.values()].some(n => n !== 2)) return false;
+  const points = [...new Set([...piece].flatMap(fi => mesh.faces[fi].v))], middle = scale(points.reduce((a, v) => add(a, mesh.verts[v]), [0, 0, 0]), 1 / points.length);
+  let volume = 0;
+  for (const fi of piece) { const v = mesh.faces[fi].v.map(k => sub(mesh.verts[k], middle)); for (let i = 1; i + 1 < v.length; i++) volume += dot(v[0], cross(v[i], v[i + 1])); }
+  if (volume >= 0) return false;
+  for (const fi of piece) flipFace(mesh.faces[fi]);
+  return true;
 }
 
 /** Average normal of a face region (for moving an extrusion outward). */

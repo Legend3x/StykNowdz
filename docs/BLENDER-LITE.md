@@ -795,7 +795,8 @@ them back. Figures made by older versions keep theirs in `modelSource`.
   by its reflection and reflected back, so the half and its copy make one face
   across the middle, each with its own side of the texture. The UV editor shows
   the copy dashed, and the colour bake and Paint texture's guide include it.
-- Faces unwrapped without a texture take the one picked in the UV editor, else
+- Faces unwrapped without a texture take the one picked in the UV editor for that
+  part, else
   the one their faces already use, else a new 1024 px texture with each face's
   colour baked in at its UVs (edges grown 1.5 px), so the model looks unchanged
   until it is painted. A model holds 32 textures (`TEXTURE_LIMIT`, and
@@ -808,8 +809,9 @@ them back. Figures made by older versions keep theirs in `modelSource`.
   Y to keep one direction; click or Enter keeps, right-click or Esc puts back.
   Wheel zooms on the pointer, middle drag pans, Home fits. Keys go to the editor
   while the pointer is over it. Each move is one undo step.
-- Its header picks the texture shown (which also puts it on the faces shown),
-  makes a New one (colours baked in), opens a PNG, JPEG or WebP, and unwraps.
+- Its header picks the texture shown (which also puts it on the faces shown);
+  each is listed with the parts that wear it ("Texture 12 · Feet"), and the one
+  shown is the one the part's faces wear, so each part shows its own. It makes a New one (colours baked in), opens a PNG, JPEG or WebP, and unwraps.
   **Texture ▾** holds the rest (src/modeler/texture-picture.mjs draws the
   pictures): **New clear texture** (a clear sheet, Overlay on, so the
   faces keep their colours and only what is painted shows), **Replace image…**
@@ -1094,7 +1096,11 @@ Bow-ties are allowed (merging pieces point by point makes them), but where
 an edit would only leave one by accident the tools still split it: Delete and Duplicate give each fan of
 faces its own copy of a shared corner (`splitBowTies`; nothing moves), and
 region Extrude moves corners inside the region with it and copies border
-corners once per fan, as Blender does, so no corner is left unused. Loop cut
+corners once per fan, as Blender does, so no corner is left unused. A piece of
+the region standing alone (open edges and no other face joined to it, such as a
+plane shaped into an ear) also leaves its faces behind, turned round, as a base,
+so extruding it makes a closed solid rather than a box with no lid, as Blender's
+extrude of a lone plane does (`aloneFaces`). Loop cut
 on a traced line splits the line. tests/modeler-integrity.test.mjs covers each rule,
 purity, rollback and a run of random edits validated after every step.
 

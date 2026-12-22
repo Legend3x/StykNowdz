@@ -104,9 +104,16 @@ test('an edit that would break the mesh is undone and reported', () => {
 });
 
 test('edits Blender allows go through: region extrude, checker deletes, cutting a traced line', () => {
-  // Extruding a 2×2 patch: the inner corner moves with it, nothing is left unused.
-  let g = grid(); let moved = M.extrudeFaces(g, new Set([0, 1, 2, 3]));
-  assert.ok(validateMesh(g, quiet).ok); assert.equal(g.verts.length, 9 + 8); assert.ok(moved.has(4), 'inner corner moves');
+  // Extruding a 2×2 patch of a bigger surface: the inner corner moves with it, nothing is left unused.
+  let g = grid(); g.verts.push([2, -1, 0], [2, 0, 0]); g.faces.push({v: [2, 9, 10, 5], c: 0});
+  let moved = M.extrudeFaces(g, new Set([0, 1, 2, 3]));
+  assert.ok(validateMesh(g, quiet).ok); assert.equal(g.verts.length, 11 + 8); assert.ok(moved.has(4), 'inner corner moves');
+  // A patch standing alone (a plane shaped into an ear) keeps its base, turned round, as Blender's does: a closed solid.
+  g = grid(); moved = M.extrudeFaces(g, new Set([0, 1, 2, 3])); for (const v of moved) g.verts[v][2] += 1;
+  assert.ok(validateMesh(g, quiet).ok); assert.equal(g.verts.length, 18); assert.equal(g.faces.length, 4 + 8 + 4);
+  assert.ok(!M.isOpenMesh(g), 'no open edges: not a box with no lid');
+  const volume = g.faces.reduce((s, f) => { let t = 0; for (let i = 1; i + 1 < f.v.length; i++) { const [a, b, c] = [f.v[0], f.v[i], f.v[i + 1]].map(k => g.verts[k]); t += M.dot(a, M.cross(b, c)) / 6; } return s + t; }, 0);
+  assert.ok(Math.abs(Math.abs(volume) - 4) < 1e-9, 'every face turned the same way round the solid');
   // Extruding every face of a closed box just moves it.
   const box = cube(); M.extrudeFaces(box, new Set(box.faces.keys())); assert.ok(validateMesh(box, quiet).ok); assert.equal(box.verts.length, 8);
   // Faces that touch only at a corner extrude as two pieces with their own walls.
@@ -211,4 +218,18 @@ test('OBJ materials without an MTL colour each get their own palette colour', ()
   assert.equal(importObj(text, {palette}).uncoloredMaterials, 2);
   const withMtl = importObj(text, {palette, mtl: 'newmtl body\nKd 1 0 0\nnewmtl shoe\nKd 0 0 1\n'});
   assert.equal(withMtl.uncoloredMaterials, 0); assert.deepEqual(palette.slice(3), [[255, 0, 0], [0, 0, 255]]);
+});
+
+test('a lone plane extruded against its side becomes a solid that faces out', () => {
+  const volume = m => m.faces.reduce((s, f) => { let t = 0; for (let i = 1; i + 1 < f.v.length; i++) { const [a, b, c] = [f.v[0], f.v[i], f.v[i + 1]].map(k => m.verts[k]); t += M.dot(a, M.cross(b, c)) / 6; } return s + t; }, 0);
+  for (const way of [1, -1]) {
+    const mesh = M.cloneMesh(plane(1, 0)), faces = new Set([0]), lone = M.aloneFaces(mesh, faces), up = M.regionNormal(mesh, faces);
+    assert.deepEqual([...lone], [0]);
+    for (const v of M.extrudeFaces(mesh, faces)) mesh.verts[v] = M.add(mesh.verts[v], M.scale(up, way * .5));
+    assert.equal(M.turnSolidOutward(mesh, lone), way < 0, way > 0 ? 'pulled along its side: already facing out' : 'pulled against it: turned round');
+    assert.ok(validateMesh(mesh, quiet).ok); assert.ok(!M.isOpenMesh(mesh));
+    assert.ok(volume(mesh) > 0, 'faces out');
+  }
+  // An open piece is left as it is.
+  const open = M.cloneMesh(plane(1, 0)); assert.equal(M.turnSolidOutward(open, new Set([0])), false);
 });

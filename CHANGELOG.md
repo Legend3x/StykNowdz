@@ -15,6 +15,8 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 ### Fixed
 
 - Bangs and other parts with Casts shadows now cast onto parts with Takes shadows off, such as a drawn face.
+- Extruding a lone plane or circle in 3D Nowdz now makes a closed shape instead of one with a missing side.
+- The UV editor shows the texture of the part you're working on, and lists each texture with the parts that use it.
 
 ### Performance
 

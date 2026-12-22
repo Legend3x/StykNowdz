@@ -1831,12 +1831,26 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     const list = picked?.size ? [...picked] : p.mesh.faces.map((_, i) => i);
     return new Set(unwrapped ? list.filter(fi => p.mesh.faces[fi].uv) : list);
   }
-  const shownTexture = p => { const faces = p ? uvFacesOf(p) : new Set(); return S.uvTexture ?? (faces.size ? p.mesh.faces[[...faces][0]].t : undefined) ?? model.textures?.[0]?.id; };
+  /** The texture picked in the UV editor's list, for the part it was picked on (for faces not yet unwrapped). */
+  const pickedTexture = p => (p && S.uvTexturePart === p.id ? S.uvTexture : undefined);
+  const pickTexture = (id, p = activePart()) => { S.uvTexture = id || undefined; S.uvTexturePart = p?.id; };
+  /** The texture the UV editor shows: the one the part's faces wear (picking one puts it on them), else the pick. */
+  const shownTexture = p => { const faces = p ? uvFacesOf(p) : new Set(); return (faces.size ? p.mesh.faces[[...faces][0]].t : undefined) ?? pickedTexture(p) ?? model.textures?.[0]?.id; };
+  /** Each texture's name in the list, with the parts that wear it ("Texture 12 · Feet"), so a part's texture is found. */
+  function textureLabels() {
+    const wearers = new Map();
+    for (const p of model.parts) for (const id of new Set(p.mesh.faces.map(f => f.t).filter(id => id !== undefined))) (wearers.get(id) ?? wearers.set(id, []).get(id)).push(p.name);
+    return new Map((model.textures ?? []).map(tex => {
+      const names = wearers.get(tex.id) ?? [], shown = names.slice(0, 2).join(', ') + (names.length > 2 ? ` +${names.length - 2}` : '');
+      return [tex.id, shown ? `${tex.name} · ${shown}` : tex.name];
+    }));
+  }
   function uvSource() { const p = activePart(); if (!p) return null; return {mesh: p.mesh, faces: uvFacesOf(p), image: textureImages().get(shownTexture(p)) ?? null, mirrorU: Boolean(p.mirror && p.mirrorU)}; }
   function syncUVBar() {
     if (!uvEditor.open) return;
     const p = activePart(), id = shownTexture(p);
-    uvPick.replaceChildren(el('option', {value: '0'}, t("modeler.uv.noTexture")), ...(model.textures ?? []).map(tex => el('option', {value: String(tex.id)}, tex.name)));
+    const labels = textureLabels();
+    uvPick.replaceChildren(el('option', {value: '0'}, t("modeler.uv.noTexture")), ...(model.textures ?? []).map(tex => el('option', {value: String(tex.id)}, labels.get(tex.id))));
     uvPick.value = String(id ?? 0);
   }
   function toggleUVEditor(on = !uvEditor.open) { uvEditor.show(on); if (on) { S.showTextures = true; syncUVBar(); } refresh(); }
@@ -1885,7 +1899,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       if (kind !== 'reset' && kind !== 'quads') mirrorUFor(kind, targets).forEach((on, i) => { targets[i].mirrorU = on; if (on) targets[i].p.mirrorU = true; else delete targets[i].p.mirrorU; });
       unwrapParts(kind, targets, {project: q => { const s = frame.project(q); return [s.x, s.y]; }});
       const used = targets.flatMap(({mesh, faces}) => [...faces].map(fi => mesh.faces[fi].t)).find(id => id !== undefined && model.textures?.some(tex => tex.id === id));
-      let id = S.uvTexture ?? used;
+      let id = pickedTexture(activePart()) ?? used;
       if (id === undefined) {
         if ((model.textures?.length ?? 0) >= TEXTURE_LIMIT) throw Object.assign(new RangeError(t("modeler.uv.tooMany", {limit: TEXTURE_LIMIT})), {modelerMessage: true});
         id = addTexture(model, {name: t("modeler.uv.textureName", {n: (model.textures?.length ?? 0) + 1}), ...bakeColours(targets)}).id;
@@ -1902,7 +1916,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   const bakeColours = (targets, size = 1024) => bakeFaceColours(model.palette, targets, size);
   /** Picking a texture in the UV editor shows it and puts it on the faces shown. */
   function useTexture(id) {
-    const p = activePart(); S.uvTexture = id || undefined;
+    const p = activePart(); pickTexture(id, p);
     if (!p || !id) { refresh(); return; }
     commit(() => { for (const fi of uvFacesOf(p)) p.mesh.faces[fi].t = id; S.cache.delete(p.id); });
   }
@@ -1914,7 +1928,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       if ((model.textures?.length ?? 0) >= TEXTURE_LIMIT) throw Object.assign(new RangeError(t("modeler.uv.tooMany", {limit: TEXTURE_LIMIT})), {modelerMessage: true});
       const tex = addTexture(model, {name: t("modeler.uv.textureName", {n: (model.textures?.length ?? 0) + 1}), ...(blank ? {...blankTexture(side), overlay: true} : bakeColours(targets, side))});
       for (const {mesh, faces, p} of targets) { for (const fi of faces) if (mesh.faces[fi].uv) mesh.faces[fi].t = tex.id; S.cache.delete(p.id); }
-      S.uvTexture = tex.id;
+      pickTexture(tex.id);
     });
   }
   /** The texture the UV editor shows, or null. */
@@ -2002,7 +2016,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     const go = () => {
       // Its inside (the back of open parts) goes with it.
       const inside = tex.inside;
-      commit(() => { removeTexture(model, tex.id); forgetFaceTexture(tex.id); if (inside !== undefined) forgetFaceTexture(inside); if (S.uvTexture === tex.id || S.uvTexture === inside) S.uvTexture = undefined; S.cache.clear(); });
+      commit(() => { removeTexture(model, tex.id); forgetFaceTexture(tex.id); if (inside !== undefined) forgetFaceTexture(inside); if (S.uvTexture === tex.id || S.uvTexture === inside) pickTexture(undefined); S.cache.clear(); });
       syncUVBar(); toast(t("modeler.uv.deleted", {name: tex.name})); faceLayers.remeasure();
     };
     if (!faces && !layers) { go(); return; }
@@ -2015,7 +2029,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     const p = activePart();
     commit(() => {
       if ((model.textures?.length ?? 0) >= TEXTURE_LIMIT) throw Object.assign(new RangeError(t("modeler.uv.tooMany", {limit: TEXTURE_LIMIT})), {modelerMessage: true});
-      const tex = addTexture(model, entry); S.uvTexture = tex.id;
+      const tex = addTexture(model, entry); pickTexture(tex.id, p);
       if (p) { for (const fi of uvFacesOf(p)) p.mesh.faces[fi].t = tex.id; S.cache.delete(p.id); }
     });
   }
@@ -2908,8 +2922,11 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     const p = editPart(); if (!p || S.mode !== 'edit') return;
     const faces = selectedFaces(p), before = snapshot();
     let normal = null;
-    let grown = null, traced = false;
-    if (faces.size) { normal = M.regionNormal(p.mesh, faces); if (attempt(() => { S.verts = M.extrudeFaces(p.mesh, faces); return true; }) !== true) return; }
+    let grown = null, traced = false, lone = null;
+    if (faces.size) {
+      normal = M.regionNormal(p.mesh, faces); lone = M.aloneFaces(p.mesh, faces);
+      if (attempt(() => { S.verts = M.extrudeFaces(p.mesh, faces); return true; }) !== true) return;
+    }
     else {
       // Open border edges and traced wires extrude into quads; an edge between two faces would get a third (rule H5).
       const uses = M.edgeFaces(p.mesh), edges = M.edgesFromVerts(p.mesh, S.verts).filter(([a, b]) => (uses.get(M.edgeKey(a, b))?.length ?? 0) <= 1);
@@ -2933,6 +2950,8 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       S.modal.before = before; S.modal.keep = !traced;
       // Quads grown from traced lines face the viewer once they have their shape.
       if (grown?.size) { S.modal.grown = grown; S.modal.after = () => M.orientWireFaces(p.mesh, grown, localFacing(p)); }
+      // A lone plane pulled against its side makes a solid inside out: turned round once it has its shape.
+      if (lone?.size) S.modal.after = () => M.turnSolidOutward(p.mesh, lone);
       // Faces pulled straight toward you don't change on screen: say how to grow a ring instead.
       if (world && Math.abs(M.dot(world, frame.back)) > .97) toast(t("modeler.extrudeTowardYou"));
     }
