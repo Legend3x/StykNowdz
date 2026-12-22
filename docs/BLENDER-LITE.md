@@ -986,6 +986,46 @@ as Blender's:
   about 8 ms and one of Size 150 about 45 ms (the texels it visits, each carried
   to the screen); the surface is made once a stroke.
 
+### Inside of open parts
+
+(src/modeler/uv.mjs `addInside`, `insidesOf`; the view, viewport.mjs `paint`;
+the stage, export-figure.mjs `addBack`; tests/modeler-inside.test.mjs.)
+
+A part with open edges (a hood, a cape, a bang, a torso open at the neck) is
+one sheet: its back is the same faces seen from behind, on the same UVs. Painting
+the inside of a hood used to paint its outside too. Now:
+
+- **A texture can have an inside** (`tex.inside`, the id of another texture):
+  the picture the back of open parts shows where their faces wear that texture.
+  Paint mode makes it the first time a stroke (or Fill, or Mirror painting's
+  other side) reaches a back face: a new texture named "<texture> inside",
+  starting as the same picture, so nothing changes until it is painted. Making
+  it is part of that stroke's undo step (the stroke's step is then a snapshot of
+  the model, `textureCommit`'s `whole`), and Esc or a stroke that paints nothing
+  takes it back. There is no setting for it. A model with no room for another
+  texture (32) paints the inside like the outside, with a message.
+- Every part on the texture shares its inside, as they share the texture (their
+  UV islands don't overlap). Deleting a texture deletes its inside; deleting the
+  inside leaves the texture one picture both sides. Reading a model keeps a link
+  only to another texture that is no one else's inside and has none itself.
+  Append from model file brings a texture's inside with it.
+- **The view**: the back of an open part's face shows its texture's inside, and
+  is toon-shaded by the side you see (its lightness and shine from the turned
+  normal), as on the stage. Paint mode paints the inside there (`poly.tex`);
+  for Mirror painting, Fill and Bleed, `meshTriangles` with `insides` gives an
+  open part's faces their back triangles too (`poly.back`, turned round).
+- **The stage** culls every triangle turned from the viewer, so an open part
+  showed nothing from behind. Each open part now also gets its back: the same
+  triangles turned round (the front's split kept), on points of their own at the
+  same places (so the stage's smooth normals don't cancel), skinned, painted and
+  billowing like the front, custom normals turned round, in a group of its own
+  ("<part> inside") with the part's Takes shadows and Shine. It shows the inside
+  where there is one. It casts no shadow (the front does), and `toon.twins`
+  (`[from, to, count]` runs: the back's points standing for the front's) keeps
+  the front's shadow off its own back and its neighbours' backs, as the stage
+  never lets a face shade a face it shares a corner with (styk-eval toon.rs
+  `Casters::on`). An open cloth's back points follow its cloth points.
+
 ## Data integrity
 
 Three rules keep every model valid, whatever the tool or file it came from.

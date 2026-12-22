@@ -14,6 +14,7 @@ export default Object.freeze({
   "modeler.texPaint.hint": "Paint on the model where you see it: the paint lands on its texture, across seams and from one part to the next. Alt+drag turns the view.",
   "modeler.texPaint.loading": "Getting the textures ready…",
   "modeler.texPaint.nothingHere": "Nothing to paint here: this part has no texture yet.",
+  "modeler.texPaint.noRoomInside": "The inside paints like the outside: the model already holds as many textures as it can.",
   "modeler.texPaint.noTexture": {
     "one": "{count} part has no texture to paint on yet.",
     "other": "{count} parts have no texture to paint on yet."

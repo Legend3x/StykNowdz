@@ -4,8 +4,8 @@
  * skeleton bone (each with its own turn/tilt controls, so every joint poses
  * in depth), and the evaluated mesh skinned to those bones. The model itself
  * rides along in `_styk.modelSource` so the figure can be reopened. */
-import {triangulate} from './mesh.mjs';
-import {textured} from './uv.mjs';
+import {triangulate, isOpenMesh} from './mesh.mjs';
+import {textured, insidesOf} from './uv.mjs';
 import {scaling, transformPoint} from './matrix.mjs';
 import {assertValidMesh} from './topology.mjs';
 import {outlineHull, partOutline, partInk, toonSettings} from './toon.mjs';
@@ -178,6 +178,9 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
   };
   // Toon groups: drawn without shadows (`flat`), glinting (`shiny`), casting shadows (`casts`); each point's painted shadow.
   const toon = toonSettings(model), flat = [], shiny = [], casts = [], paint = [];
+  // Open parts' backs (a hood's inside): [from, to, count] runs of their points standing for the front's (`twins`), and
+  // each texture's inside, shown there (uv.mjs insidesOf).
+  const twins = [], insides = insidesOf(model);
   // Ink lines (Mark Ink Line): [a, b, colour, half width] per marked edge.
   const ink = [];
   // One surface (the part, or its outline shell) skinned like the part. Model faces
@@ -199,10 +202,12 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
     else for (let k = 0; k < skin.bones.length; k++) { const id = skin.bones[k]; meshBones.push(id ? boneSegment.get(id).segment_id : 0); weights.push(skin.weights[k]); }
     for (const [a, b, c, fi] of triangulate(surface)) {
       const face = surface.faces[fi], slot = textured(face) ? slotOf(face.t) : -1;
-      indices.push(base + a, base + c, base + b); materials.push(color(face.c, face.ink));
+      // A back (`look.flip`) keeps the front's triangles, turned round.
+      const corners = look.flip ? [a, b, c] : [a, c, b];
+      indices.push(...corners.map(v => base + v)); materials.push(color(face.c, face.ink));
       textureIndex.push(slot);
-      // Corners in the reversed order the triangle is stored in.
-      for (const v of [a, c, b]) { const uv = slot >= 0 ? face.uv[face.v.indexOf(v)] : [0, 0]; uvs.push(Math.fround(uv[0]), Math.fround(uv[1])); }
+      // Corners in the order the triangle is stored in.
+      for (const v of corners) { const uv = slot >= 0 ? face.uv[face.v.indexOf(v)] : [0, 0]; uvs.push(Math.fround(uv[0]), Math.fround(uv[1])); }
     }
     const count = indices.length / 3 - start;
     if (count) {
@@ -212,12 +217,26 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
       groups.push({name: String(name).slice(0, 256), start, count});
     }
   };
+  // An open part's back (docs/BLENDER-LITE.md, "Inside of open parts"): the engine shows only the faces turned toward
+  // the viewer, so a part with open edges (a hood, a cape, a bang) gets its faces again on points of their own, turned
+  // round, shaded from their own side and showing each texture's inside. It casts nothing (its front does) and takes
+  // no shadow from its own front (`twins`).
+  const addBack = (mesh, front, weights, name, part, direct, billow) => {
+    const back = {...mesh, faces: mesh.faces.map(f => (f.t !== undefined && insides.has(f.t) ? {...f, t: insides.get(f.t)} : f)),
+      vdata: {...mesh.vdata, ...(mesh.vdata?.normal ? {normal: mesh.vdata.normal.map(n => n && n.map(v => -v))} : {})}};
+    const from = positions.length / 3;
+    addSurface(back, weights, `${name} inside`, part.shadows === false, direct, billow, {painted: true, shiny: part.shine === true, flip: true});
+    twins.push(from, front, mesh.verts.length);
+    return from;
+  };
   // A part and its ink outline (an inverted hull sharing the part's skin, never shaded).
   function addPart(part, mesh, weights, direct) {
     const name = part.name || 'Part', billow = billowOf(part, mesh), from = positions.length / 3;
     // Ink lines take the part's outline colour (else the darkest), a little thinner than its outline.
     const {color: inkOf, half} = partInk(part, model.palette), inkLook = {color: inkOf, half: Math.fround(half * PIXELS_PER_UNIT)};
     addSurface(mesh, weights, name, part.shadows === false, direct, billow, {painted: true, shiny: part.shine === true, casts: part.castShadows === true, ink: inkLook});
+    let back = -1;
+    if (isOpenMesh(mesh)) back = addBack(mesh, from, weights, name, part, direct, billow);
     const outline = partOutline(part, model.palette.length), lined = positions.length / 3;
     if (outline) addSurface(outlineHull(mesh, outline.thickness, outline.color, outline), weights, `${name} outline`, true, direct, billow);
     // Puffs (styk-eval puffs.rs): little clouds of the part's own look, each one puff at a time, placed by the engine.
@@ -227,7 +246,7 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
       for (let k = 0; k < shed.blobs; k++) addSurface(puffCloud(mesh, k, centre), null, `${name} puff`, false, rotation.segment_id);
       puffs.push(from, mesh.verts.length, start, shed.blobs, (positions.length / 3 - start) / shed.blobs, shed.size, shed.many ? 1 : 0);
     }
-    return {from, outline: outline ? lined : -1};
+    return {from, outline: outline ? lined : -1, back};
   }
   const cloths = [], body = [];
   for (const {part, mesh} of parts) {
@@ -256,7 +275,7 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
     _styk: {colorMode: 'segments', spatialMesh: {positions, bones: meshBones, weights, indices, colors, materials, basis: [0, surfaceX.segment_id, surfaceY.segment_id], groups,
       ...(toon.shadows ? {toon: {light: [...toonLight(toon.turn, toon.height)], threshold: toonThreshold(toon.size), strength: toon.strength, flat, ...(toon.shade ? {shade: toon.shade} : {}), ...(toon.deep ? {deep: toonDeepThreshold(toon.size, toon.deepSize)} : {}), ...(toon.rim ? {rim: toonRimCut(toon.rimWidth)} : {}),
         ...(shiny.length ? {shine: toonShineCut(toon.shineSize), shiny} : {}), ...(toon.softness > 0 ? {soft: toonSoftWidth(toon.softness)} : {}),
-        ...(paint.some(v => v !== 0) ? {paint} : {}), ...(casts.length ? {casts} : {}), ...(lightControl ? {lightControl} : {})}} : {}),
+        ...(paint.some(v => v !== 0) ? {paint} : {}), ...(casts.length ? {casts} : {}), ...(lightControl ? {lightControl} : {}), ...(twins.length ? {twins} : {})}} : {}),
       ...(toon.shadows && customNormals ? {normals} : {}),
       ...(meshTextures.length ? {textures: meshTextures, uvs, textureIndex} : {}),
       // Preserve Volume off: the stage blends bones linearly, as the Pose preview does (skinning.mjs).
@@ -311,7 +330,12 @@ export function clothOf(cloths, body, bones, boneSegment, place) {
     const base = vertices.length, top = Math.max(...c.mesh.verts.map(v => v[1])), low = Math.min(...c.mesh.verts.map(v => v[1]));
     let pins = c.mesh.verts.map(touches);
     if (!pins.some(Boolean)) pins = c.mesh.verts.map(v => v[1] >= top - (top - low) * .1);
-    c.mesh.verts.forEach((_, i) => { vertices.push(c.from + i); pinned.push(pins[i] ? 1 : 0); if (c.outline >= 0) follow.push(c.outline + i, base + i); });
+    c.mesh.verts.forEach((_, i) => {
+      vertices.push(c.from + i); pinned.push(pins[i] ? 1 : 0);
+      if (c.outline >= 0) follow.push(c.outline + i, base + i);
+      // An open cloth's back moves with it.
+      if (c.back >= 0) follow.push(c.back + i, base + i);
+    });
   }
   // Each body bone's thickness: how far the points it mostly moves lie from it (figure units). The body's outside is
   // where three in four of its points lie within, and a little gap is kept beyond it, half of a typical cloth edge,

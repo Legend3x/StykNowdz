@@ -9,7 +9,7 @@ import {uniqueName} from './armature.mjs';
  * - Each part comes as it is: its shape, place, modifiers, painted data and every Look setting (outline, Shine,
  *   Casts shadows, Cloth, Billow, Puffs…).
  * - Its colors are found in this model's palette, or added to it; its textures are added (one already here, the same
- *   picture, is shared), with their painted layers.
+ *   picture, is shared), with their painted layers and insides.
  * - Bones join by name: a part weighted to "Head" follows this model's Head when there is one. The bones it needs
  *   (painted weights, Follows bone) and any ticked in the list that this model lacks are added, under the nearest
  *   bone they hang from that this model has. Painted weights move to those bones.
@@ -53,6 +53,8 @@ export function appendParts(target, source, {parts: partIds, bones: boneIds = ne
   if (!chosen.length) return null;
   // Textures first: refused before anything changes.
   const used = new Set(chosen.flatMap(p => p.mesh.faces.map(f => f.t).filter(t => t !== undefined)));
+  // A texture's inside (uv.mjs addInside) comes with it.
+  for (const t of source.textures ?? []) if (used.has(t.id) && t.inside !== undefined) used.add(t.inside);
   const textures = (source.textures ?? []).filter(t => used.has(t.id));
   const shared = t => (target.textures ?? []).find(x => x.src === t.src);
   const fresh = textures.filter(t => !shared(t));
@@ -62,7 +64,12 @@ export function appendParts(target, source, {parts: partIds, bones: boneIds = ne
     const same = shared(t);
     if (same) { textureMap.set(t.id, same.id); continue; }
     const copy = {...structuredClone(t), id: nextTextureId(target)};
+    delete copy.inside;
     (target.textures ??= []).push(copy); textureMap.set(t.id, copy.id);
+  }
+  for (const t of textures) {
+    const outside = target.textures.find(x => x.id === textureMap.get(t.id)), inside = textureMap.get(t.inside);
+    if (t.inside !== undefined && outside && outside.inside === undefined && inside !== undefined && inside !== outside.id && !target.textures.some(x => x.inside === inside)) outside.inside = inside;
   }
   // Colors: the same color in this palette, or a new one.
   const colorMap = new Map(); let colors = 0;

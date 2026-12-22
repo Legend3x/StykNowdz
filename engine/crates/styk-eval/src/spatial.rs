@@ -2031,6 +2031,21 @@ mod tests {
     }
 
     #[test]
+    fn a_face_casts_no_shadow_on_its_own_back() {
+        // An open part's face (0, 1, 2) and its back (3, 5, 4): the same place, turned round, on points of their own.
+        let points = vec![0.0, 0.0, 0.0, 10.0, 0.0, 0.0, 0.0, 10.0, 0.0, 0.0, 0.0, 0.0, 10.0, 0.0, 0.0, 0.0, 10.0, 0.0];
+        let indices = [0, 1, 2, 3, 5, 4];
+        let plain = ToonPlan { threshold: 0.0, flat: vec![false; 2], casts: vec![true, false], ..Default::default() };
+        let light = [0.3, 0.2, -1.0];
+        let without = crate::toon::Casters::of(&plain, &indices, &points, light).expect("the face casts");
+        assert_eq!(without.on(1, [3, 5, 4], &points).len(), 1, "without twins the face lies on its back's plane and shades it");
+        // With the back's points twinned to the face's, they count as the same corners: no shadow.
+        let twinned = ToonPlan { twin: vec![0, 1, 2, 0, 1, 2], ..plain };
+        let with = crate::toon::Casters::of(&twinned, &indices, &points, light).expect("the face casts");
+        assert!(with.on(1, [3, 5, 4], &points).is_empty());
+    }
+
+    #[test]
     fn a_cast_shadow_falls_on_the_faces_behind_a_casting_triangle() {
         // A receiver on z = 0 facing the viewer and a small caster above it at z = 1, lit from the viewer's side.
         let points = vec![0.0, 0.0, 0.0, 10.0, 0.0, 0.0, 0.0, 10.0, 0.0, 1.0, 1.0, 1.0, 3.0, 1.0, 1.0, 1.0, 3.0, 1.0];

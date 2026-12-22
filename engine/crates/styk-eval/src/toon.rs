@@ -80,8 +80,9 @@ pub struct LightControl {
 /// face whose normal points toward the viewer by at most `rim` is brightened, [`RIM_LIFT`]), the shine's (`shine`: a
 /// lit point of a `shiny` triangle whose normal turns toward halfway between the light and the viewer past it glints,
 /// [`SHINE_LIFT`]), the soft edge's width (`soft`: lightness either side of the cut-off it spreads over), each point's
-/// painted shadow (`paint`, -1..1), the triangles that cast shadows onto the rest (`casts`), and a keyed light
-/// (`control`).
+/// painted shadow (`paint`, -1..1), the triangles that cast shadows onto the rest (`casts`), a keyed light
+/// (`control`), and each point's twin (`twin`: the point a back point of an open part stands for, its front's; empty
+/// when there are none), so a face casts no shadow on its own back or its neighbours' backs.
 #[derive(Clone, Debug, Default)]
 pub struct ToonPlan {
     pub light: [f64; 3],
@@ -97,6 +98,7 @@ pub struct ToonPlan {
     pub paint: Option<Vec<f64>>,
     pub casts: Vec<bool>,
     pub control: Option<LightControl>,
+    pub twin: Vec<u32>,
 }
 
 /// The triangles of the mesh's groups named by number in `key` (`flat`, `shiny`, `casts`).
@@ -134,6 +136,20 @@ impl ToonPlan {
             (turn.is_finite() && height.is_finite()).then_some(LightControl { index, turn, height })
         });
         let casts = grouped(mesh, toon, "casts", triangles);
+        // Twin points: `[from, to, count]` runs (checked where the figure is loaded).
+        let runs = toon.get("twins").and_then(Value::numbers).unwrap_or_default();
+        let mut twin = Vec::new();
+        if !runs.is_empty() && runs.len() % 3 == 0 {
+            twin = (0..vertices as u32).collect();
+            for r in runs.chunks(3) {
+                let (from, to, count) = (r[0] as usize, r[1] as usize, r[2] as usize);
+                if from + count <= vertices && to + count <= vertices {
+                    for k in 0..count {
+                        twin[from + k] = (to + k) as u32;
+                    }
+                }
+            }
+        }
         Some(ToonPlan {
             light: [light[0] / len, light[1] / len, light[2] / len],
             threshold,
@@ -148,6 +164,7 @@ impl ToonPlan {
             paint,
             casts: if casts.iter().any(|&c| c) { casts } else { Vec::new() },
             control,
+            twin,
         })
     }
 
@@ -515,6 +532,8 @@ pub(crate) struct Casters {
     across: [[f64; 3]; 2],
     size: f64,
     cells: HashMap<(i64, i64), Vec<u32>>,
+    /// Each point's twin (`ToonPlan::twin`), or empty.
+    twin: Vec<u32>,
 }
 
 impl Casters {
@@ -584,7 +603,7 @@ impl Casters {
                 }
             }
         }
-        Some(Casters { tris, across: [u, w], size, cells })
+        Some(Casters { tris, across: [u, w], size, cells, twin: toon.twin.clone() })
     }
 
     /// How many grid cells lie from `lo` to `hi` (saturating).
@@ -606,7 +625,8 @@ impl Casters {
     }
 
     /// The cast shadows that may fall on triangle `t` (corners `corners`): each casting triangle over it across the
-    /// light that shares no corner with it, with its planes' values at the face's corners.
+    /// light that shares no corner with it (a back point counting as its twin), with its planes' values at the face's
+    /// corners.
     pub(crate) fn on(&self, t: usize, corners: [usize; 3], points: &[f64]) -> Vec<(usize, [[f64; 3]; 4])> {
         let at = |v: usize| [points[v * 3], points[v * 3 + 1], points[v * 3 + 2]];
         let p = corners.map(at);
@@ -627,9 +647,11 @@ impl Casters {
         seen.sort_unstable();
         seen.dedup();
         let mut out = Vec::new();
+        let same = |v: usize| self.twin.get(v).map_or(v, |&w| w as usize);
+        let own = corners.map(same);
         for i in seen {
             let (caster, cast_corners, planes) = &self.tris[i as usize];
-            if *caster == t || cast_corners.iter().any(|c| corners.contains(c)) {
+            if *caster == t || cast_corners.iter().any(|&c| own.contains(&same(c))) {
                 continue;
             }
             let values: [[f64; 3]; 4] = planes.map(|(normal, offset)| p.map(|q| normal[0] * q[0] + normal[1] * q[1] + normal[2] * q[2] - offset));

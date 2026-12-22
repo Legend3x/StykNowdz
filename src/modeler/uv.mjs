@@ -163,6 +163,13 @@ export function readTextures(model) {
     if (!(w >= 1 && h >= 1 && w <= TEXTURE_MAX_SIDE && h <= TEXTURE_MAX_SIDE)) continue;
     seen.add(t.id); textures.push({id: t.id, name: String(t.name ?? 'Texture').slice(0, 120) || 'Texture', src: t.src, width: w, height: h, ...(t.overlay === true ? {overlay: true} : {}), ...readTextureLayers(t)});
   }
+  // A texture's inside (`inside`, the back of open parts' faces): another texture, an inside of nothing else.
+  const ids = new Set(textures.map(t => t.id)), insides = new Set(), given = new Map(list.filter(t => t && seen.has(t.id)).map(t => [t.id, t.inside]));
+  for (const t of textures) {
+    const inside = given.get(t.id);
+    if (Number.isInteger(inside) && inside !== t.id && ids.has(inside) && !insides.has(inside)) { t.inside = inside; insides.add(inside); }
+  }
+  for (const t of textures) if (t.inside !== undefined && insides.has(t.id)) { insides.delete(t.inside); delete t.inside; }
   if (textures.length) model.textures = textures; else delete model.textures;
   for (const part of model.parts ?? []) for (const f of part.mesh?.faces ?? []) {
     const uvOk = Array.isArray(f.uv) && f.uv.length === f.v?.length && f.uv.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite));
@@ -192,6 +199,20 @@ export function addTexture(model, {name = 'Texture', src, width, height, overlay
   (model.textures ??= []).push(texture);
   return texture;
 }
+/** The insides of textures (docs/BLENDER-LITE.md, "Inside of open parts"): each texture's own picture for the back of
+ * open parts' faces, by the texture's id. */
+export const insidesOf = model => new Map((model.textures ?? []).filter(t => t.inside !== undefined).map(t => [t.id, t.inside]));
+/** Give texture `id` an inside: a new texture, "<name> inside", starting as the same picture (so nothing changes until
+ * it is painted), with the same UVs. Returns it, or null when the model has no room for another texture. */
+export function addInside(model, id) {
+  const tex = (model.textures ?? []).find(t => t.id === id);
+  if (!tex) return null;
+  if (tex.inside !== undefined) return model.textures.find(t => t.id === tex.inside) ?? null;
+  if (model.textures.length >= TEXTURE_LIMIT) return null;
+  const inside = addTexture(model, {name: `${tex.name} inside`.slice(0, 120), src: tex.src, width: tex.width, height: tex.height, overlay: tex.overlay === true});
+  tex.inside = inside.id;
+  return inside;
+}
 /** How many faces show texture `id`. */
 export const facesUsingTexture = (model, id) => (model.parts ?? []).reduce((n, p) => n + (p.mesh?.faces ?? []).filter(f => f.t === id).length, 0);
 /** Delete texture `id`: it leaves the list, and the faces that showed it go back to their colours (their UVs stay, so
@@ -200,7 +221,10 @@ export const facesUsingTexture = (model, id) => (model.parts ?? []).reduce((n, p
 export function removeTexture(model, id) {
   const at = (model.textures ?? []).findIndex(t => t.id === id);
   if (at < 0) return -1;
-  model.textures.splice(at, 1);
+  const [gone] = model.textures.splice(at, 1);
+  // An inside goes with its texture; a texture whose inside goes is one picture both sides again.
+  if (gone.inside !== undefined) { const inner = model.textures.findIndex(t => t.id === gone.inside); if (inner >= 0) model.textures.splice(inner, 1); }
+  for (const t of model.textures) if (t.inside === id) delete t.inside;
   if (!model.textures.length) delete model.textures;
   let faces = 0;
   for (const p of model.parts ?? []) for (const f of p.mesh?.faces ?? []) if (f.t === id) { delete f.t; faces++; }

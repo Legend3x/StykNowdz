@@ -9,16 +9,21 @@
  *   layers over one another. A texture without layers is painted on directly.
  * - Lifting the brush is one undo step (the modeler's texture step: only the pictures it changed). Esc during a stroke
  *   puts it back.
+ * - The back of an open part (the inside of a hood or cape) paints its texture's inside (uv.mjs addInside), made the
+ *   first time a stroke reaches a back face: a texture of its own that starts as the same picture. Making it is part of
+ *   that stroke's undo step.
  * - Tools: Draw, Soften, Smear and Erase are brushes; Fill paints the piece under the pointer; Sample takes the colour
  *   shown under it (a face without a texture gives its own colour). F sizes the brush, Shift+F its strength, S samples.
  *
  * `deps`: {t, el, iconButton, button, getModel, S, rail, bar, stage, frame(), polys(), items(), draw, refresh, renderProps,
- * setStatus, toast, textureCommit(ids, fn), prepare(), drawTab(id)}. `items()`: the shown parts as the view draws them
+ * setStatus, toast, textureCommit(ids, fn, before), snapshot(), prepare(), drawTab(id)}. `items()`: the shown parts as the view draws them
  * ([{mesh, restMesh, partId}]); `polys()`: the polygons the view drew last (viewport.mjs paint); `textureCommit(ids, fn)` runs `fn` as one undo step that changes only those textures'
- * pictures; `prepare()` unwraps the parts without a texture and gives them one (one undo step); `drawTab(id)` opens a
+ * pictures, or with `before` (a `snapshot()` of the whole model) as that step; `prepare()` unwraps the parts without a texture and gives them one (one undo step); `drawTab(id)` opens a
  * texture in the Draw tab (or is null). */
 import {FALLOFF, paintSurface, meshTriangles, pieceOf, depthWindow, surfaceUnder, texelAt, circleTexels, sphereTexels, allTexels, facesMirroredViewer,
   coverageOf, createStroke, strokeDraw, strokeSoften, strokeSmear, cancelStroke, dabBoxes, bleed, composite, pictureMark, paintable} from './texture-paint.mjs';
+import {insidesOf, addInside, removeTexture} from './uv.mjs';
+import {isOpenMesh} from './mesh.mjs';
 import {pointerSample, spacedDabs} from './paint-stroke.mjs';
 
 const TOOLS = [['draw', 'brush'], ['soften', 'droplet'], ['smear', 'hand'], ['erase', 'eraser'], ['fill', 'paint-bucket'], ['sample', 'eyedropper']];
@@ -75,11 +80,49 @@ export function createTexturePainting(deps) {
     entry.canvas.textureVersion = 0;
     return entry;
   }
+  /** A new inside's pixels: a copy of the picture `entry` shows (its layers stay with the outside). */
+  function copyOf(entry, src) {
+    const {width, height} = entry, picture = {width, height, data: new Uint8ClampedArray(entry.out.data)};
+    const copy = {src, width, height, layered: false, layers: null, at: -1, target: picture, under: null, over: null, out: picture};
+    copy.canvas = document.createElement('canvas'); copy.canvas.width = width; copy.canvas.height = height;
+    copy.ctx = copy.canvas.getContext('2d'); copy.image = new ImageData(picture.data, width, height);
+    copy.ctx.putImageData(copy.image, 0, 0); copy.canvas.textureVersion = 0;
+    return copy;
+  }
+  /** Back faces in `tris` whose texture has no inside yet get one (made now, so the stroke paints it at once), and
+   * paint it. Returns {before, made}: the model as it was (for the undo step) and the insides made, or null. */
+  function insidesFor(tris) {
+    const model = deps.getModel(), need = new Set();
+    for (const tri of tris) if (tri.poly?.back && tri.tex !== undefined && tri.tex === tri.poly.face.t && ready(tri.tex)) need.add(tri.tex);
+    const have = insidesOf(model), missing = [...need].filter(id => !have.has(id));
+    let made = null;
+    if (missing.length) {
+      made = {before: deps.snapshot(), ids: []};
+      for (const id of missing) {
+        const inside = addInside(model, id);
+        if (!inside) { deps.toast(t("modeler.texPaint.noRoomInside")); break; }
+        live.set(inside.id, copyOf(ready(id), inside.src)); made.ids.push(inside.id); have.set(id, inside.id);
+      }
+      if (!made.ids.length) made = null;
+    }
+    for (const tri of tris) if (tri.poly?.back && tri.tex === tri.poly.face.t && have.has(tri.tex)) tri.tex = have.get(tri.tex);
+    return made;
+  }
+  /** Take back the insides a stroke made (Esc, or it painted nothing). */
+  function unmake(made) {
+    if (!made) return;
+    const model = deps.getModel();
+    for (const id of made.ids) { removeTexture(model, id); live.delete(id); covers.delete(id); }
+  }
   /** The textures the shown parts wear, read again when their pictures changed (undo, Unwrap and add a texture). */
   function sync() {
     if (S.mode !== 'paint') return;
     const model = deps.getModel(), wanted = new Set();
-    for (const {mesh} of deps.items()) for (const f of mesh.faces) if (paintable(f)) wanted.add(f.t);
+    const insides = insidesOf(model);
+    for (const {mesh} of deps.items()) {
+      const open = insides.size && isOpenMesh(mesh);
+      for (const f of mesh.faces) if (paintable(f)) { wanted.add(f.t); if (open && insides.has(f.t)) wanted.add(insides.get(f.t)); }
+    }
     for (const [id, entry] of live) { const tex = model.textures?.find(x => x.id === id); if (!tex || !wanted.has(id) || (entry.src !== undefined && entry.src !== tex.src)) live.delete(id); }
     const run = generation;
     for (const id of wanted) {
@@ -111,7 +154,7 @@ export function createTexturePainting(deps) {
   function coverOf(id) {
     const items = deps.items(), meshes = items.map(i => i.mesh);
     if (!coverMeshes || coverMeshes.length !== meshes.length || coverMeshes.some((m, i) => m !== meshes[i])) { covers = new Map(); coverMeshes = meshes; }
-    if (!covers.has(id)) { const e = ready(id); if (!e) return null; covers.set(id, coverageOf(e.width, e.height, meshTriangles(items), id)); }
+    if (!covers.has(id)) { const e = ready(id); if (!e) return null; covers.set(id, coverageOf(e.width, e.height, meshTriangles(items, {insides: insidesOf(deps.getModel())}), id)); }
     return covers.get(id);
   }
   /** The view as it is now: what a stroke paints through. */
@@ -131,6 +174,7 @@ export function createTexturePainting(deps) {
     if (B.mode === 'erase' && ![...live].some(([id, e]) => e.layered || textures.find(x => x.id === id)?.overlay)) { deps.toast(t("modeler.texPaint.eraseNeedsLayer")); return false; }
     if (![...live.values()].some(e => !e.loading)) { deps.toast(t(live.size ? "modeler.texPaint.loading" : "modeler.texPaint.nothingHere")); return false; }
     stroke = {...view(), paint: createStroke(), dabs: {}, all: null, touched: new Set(), last: null};
+    stroke.made = insidesFor(stroke.tris);
     dabTo(pointerSample(p, event));
     return true;
   }
@@ -150,7 +194,7 @@ export function createTexturePainting(deps) {
     if (B.mirror) {
       const hit = surfaceUnder(win, tris, x, y);
       if (hit) {
-        stroke.all ??= meshTriangles(deps.items());
+        if (!stroke.all) { stroke.all = meshTriangles(deps.items(), {insides: insidesOf(deps.getModel())}); const made = insidesFor(stroke.all.filter(tri => tri.poly.back)); if (made) stroke.made = merge(stroke.made, made); }
         const facing = S.xray ? null : facesMirroredViewer(frame.ortho ? {back: frame.back} : {eye: frame.eye});
         sphereTexels(stroke.all, {centre: [-hit.point[0], hit.point[1], hit.point[2]], radius: radius * frame.unitsPerPixel(hit.point), sizeOf, falloff: FALLOFF[B.falloff] ?? FALLOFF.smooth, facing, map});
       }
@@ -159,6 +203,7 @@ export function createTexturePainting(deps) {
     if (B.mode === 'smear' && !was) return;
     apply(map, strength, {win, tris, delta});
   }
+  const merge = (a, b) => (a && b ? {before: a.before, ids: [...a.ids, ...b.ids]} : a ?? b);
   /** Paint a dab's texels with the tool in hand, bleed past the faces and show them. */
   function apply(map, strength, {win = null, tris = null, delta = [0, 0]} = {}) {
     const B = brush(), images = targets();
@@ -177,10 +222,10 @@ export function createTexturePainting(deps) {
   /** Lift the brush: the changed pictures go into the model as one undo step. */
   function finish() {
     const done = stroke; stroke = null;
-    if (!done?.touched.size) return;
-    save([...done.touched]);
+    if (!done?.touched.size) { unmake(done?.made); return; }
+    save([...done.touched], done.made?.before);
   }
-  function save(ids) {
+  function save(ids, before) {
     const model = deps.getModel();
     deps.textureCommit(ids, () => {
       for (const id of ids) {
@@ -198,7 +243,7 @@ export function createTexturePainting(deps) {
         }
         entry.src = tex.src;
       }
-    });
+    }, before);
   }
   /** A picture as a PNG data URL. */
   function encode(picture) {
@@ -209,8 +254,9 @@ export function createTexturePainting(deps) {
   /** Esc during a stroke: the pictures as the stroke found them. */
   function cancel() {
     if (!stroke) return false;
-    const touched = [...stroke.touched]; cancelStroke(stroke.paint); stroke = null;
+    const touched = [...stroke.touched], made = stroke.made; cancelStroke(stroke.paint); stroke = null;
     for (const id of touched) { const e = ready(id); if (e) show(e, {x0: 0, y0: 0, x1: e.width, y1: e.height}); }
+    unmake(made);
     deps.draw(); return true;
   }
 
@@ -222,7 +268,10 @@ export function createTexturePainting(deps) {
     if (!hit?.uv) { deps.toast(t("modeler.texPaint.nothingHere")); return; }
     const {item, fi} = hit.tri.poly, piece = pieceOf(item.mesh, fi);
     stroke = {...view(), paint: createStroke(), dabs: {}, touched: new Set(), last: null};
-    apply(allTexels(meshTriangles([item], {faces: [piece]}), {sizeOf}), brush().strength);
+    // The side you clicked: an open part's back fills its inside.
+    const back = Boolean(hit.tri.poly.back), side = meshTriangles([item], {faces: [piece], insides: back ? new Map(item.mesh.faces.filter(paintable).map(f => [f.t, f.t])) : null}).filter(tri => Boolean(tri.poly.back) === back);
+    stroke.made = insidesFor(side);
+    apply(allTexels(side, {sizeOf}), brush().strength);
     finish(); deps.draw();
   }
   function sample(p) {

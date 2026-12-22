@@ -6,7 +6,7 @@ import {skeletonFile, readSkeletonFile, applySkeleton} from './skeleton-file.mjs
 import {appendParts} from './append-model.mjs';
 import {appendPicker} from './append-picker.mjs';
 import {t} from '../localization.mjs';
-import {faceCopy, reversedFace, adoptTextures, remapFaceTextures, addTexture, removeTexture, facesUsingTexture, textureFromBytes, dataUrlBytes, TEXTURE_LIMIT, withStageTextures, textureMiddle} from './uv.mjs';
+import {faceCopy, reversedFace, adoptTextures, remapFaceTextures, addTexture, removeTexture, facesUsingTexture, textureFromBytes, dataUrlBytes, TEXTURE_LIMIT, withStageTextures, textureMiddle, insidesOf} from './uv.mjs';
 import {bakeColours as bakeFaceColours, blankTexture, canvasOf, overlayPicture, overlayKey, layoutPicture, TEXTURE_SIZES, newTextureSide, resizedTexture} from './texture-picture.mjs';
 import {unwrapParts} from './unwrap.mjs';
 import {createUVEditor} from './uv-editor.mjs';
@@ -181,9 +181,10 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     }
     S.parts = new Set(v.parts); S.active = v.active; S.verts = new Set(v.verts); S.bones = new Set(v.bones); S.mode = v.mode; S.faceCanvas = null; refresh();
   }
-  /** Run `fn`, which changes only the pictures of textures `ids`, as one undo step (Texture Paint's strokes). */
-  function textureCommit(ids, fn) {
-    const before = textureStep(ids, where());
+  /** Run `fn`, which changes only the pictures of textures `ids`, as one undo step (Texture Paint's strokes). With
+   * `whole`, a snapshot taken before the stroke changed more (made a texture's inside), that is the step. */
+  function textureCommit(ids, fn, whole = null) {
+    const before = whole ?? textureStep(ids, where());
     S.lastOp = null; fn();
     S.undo.push(before); if (S.undo.length > 120) S.undo.shift(); S.redo = []; S.faceCanvas = null; pruneImages(); refresh();
   }
@@ -1759,7 +1760,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     }
     const look = toonSettings(model);
     const toon = S.toonPreview && !showWeights ? look : null;
-    S.polys = paint(ctx, frame, items, {xray: S.xray, wire: S.wire, references: model.references.filter(r => !r.hidden), selectedReference: S.ref, refImages: S.refImages, showGrid: S.grid, toon, depth: S.depth, textures: S.showTextures || S.mode === 'paint' ? textureImages() : null}).filter(poly => !poly.item.hull);
+    S.polys = paint(ctx, frame, items, {xray: S.xray, wire: S.wire, references: model.references.filter(r => !r.hidden), selectedReference: S.ref, refImages: S.refImages, showGrid: S.grid, toon, depth: S.depth, textures: S.showTextures || S.mode === 'paint' ? textureImages() : null, insides: insidesOf(model)}).filter(poly => !poly.item.hull);
     drawAllWires(ctx);
     if (S.mode === 'object') drawObjectOutline(ctx);
     if (S.mode === 'edit') { drawCage(ctx); drawLineEnds(ctx); }
@@ -1788,7 +1789,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     // Looks at what the main view looks at, from as far, straight on.
     const camera = {...S.camera, yaw, pitch, ortho: true};
     const second = cameraFrame(camera, w, h);
-    paint(ctx, second, items.map(item => ({...item, weights: item.weights, muted: false})), {references: [], refImages: new Map(), showGrid: true, toon, xray: false, wire: false, textures: S.showTextures ? textureImages() : null});
+    paint(ctx, second, items.map(item => ({...item, weights: item.weights, muted: false})), {references: [], refImages: new Map(), showGrid: true, toon, xray: false, wire: false, textures: S.showTextures ? textureImages() : null, insides: insidesOf(model)});
     // The active part's points in Edit mode, so you see where the ones you move sit in depth.
     const c = S.mode === 'edit' ? activePart() : null;
     if (c && !hiddenBySwap(model, c)) {
@@ -1999,7 +2000,9 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   function askDeleteTexture(tex) {
     const faces = facesUsingTexture(model, tex.id), layers = faceTextureUses(tex.id);
     const go = () => {
-      commit(() => { removeTexture(model, tex.id); forgetFaceTexture(tex.id); if (S.uvTexture === tex.id) S.uvTexture = undefined; S.cache.clear(); });
+      // Its inside (the back of open parts) goes with it.
+      const inside = tex.inside;
+      commit(() => { removeTexture(model, tex.id); forgetFaceTexture(tex.id); if (inside !== undefined) forgetFaceTexture(inside); if (S.uvTexture === tex.id || S.uvTexture === inside) S.uvTexture = undefined; S.cache.clear(); });
       syncUVBar(); toast(t("modeler.uv.deleted", {name: tex.name})); faceLayers.remeasure();
     };
     if (!faces && !layers) { go(); return; }
@@ -2210,7 +2213,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   }
   const glowMarks = createGlowMarks({t, el, getModel: () => model, currentTexture, popover, isOpen: node => Boolean(pop?.contains(node)), commit, toast});
   const texPaint = createTexturePainting({t, el, iconButton, button, getModel: () => model, S, rail: paintRail, bar: paintBar, stage, frame: () => frame, polys: () => S.polys,
-    items: shownItems, draw, refresh, renderProps, setStatus, toast, textureCommit, prepare: prepareForPaint, drawTab: onPaintTexture ? id => paintTexture(id) : null});
+    items: shownItems, draw, refresh, renderProps, setStatus, toast, textureCommit, snapshot, prepare: prepareForPaint, drawTab: onPaintTexture ? id => paintTexture(id) : null});
   // Back from painting a face layer (or opening a model whose pictures changed): the face is measured again.
   if (model.face?.layers) queueMicrotask(() => faceLayers.remeasure());
   // A face panel closed (by Esc or a press outside it) stays closed: changing the face later doesn't bring it back.

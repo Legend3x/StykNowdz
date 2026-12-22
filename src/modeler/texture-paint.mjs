@@ -25,7 +25,7 @@
  *
  * Pictures here are {width, height, data}: data RGBA bytes, not premultiplied, row by row from the top (as
  * ImageData). Nothing here touches the page, so it runs in tests. */
-import {fanCorners} from './mesh.mjs';
+import {fanCorners, isOpenMesh} from './mesh.mjs';
 
 /** How much of a dab reaches a point at `t` (0 at the middle, 1 at the edge): Blender's falloffs, as the weight brush. */
 export const FALLOFF = Object.freeze({smooth: t => (1 - t * t) ** 2, sharp: t => (1 - t) ** 2, constant: () => 1});
@@ -74,7 +74,8 @@ export function paintSurface(polys, {ortho = false} = {}) {
     const uv = paintable(face) ? v.map(i => face.uv[face.v.indexOf(i)]) : null;
     for (let i = 1; i + 1 < pts.length; i++) {
       const c = [0, i, i + 1];
-      tris.push(triangle(c.map(k => pts[k]), c.map(k => verts[v[k]]), uv && c.map(k => uv[k]), uv ? face.t : undefined, poly, ortho));
+      // The back of an open part's face paints its texture's inside, when it has one (`poly.tex`, viewport.mjs).
+      tris.push(triangle(c.map(k => pts[k]), c.map(k => verts[v[k]]), uv && c.map(k => uv[k]), uv ? poly.tex ?? face.t : undefined, poly, ortho));
     }
   }
   return tris;
@@ -82,17 +83,20 @@ export function paintSurface(polys, {ortho = false} = {}) {
 
 /** Every textured face of the meshes, drawn or not, as triangles without screen corners: for Mirror painting's other
  * side, Fill and which texels the faces cover. `items`: [{mesh, restMesh?, partId}]; `faces`, if given, limits a
- * mesh to those face indices (a Set per item, by index in `items`). */
-export function meshTriangles(items, {faces = null} = {}) {
+ * mesh to those face indices (a Set per item, by index in `items`). With `insides` (uv.mjs insidesOf), an open part's
+ * face whose texture has an inside gets its back too: the same triangles turned round, painting the inside
+ * (`poly.back`). */
+export function meshTriangles(items, {faces = null, insides = null} = {}) {
   const tris = [];
   items.forEach((item, n) => {
-    const {mesh} = item, only = faces?.[n] ?? null;
+    const {mesh} = item, only = faces?.[n] ?? null, open = insides?.size > 0 && isOpenMesh(mesh);
     mesh.faces.forEach((face, fi) => {
       if (!paintable(face) || (only && !only.has(fi))) return;
-      const order = fanCorners((item.restMesh ?? mesh).verts, face.v);
+      const order = fanCorners((item.restMesh ?? mesh).verts, face.v), inside = open ? insides.get(face.t) : undefined;
       for (let i = 1; i + 1 < order.length; i++) {
         const c = [order[0], order[i], order[i + 1]];
         tris.push(triangle(null, c.map(k => mesh.verts[face.v[k]]), c.map(k => face.uv[k]), face.t, {item, face, fi}, false));
+        if (inside !== undefined) { const r = [c[0], c[2], c[1]]; tris.push(triangle(null, r.map(k => mesh.verts[face.v[k]]), r.map(k => face.uv[k]), inside, {item, face, fi, back: true}, false)); }
       }
     });
   });

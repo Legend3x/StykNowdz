@@ -137,7 +137,7 @@ export {splitByShadow};
 /** Draw the model. With `toon` (the toon preview) faces are flat colours as on
  * the stage: lit or, when `toon.shadows`, in shadow (toon-shading.mjs), and
  * items marked `hull` are outline shells drawn with their far side only. */
-export function paint(ctx, frame, items, {xray = false, wire = false, references = [], selectedReference = null, showGrid = true, refImages = new Map(), toon = null, depth = null, textures = null} = {}) {
+export function paint(ctx, frame, items, {xray = false, wire = false, references = [], selectedReference = null, showGrid = true, refImages = new Map(), toon = null, depth = null, textures = null, insides = null} = {}) {
   const {w, h} = frame;
   ctx.fillStyle = VIEW_COLORS.background; ctx.fillRect(0, 0, w, h);
   // Reference images stand in the scene behind everything, as in Blender: both are
@@ -172,7 +172,7 @@ export function paint(ctx, frame, items, {xray = false, wire = false, references
     const twoSided = item.twoSided ?? openOf(mesh);
     mesh.faces.forEach((face, fi) => {
       // Textured faces get their own corner copies carrying the UVs (points are shared between faces).
-      const image = textures && face.t !== undefined && face.uv?.length === face.v.length && !item.weights && !item.muted && face.ink === undefined ? textures.get(face.t) : null;
+      let image = textures && face.t !== undefined && face.uv?.length === face.v.length && !item.weights && !item.muted && face.ink === undefined ? textures.get(face.t) : null;
       // Corners in the order the face's triangles fan out (as on the stage), decided on the rest shape so a pose never flips them.
       const order = fanCorners((item.restMesh ?? mesh).verts, face.v), v = order.map(k => face.v[k]);
       const pts = image ? order.map(k => ({...projected[face.v[k]], uv: face.uv[k]})) : v.map(i => projected[i]);
@@ -183,11 +183,16 @@ export function paint(ctx, frame, items, {xray = false, wire = false, references
       n = normalize(n);
       const facing = dot(n, frame.toEye(p0));
       if (!xray && facing <= 0 && !twoSided) return;
+      // The back of an open part's face (the inside of a hood): its texture's inside when it has one (uv.mjs insidesOf),
+      // and shaded by the side you see, as on the stage.
+      const back = twoSided && facing <= 0, inside = back && face.t !== undefined ? insides?.get(face.t) : undefined;
+      if (image && inside !== undefined) image = textures.get(inside) ?? image;
+      const side = back ? -1 : 1;
       const z = pts.reduce((s, p) => s + p.z, 0) / pts.length;
       // Each corner's toon values (toon-bands.mjs `VAL`): lightness with its painted shadow, rim, shine, position.
-      const vals = smooth ? v.map(i => [dot(smooth[i], toonDir) + PAINT_REACH * (mesh.vdata?.shade?.[i] ?? 0), look.rim !== null ? look.rim - Math.abs(dot(smooth[i], frame.back)) : 0,
-        look.shine !== null ? dot(smooth[i], half) - look.shine : 0, ...mesh.verts[i]]) : null;
-      polys.push({pts, v, z, n, facing, face, fi, item, image, vals});
+      const vals = smooth ? v.map(i => [side * dot(smooth[i], toonDir) + PAINT_REACH * (mesh.vdata?.shade?.[i] ?? 0), look.rim !== null ? look.rim - Math.abs(dot(smooth[i], frame.back)) : 0,
+        look.shine !== null ? side * dot(smooth[i], half) - look.shine : 0, ...mesh.verts[i]]) : null;
+      polys.push({pts, v, z, n, facing, face, fi, item, image, vals, back, ...(inside !== undefined ? {tex: inside} : {})});
     });
   }
   polys.sort((a, b) => a.z - b.z);

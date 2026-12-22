@@ -473,8 +473,9 @@ fn nowdz_mesh(mesh: V, count: usize, triangles: usize, figure: &Value) -> Result
     // the shadow colour picked (`shade`, StykNowdz: what white looks like in shadow, three whole numbers 0..255) and the
     // deep shadow's cut-off (`deep`, StykNowdz: at or below the shadow's) and the rim light's (`rim`, StykNowdz: 0..1),
     // the shine's (`shine`, -1..1) on the `shiny` groups, a soft edge's width (`soft`, 0..1), each point's painted shadow
-    // (`paint`, -1..1), the groups that cast shadows (`casts`) and a keyed light (`lightControl`: a joint of the figure,
-    // the model's turn and height in degrees).
+    // (`paint`, -1..1), the groups that cast shadows (`casts`), a keyed light (`lightControl`: a joint of the figure,
+    // the model's turn and height in degrees) and twin points (`twins`, StykNowdz: `[from, to, count]` runs, the back of
+    // an open part's points `from..` standing for its front's `to..`, so a face casts no shadow on its own back).
     let toon = get(mesh, "toon");
     if !missing(toon) {
         let parts_of = |key: &str| {
@@ -482,12 +483,21 @@ fn nowdz_mesh(mesh: V, count: usize, triangles: usize, figure: &Value) -> Result
             missing(g) || (is_array(g) && len(g) <= 1024 && items(g).iter().all(|i| integer_in(Some(i), 0.0, len(get(mesh, "groups")) as f64 - 1.0)))
         };
         let ids: Vec<f64> = items(get(Some(figure), "segments")).iter().filter_map(|s| num(get(Some(s), "segment_id"))).collect();
-        let (paint, control, soft) = (get(toon, "paint"), get(toon, "lightControl"), get(toon, "soft"));
+        let (paint, control, soft, twins) = (get(toon, "paint"), get(toon, "lightControl"), get(toon, "soft"), get(toon, "twins"));
+        let runs: Vec<f64> = items(twins).iter().filter_map(Value::as_f64).collect();
         let extras = (missing(get(toon, "shine")) || finite_in(get(toon, "shine"), -1.0, 1.0))
             && parts_of("shiny")
             && parts_of("casts")
             && (missing(soft) || (finite_in(soft, 0.0, 1.0) && num(soft).is_some_and(|w| w > 0.0)))
             && (missing(paint) || (is_array(paint) && len(paint) == count && items(paint).iter().all(|v| finite_in(Some(v), -1.0, 1.0))))
+            && (missing(twins)
+                || (is_array(twins)
+                    && runs.len() == len(twins)
+                    && !runs.is_empty()
+                    && runs.len() % 3 == 0
+                    && runs.len() <= 3 * 1024
+                    && runs.iter().all(|v| v.fract() == 0.0 && *v >= 0.0)
+                    && runs.chunks(3).all(|r| r[2] >= 1.0 && r[0] + r[2] <= count as f64 && r[1] + r[2] <= count as f64)))
             && (missing(control)
                 || (is_record(control)
                     && entries(control).iter().all(|(key, _)| ["bone", "turn", "height"].contains(&&**key))
@@ -500,7 +510,7 @@ fn nowdz_mesh(mesh: V, count: usize, triangles: usize, figure: &Value) -> Result
         let parts = len(get(mesh, "groups")) as f64;
         let flat = get(toon, "flat");
         let ok = is_record(toon)
-            && entries(toon).iter().all(|(key, _)| ["light", "threshold", "strength", "flat", "shade", "deep", "rim", "shine", "shiny", "soft", "paint", "casts", "lightControl"].contains(&&**key))
+            && entries(toon).iter().all(|(key, _)| ["light", "threshold", "strength", "flat", "shade", "deep", "rim", "shine", "shiny", "soft", "paint", "casts", "lightControl", "twins"].contains(&&**key))
             && extras
             && (missing(get(toon, "rim")) || finite_in(get(toon, "rim"), 0.0, 1.0))
             && (missing(get(toon, "deep")) || (finite_in(get(toon, "deep"), -1.5, 1.5) && num(get(toon, "deep")).zip(num(get(toon, "threshold"))).is_some_and(|(deep, threshold)| deep <= threshold)))
