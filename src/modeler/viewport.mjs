@@ -192,11 +192,20 @@ export function paint(ctx, frame, items, {xray = false, wire = false, references
   }
   polys.sort((a, b) => a.z - b.z);
   // Opaque views go through the depth buffer, so surfaces passing through each
-  // other (hair through a head) meet along the right line; X-ray (see-through)
-  // and setups without WebGL fill sorted faces on the canvas instead.
-  const zbuffer = depth && !xray && !depth.unavailable, tris = zbuffer ? vertexBatch() : null, lines = zbuffer && wire ? vertexBatch() : null;
-  // One batch per texture image; a textured face's "colour" is its lighting, multiplied over the image.
-  const imageBatches = new Map(), batchOf = image => { if (!imageBatches.has(image)) imageBatches.set(image, vertexBatch({textured: true})); return imageBatches.get(image); };
+  // other (hair through a head) meet along the right line. X-ray (see-through)
+  // goes through WebGL too, without depth: the sorted faces blended back to
+  // front, as the canvas would, but without drawing each textured face's whole
+  // picture on the CPU. Setups without WebGL fill sorted faces on the canvas.
+  const zbuffer = depth && !depth.unavailable, lines = zbuffer && wire ? vertexBatch() : null;
+  // One batch per texture image; a textured face's "colour" is its lighting, multiplied over the image. In X-ray one
+  // batch holds every face in order, in runs (a new one where the picture changes), so blending stays back to front.
+  const imageBatches = new Map(), runs = [], alpha = xray ? 140 : 255, ordered = zbuffer && xray ? vertexBatch({textured: true}) : null;
+  const batchOf = image => {
+    if (ordered) { if (runs.at(-1)?.image !== image) runs.push({image, first: ordered.count}); return ordered; }
+    if (!imageBatches.has(image)) imageBatches.set(image, vertexBatch({textured: true}));
+    return imageBatches.get(image);
+  };
+  const solidBatch = zbuffer && !xray ? vertexBatch() : null, solid = () => solidBatch ?? batchOf(null);
   const sx = x => x / w * 2 - 1, sy = y => 1 - y / h * 2;
   ctx.lineJoin = 'round';
   for (const poly of polys) {
@@ -214,7 +223,7 @@ export function paint(ctx, frame, items, {xray = false, wire = false, references
       const lit = Math.min(1, light), black = item.zeroBlack ? corners.map(w => (w <= 0 ? 1 : 0)) : null, ramp = zbuffer && weightRampImage();
       if (ramp) {
         const batch = batchOf(ramp), tint = shadeRgb([255, 255, 255], lit), pts = poly.pts, uv = corners.map((w, k) => weightUv(w, black?.[k] === 1));
-        for (let i = 1; i + 1 < pts.length; i++) for (const k of [0, i, i + 1]) { const p = pts[k]; batch.push(sx(p.x), sy(p.y), p.d, tint, 255, uv[k][0], uv[k][1], p.w ?? 1); }
+        for (let i = 1; i + 1 < pts.length; i++) for (const k of [0, i, i + 1]) { const p = pts[k]; batch.push(sx(p.x), sy(p.y), p.d, tint, alpha, uv[k][0], uv[k][1], p.w ?? 1); }
         if (lines) poly.pts.forEach((p, i) => { const q = poly.pts[(i + 1) % poly.pts.length]; lines.push(sx(p.x), sy(p.y), p.d, WIRE_RGBA[0], WIRE_RGBA[1]); lines.push(sx(q.x), sy(q.y), q.d, WIRE_RGBA[0], WIRE_RGBA[1]); });
         continue;
       }
@@ -239,8 +248,8 @@ export function paint(ctx, frame, items, {xray = false, wire = false, references
       })
       : [[poly.pts, shadeRgb(rgb, light)]];
     if (zbuffer) {
-      const batch = poly.image ? batchOf(poly.image) : tris;
-      for (const [pts, fill, lift = 0] of pieces) for (let i = 1; i + 1 < pts.length; i++) for (const p of [pts[0], pts[i], pts[i + 1]]) batch.push(sx(p.x), sy(p.y), p.d, fill, 255, p.uv?.[0] ?? 0, p.uv?.[1] ?? 0, p.w ?? 1, lift);
+      const batch = poly.image ? batchOf(poly.image) : solid();
+      for (const [pts, fill, lift = 0] of pieces) for (let i = 1; i + 1 < pts.length; i++) for (const p of [pts[0], pts[i], pts[i + 1]]) batch.push(sx(p.x), sy(p.y), p.d, fill, alpha, p.uv?.[0] ?? 0, p.uv?.[1] ?? 0, p.w ?? 1, lift);
       if (lines) poly.pts.forEach((p, i) => { const q = poly.pts[(i + 1) % poly.pts.length]; lines.push(sx(p.x), sy(p.y), p.d, WIRE_RGBA[0], WIRE_RGBA[1]); lines.push(sx(q.x), sy(q.y), q.d, WIRE_RGBA[0], WIRE_RGBA[1]); });
       continue;
     }
@@ -259,12 +268,15 @@ export function paint(ctx, frame, items, {xray = false, wire = false, references
   }
   // Ink lines (Mark Ink Line) in the toon preview, as the stage draws them; on the canvas over the faces.
   if (toon) for (const {pts, rgb} of inkLines(polys, frame)) {
-    if (zbuffer) { for (const p of [pts[0], pts[1], pts[2], pts[0], pts[2], pts[3]]) tris.push(sx(p.x), sy(p.y), p.d, rgb, 255, 0, 0, p.w ?? 1, 0); continue; }
+    if (zbuffer) { const batch = solid(); for (const p of [pts[0], pts[1], pts[2], pts[0], pts[2], pts[3]]) batch.push(sx(p.x), sy(p.y), p.d, rgb, 255, 0, 0, p.w ?? 1, 0); continue; }
     ctx.beginPath(); pts.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath();
     ctx.fillStyle = css(rgb); ctx.fill();
   }
   if (zbuffer) {
-    const image = depth.draw(ctx.canvas.width, ctx.canvas.height, tris.done(), lines?.done(), [...imageBatches].map(([image, batch]) => ({image, batch: batch.done()})));
+    const all = ordered?.done();
+    const textured = ordered ? runs.map((run, i) => ({image: run.image, batch: all, first: run.first, count: (runs[i + 1]?.first ?? ordered.count) - run.first}))
+      : [...imageBatches].map(([image, batch]) => ({image, batch: batch.done()}));
+    const image = depth.draw(ctx.canvas.width, ctx.canvas.height, (solidBatch ?? vertexBatch()).done(), lines?.done(), textured, {xray});
     if (image) ctx.drawImage(image, 0, 0, w, h);
     else return paint(ctx, frame, items, {xray, wire, references, selectedReference, showGrid, refImages, toon, depth: null, textures});
   }

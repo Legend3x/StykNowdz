@@ -2,7 +2,7 @@
 // these check the data it relies on, which run without a browser.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cameraFrame, defaultCamera, splitByShadow, pickPolygon} from '../src/modeler/viewport.mjs';
+import {cameraFrame, defaultCamera, splitByShadow, pickPolygon, paint} from '../src/modeler/viewport.mjs';
 import {createDepthPass, vertexBatch} from '../src/modeler/depth-pass.mjs';
 
 test('projected depth runs 0 near to 1 far and interpolates exactly across a face', () => {
@@ -83,4 +83,35 @@ test('the depth pass uploads a picture once, again when it is redrawn in place, 
   assert.deepEqual([count.freed, count.lost], [2, 1], 'release frees the pictures and the context');
   draw(a);
   assert.equal(count.canvases, 2, 'a draw after release starts afresh');
+});
+
+test('X-ray goes through the GPU too: see-through faces blended back to front, not each picture drawn on the canvas', () => {
+  // A stand-in canvas that only notes what is drawn on it, and a depth pass that notes what it is given.
+  const drawnOnCanvas = [];
+  const ctx = new Proxy({canvas: {width: 400, height: 300}, getTransform: () => ({multiply: () => ({})})}, {get: (target, key) => key in target ? target[key] : (...args) => { if (key === 'drawImage') drawnOnCanvas.push(args[0]); }, set: () => true});
+  const calls = [], depth = {unavailable: false, draw: (...args) => { calls.push(args); return {gpu: true}; }};
+  const frame = cameraFrame({...defaultCamera(), yaw: 0, pitch: 0}, 400, 300);
+  const quad = (z, t) => ({verts: [[-1, 0, z], [1, 0, z], [1, 2, z], [-1, 2, z]], faces: [{v: [0, 1, 2, 3], c: 0, ...(t === undefined ? {} : {t, uv: [[0, 0], [1, 0], [1, 1], [0, 1]]})}]});
+  const picture = {width: 4, height: 4, naturalWidth: 4, naturalHeight: 4};
+  // Far to near: textured, plain, textured.
+  const items = [{mesh: quad(-1, 1), palette: [[200, 50, 50]]}, {mesh: quad(0), palette: [[50, 200, 50]]}, {mesh: quad(1, 1), palette: [[50, 50, 200]]}];
+  const textures = new Map([[1, picture]]);
+  paint(ctx, frame, items, {xray: true, depth, textures, showGrid: false});
+  assert.equal(calls.length, 1, 'one GPU draw');
+  const [, , triangles, , runs, options] = calls[0];
+  assert.deepEqual(options, {xray: true});
+  assert.equal(triangles.positions.length, 0, 'every face in the ordered runs');
+  assert.deepEqual(runs.map(r => r.image), [picture, null, picture], 'in depth order, a new run where the picture changes');
+  assert.ok(runs.every(r => r.batch === runs[0].batch), 'one batch, uploaded once');
+  assert.deepEqual(runs.map(r => [r.first, r.count]), [[0, 6], [6, 6], [12, 6]]);
+  for (let k = 3; k < runs[0].batch.colors.length; k += 4) assert.equal(runs[0].batch.colors[k], 140, 'see-through');
+  assert.deepEqual(drawnOnCanvas, [{gpu: true}], 'the canvas only lays the GPU picture over the view');
+  // Opaque: per-picture batches through the depth buffer, as before.
+  calls.length = 0;
+  paint(ctx, frame, items, {xray: false, depth, textures, showGrid: false});
+  const [, , solid, , batches, opaque] = calls[0];
+  assert.deepEqual(opaque, {xray: false});
+  assert.equal(solid.positions.length, 6 * 3, 'the plain face');
+  assert.deepEqual(batches.map(r => r.image), [picture]);
+  assert.equal(batches[0].batch.colors[3], 255);
 });

@@ -1669,7 +1669,10 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       el('label', {class: 'modeler-check'}, [el('input', {type: 'checkbox', checked: S.grid, onchange: e => { S.grid = e.target.checked; refresh(); }}), t("modeler.grid")])]));
     blocks.push(section(t("modeler.references"), [el('p', {class: 'modeler-hint', text: t("modeler.referencesHint")}),
       el('div', {class: 'modeler-actions'}, ['front', 'side'].map(view => button(model.references.some(r => r.view === view) ? t("modeler.ref.replaceView", {view: view === 'side' ? t("modeler.ref.side") : t("modeler.ref.front")}) : t("modeler.ref.loadView", {view: view === 'side' ? t("modeler.ref.side") : t("modeler.ref.front")}), () => loadReference(view))))]));
+    // Rebuilt on every change: the panel stays scrolled where it was.
+    const scrolled = right.scrollTop;
     props.replaceChildren(...blocks);
+    right.scrollTop = scrolled;
   }
 
   // Messages show in the status line for a few seconds, then the current hint returns.

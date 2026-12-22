@@ -116,23 +116,30 @@ export function createDepthPass(makeCanvas = () => (typeof document === 'undefin
     /** Draw `triangles` and optional `lines` (each {positions: Float32Array xyz,
      * colors: Uint8Array rgba} in clip x/y and 0..1 depth) at `width`×`height`
      * pixels, then each of `textured` ([{image, batch}], batches with `surface`:
-     * u, v, w per vertex). Returns the canvas to lay over the view, or null. */
-    draw(width, height, triangles, lines = null, textured = []) {
+     * u, v, w per vertex; image null for plain colour; `first` and `count` draw
+     * a run of a batch shared by several entries, uploaded once). With `xray`
+     * there is no depth: the runs are blended in their order (already back to
+     * front), as see-through faces. Returns the canvas to lay over the view, or
+     * null. */
+    draw(width, height, triangles, lines = null, textured = [], {xray = false} = {}) {
       if (broken || (!gl && !setup())) return null;
       if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
       gl.viewport(0, 0, width, height);
       gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.useProgram(program);
       gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
+      if (xray) { gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
       // Fills sit a hair behind their own wire lines.
       gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1);
       gl.activeTexture(gl.TEXTURE0); gl.uniform1i(gl.getUniformLocation(program, 'image'), 0);
       gl.bindTexture(gl.TEXTURE_2D, white);
       if (triangles.positions.length) { upload(triangles); gl.drawArrays(gl.TRIANGLES, 0, triangles.positions.length / 3); }
-      for (const {image, batch} of textured) {
-        const t = imageTexture(image);
-        if (!batch.positions.length) continue;
-        gl.bindTexture(gl.TEXTURE_2D, t); upload(batch); gl.drawArrays(gl.TRIANGLES, 0, batch.positions.length / 3);
+      let uploaded = null;
+      for (const {image, batch, first = 0, count = batch.positions.length / 3} of textured) {
+        const t = image ? imageTexture(image) : white;
+        if (!count) continue;
+        if (batch !== uploaded) { upload(batch); uploaded = batch; }
+        gl.bindTexture(gl.TEXTURE_2D, t); gl.drawArrays(gl.TRIANGLES, first, count);
       }
       sweep();
       gl.bindTexture(gl.TEXTURE_2D, white);
@@ -140,8 +147,8 @@ export function createDepthPass(makeCanvas = () => (typeof document === 'undefin
       if (lines?.positions.length) {
         gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
         upload(lines); gl.drawArrays(gl.LINES, 0, lines.positions.length / 3);
-        gl.depthMask(true);
       }
+      gl.depthMask(true); gl.enable(gl.DEPTH_TEST);
       return canvas;
     },
     /** Frees the GPU: every texture, and the WebGL context itself (a page may hold only a few at once). A later draw

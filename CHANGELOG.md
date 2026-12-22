@@ -15,6 +15,10 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 - Bangs and other parts with Casts shadows now cast onto parts with Takes shadows off, such as a drawn face.
 
+### Performance
+
+- X-ray in 3D Nowdz stays smooth on a model with textures.
+
 ## [1.7.3]
 
 Automatic updates, anime toon shading, cloth and wind

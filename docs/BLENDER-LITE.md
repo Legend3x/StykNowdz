@@ -456,8 +456,13 @@ Projected points carry `d`, the depth value (1 − near/distance in perspective,
 affine in screen space, so plain interpolation is exact; toon shadow splits
 interpolate it too). Wire view draws edges with the same depth test, so hidden
 edges stay hidden. Picking takes the nearest face at the clicked pixel.
-X-ray, and setups without WebGL or after a lost context, fall back to filling
-faces sorted back to front on the 2D canvas.
+X-ray goes through WebGL too, with no depth test: the faces, sorted back to
+front, are blended at 55% in one batch drawn in runs (a new run where the
+picture changes), so a textured model in X-ray costs about what it does
+opaque instead of drawing each textured triangle's whole picture on the CPU
+(Leo, 528 faces with 15 1K textures: the page's own work per frame about 53 →
+6 ms in software rendering). Setups without WebGL or after a lost context fall
+back to filling faces sorted back to front on the 2D canvas.
 
 ### Both sides of open meshes
 
@@ -717,8 +722,8 @@ them back. Figures made by older versions keep theirs in `modelSource`.
   the image multiplied by the face's lighting colour, so lighting and toon shadows
   fall across textures as across colours. Vertices carry their eye distance, so
   UVs interpolate with perspective; toon shadow cuts interpolate UVs the same way.
-  Texels under half alpha are cut out. UVs outside 0..1 repeat. X-ray and
-  machines without WebGL draw each triangle with an affine image transform.
+  Texels under half alpha are cut out. UVs outside 0..1 repeat. Machines
+  without WebGL draw each triangle with an affine image transform.
 - glTF: import reads each material's base colour image as a texture (one per
   image, up to the model's limit; the same picture twice is one texture) and the
   faces' first UV set, V flipped (glTF counts it from the top). Seam points are
@@ -1383,12 +1388,12 @@ point shows the bone's weight as Blender's Weight Paint mode shows it
 - WebGL (the usual view): the weight is a texture coordinate into a 256×2 ramp
   image (`weightRampImage`: black row, colour row), so the GPU blends weight and
   zero flag per pixel through the depth pass's existing textured batches.
-  X-ray and no WebGL: each triangle is a canvas linear gradient along the
+  X-ray goes through the same ramp. No WebGL: each triangle is a canvas linear gradient along the
   direction its weight changes fastest (`gradientLine`), through the ramp every
   1/16 (within half a step of 0–255 of the curve), plus a black fade gradient
-  for zero weights; even faces are one flat fill. In X-ray with weights shown a
-  redraw costs about 10% more than with flat faces (Juniper, software
-  rendering: about 115 → 128 ms); WebGL is unchanged.
+  for zero weights; even faces are one flat fill (with weights shown a redraw
+  there costs about 10% more than with flat faces: Juniper, software rendering,
+  about 115 → 128 ms).
 - A part outside what the weight brush may paint stays one greyed colour.
 
 ### Vertex groups and stored weights
