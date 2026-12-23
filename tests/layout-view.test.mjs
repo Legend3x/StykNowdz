@@ -571,7 +571,7 @@ test('Camera to view at two frames animates the camera between them, each one un
   // The new key holds the easing of the key before it; eased linearly, the camera swings across between them.
   e.sheetSetEasing(['camera'], 0, last, {interpolation: 'linear'});
   e.seek(last / 2); near(e.evaluatedFrame.camera._stykSwing, 10, .006);
-  e.undo();
+  e.undo(); e.undo();
   e.seek(last); near(e.evaluatedFrame.camera._stykSwing, -15, .006, 'undone, the second key is gone');
 });
 
