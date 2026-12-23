@@ -136,6 +136,12 @@ test('the stage shows an open part\'s back, with the inside, casting nothing on 
   assert.equal(n, 4);
   assert.ok(tri(back, 0).every(v => v >= from && v < from + n) && tri(front, 0).every(v => v >= to && v < to + n), 'the back\'s points stand for the front\'s');
   assert.ok(mesh.toon.casts.includes(at('Hood')) && !mesh.toon.casts.includes(at('Hood inside')), 'the front casts, the back does not');
+  // Without outlines there are no shells; with one, its shell is listed so the stage spends no cast-shadow search on it.
+  assert.equal(mesh.toon.shells, undefined);
+  model.parts[0].outline = {on: true, thickness: 0.01, color: 0};
+  const lined = modelToFigure(model).figure; validateSpatialMesh(lined);
+  const shellGroups = lined._styk.spatialMesh.toon.shells.map(i => lined._styk.spatialMesh.groups[i].name);
+  assert.deepEqual(shellGroups, ['Hood outline']);
   // Bad twins are refused.
   const bad = structuredClone(figure); bad._styk.spatialMesh.toon.twins = [from, to, mesh.positions.length];
   assert.throws(() => validateSpatialMesh(bad));

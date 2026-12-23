@@ -21,6 +21,7 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 ### Performance
 
 - X-ray in 3D Nowdz stays smooth on a model with textures.
+- Smoother playback for 3D characters with parts that cast shadows and ink outlines.
 
 ## [1.7.3]
 

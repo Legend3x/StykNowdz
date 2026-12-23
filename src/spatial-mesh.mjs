@@ -113,18 +113,18 @@ function validateNowdzMesh(m,count,triangles,fail,figure){
   // the shadow colour picked (`shade`: what white looks like in shadow, three whole numbers 0..255) and the deep
   // shadow's cut-off (`deep`, at or below the shadow's) and the rim light's (`rim`, 0..1), the shine's (`shine`, -1..1)
   // on the `shiny` groups, a soft edge's width (`soft`, 0..1), each point's painted shadow (`paint`, -1..1), the groups
-  // that cast shadows (`casts`), a keyed light (`lightControl`: a joint of the figure, the model's turn and height) and
+  // that cast shadows (`casts`), ink outline shells that take none (`shells`), a keyed light (`lightControl`: a joint of the figure, the model's turn and height) and
   // twin points (`twins`: [from, to, count] runs, the back of an open part's points standing for its front's).
   if(m.toon!==undefined){
     const t0=m.toon,groupList=g=>g===undefined||(Array.isArray(g)&&g.length<=MESH_LIMITS.groups&&g.every(i=>Number.isInteger(i)&&i>=0&&i<(m.groups?.length??0)));
     const within=(v,lo,hi)=>typeof v==='number'&&Number.isFinite(v)&&v>=lo&&v<=hi,lc=t0?.lightControl;
-    const extras=t0&&typeof t0==='object'&&(t0.shine===undefined||within(t0.shine,-1,1))&&groupList(t0.shiny)&&groupList(t0.casts)&&
+    const extras=t0&&typeof t0==='object'&&(t0.shine===undefined||within(t0.shine,-1,1))&&groupList(t0.shiny)&&groupList(t0.casts)&&groupList(t0.shells)&&
       (t0.soft===undefined||(within(t0.soft,0,1)&&t0.soft>0))&&(t0.paint===undefined||(Array.isArray(t0.paint)&&t0.paint.length===count&&t0.paint.every(v=>within(v,-1,1))))&&
       (t0.twins===undefined||(Array.isArray(t0.twins)&&t0.twins.length>0&&t0.twins.length%3===0&&t0.twins.length<=3*1024&&t0.twins.every(v=>Number.isInteger(v)&&v>=0)&&
         t0.twins.every((v,i)=>i%3!==2||(v>=1&&t0.twins[i-2]+v<=count&&t0.twins[i-1]+v<=count))))&&
       (lc===undefined||(lc&&typeof lc==='object'&&!Array.isArray(lc)&&Object.keys(lc).every(k=>['bone','turn','height'].includes(k))&&Number.isInteger(lc.bone)&&
         figure.segments?.some(s=>s.segment_id===lc.bone)&&within(lc.turn,-180,180)&&within(lc.height,-89,89)));
-    const t=m.toon,ok=t&&typeof t==='object'&&!Array.isArray(t)&&extras&&Object.keys(t).every(k=>['light','threshold','strength','flat','shade','deep','rim','shine','shiny','soft','paint','casts','lightControl','twins'].includes(k))&&
+    const t=m.toon,ok=t&&typeof t==='object'&&!Array.isArray(t)&&extras&&Object.keys(t).every(k=>['light','threshold','strength','flat','shade','deep','rim','shine','shiny','soft','paint','casts','shells','lightControl','twins'].includes(k))&&
       (t.rim===undefined||(typeof t.rim==='number'&&Number.isFinite(t.rim)&&t.rim>=0&&t.rim<=1))&&
       (t.deep===undefined||(typeof t.deep==='number'&&Number.isFinite(t.deep)&&Math.abs(t.deep)<=1.5&&t.deep<=t.threshold))&&
       (t.shade===undefined||(Array.isArray(t.shade)&&t.shade.length===3&&t.shade.every(c=>Number.isInteger(c)&&c>=0&&c<=255)))&&

@@ -102,8 +102,9 @@ decided by a tolerance of 2e-7 relative to the face, so the last bits matter.
    light (`lightControl`) turns by its control bone's stretch (`light_now`).
    `Casters` gives each casting triangle (`casts` groups) a prism of shadow along the
    light (three side planes and its face's) and a grid across the light, so a face is
-   cut by the prisms over it (never its own or a neighbour sharing a corner) before its
-   lightness lines. A part with Takes shadows off (`flat`) casts too, and of its own tones
+   cut by the prisms over it (never its own or a neighbour sharing a corner, a back
+   point counting as its twin, `twins`) before its lightness lines. Ink outline shells
+   (`shells`) are never shaded and take no cast shadow, so they cost no search. A part with Takes shadows off (`flat`) casts too, and of its own tones
    keeps only Lit and the Shadow cast on it. Ink lines (`ink`, `InkLine`) are a band of two triangles along each
    marked edge beside a face that shows, as wide as their half width at that depth, a
    hair nearer than the surface (0.4% of its depth range) so its faces never cover them.

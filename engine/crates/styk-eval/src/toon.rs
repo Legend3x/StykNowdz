@@ -97,6 +97,8 @@ pub struct ToonPlan {
     pub soft: Option<f64>,
     pub paint: Option<Vec<f64>>,
     pub casts: Vec<bool>,
+    /// Triangles of ink outline shells (`shells`): never shaded, so they take no cast shadow either.
+    pub shells: Vec<bool>,
     pub control: Option<LightControl>,
     pub twin: Vec<u32>,
 }
@@ -136,6 +138,7 @@ impl ToonPlan {
             (turn.is_finite() && height.is_finite()).then_some(LightControl { index, turn, height })
         });
         let casts = grouped(mesh, toon, "casts", triangles);
+        let shells = grouped(mesh, toon, "shells", triangles);
         // Twin points: `[from, to, count]` runs (checked where the figure is loaded).
         let runs = toon.get("twins").and_then(Value::numbers).unwrap_or_default();
         let mut twin = Vec::new();
@@ -163,6 +166,7 @@ impl ToonPlan {
             soft,
             paint,
             casts: if casts.iter().any(|&c| c) { casts } else { Vec::new() },
+            shells: if shells.iter().any(|&c| c) { shells } else { Vec::new() },
             control,
             twin,
         })

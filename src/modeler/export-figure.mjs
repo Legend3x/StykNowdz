@@ -181,6 +181,8 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
   // Open parts' backs (a hood's inside): [from, to, count] runs of their points standing for the front's (`twins`), and
   // each texture's inside, shown there (uv.mjs insidesOf).
   const twins = [], insides = insidesOf(model);
+  // Ink outline shells, never shaded: the stage spends no cast-shadow search on them (`shells`).
+  const shells = [];
   // Ink lines (Mark Ink Line): [a, b, colour, half width] per marked edge.
   const ink = [];
   // One surface (the part, or its outline shell) skinned like the part. Model faces
@@ -214,6 +216,7 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
       if (noShadow) flat.push(groups.length);
       if (look.shiny) shiny.push(groups.length);
       if (look.casts) casts.push(groups.length);
+      if (look.shell) shells.push(groups.length);
       groups.push({name: String(name).slice(0, 256), start, count});
     }
   };
@@ -241,7 +244,7 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
     let back = -1;
     if (insides.size && isOpenMesh(mesh)) back = addBack(mesh, from, weights, name, part, direct, billow);
     const outline = partOutline(part, model.palette.length), lined = positions.length / 3;
-    if (outline) addSurface(outlineHull(mesh, outline.thickness, outline.color, outline), weights, `${name} outline`, true, direct, billow);
+    if (outline) addSurface(outlineHull(mesh, outline.thickness, outline.color, outline), weights, `${name} outline`, true, direct, billow, {shell: true});
     // Puffs (styk-eval puffs.rs): little clouds of the part's own look, each one puff at a time, placed by the engine.
     const shed = puffsOf(part, mesh);
     if (shed) {
@@ -278,7 +281,8 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
     _styk: {colorMode: 'segments', spatialMesh: {positions, bones: meshBones, weights, indices, colors, materials, basis: [0, surfaceX.segment_id, surfaceY.segment_id], groups,
       ...(toon.shadows ? {toon: {light: [...toonLight(toon.turn, toon.height)], threshold: toonThreshold(toon.size), strength: toon.strength, flat, ...(toon.shade ? {shade: toon.shade} : {}), ...(toon.deep ? {deep: toonDeepThreshold(toon.size, toon.deepSize)} : {}), ...(toon.rim ? {rim: toonRimCut(toon.rimWidth)} : {}),
         ...(shiny.length ? {shine: toonShineCut(toon.shineSize), shiny} : {}), ...(toon.softness > 0 ? {soft: toonSoftWidth(toon.softness)} : {}),
-        ...(paint.some(v => v !== 0) ? {paint} : {}), ...(casts.length ? {casts} : {}), ...(lightControl ? {lightControl} : {}), ...(twins.length ? {twins} : {})}} : {}),
+        ...(paint.some(v => v !== 0) ? {paint} : {}), ...(casts.length ? {casts} : {}), ...(lightControl ? {lightControl} : {}), ...(twins.length ? {twins} : {}),
+        ...(casts.length && shells.length ? {shells} : {})}} : {}),
       ...(toon.shadows && customNormals ? {normals} : {}),
       ...(meshTextures.length ? {textures: meshTextures, uvs, textureIndex} : {}),
       // Preserve Volume off: the stage blends bones linearly, as the Pose preview does (skinning.mjs).

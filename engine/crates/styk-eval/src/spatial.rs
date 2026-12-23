@@ -1263,7 +1263,9 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
                 let m = plan.materials[t];
                 let flat_face = toon.is_some_and(|toon| toon.flat[t]);
                 // The shadows other parts cast on this face; a part with Shadows off takes them too, evenly lit otherwise.
-                let falling = if banded { casters.as_ref().map(|casters| casters.on(t, [a, b, c], &view)).unwrap_or_default() } else { Vec::new() };
+                // An ink outline shell takes none (it is never shaded), so it costs no search.
+                let shell = toon.is_some_and(|toon| toon.shells.get(t).copied().unwrap_or(false));
+                let falling = if banded && !shell { casters.as_ref().map(|casters| casters.on(t, [a, b, c], &view)).unwrap_or_default() } else { Vec::new() };
                 match (side.as_ref().filter(|_| !flat_face || !falling.is_empty()), banded) {
                     (None, _) => emit(&mut faces, &cut_from, &inside, [a as u32, b as u32, c as u32], m),
                     (Some(_), true) => {
@@ -2096,6 +2098,17 @@ mod tests {
         assert!((of(crate::toon::Tone::Shadow) - 2.0).abs() < 1e-6, "the cast shadow");
         assert!((of(crate::toon::Tone::Lit) - 48.0).abs() < 1e-6, "lit everywhere else, with no shadow side, rim or deep");
         assert!(parts.iter().all(|(_, tone)| matches!(tone, crate::toon::Tone::Lit | crate::toon::Tone::Shadow)));
+    }
+
+    #[test]
+    fn a_toon_plan_reads_which_groups_are_outline_shells() {
+        // Outline shells are never shaded, so the stage spends no cast-shadow search on them.
+        let mesh = styk_doc::json::parse(br#"{"groups":[{"start":0,"count":1},{"start":1,"count":2}],"toon":{"light":[0,0,1],"threshold":0,"strength":0.35,"casts":[0],"shells":[1]}}"#).unwrap();
+        let plan = ToonPlan::compile(&mesh, 3, 0, &|_| None).unwrap();
+        assert_eq!(plan.shells, vec![false, true, true]);
+        assert_eq!(plan.casts, vec![true, false, false]);
+        let none = styk_doc::json::parse(br#"{"toon":{"light":[0,0,1],"threshold":0,"strength":0.35}}"#).unwrap();
+        assert!(ToonPlan::compile(&none, 3, 0, &|_| None).unwrap().shells.is_empty());
     }
 
     #[test]

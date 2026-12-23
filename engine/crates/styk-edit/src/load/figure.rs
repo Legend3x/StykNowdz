@@ -474,7 +474,8 @@ fn nowdz_mesh(mesh: V, count: usize, triangles: usize, figure: &Value) -> Result
     // deep shadow's cut-off (`deep`, StykNowdz: at or below the shadow's) and the rim light's (`rim`, StykNowdz: 0..1),
     // the shine's (`shine`, -1..1) on the `shiny` groups, a soft edge's width (`soft`, 0..1), each point's painted shadow
     // (`paint`, -1..1), the groups that cast shadows (`casts`), a keyed light (`lightControl`: a joint of the figure,
-    // the model's turn and height in degrees) and twin points (`twins`, StykNowdz: `[from, to, count]` runs, the back of
+    // the model's turn and height in degrees), the groups that are ink outline shells and never take a cast shadow
+    // (`shells`, StykNowdz) and twin points (`twins`, StykNowdz: `[from, to, count]` runs, the back of
     // an open part's points `from..` standing for its front's `to..`, so a face casts no shadow on its own back).
     let toon = get(mesh, "toon");
     if !missing(toon) {
@@ -488,6 +489,7 @@ fn nowdz_mesh(mesh: V, count: usize, triangles: usize, figure: &Value) -> Result
         let extras = (missing(get(toon, "shine")) || finite_in(get(toon, "shine"), -1.0, 1.0))
             && parts_of("shiny")
             && parts_of("casts")
+            && parts_of("shells")
             && (missing(soft) || (finite_in(soft, 0.0, 1.0) && num(soft).is_some_and(|w| w > 0.0)))
             && (missing(paint) || (is_array(paint) && len(paint) == count && items(paint).iter().all(|v| finite_in(Some(v), -1.0, 1.0))))
             && (missing(twins)
@@ -510,7 +512,7 @@ fn nowdz_mesh(mesh: V, count: usize, triangles: usize, figure: &Value) -> Result
         let parts = len(get(mesh, "groups")) as f64;
         let flat = get(toon, "flat");
         let ok = is_record(toon)
-            && entries(toon).iter().all(|(key, _)| ["light", "threshold", "strength", "flat", "shade", "deep", "rim", "shine", "shiny", "soft", "paint", "casts", "lightControl", "twins"].contains(&&**key))
+            && entries(toon).iter().all(|(key, _)| ["light", "threshold", "strength", "flat", "shade", "deep", "rim", "shine", "shiny", "soft", "paint", "casts", "shells", "lightControl", "twins"].contains(&&**key))
             && extras
             && (missing(get(toon, "rim")) || finite_in(get(toon, "rim"), 0.0, 1.0))
             && (missing(get(toon, "deep")) || (finite_in(get(toon, "deep"), -1.5, 1.5) && num(get(toon, "deep")).zip(num(get(toon, "threshold"))).is_some_and(|(deep, threshold)| deep <= threshold)))
