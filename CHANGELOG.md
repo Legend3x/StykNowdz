@@ -10,7 +10,7 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 - Build characters faster from ones you've made: Append from model file in 3D Nowdz's File menu brings in the parts you tick, with their textures, colors, settings and bones, without replacing your model.
 - Paint the inside of a hood, cape or other open part in 3D Nowdz's Paint mode without changing its outside, and see it on the stage.
-- Layout view shows your scene in 3D: orbit around the camera, your layers and 3D figures, drag a layer nearer or farther, swing or dolly the camera, and pose 3D figures from any angle. Find it as Layout in the stage header.
+- Layout view shows your scene in 3D, where you can arrange layers in depth, pose 3D figures from any angle and animate the camera Blender-style with Camera to view and Lock camera to view. Find it as Layout in the stage header.
 
 ### Fixed
 

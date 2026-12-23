@@ -6,12 +6,20 @@ export default Object.freeze({
   "layoutView.top": "Top",
   "layoutView.angle": "Angled",
   "layoutView.views": "Views",
-  "layoutView.hint": "Drag to orbit, Shift-drag to pan, scroll to zoom. Drag a layer nearer or farther, the camera to swing it (Shift: dolly). Click a 3D joint, then turn it with its rings.",
+  "layoutView.hint": "Right-drag or Alt-drag to orbit, Shift + right-drag to pan, scroll to zoom, 0 to look through the camera. Drag a layer nearer or farther, the camera to swing it (Shift: dolly), its frame to slide it. Click a 3D joint, then turn it with its rings.",
   "layoutView.locked": "{name} is locked.",
   "layoutView.cameraLocked": "The camera is locked.",
   "layoutView.figureLocked": "This figure can’t be posed: its layer is locked.",
   "layoutView.camera": "Camera",
   "layoutView.distance": "{name}: distance {value}",
   "layoutView.sky": "{name}: sky",
-  "layoutView.loading": "Drawing the layers…"
+  "layoutView.loading": "Drawing the layers…",
+  "layoutView.through": "Camera",
+  "layoutView.toView": "Camera to view",
+  "layoutView.lock": "Lock camera to view",
+  "layoutView.keyed": "Camera keyed at frame {frame}",
+  "layoutView.keyedHeld": "Camera keyed at frame {frame}, held at its limits (swing and tilt go to 45°)",
+  "layoutView.unchanged": "The camera is already there.",
+  "layoutView.keyCamera": "Key camera",
+  "layoutView.noStage": "Turn toward the stage first: the camera always looks at it."
 });

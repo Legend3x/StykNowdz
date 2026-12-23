@@ -9,7 +9,8 @@
  */
 import {cameraFrame, drawImagePlane, insidePolygon} from '../modeler/viewport.mjs';
 import {createLayoutSession, figureJoints} from './layout-session.mjs';
-import {distanceAtDepth, jointPlaces, turnVector, unturnVector} from './layout-scene.mjs';
+import {distanceAtDepth, jointPlaces, turnVector, unturnVector, stagePointAt, sceneCamera, placeCamera} from './layout-scene.mjs';
+import {MotionTrails} from '../motion-path.mjs';
 import {createLayoutPictures, TURN_STEP} from './layout-pictures.mjs';
 import {createSpatialGizmo, drawRotationGizmo, startRotationGizmo, rotateGizmo} from '../spatial-gizmo.mjs';
 import {spatialControlMode} from '../spatial-controls.mjs';
@@ -25,16 +26,31 @@ const JOINT_PICK = 8;
 const CLICK = 4;
 /** Orbit speed: radians a pixel. */
 const ORBIT = .008;
+/** The camera's frame is picked (to slide it) within this many pixels of its edge. */
+const FRAME_PICK = 7;
+/** A locked zoom with the wheel is one edit once the wheel has been still this long (ms). */
+const WHEEL_SETTLE = 350;
+/** How long a note under the toolbar stays (ms). */
+const NOTE_TIME = 2200;
+/** The camera path: at most this many ticks of it, sampled a few milliseconds a frame until it is whole. */
+const PATH_POINTS = 600, PATH_BUDGET = 4;
+const SHOT = Object.freeze({kind: 'shot'});
 
 const add = (a, b) => a.map((v, i) => v + b[i]);
 /** The turn a 3D figure's picture is drawn at for Layout view's camera, in the pictures' steps, so joints and rings sit on it. */
 const pictureTurn = view => [view.yaw, view.pitch].map(a => Math.round(a * 180 / Math.PI / TURN_STEP) * TURN_STEP);
 
 const scaled = (a, k) => a.map(v => v * k);
+/** How far the point `x`, `y` is from the screen segment `a`–`b`. */
+function edgeDistance(a, b, x, y) {
+  const [dx, dy] = [b.x - a.x, b.y - a.y], len = dx * dx + dy * dy;
+  const t = len > 0 ? Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / len)) : 0;
+  return Math.hypot(a.x + dx * t - x, a.y + dy * t - y);
+}
 
-/** Layout view is hidden until it's ready (docs/LAYOUT-VIEW.md, "Hidden for now"): the stage header has no Layout
- * button and the view never opens. Set this to true to bring it back. */
-export const LAYOUT_VIEW_READY = false;
+/** Whether Layout view is offered (docs/LAYOUT-VIEW.md, "Shown or hidden"): false takes the Layout button out of the
+ * stage header and the view never opens, as for 1.7.3. */
+export const LAYOUT_VIEW_READY = true;
 
 /** Layout view while it's hidden: the Layout button leaves the stage header, and nothing opens. */
 export function hiddenLayoutView(button = null) {
@@ -65,7 +81,11 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
   root.setAttribute('aria-label', interfaceText('layoutView.title'));
   root.innerHTML = `<canvas class="layout-canvas"></canvas>
     <div class="layout-bar" role="toolbar" aria-label="${interfaceText('layoutView.views')}">
-      ${['angle', 'front', 'side', 'top'].map(name => `<button type="button" class="ui-button" data-variant="ghost" data-size="sm" data-layout-view="${name}">${interfaceText(`layoutView.${name}`)}</button>`).join('')}
+      <button type="button" class="ui-button" data-variant="ghost" data-size="sm" data-layout-through aria-pressed="false" title="0">${interfaceText('layoutView.through')}</button>
+      ${['angle', 'side', 'top'].map(name => `<button type="button" class="ui-button" data-variant="ghost" data-size="sm" data-layout-view="${name}" title="${({angle: 5, side: 3, top: 7})[name]}">${interfaceText(`layoutView.${name}`)}</button>`).join('')}
+      <span class="layout-bar-gap" aria-hidden="true"></span>
+      <button type="button" class="ui-button" data-variant="ghost" data-size="sm" data-layout-to-view title="Ctrl+Alt+0">${interfaceText('layoutView.toView')}</button>
+      <button type="button" class="ui-button" data-variant="ghost" data-size="sm" data-layout-lock aria-pressed="false">${interfaceText('layoutView.lock')}</button>
       <button type="button" class="ui-button" data-variant="outline" data-size="sm" data-layout-back>${interfaceText('layoutView.back')}</button>
     </div>
     <p class="layout-hint">${interfaceText('layoutView.hint')}</p>
@@ -74,8 +94,10 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
   const canvas = root.querySelector('canvas'), readout = root.querySelector('.layout-readout');
   const ctx = canvas.getContext('2d');
 
-  let shownKey = '', dirty = true, frameRequest = 0, hits = [], press = null, gizmo = null;
+  let shownKey = '', dirty = true, frameRequest = 0, hits = [], press = null, gizmo = null, wheelTimer = 0, noteTimer = 0, pathMissing = '';
   const session = createLayoutSession({editor, onChange: () => { dirty = true; }});
+  // The camera's path over the animation: the engine samples its shot at each tick (trails.rs, `shot`).
+  const path = new MotionTrails(editor, {budgetMs: PATH_BUDGET});
   const pictures = createLayoutPictures({...pictureSource, onReady: () => { dirty = true; }});
 
   /** Lies over the stage, the size it is. */
@@ -86,6 +108,18 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
   }
 
   function readoutText(text) { if (readout.textContent !== text) readout.textContent = text; }
+  /** A short note under the toolbar that goes by itself (a key was made, the camera was held). */
+  function note(text) {
+    readoutText(text);
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => { if (readout.textContent === text) readoutText(''); }, NOTE_TIME);
+  }
+  /** The note after the scene camera was keyed: at the frame on show (counted from 1, as the timeline shows it). */
+  const keyedNote = held => note(interfaceText(held ? 'layoutView.keyedHeld' : 'layoutView.keyed', {frame: (editor.tick ?? 0) + 1}));
+  function syncToolbar() {
+    root.querySelector('[data-layout-through]').setAttribute('aria-pressed', String(session.through));
+    root.querySelector('[data-layout-lock]').setAttribute('aria-pressed', String(session.locked));
+  }
 
   /** Draws Layout view; answers what is under the pointer, front first, for picking. */
   function paint() {
@@ -166,6 +200,25 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
       ctx.restore();
     }
     if (gizmo) drawRotationGizmo(ctx, gizmo);
+    // The camera's path: where its eye is at each tick, a dot on each of its keys.
+    const trail = path.peek(SHOT);
+    if (trail?.points.size > 1) {
+      ctx.save(); ctx.strokeStyle = COLORS.camera; ctx.globalAlpha = .55; ctx.lineWidth = 1.25; ctx.setLineDash([3, 4]);
+      ctx.beginPath();
+      let drawing = false;
+      const keys = [];
+      const stage = [editor.report.canvas_width, editor.report.canvas_height];
+      for (const point of trail.points.values()) {
+        const p = project(placeCamera(sceneCamera(point.camera, stage), stage).eye);
+        if (!p.ok) { drawing = false; continue; }
+        if (drawing) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y);
+        drawing = true;
+        if (point.key) keys.push(p);
+      }
+      ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = .9; ctx.fillStyle = COLORS.camera;
+      for (const p of keys) { ctx.beginPath(); ctx.moveTo(p.x, p.y - 4.5); ctx.lineTo(p.x + 4.5, p.y); ctx.lineTo(p.x, p.y + 4.5); ctx.lineTo(p.x - 4.5, p.y); ctx.closePath(); ctx.fill(); }
+      ctx.restore();
+    }
     // The scene camera: its pyramid onto what it sees on the stage.
     const camera = scene.camera, eye = project(camera.eye), corners = camera.corners.map(project);
     if (eye.ok && corners.every(p => p.ok)) {
@@ -178,16 +231,28 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
       ctx.restore();
       picked.push({kind: 'camera', point: eye, depth: Infinity});
     }
+    if (corners.every(p => p.ok)) {
+      // Looking through the camera, what lies outside its frame is dimmed, as in Blender's camera view.
+      if (session.through) {
+        ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.beginPath(); ctx.rect(0, 0, w, h);
+        corners.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.closePath(); ctx.fill('evenodd');
+        strokePolygon(corners, COLORS.camera, 2); ctx.restore();
+      }
+      picked.push({kind: 'frame', points: corners, depth: Infinity});
+    }
     return picked.reverse();
   }
 
-  /** What the pointer at `x`, `y` is over: the camera first, then the nearest card or figure. */
+  /** What the pointer at `x`, `y` is over: the camera first, then a joint, the camera's frame by its edge, and the nearest
+   * card or figure. */
   function hitAt(x, y) {
     const camera = hits.find(hit => hit.kind === 'camera' && Math.hypot(hit.point.x - x, hit.point.y - y) <= 14);
     if (camera) return camera;
     const joint = hits.filter(hit => hit.kind === 'joint').map(hit => ({hit, d: Math.hypot(hit.point.x - x, hit.point.y - y)})).filter(({d}) => d <= JOINT_PICK).sort((a, b) => a.d - b.d)[0];
     if (joint) return joint.hit;
-    return hits.filter(hit => hit.points && insidePolygon(hit.points.map(p => [p.x, p.y]), x, y)).sort((a, b) => b.depth - a.depth)[0] ?? null;
+    const frame = hits.find(hit => hit.kind === 'frame' && hit.points.some((p, i) => edgeDistance(p, hit.points[(i + 1) % hit.points.length], x, y) <= FRAME_PICK));
+    if (frame) return frame;
+    return hits.filter(hit => hit.kind !== 'frame' && hit.points && insidePolygon(hit.points.map(p => [p.x, p.y]), x, y)).sort((a, b) => b.depth - a.depth)[0] ?? null;
   }
 
   function loop() {
@@ -195,6 +260,17 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     if (!session.active) return;
     if (!allowed()) { close(); return; }
     place();
+    // Looking through the camera follows it (the playhead moved, an undo): before the key, so a move draws.
+    session.setAspect(canvas.width / Math.max(1, canvas.height));
+    if (session.follow()) dirty = true;
+    syncToolbar();
+    // The camera path is sampled a little each frame until it is whole (and again once the document changes).
+    // Without an engine session (none holds the document) there is no path, and nothing is asked again until it changes.
+    const pathStamp = `${editor.revision}|${editor.layerRevision}`;
+    if (!path.peek(SHOT)?.complete && pathMissing !== pathStamp) {
+      try { if (path.read([SHOT], {maxPoints: PATH_POINTS})[0]) dirty = true; else pathMissing = pathStamp; }
+      catch (error) { pathMissing = pathStamp; console.warn('Layout view could not read the camera path', error); }
+    }
     const key = [editor.revision, editor.tick, editor.activeLayerId, editor.layerRevision, editor.selectedUid, editor.selectedJoint, canvas.width, canvas.height].join('|');
     if (dirty || key !== shownKey) {
       dirty = false; shownKey = key;
@@ -224,9 +300,11 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
   function close() {
     if (!session.active) return false;
     press = null;
+    clearTimeout(wheelTimer); wheelTimer = 0;
     session.leave();
     root.hidden = true;
     pictures.close();
+    path.clear(); pathMissing = '';
     if (frameRequest) globalThis.cancelAnimationFrame(frameRequest);
     frameRequest = 0;
     hits = [];
@@ -242,6 +320,24 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     const name = event.target.closest('[data-layout-view]')?.dataset.layoutView;
     if (name) session.setView(name);
   });
+  root.querySelector('[data-layout-through]').addEventListener('click', () => session.lookThrough());
+  root.querySelector('[data-layout-to-view]').addEventListener('click', () => cameraToView());
+  root.querySelector('[data-layout-lock]').addEventListener('click', () => {
+    if (!session.setLocked(!session.locked)) toast(interfaceText('layoutView.cameraLocked'));
+    syncToolbar();
+  });
+
+  /** Camera to view (Ctrl+Alt+0): the scene camera put where Layout view's camera is, keyed at the playhead. */
+  function cameraToView() {
+    if (press) return;
+    if (isPlaying()) pause();
+    const done = session.cameraToView();
+    if (!done) toast(interfaceText('layoutView.noStage'));
+    else if (done.locked) toast(interfaceText('layoutView.cameraLocked'));
+    else if (!done.edited) note(interfaceText('layoutView.unchanged'));
+    else { keyedNote(done.held); onEdit('camera'); }
+    syncToolbar();
+  }
 
   // The pointer: orbit and pan Layout view's own camera; drag a card or the scene camera; click a card or figure.
   const pointer = event => { const r = canvas.getBoundingClientRect(); return [event.clientX - r.left, event.clientY - r.top]; };
@@ -260,13 +356,17 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
       }
       toast(interfaceText('layoutView.figureLocked'));
     }
-    const hit = event.button === 0 ? hitAt(x, y) : null;
-    let mode = event.button === 2 || (event.button !== 2 && event.shiftKey && !hit) ? 'pan' : 'orbit';
+    // As in 3D Nowdz: the right or middle button, or Alt with the left, orbits Layout view's camera (Shift: pans). The left
+    // button alone picks and drags what it is over, and does nothing over empty space.
+    const navigating = event.button === 1 || event.button === 2 || (event.button === 0 && event.altKey);
+    const hit = navigating || event.button !== 0 ? null : hitAt(x, y);
+    let mode = navigating ? (event.shiftKey ? 'pan' : 'orbit') : 'none';
     if (hit?.kind === 'camera') mode = event.shiftKey ? 'dolly' : 'swing';
     else if (hit?.kind === 'joint') mode = 'joint';
+    else if (hit?.kind === 'frame') mode = 'slide';
     else if (hit?.kind === 'card') mode = 'card';
     else if (hit?.kind === 'figure') mode = 'figure';
-    press = {id: event.pointerId, x, y, last: [x, y], mode, hit, moved: false};
+    press = {id: event.pointerId, x, y, last: [x, y], mode, hit, moved: false, view: {...session.view, target: session.view.target.slice()}};
     event.preventDefault();
   });
   canvas.addEventListener('pointermove', event => {
@@ -281,22 +381,33 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     if (!press.moved) {
       press.moved = true;
       // An edit begins: playback stops so it edits the frame on show; a locked layer or camera says so.
-      if (press.mode === 'card' || press.mode === 'swing' || press.mode === 'dolly') {
+      if (press.mode === 'card' || press.mode === 'swing' || press.mode === 'dolly' || press.mode === 'slide') {
         if (isPlaying()) pause();
-        const began = press.mode === 'card' ? session.beginCard(press.hit.id) : session.beginCamera();
+        const began = press.mode === 'card' ? session.beginCard(press.hit.id) : press.mode === 'slide' ? session.beginSlide() : session.beginCamera();
         if (!began) {
           toast(press.mode === 'card' ? interfaceText('layoutView.locked', {name: press.hit.card.name}) : interfaceText('layoutView.cameraLocked'));
-          press.mode = 'orbit';
+          press.mode = 'none';
         }
+      } else if (press.mode === 'orbit' || press.mode === 'pan') {
+        // With Lock camera to view on, the move takes the scene camera along: one edit when it ends.
+        const how = session.beginNavigate();
+        if (how === 'camera' && isPlaying()) pause();
+        if (how === 'locked') toast(interfaceText('layoutView.cameraLocked'));
       }
     }
     const frame = cameraFrame(session.view, canvas.clientWidth, canvas.clientHeight);
-    if (press.mode === 'orbit' || press.mode === 'figure' || press.mode === 'joint') session.orbit(-dx * ORBIT, dy * ORBIT);
+    if (press.mode === 'none' || press.mode === 'figure' || press.mode === 'joint') return;
+    if (press.mode === 'orbit') session.orbit(-dx * ORBIT, dy * ORBIT);
     else if (press.mode === 'pan') { const k = frame.unitsPerPixel(session.view.target); session.pan(dx * k, dy * k, frame.right, frame.up); }
     else if (press.mode === 'swing' || press.mode === 'dolly') {
       session.moveCamera(x - press.x, y - press.y, press.mode === 'dolly');
       const c = session.scene().cam;
       readoutText(press.mode === 'dolly' ? `Dolly ${Math.round(c.dolly)}` : `Swing ${c.swing}°  Tilt ${c.tilt}°`);
+    } else if (press.mode === 'slide') {
+      // Over the stage as the pointer crosses it, seen from where Layout view's camera was when the drag began (looking
+      // through the camera, the view follows it, so the frame stays put and the stage slides under it).
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      session.moveSlide(stagePointAt(press.view, w, h, press.x, press.y), stagePointAt(press.view, w, h, x, y));
     } else if (press.mode === 'card') {
       // Along the card's own depth on screen; looking straight down it, up is farther.
       const card = press.hit.card, centre = scaled(add(card.tl, card.br), .5);
@@ -325,20 +436,45 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     }
     if (!session.dragging) return;
     if (!commit) { session.cancel(); readoutText(''); return; }
-    const edited = session.commit();
+    const held = session.held, edited = session.commit();
     readoutText('');
+    if (edited === 'camera') keyedNote(held);
     if (edited) onEdit(edited);
   };
   canvas.addEventListener('pointerup', release(true));
   canvas.addEventListener('pointercancel', release(false));
   canvas.addEventListener('lostpointercapture', release(false));
   canvas.addEventListener('contextmenu', event => event.preventDefault());
-  canvas.addEventListener('wheel', event => { event.preventDefault(); session.zoom(Math.exp(event.deltaY * .0015)); }, {passive: false});
+  canvas.addEventListener('wheel', event => {
+    event.preventDefault();
+    if (press) return;
+    // With Lock camera to view on, the zoom dollies the scene camera: one edit once the wheel is still.
+    if (session.locked && session.dragging !== 'camera') {
+      const how = session.beginNavigate();
+      if (how === 'locked') { toast(interfaceText('layoutView.cameraLocked')); return; }
+      if (how === 'camera' && isPlaying()) pause();
+    }
+    session.zoom(Math.exp(event.deltaY * .0015));
+    if (session.dragging === 'camera') {
+      clearTimeout(wheelTimer);
+      wheelTimer = setTimeout(() => {
+        wheelTimer = 0;
+        if (press || session.dragging !== 'camera') return;
+        const held = session.held, edited = session.commit();
+        if (edited === 'camera') { keyedNote(held); onEdit(edited); }
+      }, WHEEL_SETTLE);
+    }
+  }, {passive: false});
 
   // Keys: Layout view's own, and none of the stage's (which acts on what you cannot see here). Ctrl/Cmd shortcuts (undo,
   // save), Space (play) and the function keys still reach the app.
   root.addEventListener('keydown', event => {
-    const own = {Escape: () => { if (!session.cancel()) close(); press = null; }, Digit1: () => session.setView('front'), Digit3: () => session.setView('side'),
+    // Ctrl+Alt+0: Camera to view, as in Blender (before the Ctrl shortcuts pass to the app).
+    if ((event.code === 'Digit0' || event.code === 'Numpad0') && (event.ctrlKey || event.metaKey) && event.altKey && !event.shiftKey) {
+      event.preventDefault(); event.stopPropagation(); cameraToView(); return;
+    }
+    const own = {Escape: () => { if (!session.cancel()) close(); press = null; }, Digit0: () => session.lookThrough(), Numpad0: () => session.lookThrough(),
+      Digit1: () => session.setView('front'), Digit3: () => session.setView('side'),
       Digit7: () => session.setView('top'), Digit5: () => session.setView('angle'), Numpad1: () => session.setView('front'), Numpad3: () => session.setView('side'),
       Numpad7: () => session.setView('top'), Numpad5: () => session.setView('angle')}[event.code];
     if (own && !event.ctrlKey && !event.metaKey && !event.altKey && event.target.closest?.('input,select,textarea') == null) {

@@ -1,5 +1,6 @@
 /* Layout view (src/layout/layout-view.mjs, docs/LAYOUT-VIEW.md): the scene in 3D, laid over the stage (#viewport) at its
- * place and size, which the script keeps; the stage underneath stays as it is. A bar of views and Back to stage on top,
+ * place and size, which the script keeps; the stage underneath stays as it is. A bar of views, the camera's tools and
+ * Back to stage on top,
  * a hint at the bottom. */
 @layer features {
   .layout-view {
@@ -26,6 +27,9 @@
     background: var(--surface-raised);
     box-shadow: var(--shadow-thumb);
   }
+  /* A thin break between the views and the camera's tools. */
+  .layout-bar-gap { inline-size: 1px; margin-inline: var(--space-1, 4px); background: var(--line-2); }
+  .layout-bar [aria-pressed="true"] { background: var(--surface-selected); color: var(--accent-text-strong); }
   .layout-hint, .layout-readout {
     position: absolute;
     inset-inline-start: 50%;
@@ -39,7 +43,7 @@
     white-space: nowrap;
     pointer-events: none;
   }
-  .layout-hint { inset-block-end: var(--space-2, 8px); }
-  .layout-readout { inset-block-end: calc(var(--space-2, 8px) + 28px); color: var(--text-1); }
+  .layout-hint { inset-block-end: var(--space-2, 8px); max-inline-size: min(92%, 720px); white-space: normal; text-align: center; inline-size: max-content; }
+  .layout-readout { inset-block-end: calc(var(--space-2, 8px) + 52px); color: var(--text-1); }
   .layout-readout:empty { display: none; }
 }

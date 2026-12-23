@@ -1,5 +1,6 @@
 //! Motion-path trails (docs/MOTION-PATHS.md): where a figure's joint, or the camera, is at each tick of the animation, and
-//! the pose of the figure at one of those ticks.
+//! the pose of the figure at one of those ticks. StykNowdz: the camera's whole shot too (`shot`: its place, Zoom,
+//! rotation, Dolly, Lens, Swing and Tilt), the path Layout view draws (docs/LAYOUT-VIEW.md).
 //!
 //! A trail is sampled from the session's document (while a motion-path edit has moved, from the document as the edit
 //! shows it) and kept per target. The ticks sampled are planned from the animation's length, the playhead and the target's
@@ -30,10 +31,12 @@ const MAX_TARGETS: usize = 64;
 /// Points a trail holds at most, whatever the caller asks.
 const MAX_POINTS: usize = 4096;
 
-/// What a trail follows: the camera, or a joint of a figure (`handle` 0 is its origin).
+/// What a trail follows: the camera, or a joint of a figure (`handle` 0 is its origin). StykNowdz: `Shot`, the camera's
+/// whole shot, for Layout view's camera path.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Target {
     Camera,
+    Shot,
     Node { uid: u32, handle: u32 },
 }
 
@@ -42,6 +45,7 @@ impl Target {
         let invalid = || EditError::Invalid("a motion-path target is a figure's joint or the camera".into());
         match value.get("kind").and_then(Value::as_str) {
             Some("camera") => Ok(Target::Camera),
+            Some("shot") => Ok(Target::Shot),
             Some("node") => Ok(Target::Node { uid: num(value, "uid").ok_or_else(invalid)? as u32, handle: num(value, "handleId").ok_or_else(invalid)? as u32 }),
             _ => Err(invalid()),
         }
@@ -51,6 +55,7 @@ impl Target {
     fn key(&self) -> String {
         match self {
             Target::Camera => "camera".into(),
+            Target::Shot => "shot".into(),
             Target::Node { uid, handle } => format!("{uid}:{handle}"),
         }
     }
@@ -66,6 +71,9 @@ enum Sampled {
     /// Where the target is, and where the body it belongs to is (the origin of the topmost figure it is joined to) unless
     /// the target is that origin.
     At { x: f64, y: f64, body: Option<[f64; 2]> },
+    /// The camera's shot (`Target::Shot`): its record's `x`, `y`, `scale`, `angle_rad`, `_stykDolly`, `_stykLens`,
+    /// `_stykSwing` and `_stykTilt`, each at its rest value when left out.
+    Shot([f64; 8]),
 }
 
 struct Trail {
@@ -235,7 +243,7 @@ impl Editor {
             }
         };
         let layer = match target {
-            Target::Camera => "camera".to_string(),
+            Target::Camera | Target::Shot => "camera".to_string(),
             Target::Node { uid, .. } => self.layer_of(*uid),
         };
         if let Some(sheet) = report.path(&["_styk", "layerSheet"]) {
@@ -253,11 +261,11 @@ impl Editor {
             let figure = |channel: &Value, uid: u32| kind(channel).as_deref() == Some("figure") && channel.path(&["target", "uid"]).and_then(Value::as_f64) == Some(uid as f64);
             let independent = match target {
                 Target::Node { uid, .. } => channels.iter().any(|channel| figure(&channel, *uid) && channel.get("property").and_then(Value::as_str) == Some("pose")),
-                Target::Camera => false,
+                Target::Camera | Target::Shot => false,
             };
             for channel in channels.iter() {
                 let owns = match target {
-                    Target::Camera => kind(&channel).as_deref() == Some("camera"),
+                    Target::Camera | Target::Shot => kind(&channel).as_deref() == Some("camera"),
                     Target::Node { uid, .. } => {
                         figure(&channel, *uid)
                             || (kind(&channel).as_deref() == Some("layer")
@@ -509,9 +517,10 @@ impl Editor {
 /// Where each of `targets` is at `tick`, from one evaluation of the frame.
 fn sample_tick(frames: &mut crate::frame::Cache, records: &Records<'_>, prepared: &Arc<Prepared>, canvas: [f64; 2], tick: f64, targets: &[Target]) -> Result<Vec<Sampled>, EditError> {
     let record = records.evaluated_with(tick, true)?;
-    let wanted: Vec<u32> = targets.iter().filter_map(|target| match target { Target::Node { uid, .. } => Some(*uid), Target::Camera => None }).collect();
+    let wanted: Vec<u32> = targets.iter().filter_map(|target| match target { Target::Node { uid, .. } => Some(*uid), Target::Camera | Target::Shot => None }).collect();
+    let camera = |target: &Target| if *target == Target::Shot { shot_point(&record) } else { camera_point(&record, canvas) };
     if wanted.is_empty() {
-        return Ok(targets.iter().map(|_| camera_point(&record, canvas)).collect());
+        return Ok(targets.iter().map(camera).collect());
     }
     let frame = frames.edit_frame(&record, prepared).map_err(|error| EditError::Invalid(error.to_string()))?;
     let slot_of = |uid: u32| frame.objects.iter().rposition(|object| object.uid == uid);
@@ -521,7 +530,7 @@ fn sample_tick(frames: &mut crate::frame::Cache, records: &Records<'_>, prepared
     Ok(targets
         .iter()
         .map(|target| {
-            let Target::Node { uid, handle } = *target else { return camera_point(&record, canvas) };
+            let Target::Node { uid, handle } = *target else { return camera(target) };
             let Some(slot) = slot_of(uid) else { return Sampled::Missing };
             let Some(point) = scene.objects.get(slot).filter(|object| object.resolved).zip(scene.figure_for(slot)).and_then(|(object, figure)| object.joint(figure, handle)) else { return Sampled::Missing };
             let root = component_root(&frame, slot);
@@ -541,6 +550,13 @@ fn camera_point(record: &Value, canvas: [f64; 2]) -> Sampled {
     Sampled::At { x: canvas[0] / 2.0 + at("x"), y: canvas[1] / 2.0 + at("y"), body: None }
 }
 
+/// The camera's shot at a tick (`Target::Shot`), from the frame record's camera (the default one when there is none).
+fn shot_point(record: &Value) -> Sampled {
+    let camera = record.get("camera");
+    let at = |key: &str, rest: f64| camera.and_then(|camera| num(camera, key)).filter(|v| v.is_finite()).unwrap_or(rest);
+    Sampled::Shot([at("x", 0.0), at("y", 0.0), at("scale", 1.0), at("angle_rad", 0.0), at("_stykDolly", 0.0), at("_stykLens", 50.0), at("_stykSwing", 0.0), at("_stykTilt", 0.0)])
+}
+
 fn write_number(out: &mut Vec<u8>, value: f64) {
     styk_doc::format_number(value, out);
 }
@@ -548,6 +564,10 @@ fn write_number(out: &mut Vec<u8>, value: f64) {
 /// A trail as the reader takes it (see [`Editor::interface_trails`]); without its ticks and points when it holds `held`.
 fn write_trail(out: &mut Vec<u8>, trail: &Trail, held: Option<u64>) {
     out.extend_from_slice(format!("{{\"key\":\"{}\",\"version\":{},\"complete\":{}", trail.key, trail.version, trail.waiting == 0).as_bytes());
+    // A shot's rows are `tick, x, y, flags, scale, angle, dolly, lens, swing, tilt`; every other trail's six numbers long.
+    if trail.target == Target::Shot {
+        out.extend_from_slice(b",\"stride\":10");
+    }
     if held != Some(trail.version) {
         out.extend_from_slice(b",\"ticks\":[");
         for (i, &tick) in trail.ticks.iter().enumerate() {
@@ -563,6 +583,21 @@ fn write_trail(out: &mut Vec<u8>, trail: &Trail, held: Option<u64>) {
                 Sampled::Waiting => continue,
                 Sampled::Missing => (0.0, 0.0, 2, None),
                 Sampled::At { x, y, body } => (x, y, 0, body),
+                Sampled::Shot(shot) => {
+                    if !first {
+                        out.push(b',');
+                    }
+                    first = false;
+                    let flags = u8::from(trail.is_key(tick));
+                    let row = [tick, shot[0], shot[1], flags as f64, shot[2], shot[3], shot[4], shot[5], shot[6], shot[7]];
+                    for (n, value) in row.into_iter().enumerate() {
+                        if n > 0 {
+                            out.push(b',');
+                        }
+                        write_number(out, value);
+                    }
+                    continue;
+                }
             };
             if !first {
                 out.push(b',');

@@ -2,9 +2,9 @@
 
 Layout view shows the scene in 3D: the camera, each layer as a card at its Distance from camera, and each 3D figure standing on its layer. It is step 3 of StykNowdz's 2D + 3D roadmap. The stage stays the camera's view; Layout view is where you look around the scene and arrange it in depth.
 
-## Hidden for now
+## Shown or hidden
 
-Layout view is hidden until it's ready: `LAYOUT_VIEW_READY` in `src/layout/layout-view.mjs` is `false`, so the Layout button leaves the stage header when the app starts and the view never opens (`hiddenLayoutView`, tested in `tests/layout-view.test.mjs`). Everything below still holds, and its tests still run. To bring it back, set the switch to `true`, update that test, and move its CHANGELOG note (kept in Unreleased) into the release that ships it.
+`LAYOUT_VIEW_READY` in `src/layout/layout-view.mjs` says whether Layout view is offered. It was `false` for 1.7.3 (the Layout button left the stage header and the view never opened, `hiddenLayoutView`); it is `true` again while its camera tools and the 3D scene roadmap are built and tested in test builds. Before a release, the owner decides whether it ships: if not, set it to `false` and update the test in `tests/layout-view.test.mjs` that states it, and keep its CHANGELOG note in Unreleased.
 
 The **Layout** toggle in the stage header (Animate) switches the stage to Layout view; **Back to stage**, the toggle again, or Escape switch back. Leaving the Animate workspace (Draw, Rig, Home) closes it.
 
@@ -18,20 +18,35 @@ Layout view takes the pointer and the keys over it. The stage's own keys (tools,
 
 ## What you can do
 
+The mouse works as in 3D Nowdz: the right or middle button, or Alt with the left, moves Layout view's own camera; the left button alone picks and drags what it is over, and does nothing over empty space.
+
 | Action | How | What it changes |
 | --- | --- | --- |
-| Orbit | Drag empty space (or a 3D figure) | Layout view's own camera only |
-| Pan | Shift-drag, or drag with the right button | Layout view's own camera only |
-| Zoom | Scroll | Layout view's own camera only |
-| Views | Angled (5), Camera angle (1), Side (3), Top (7) | Layout view's own camera only |
+| Orbit | Right-drag, middle-drag or Alt-drag | Layout view's own camera (the scene camera too with Lock camera to view) |
+| Pan | Shift + right-drag (or middle, or Alt) | The same |
+| Zoom | Scroll | The same |
+| Views | Camera (0), Angled (5), Camera angle (1), Side (3), Top (7) | Layout view's own camera only |
+| Camera to view | Ctrl+Alt+0, or the toolbar | The camera, keyed at the playhead |
+| Lock camera to view | The toolbar | Nothing by itself: moving Layout view's camera then moves the scene camera |
 | Move a layer nearer or farther | Drag its card | The layer's Distance from camera |
-| Swing and tilt the camera | Drag the camera | The camera's Swing and Tilt |
-| Dolly the camera | Shift-drag the camera | The camera's Dolly |
+| Swing and tilt the camera | Drag the camera | The camera's Swing and Tilt, keyed at the playhead |
+| Dolly the camera | Shift-drag the camera | The camera's Dolly, keyed at the playhead |
+| Slide the camera | Drag the edge of its frame | The camera's position, keyed at the playhead |
 | Make a layer active | Click its card or a 3D figure on it | The active layer, as the Layers panel does |
 | Select a 3D joint | Click its dot on a 3D figure | The selection, as a click on the stage makes it |
 | Pose a 3D joint | Drag its rotation rings (Shift: finer) | The figure's pose, the whole figure's in the Figure mode of the 3D rig panel |
 
-An edit happens once, when the drag ends, with the same command the Distance panel or the camera panel uses (`setLayerParallax`, `setCameraValues`): one undo step. A pose is turned as the stage's rings turn it (`spatial-gizmo.mjs`, `setSpatialPose`), live inside the editor's drag (`beginDrag`), and becomes one undo step when you let go (`commitDrag`); Escape, leaving Layout view or a lost pointer put it back as it was (`cancelDrag`), and a press without a move edits nothing. While the drag goes on, only Layout view shows the new value. Escape, leaving Layout view or a lost pointer in the middle of a drag drops it. A locked layer, or the locked Camera layer, is not moved; Layout view says so. A drag stops playback first, so it edits the frame on show; a camera with keys is set at the playhead, as the camera panel sets it.
+An edit happens once, when the drag ends, with the same command the Distance panel or the camera panel uses (`setLayerParallax`, `setCameraValues`): one undo step. A camera edit keys the playhead (`keyCamera` in `layout-session.mjs`): on a layer timeline without Auto key, the Camera row first gets a key at the playhead holding the camera as it is there (`sheetInsertKey`), in the same step (`movieclipBatch`), so a move at another frame animates the camera instead of changing the key that holds it; with Auto key on, `setCameraValues` keys the playhead by itself. A note says "Camera keyed at frame N". A pose is turned as the stage's rings turn it (`spatial-gizmo.mjs`, `setSpatialPose`), live inside the editor's drag (`beginDrag`), and becomes one undo step when you let go (`commitDrag`); Escape, leaving Layout view or a lost pointer put it back as it was (`cancelDrag`), and a press without a move edits nothing. While the drag goes on, only Layout view shows the new value. Escape, leaving Layout view or a lost pointer in the middle of a drag drops it. A locked layer, or the locked Camera layer, is not moved; Layout view says so. A drag stops playback first, so it edits the frame on show; a camera with keys is set at the playhead, as the camera panel sets it.
+
+## Animating the camera
+
+After Blender's 3D viewport (`ED_view3d_from_object`, `ED_view3d_to_object`, `ED_view3d_camera_lock_sync` in its source), with the scene camera always looking at a point on the stage (`layout-scene.mjs`, tested in `tests/layout-view.test.mjs`):
+
+- **Camera (0)** looks through the scene camera (`viewThrough`): Layout view's camera on its eye, along its view, with a field of view that shows the camera's whole frame and a little room round it (`THROUGH_MARGIN`); what lies outside the frame is dimmed. While Layout view looks through the camera it follows it (`follow`: the playhead moved, an undo, a drag of the camera); moving Layout view's camera on its own, or another view, leaves it.
+- **Camera to view (Ctrl+Alt+0)** puts the camera where Layout view's camera is (`cameraFromView`): its Swing and Tilt from the view's angles, the centre of its view where the line of sight meets the stage, its Dolly from how far that is; its Zoom, Lens and rotation stay. Swing and tilt are held to ±45° and the push to ten times either way, and the note says when. A view that does not look at the stage (from the side, from behind it) is refused. It then looks through the camera.
+- **Lock camera to view** (a toggle) looks through the camera, and an orbit, a pan or a zoom then moves the camera with it: one drag of the camera (`beginNavigate`), shown live, keyed when the pointer lets go (a zoom with the wheel once the wheel has been still for 350 ms); Escape drops it. The view stays on the camera, so past a limit it stops there. Another view turns the lock off; a locked Camera layer refuses it.
+- **Sliding the frame**: a drag that starts on the edge of the camera's frame moves the centre of its view over the stage by the stage points under the pointer (`stagePointAt`, `cameraSlide`), seen from where Layout view's camera was when the drag began, so looking through the camera the frame stays put and the stage slides under it.
+- **The camera path**: a dotted line through where the camera's eye is at each tick, with a diamond on each of its keys. The engine samples the camera's whole shot per tick as a trail (`styk-edit` `trails.rs`, target `{kind: 'shot'}`: rows of tick, x, y, flags, Zoom, rotation, Dolly, Lens, Swing and Tilt), a few milliseconds a frame until it is whole, at most 600 ticks (`MotionTrails` in `src/motion-path.mjs`).
 
 ## How the scene is placed
 

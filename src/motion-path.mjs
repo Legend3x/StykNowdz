@@ -8,7 +8,7 @@ import {findFigureType} from './figure-types.mjs';
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 export function motionPathTargetKey(target) {
-  return target ? (target.kind === 'camera' ? 'camera' : `${target.uid}:${target.handleId}`) : '';
+  return target ? (target.kind === 'camera' || target.kind === 'shot' ? target.kind : `${target.uid}:${target.handleId}`) : '';
 }
 
 /** Tip joints: segment ends that no other segment hangs from — hands, feet
@@ -63,7 +63,8 @@ export function motionPathTargets(editor, {camera = false, all = false, joints =
  * The trails the engine samples for the overlay: each target's points by tick, a few more at every read until the trail is
  * `complete`. A trail is sent only when it has changed since the last read; pointer input reads what the last read left
  * (`peek`) and never asks the engine. A trail is `{key, ticks, points: Map(tick -> {tick, x, y, rx, ry, key, missing}), version, complete}`:
- * `rx, ry` are where the body the point belongs to is, unless the point is that body's origin.
+ * `rx, ry` are where the body the point belongs to is, unless the point is that body's origin. A shot trail's (target
+ * `{kind: 'shot'}`, Layout view's camera path) points are `{tick, key, camera}` instead.
  */
 export class MotionTrails {
   constructor(editor, {budgetMs = 6} = {}) {
@@ -84,7 +85,7 @@ export class MotionTrails {
     const next = new Map();
     for (const wire of answer.entries) {
       let trail = this.held.get(wire.key);
-      if (wire.ticks) trail = {key: wire.key, ticks: wire.ticks, points: pointsOf(wire.points), version: wire.version, complete: wire.complete};
+      if (wire.ticks) trail = {key: wire.key, ticks: wire.ticks, points: wire.stride === 10 ? shotsOf(wire.points) : pointsOf(wire.points), version: wire.version, complete: wire.complete};
       else trail.complete = wire.complete;
       next.set(wire.key, trail);
     }
@@ -105,6 +106,18 @@ function pointsOf(flat) {
     const flags = flat[i + 3], tick = flat[i];
     points.set(tick, {tick, x: flat[i + 1], y: flat[i + 2], rx: flags & 4 ? flat[i + 4] : undefined, ry: flags & 4 ? flat[i + 5] : undefined,
       key: (flags & 1) !== 0, missing: (flags & 2) !== 0});
+  }
+  return points;
+}
+
+/** The points of a shot trail (StykNowdz, Layout view's camera path), from the flat `tick, x, y, flags, scale, angle,
+ * dolly, lens, swing, tilt` rows the engine sends: each `{tick, key, camera}`, the camera as a frame's record holds it. */
+function shotsOf(flat) {
+  const points = new Map();
+  for (let i = 0; i + 9 < flat.length; i += 10) {
+    const tick = flat[i];
+    points.set(tick, {tick, key: (flat[i + 3] & 1) !== 0, camera: {x: flat[i + 1], y: flat[i + 2], scale: flat[i + 4], angle_rad: flat[i + 5],
+      _stykDolly: flat[i + 6], _stykLens: flat[i + 7], _stykSwing: flat[i + 8], _stykTilt: flat[i + 9]}});
   }
   return points;
 }

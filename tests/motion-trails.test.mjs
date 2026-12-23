@@ -281,3 +281,18 @@ test('a movieclip being edited has trails of its own, and the project\'s are bac
     assert.ok(trails.read([rootTarget])[0]);
   } finally { owner.release(); }
 });
+
+test('a shot trail (Layout view\'s camera path) holds the camera\'s whole shot at each tick', {skip: !engineBuilt}, async () => {
+  const report = fixture();
+  report.keyframes[1].camera = {x: 50, y: -20, scale: 1.5, angle_rad: .2, is_default: false, _stykSwing: 20, _stykTilt: -10, _stykDolly: 120, _stykLens: 35};
+  const {owner, trails} = await open(report);
+  try {
+    const [shot, camera] = trails.read([{kind: 'shot'}, {kind: 'camera'}]);
+    assert.equal(shot.key, 'shot');
+    const at10 = shot.points.get(10);
+    assert.equal(at10.key, true);
+    assert.deepEqual(at10.camera, {x: 50, y: -20, scale: 1.5, angle_rad: .2, _stykDolly: 120, _stykLens: 35, _stykSwing: 20, _stykTilt: -10});
+    assert.deepEqual(shot.points.get(0).camera, {x: 0, y: 0, scale: 1, angle_rad: 0, _stykDolly: 0, _stykLens: 50, _stykSwing: 0, _stykTilt: 0}, 'at rest where the camera leaves things out');
+    assert.ok(camera.points.get(10).x !== undefined, 'the camera trail as before');
+  } finally { owner.release(); }
+});

@@ -2,7 +2,9 @@
 // work. The 3D placement is checked against what the stage's camera sees; the session against a real engine editor.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {layoutScene, sceneCamera, placeCamera, layerDistance, distanceAtDepth, cameraDrag, pictureSize, turnVector, unturnVector, jointPlaces, SKY_DISTANCE, PICTURE_PIXELS} from '../src/layout/layout-scene.mjs';
+import {layoutScene, sceneCamera, placeCamera, layerDistance, distanceAtDepth, cameraDrag, pictureSize, turnVector, unturnVector, jointPlaces, SKY_DISTANCE, PICTURE_PIXELS,
+  viewThrough, cameraFromView, stagePointAt, cameraSlide, THROUGH_MARGIN} from '../src/layout/layout-scene.mjs';
+import {cameraFrame} from '../src/modeler/viewport.mjs';
 import {createLayoutSession, spatialFigures, figureJoints, LAYOUT_VIEWS} from '../src/layout/layout-session.mjs';
 import {createLayoutPictures, pictureKey, pictureMatrix, TURN_STEP} from '../src/layout/layout-pictures.mjs';
 import {stageDistance, pushOf} from '../src/pivot/background.mjs';
@@ -372,14 +374,218 @@ test('a posed 3D figure’s joints in Layout view are where the stage shows them
   session.leave();
 });
 
-test('Layout view is hidden until it’s ready: no Layout button in the stage header, and nothing opens', async () => {
+test('Layout view can be hidden: no Layout button in the stage header, and nothing opens', async () => {
   const {createLayoutView, LAYOUT_VIEW_READY} = await import('../src/layout/layout-view.mjs');
-  assert.equal(LAYOUT_VIEW_READY, false, 'hidden in this version (docs/LAYOUT-VIEW.md)');
+  assert.equal(LAYOUT_VIEW_READY, true, 'offered again while its camera tools are built and tested (docs/LAYOUT-VIEW.md)');
   let removed = 0;
   const button = {remove: () => removed++, addEventListener: () => assert.fail('the hidden view listens to nothing')};
-  const view = createLayoutView({stage: null, button, editor: null});
+  const view = createLayoutView({stage: null, button, editor: null, ready: false});
   assert.equal(removed, 1, 'the Layout button leaves the header');
   assert.equal(view.open(), false); assert.equal(view.toggle(), false); assert.equal(view.close(), false);
   assert.equal(view.active, false);
   view.invalidate(); view.dispose();
+});
+
+test('looking through the camera and Camera to view are each other\'s undoing, as in Blender', () => {
+  for (const record of [null, {x: 30, y: -20, scale: 1.2, _stykSwing: 20, _stykTilt: 10, _stykDolly: 100, _stykLens: 35},
+    {x: -400, y: 260, scale: .5, _stykSwing: -45, _stykTilt: -30, _stykDolly: -900, angle_rad: .3}]) {
+    const cam = sceneCamera(record, CANVAS);
+    for (const aspect of [16 / 9, 4 / 3, .6]) {
+      const view = viewThrough(cam, CANVAS, aspect), back = cameraFromView(view, cam, CANVAS);
+      assert.equal(back.held, false);
+      near(back.values.x, cam.centre[0] - CANVAS[0] / 2, .006); near(back.values.y, cam.centre[1] - CANVAS[1] / 2, .006);
+      near(back.values._stykSwing, cam.swing, .006); near(back.values._stykTilt, cam.tilt, .006); near(back.values._stykDolly, cam.dolly, .006);
+      // The whole frame is in sight, with a little room round it, and the line of sight is the frame's centre.
+      const h = 600, w = h * aspect, frame = cameraFrame(view, w, h), placed = placeCamera(cam, CANVAS);
+      const corners = placed.corners.map(p => frame.project(p));
+      assert.ok(corners.every(p => p.ok && p.x >= 0 && p.x <= w && p.y >= 0 && p.y <= h), 'the frame fits');
+      const reach = Math.max(...corners.map(p => Math.max(Math.abs(p.x - w / 2) / (w / 2), Math.abs(p.y - h / 2) / (h / 2))));
+      near(reach, 1 / THROUGH_MARGIN, 1e-6);
+      const middle = stagePointAt(view, w, h, w / 2, h / 2);
+      placed.target.forEach((v, i) => near(middle[i], v, 1e-9));
+    }
+  }
+});
+
+test('Camera to view holds the camera to its limits and refuses a view that does not look at the stage', () => {
+  const cam = sceneCamera(null, CANVAS), view = viewThrough(cam, CANVAS, 16 / 9);
+  const swung = cameraFromView({...view, yaw: 80 * Math.PI / 180}, cam, CANVAS);
+  assert.equal(swung.held, true); assert.equal(swung.values._stykSwing, 45);
+  const round = cameraFromView({...view, yaw: -200 * Math.PI / 180}, cam, CANVAS);
+  assert.equal(round, null, 'from behind the stage it cannot look at it');
+  assert.equal(cameraFromView({...view, pitch: 89.9 * Math.PI / 180}, cam, CANVAS).values._stykTilt, 45);
+  assert.equal(cameraFromView({...view, target: [0, 0, 3], dist: 1}, cam, CANVAS)?.held, false, 'a view beyond the stage still looks at it');
+  assert.equal(cameraFromView({...view, target: [0, 0, -3], dist: 1}, cam, CANVAS), null, 'one behind it does not');
+  const close = cameraFromView({...view, dist: .01}, cam, CANVAS);
+  assert.equal(close.held, true);
+  near(pushOf(close.values._stykDolly, 50, CANVAS), 10, .01);
+  // A plain move keeps the Zoom, Lens and rotation: only what Camera to view sets is in its answer.
+  assert.deepEqual(Object.keys(cameraFromView(view, cam, CANVAS).values).sort(), ['_stykDolly', '_stykSwing', '_stykTilt', 'x', 'y']);
+});
+
+test('dragging the camera\'s frame slides it over the stage by what the pointer crossed', () => {
+  const cam = sceneCamera({x: 10, y: 5, _stykSwing: 15, _stykTilt: -10, scale: 2}, CANVAS);
+  const view = viewThrough(cam, CANVAS, 1.5), [w, h] = [900, 600];
+  const from = stagePointAt(view, w, h, 300, 200), to = stagePointAt(view, w, h, 420, 260);
+  const values = cameraSlide(cam, CANVAS, from, to);
+  near(values.x, 10 + (to[0] - from[0]) * cam.unit, .006); near(values.y, 5 - (to[1] - from[1]) * cam.unit, .006);
+  // The camera then looks at the stage point the pointer brought there.
+  const moved = placeCamera(sceneCamera({x: values.x, y: values.y, _stykSwing: 15, _stykTilt: -10, scale: 2}, CANVAS), CANVAS);
+  near(moved.target[0] - placeCamera(cam, CANVAS).target[0], to[0] - from[0], 1e-4);
+  assert.equal(stagePointAt({...view, yaw: Math.PI, pitch: 0, target: [0, 0, 1], dist: 1}, w, h, 450, 300), null, 'a view facing away from the stage');
+});
+
+/** A stand-in editor for Layout view's camera tools: a camera record, a Camera layer that can be locked, and
+ * setCameraValues as the engine applies it at the playhead (the record changes, and each call is kept). */
+function cameraEditor(camera = null) {
+  const calls = [], layers = [{id: 'camera', locked: false}];
+  return {
+    calls, tick: 11, _documentToken: {}, report: {canvas_width: CANVAS[0], canvas_height: CANVAS[1], figure_types: []},
+    evaluatedFrame: {camera, objects: []}, geometry: null,
+    getLayers: () => [], getLayer: id => layers.find(l => l.id === id), layerForUid: () => null,
+    setCameraValues(values) { calls.push(values); this.evaluatedFrame = {...this.evaluatedFrame, camera: {...(this.evaluatedFrame.camera ?? {}), ...values}}; return 1; },
+    lockCamera(on) { layers[0].locked = on; },
+  };
+}
+
+test('looking through the camera follows it, and moving Layout view\'s camera on its own leaves it', () => {
+  const editor = cameraEditor({x: 40, _stykSwing: 10}), session = createLayoutSession({editor});
+  session.enter(); session.setAspect(16 / 9);
+  assert.equal(session.through, false);
+  session.lookThrough();
+  assert.equal(session.through, true);
+  const cam = sceneCamera(editor.evaluatedFrame.camera, CANVAS);
+  near(session.view.yaw, 10 * Math.PI / 180); near(session.view.target[0], cam.centre[0] / cam.unit);
+  // The camera changes (the playhead moved to another key): the view goes with it.
+  editor.evaluatedFrame = {...editor.evaluatedFrame, camera: {x: -60, _stykSwing: -20}};
+  assert.equal(session.follow(), true);
+  near(session.view.yaw, -20 * Math.PI / 180);
+  assert.equal(session.follow(), false, 'nothing more to follow');
+  session.orbit(.1, 0);
+  assert.equal(session.through, false, 'an orbit of its own leaves the camera');
+  assert.equal(session.follow(), false);
+  assert.equal(editor.calls.length, 0, 'none of it edits anything');
+  session.lookThrough(); session.setView('top');
+  assert.equal(session.through, false);
+});
+
+test('Camera to view keys the camera where Layout view looks, then looks through it', () => {
+  const editor = cameraEditor(null), session = createLayoutSession({editor});
+  session.enter(); session.setAspect(1.5);
+  session.setView('angle');
+  const done = session.cameraToView();
+  assert.deepEqual(done, {edited: true, held: false});
+  assert.equal(editor.calls.length, 1);
+  const values = editor.calls[0];
+  near(values._stykSwing, LAYOUT_VIEWS.angle[0], .006); near(values._stykTilt, LAYOUT_VIEWS.angle[1], .006);
+  assert.equal(session.through, true);
+  assert.deepEqual(session.cameraToView(), {edited: false, held: false}, 'already there: nothing more');
+  assert.equal(editor.calls.length, 1);
+  editor.lockCamera(true);
+  session.orbit(.2, 0);
+  assert.deepEqual(session.cameraToView(), {locked: true});
+  editor.lockCamera(false);
+  session.setView('angle'); session.orbit(40 * Math.PI / 180, 0);
+  assert.equal(session.cameraToView().held, true, 'swung 75° is past the swing limit');
+  near(editor.calls.at(-1)._stykSwing, 45);
+  // From the side, or behind the stage, there is nothing to look at.
+  session.setView('side');
+  assert.equal(session.cameraToView(), null);
+  session.orbit(Math.PI / 2, 0);
+  assert.equal(session.cameraToView(), null);
+});
+
+test('with Lock camera to view, orbiting, panning and zooming move the camera, one edit a move', () => {
+  const editor = cameraEditor({x: 0, y: 0}), session = createLayoutSession({editor});
+  session.enter(); session.setAspect(16 / 9);
+  assert.equal(session.beginNavigate(), 'view', 'unlocked, a move is Layout view\'s own');
+  assert.equal(session.setLocked(true), true);
+  assert.equal(session.through, true);
+  // An orbit: the camera swings with it, shown live, and is keyed once when the move ends.
+  assert.equal(session.beginNavigate(), 'camera');
+  session.orbit(15 * Math.PI / 180, 0); session.orbit(5 * Math.PI / 180, 0);
+  assert.equal(editor.calls.length, 0, 'nothing is edited while the move goes on');
+  near(session.scene().cam.swing, 20, .006);
+  assert.equal(session.through, true, 'the view stays on the camera');
+  assert.equal(session.commit(), 'camera');
+  assert.equal(editor.calls.length, 1);
+  near(editor.calls[0]._stykSwing, 20, .006);
+  // Past the limit it stops there and says so.
+  session.beginNavigate(); session.orbit(60 * Math.PI / 180, 0);
+  assert.equal(session.held, true); near(session.scene().cam.swing, 45);
+  session.commit();
+  // A zoom dollies it; Escape drops a move.
+  session.beginNavigate(); session.zoom(.5);
+  assert.ok(pushOf(session.scene().cam.dolly, 50, CANVAS) > 1.9);
+  session.cancel();
+  assert.equal(editor.calls.length, 2);
+  near(session.view.dist, 1, 1e-9, 'back on the camera as it was');
+  // A pan slides it over the stage.
+  session.beginNavigate();
+  const frame = cameraFrame(session.view, 800, 450);
+  session.pan(.2, 0, frame.right, frame.up);
+  session.commit();
+  assert.ok(editor.calls.at(-1).x !== undefined && Math.abs(editor.calls.at(-1).x) > 1);
+  // A locked Camera layer turns the lock off, and refuses it.
+  editor.lockCamera(true);
+  assert.equal(session.beginNavigate(), 'locked');
+  assert.equal(session.setLocked(true), false);
+  session.setView('top');
+  assert.equal(session.locked, false, 'another view leaves the lock');
+});
+
+test('sliding the camera\'s frame moves it over the stage, one edit at the end', () => {
+  const editor = cameraEditor({x: 0, y: 0}), session = createLayoutSession({editor});
+  session.enter(); session.setAspect(1.5); session.lookThrough();
+  const view = {...session.view, target: session.view.target.slice()}, [w, h] = [900, 600];
+  assert.equal(session.beginSlide(), true);
+  session.moveSlide(stagePointAt(view, w, h, 450, 300), stagePointAt(view, w, h, 550, 300));
+  assert.equal(editor.calls.length, 0);
+  assert.ok(session.scene().cam.centre[0] > CANVAS[0] / 2, 'it slides the way the pointer went');
+  // The view follows the camera while it slides, so the frame stays where it was on screen.
+  session.follow();
+  near(session.view.target[0], session.scene().camera.target[0]);
+  assert.equal(session.commit(), 'camera');
+  assert.deepEqual(Object.keys(editor.calls[0]).sort(), ['x']);
+});
+
+test('Camera to view at two frames animates the camera between them, each one undoable step', {skip: !engineBuilt}, () => {
+  const {e} = fixture();
+  const last = Math.min(20, e.totalTicks - 1), session = createLayoutSession({editor: e});
+  assert.ok(last >= 2, 'the fixture has frames to animate over');
+  session.enter(); session.setAspect(16 / 9);
+  e.seek(0); session.setView('angle'); session.orbit(-50 * Math.PI / 180, 0);
+  const first = session.cameraToView();
+  assert.equal(first.edited, true);
+  const swingAt0 = e.evaluatedFrame.camera._stykSwing;
+  near(swingAt0, -15, .006);
+  const undo = e._undo.length;
+  e.seek(last); session.setView('angle');
+  assert.equal(session.cameraToView().edited, true);
+  assert.equal(e._undo.length, undo + 1, 'one step');
+  near(e.evaluatedFrame.camera._stykSwing, 35, .006);
+  e.seek(0); near(e.evaluatedFrame.camera._stykSwing, -15, .006, 'the first key stays');
+  e.seek(Math.round(last / 2));
+  const between = e.evaluatedFrame.camera._stykSwing;
+  assert.ok(between > -15 && between < 35, `in between: ${between}`);
+  e.undo();
+  e.seek(last); near(e.evaluatedFrame.camera._stykSwing, -15, .006, 'undone, the second key is gone');
+});
+
+test('on a layer timeline without Auto key, a camera edit in Layout view keys the playhead first, in the same step', () => {
+  const editor = cameraEditor(null), steps = [];
+  editor.report._styk = {layerSheet: {}};
+  editor.sheetInsertKey = (ids, tick) => { steps.push(['insert', ids, tick]); return true; };
+  editor.movieclipBatch = (label, run) => { steps.push(['batch', label]); const out = run(); steps.push(['end']); return out; };
+  const session = createLayoutSession({editor});
+  session.enter(); session.setAspect(1.5); session.setView('angle');
+  session.cameraToView();
+  assert.deepEqual(steps.map(s => s[0]), ['batch', 'insert', 'end']);
+  assert.deepEqual(steps[1].slice(1), [['camera'], 11], 'at the playhead');
+  assert.equal(editor.calls.length, 1, 'the values inside the same step');
+  // With Auto key on, the camera command keys the playhead by itself.
+  editor.autoKey = true; steps.length = 0;
+  session.orbit(.1, 0); session.cameraToView();
+  assert.deepEqual(steps, []);
+  assert.equal(editor.calls.length, 2);
 });

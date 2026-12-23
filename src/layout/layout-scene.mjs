@@ -175,3 +175,81 @@ export function jointPlaces({figure, unit, joints, scale, turn, right, up}) {
     return {joint, parent, at: figure.at.map((v, i) => v + (right[i] * x - up[i] * y) * k)};
   });
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The scene camera and Layout view's own camera (StykNowdz, docs/LAYOUT-VIEW.md, "Animating the camera"), after Blender's
+// 3D viewport: looking through the camera is ED_view3d_from_object, Camera to view is ED_view3d_to_object, and Lock
+// camera to view keeps them in step after each move (ED_view3d_camera_lock_sync). Here the camera always looks at a
+// point on the stage, the centre of its view (`placeCamera`), with its Swing and Tilt held to the camera panel's limits.
+
+/** How much room the camera's frame leaves round it when Layout view looks through the camera: a little, as Blender's
+ * camera view shows a margin round the frame. */
+export const THROUGH_MARGIN = 1.12;
+
+const round2 = v => Math.round(v * 100) / 100;
+const wrapDegrees = d => ((d + 180) % 360 + 360) % 360 - 180;
+
+/** Layout view's camera (`{yaw, pitch, dist, target, fov}`, as cameraFrame takes it) looking through the scene camera
+ * `cam` (sceneCamera) on a canvas `canvas`, for a Layout view `aspect` (its width over its height) wide: from the camera's
+ * eye, along its view, with the camera's whole frame in sight and a little room round it. */
+export function viewThrough(cam, canvas, aspect) {
+  const placed = placeCamera(cam, canvas);
+  // Half the frame over its distance: the camera's own field of view, the same at any Dolly (the frame narrows with it).
+  const across = canvas[0] * cam.scale / (2 * cam.unit), down = canvas[1] * cam.scale / (2 * cam.unit);
+  const [s, c] = [Math.abs(Math.sin(cam.angle)), Math.abs(Math.cos(cam.angle))];
+  const halfWide = across * c + down * s, halfHigh = across * s + down * c;
+  const tall = Math.max(halfHigh, halfWide / Math.max(aspect, 1e-6)) * THROUGH_MARGIN;
+  return {yaw: placed.yaw, pitch: placed.pitch, dist: placed.dist, target: placed.target.slice(), fov: 2 * Math.atan(tall)};
+}
+
+/** Where the ray from Layout view's eye through the pixel `x`, `y` of a `w` × `h` view meets the stage (z = 0), in
+ * Layout space; null when it does not (it runs along the stage or away from it). */
+export function stagePointAt(view, w, h, x, y) {
+  const back = [Math.sin(view.yaw) * Math.cos(view.pitch), Math.sin(view.pitch), Math.cos(view.yaw) * Math.cos(view.pitch)];
+  const right = [Math.cos(view.yaw), 0, -Math.sin(view.yaw)];
+  const up = [back[1] * right[2] - back[2] * right[1], back[2] * right[0] - back[0] * right[2], back[0] * right[1] - back[1] * right[0]];
+  const eye = view.target.map((v, i) => v + back[i] * view.dist);
+  const focal = h / (2 * Math.tan(view.fov / 2));
+  const dir = [0, 1, 2].map(i => -back[i] * focal + right[i] * (x - w / 2) + up[i] * (h / 2 - y));
+  if (!(dir[2] < -1e-9)) return null;
+  const t = -eye[2] / dir[2];
+  if (!(t > 0)) return null;
+  return [eye[0] + dir[0] * t, eye[1] + dir[1] * t, 0];
+}
+
+/**
+ * The camera values that put the scene camera where Layout view's camera (`view`) is, looking the way it looks (Blender's
+ * Camera to view): its Swing and Tilt from the view's angles, the centre of its view where the view's line of sight meets
+ * the stage, and its Dolly from how far that is. `cam` is the scene camera now (sceneCamera): its Zoom, Lens and rotation
+ * stay. Held to the camera panel's limits (`held` says when something was), rounded as typed values are: what
+ * `setCameraValues` stores. Null when the view looks along the stage or away from it, or stands behind it.
+ */
+export function cameraFromView(view, cam, canvas, {swingLimit = SWING_LIMIT, pushLimit = PUSH_MAX} = {}) {
+  const back = [Math.sin(view.yaw) * Math.cos(view.pitch), Math.sin(view.pitch), Math.cos(view.yaw) * Math.cos(view.pitch)];
+  const eye = view.target.map((v, i) => v + back[i] * view.dist);
+  // The line of sight runs along -back from the eye: it meets the stage only from in front of it.
+  if (!(eye[2] > 1e-6) || !(back[2] > 1e-3)) return null;
+  const along = eye[2] / back[2], centre = eye.map((v, i) => v - back[i] * along);
+  let held = false;
+  const clamp = (v, limit) => { const out = Math.max(-limit, Math.min(limit, v)); if (Math.abs(out - v) > 1e-9) held = true; return out; };
+  const swing = clamp(wrapDegrees(view.yaw / DEGREE), swingLimit), tilt = clamp(view.pitch / DEGREE, swingLimit);
+  const raw = 1 / along, push = Math.max(1 / pushLimit, Math.min(pushLimit, raw));
+  if (Math.abs(push - raw) > 1e-9) held = true;
+  const stage = stageDistance(cam.lens, canvas);
+  const values = {
+    x: round2(centre[0] * cam.unit - canvas[0] / 2),
+    y: round2(-centre[1] * cam.unit - canvas[1] / 2),
+    _stykSwing: round2(swing), _stykTilt: round2(tilt),
+    _stykDolly: round2(stage - stage / push),
+  };
+  return {values, held};
+}
+
+/** The camera values that slide the scene camera `cam` (sceneCamera) over the stage by the Layout-space stage points
+ * `from` to `to` (a drag of its frame), rounded as typed values are. */
+export function cameraSlide(cam, canvas, from, to) {
+  return {
+    x: round2(cam.centre[0] - canvas[0] / 2 + (to[0] - from[0]) * cam.unit),
+    y: round2(cam.centre[1] - canvas[1] / 2 - (to[1] - from[1]) * cam.unit),
+  };
+}

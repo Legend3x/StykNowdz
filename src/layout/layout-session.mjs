@@ -9,18 +9,25 @@
  *   camera panel sets them).
  * - a 3D figure's joint turned with its rotation rings: its pose (`setSpatialPose` in the editor's drag, as the stage's
  *   rings do, `commitDrag` at the end).
+ * - the camera put where Layout view's camera is (Camera to view), moved with it while Lock camera to view is on (one
+ *   edit when the move ends), or slid over the stage by its frame: `setCameraValues`, keyed at the playhead (`keyCamera`).
+ * Looking through the camera (as Blender's camera view) keeps Layout view's camera on the scene camera's, the frame on
+ * show's, until Layout view's camera is moved on its own.
  * While a drag goes on, only Layout view shows the new value (a pose shows live, as on the stage, inside the editor's
  * drag); leaving Layout view, Escape or a lost pointer drops it (`cancelDrag` puts a pose back). A click on a card or a
  * 3D figure makes its layer the active layer, as the Layers panel does; a click on a joint selects it, as on the stage.
  */
-import {layoutScene, sceneCamera, layerDistance, cameraDrag} from './layout-scene.mjs';
+import {layoutScene, sceneCamera, layerDistance, cameraDrag, viewThrough, cameraFromView, cameraSlide} from './layout-scene.mjs';
 import {responseOf} from '../layer-distance.mjs';
 import {figureScreen} from '../spatial-gizmo.mjs';
 import {spatialPoint} from '../rig-spatial.mjs';
+import {t as interfaceText} from '../localization.mjs';
 
 const DEGREE = Math.PI / 180;
 /** The views a key or a button jumps to: Front (as the camera sees it), Side (from the right), Top. */
 export const LAYOUT_VIEWS = Object.freeze({front: [0, 0], side: [90, 0], top: [0, 89.9], angle: [35, 20]});
+/** Layout view's own camera's field of view (vertical, radians) when it is not looking through the scene camera. */
+export const VIEW_FOV = .7;
 
 /** The 3D figures of the frame at the playhead, as layoutScene takes them: each object whose figure has a 3D model, with
  * its layer, root and how far its model reaches from its root (scaled by the object's scale). */
@@ -63,8 +70,9 @@ export function figureJoints(editor, uid) {
  * @param {() => void} [options.onChange] Layout view needs drawing again (its own state changed)
  */
 export function createLayoutSession({editor, onChange = () => {}}) {
-  let active = false, drag = null;
-  const view = {yaw: LAYOUT_VIEWS.angle[0] * DEGREE, pitch: LAYOUT_VIEWS.angle[1] * DEGREE, dist: 2.6, target: [0, 0, 0], fov: .7, ortho: false};
+  let active = false, drag = null, locked = false, aspect = 16 / 9;
+  // `through`: looking through the scene camera (Blender's camera view), its frame on show's.
+  const view = {yaw: LAYOUT_VIEWS.angle[0] * DEGREE, pitch: LAYOUT_VIEWS.angle[1] * DEGREE, dist: 2.6, target: [0, 0, 0], fov: VIEW_FOV, ortho: false, through: false};
   const changed = () => onChange();
   const canvas = () => [editor.report.canvas_width, editor.report.canvas_height];
   const layers = () => editor.getLayers().filter(layer => layer.kind === 'layer');
@@ -75,14 +83,51 @@ export function createLayoutSession({editor, onChange = () => {}}) {
     const shown = layers().map(layer => drag?.kind === 'card' && drag.id === layer.id && drag.distance !== undefined
       ? {...layer, parallax: {...(layer.parallax ?? {}), enabled: true, x: responseOf(drag.distance), y: responseOf(drag.distance), reference: layer.parallax?.reference ?? {x: 0, y: 0}}}
       : layer);
-    const camera = drag?.kind === 'camera' && drag.values ? {...(cameraRecord() ?? {}), ...drag.values} : cameraRecord();
-    return layoutScene({canvas: canvas(), camera, layers: shown, figures: spatialFigures(editor)});
+    return layoutScene({canvas: canvas(), camera: shownCamera(), layers: shown, figures: spatialFigures(editor)});
+  }
+
+  /** The scene camera's record as Layout view shows it: the frame's, or what a drag of it shows. */
+  function shownCamera() {
+    return drag?.kind === 'camera' && drag.values ? {...(cameraRecord() ?? {}), ...drag.values} : cameraRecord();
+  }
+
+  /** After Layout view's camera moved: on its own it leaves the camera's view; in a locked move it takes the scene camera
+   * with it, held to the camera's limits, and stays on it (a view the camera cannot take puts it back where it was). */
+  function moved() {
+    if (drag?.navigate) {
+      const placed = cameraFromView(view, drag.start, canvas());
+      if (placed) { drag.values = placed.values; drag.held = placed.held; }
+      seeThrough();
+    } else {
+      view.through = false;
+    }
+    changed();
+  }
+
+  /** Sets the scene camera's `values` keyed at the playhead, one undo step: Layout view's camera tools are for animating
+   * it, so a move at another frame keys that frame (as with Auto key on) rather than changing the key that holds it. On a
+   * layer timeline without Auto key, the playhead gets a camera key first (holding the camera as it is there), in the
+   * same step. */
+  function keyCamera(values) {
+    const sheet = editor.report?._styk?.layerSheet;
+    if (sheet && !editor.autoKey && typeof editor.sheetInsertKey === 'function' && typeof editor.movieclipBatch === 'function') {
+      editor.movieclipBatch(interfaceText('layoutView.keyCamera'), () => { editor.sheetInsertKey(['camera'], editor.tick); editor.setCameraValues(values); });
+    } else {
+      editor.setCameraValues(values);
+    }
+  }
+
+  /** Puts Layout view's camera on the scene camera (as it is shown), whole frame in sight. */
+  function seeThrough() {
+    Object.assign(view, viewThrough(sceneCamera(shownCamera(), canvas()), canvas(), aspect), {through: true});
   }
 
   /** Points Layout view's camera at the stage's centre, from `name`'s angle (LAYOUT_VIEWS): Front is the scene camera's
    * own angle, its Swing and Tilt. */
   function setView(name) {
     const [yaw, pitch] = LAYOUT_VIEWS[name] ?? LAYOUT_VIEWS.angle;
+    // Another view leaves the camera's, and with it Lock camera to view (it moves the camera only through it).
+    view.through = false; locked = false; view.fov = VIEW_FOV;
     const cam = sceneCamera(cameraRecord(), canvas());
     view.target = [cam.centre[0] / cam.unit, -cam.centre[1] / cam.unit, 0];
     view.yaw = (yaw + (name === 'front' ? cam.swing : 0)) * DEGREE;
@@ -97,6 +142,8 @@ export function createLayoutSession({editor, onChange = () => {}}) {
     const done = drag;
     drag = null;
     if (done.kind === 'pose') editor.cancelDrag();
+    // Looking through the camera, the view goes back onto it as it was.
+    if (view.through) seeThrough();
     changed();
     return true;
   }
@@ -104,6 +151,53 @@ export function createLayoutSession({editor, onChange = () => {}}) {
   return {
     get active() { return active; },
     get dragging() { return drag?.kind ?? null; },
+    /** Lock camera to view: moving Layout view's camera moves the scene camera with it. */
+    get locked() { return locked; },
+    get through() { return view.through; },
+    /** Layout view's width over its height (for looking through the camera with its whole frame in sight). */
+    setAspect(value) { if (value > 0 && Number.isFinite(value) && Math.abs(value - aspect) > 1e-6) { aspect = value; if (view.through) seeThrough(); changed(); } },
+    /** Looks through the scene camera (Blender's camera view, 0): Layout view's camera on it, its whole frame in sight. */
+    lookThrough() {
+      if (!active) return false;
+      seeThrough();
+      changed();
+      return true;
+    },
+    /** While looking through the camera, keeps Layout view's camera on it as it changes (the playhead moved, an undo):
+     * called before each drawing. Answers whether it moved. */
+    follow() {
+      if (!active || !view.through || (drag && drag.kind !== 'camera')) return false;
+      const before = JSON.stringify([view.yaw, view.pitch, view.dist, view.target, view.fov]);
+      seeThrough();
+      return JSON.stringify([view.yaw, view.pitch, view.dist, view.target, view.fov]) !== before;
+    },
+    /** Lock camera to view on or off. On, Layout view looks through the camera. Refused (false) while the Camera layer is
+     * locked. */
+    setLocked(on) {
+      if (!active) return false;
+      if (on && editor.getLayer('camera')?.locked) return false;
+      locked = Boolean(on);
+      if (locked) seeThrough();
+      changed();
+      return true;
+    },
+    /**
+     * Camera to view (Blender's, Ctrl+Alt+0): the scene camera put where Layout view's camera is, keyed at the playhead
+     * (`setCameraValues`), then looked through. Answers `{edited, held}`, `{locked: true}` while the Camera layer is
+     * locked, or null when Layout view does not look at the stage.
+     */
+    cameraToView() {
+      if (!active || drag) return null;
+      if (editor.getLayer('camera')?.locked) return {locked: true};
+      const cam = sceneCamera(cameraRecord(), canvas()), placed = cameraFromView(view, cam, canvas());
+      if (!placed) return null;
+      const now = cameraRecord() ?? {};
+      const values = Object.fromEntries(Object.entries(placed.values).filter(([key, value]) => (now[key] ?? 0) !== value));
+      if (Object.keys(values).length) keyCamera(values);
+      seeThrough();
+      changed();
+      return {edited: Object.keys(values).length > 0, held: placed.held};
+    },
     view,
     scene,
     setView,
@@ -123,21 +217,32 @@ export function createLayoutSession({editor, onChange = () => {}}) {
       return true;
     },
     cancel,
-    /** Turns Layout view's own camera (radians); never the scene camera. */
+    /** Starts moving Layout view's camera (an orbit, a pan or a zoom). With Lock camera to view on it moves the scene
+     * camera too, as one drag of it: answers 'camera' then, 'locked' when the Camera layer is locked, else 'view'. */
+    beginNavigate() {
+      if (!active || drag) return 'view';
+      if (!locked) return 'view';
+      if (editor.getLayer('camera')?.locked) return 'locked';
+      drag = {kind: 'camera', start: sceneCamera(cameraRecord(), canvas()), values: null, navigate: true, held: false, document: editor._documentToken};
+      return 'camera';
+    },
+    /** Turns Layout view's own camera (radians); the scene camera too while a locked move goes on. */
     orbit(dYaw, dPitch) {
       view.yaw += dYaw;
       view.pitch = Math.max(-89.9 * DEGREE, Math.min(89.9 * DEGREE, view.pitch + dPitch));
-      changed();
+      moved();
     },
     /** Moves Layout view's camera along its own axes (`right`, `up`: its frame's) by Layout units. */
     pan(dx, dy, right, up) {
       view.target = view.target.map((v, i) => v - right[i] * dx + up[i] * dy);
-      changed();
+      moved();
     },
     zoom(factor) {
       view.dist = Math.max(.05, Math.min(200, view.dist * factor));
-      changed();
+      moved();
     },
+    /** Whether the locked move in progress was held to the camera's limits. */
+    get held() { return Boolean(drag?.navigate && drag.held); },
 
     /** Starts dragging layer `id`'s card nearer or farther. Refused (false) for a locked or missing layer. */
     beginCard(id) {
@@ -150,6 +255,18 @@ export function createLayoutSession({editor, onChange = () => {}}) {
     moveCard(distance) {
       if (drag?.kind !== 'card' || !(distance > 0)) return;
       drag.distance = distance;
+      changed();
+    },
+    /** Starts sliding the scene camera over the stage by its frame. Refused (false) while the Camera layer is locked. */
+    beginSlide() {
+      if (!active || drag || editor.getLayer('camera')?.locked) return false;
+      drag = {kind: 'camera', start: sceneCamera(cameraRecord(), canvas()), values: null, document: editor._documentToken};
+      return true;
+    },
+    /** The slid camera, by the stage points `from` (under the pointer when the drag began) and `to` (under it now). */
+    moveSlide(from, to) {
+      if (drag?.kind !== 'camera' || !from || !to) return;
+      drag.values = cameraSlide(drag.start, canvas(), from, to);
       changed();
     },
     /** Starts dragging the scene camera. Refused (false) while the Camera layer is locked. */
@@ -182,7 +299,7 @@ export function createLayoutSession({editor, onChange = () => {}}) {
         const now = cameraRecord() ?? {};
         const values = Object.fromEntries(Object.entries(done.values).filter(([key, value]) => (now[key] ?? 0) !== value));
         if (Object.keys(values).length) {
-          editor.setCameraValues(values);
+          keyCamera(values);
           edited = 'camera';
         }
       }
