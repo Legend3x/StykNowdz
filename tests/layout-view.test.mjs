@@ -9,7 +9,8 @@ import {createLayoutSession, spatialFigures, figureJoints, LAYOUT_VIEWS} from '.
 import {createLayoutPictures, pictureKey, pictureMatrix, TURN_STEP} from '../src/layout/layout-pictures.mjs';
 import {stageDistance, pushOf} from '../src/pivot/background.mjs';
 import {responseOf} from '../src/layer-distance.mjs';
-import {ownedEditorFor} from './support/owned-editor.mjs';
+import {ownedEditorFor, ownedEditorSync} from './support/owned-editor.mjs';
+import {emptyDocument, createObject, createFrame} from '../src/demo.mjs';
 import {engineBuilt} from './support/engine-node.mjs';
 import {emptyModel, addPart} from '../src/modeler/model.mjs';
 import {baseCharacter} from '../src/modeler/primitives.mjs';
@@ -550,9 +551,12 @@ test('sliding the camera\'s frame moves it over the stage, one edit at the end',
 });
 
 test('Camera to view at two frames animates the camera between them, each one undoable step', {skip: !engineBuilt}, () => {
-  const {e} = fixture();
-  const last = Math.min(20, e.totalTicks - 1), session = createLayoutSession({editor: e});
-  assert.ok(last >= 2, 'the fixture has frames to animate over');
+  // Three poses of ten ticks each: frames to animate the camera over.
+  const report = emptyDocument(), figure = report.figure_types[0];
+  report.keyframes = [100, 300, 500].map(x => createFrame([createObject(figure, 1, x, 200)], 10));
+  const {editor: e} = ownedEditorSync({demo: false, propertyChannels: true, layerTimeline: true}, report);
+  const last = 20, session = createLayoutSession({editor: e});
+  assert.ok(e.totalTicks > last, 'the document has frames to animate over');
   session.enter(); session.setAspect(16 / 9);
   e.seek(0); session.setView('angle'); session.orbit(-50 * Math.PI / 180, 0);
   const first = session.cameraToView();
@@ -567,7 +571,7 @@ test('Camera to view at two frames animates the camera between them, each one un
   e.seek(0); near(e.evaluatedFrame.camera._stykSwing, -15, .006, 'the first key stays');
   e.seek(Math.round(last / 2));
   const between = e.evaluatedFrame.camera._stykSwing;
-  assert.ok(between > -15 && between < 35, `in between: ${between}`);
+  assert.ok(between > -15 && between < 35 && Math.abs(between) > .5, `in between, not the pose key's own camera: ${between}`);
   e.undo();
   e.seek(last); near(e.evaluatedFrame.camera._stykSwing, -15, .006, 'undone, the second key is gone');
 });
