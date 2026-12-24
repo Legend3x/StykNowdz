@@ -568,27 +568,41 @@ test('Camera to view at two frames animates the camera between them, each one un
   assert.equal(e._undo.length, undo + 1, 'one step');
   near(e.evaluatedFrame.camera._stykSwing, 35, .006);
   e.seek(0); near(e.evaluatedFrame.camera._stykSwing, -15, .006, 'the first key stays');
-  // The new key holds the easing of the key before it; eased linearly, the camera swings across between them.
-  e.sheetSetEasing(['camera'], 0, last, {interpolation: 'linear'});
-  e.seek(last / 2); near(e.evaluatedFrame.camera._stykSwing, 10, .006);
-  e.undo(); e.undo();
+  // Eased as Blender's keys are (Auto, from a new project's Constant first key too), the camera glides between them.
+  const track = e.report._styk.layerSheet.tracks.camera.keys;
+  assert.deepEqual(track.filter(key => key.tick === 0 || key.tick === last).map(key => key.interpolation), ['auto', 'auto']);
+  e.seek(last / 2); near(e.evaluatedFrame.camera._stykSwing, 10, .1, 'halfway, as an even S-curve is');
+  e.seek(last / 4);
+  const early = e.evaluatedFrame.camera._stykSwing;
+  assert.ok(early > -15 && early < -2.5, `easing out of the first key, slower than straight: ${early}`);
+  e.undo();
   e.seek(last); near(e.evaluatedFrame.camera._stykSwing, -15, .006, 'undone, the second key is gone');
 });
 
-test('on a layer timeline without Auto key, a camera edit in Layout view keys the playhead first, in the same step', () => {
+test('on a layer timeline without Auto key, a camera edit in Layout view keys the playhead first, eased as Blender\'s, in one step', () => {
   const editor = cameraEditor(null), steps = [];
-  editor.report._styk = {layerSheet: {}};
-  editor.sheetInsertKey = (ids, tick) => { steps.push(['insert', ids, tick]); return true; };
+  editor.report._styk = {layerSheet: {tracks: {camera: {keys: [{tick: 0, interpolation: 'constant'}]}}}};
+  editor.sheetInsertKey = (ids, tick) => { steps.push(['insert', ids, tick]); editor.report._styk.layerSheet.tracks.camera.keys.push({tick, interpolation: 'constant'}); return true; };
+  editor.sheetSetEasing = (ids, start, end, easing) => {
+    steps.push(['ease', start, end, easing.interpolation]);
+    for (const key of editor.report._styk.layerSheet.tracks.camera.keys) if (key.tick === start) key.interpolation = easing.interpolation;
+    return true;
+  };
   editor.movieclipBatch = (label, run) => { steps.push(['batch', label]); const out = run(); steps.push(['end']); return out; };
   const session = createLayoutSession({editor});
   session.enter(); session.setAspect(1.5); session.setView('angle');
   session.cameraToView();
-  assert.deepEqual(steps.map(s => s[0]), ['batch', 'insert', 'end']);
+  assert.deepEqual(steps.map(s => s[0]), ['batch', 'insert', 'ease', 'ease', 'end']);
   assert.deepEqual(steps[1].slice(1), [['camera'], 11], 'at the playhead');
+  assert.deepEqual(steps[2].slice(1), [11, 11, 'auto'], 'the new key eases as Blender\'s');
+  assert.deepEqual(steps[3].slice(1), [0, 0, 'auto'], 'and so does the held key before it');
   assert.equal(editor.calls.length, 1, 'the values inside the same step');
-  // With Auto key on, the camera command keys the playhead by itself.
-  editor.autoKey = true; steps.length = 0;
+  // On a key already there: the values only, its easing as it is.
+  steps.length = 0; session.orbit(.1, 0); session.cameraToView();
+  assert.deepEqual(steps.map(s => s[0]), ['batch', 'end']);
+  // With Auto key on, the camera command keys the playhead by itself; a new key still eases.
+  editor.autoKey = true; editor.tick = 25; steps.length = 0;
   session.orbit(.1, 0); session.cameraToView();
-  assert.deepEqual(steps, []);
-  assert.equal(editor.calls.length, 2);
+  assert.deepEqual(steps.map(s => s[0]), ['batch', 'ease', 'end'], 'the key before (at 11) is the camera\'s own, left as it is');
+  assert.equal(editor.calls.length, 3);
 });

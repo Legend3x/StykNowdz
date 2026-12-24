@@ -26,6 +26,8 @@ import {t as interfaceText} from '../localization.mjs';
 const DEGREE = Math.PI / 180;
 /** The views a key or a button jumps to: Front (as the camera sees it), Side (from the right), Top. */
 export const LAYOUT_VIEWS = Object.freeze({front: [0, 0], side: [90, 0], top: [0, 89.9], angle: [35, 20]});
+/** The easing a camera key made in Layout view takes: Blender's default, Auto (auto-clamped Bézier). */
+export const CAMERA_EASING = Object.freeze({interpolation: 'auto'});
 /** Layout view's own camera's field of view (vertical, radians) when it is not looking through the scene camera. */
 export const VIEW_FOV = .7;
 
@@ -107,14 +109,22 @@ export function createLayoutSession({editor, onChange = () => {}}) {
   /** Sets the scene camera's `values` keyed at the playhead, one undo step: Layout view's camera tools are for animating
    * it, so a move at another frame keys that frame (as with Auto key on) rather than changing the key that holds it. On a
    * layer timeline without Auto key, the playhead gets a camera key first (holding the camera as it is there), in the
-   * same step. */
+   * same step. A new key eases as Blender's do (Auto, its auto-clamped Bézier), and so does the span into it when that
+   * one held still (a Constant key, as a new project's camera starts with), so the camera glides between its keys. */
   function keyCamera(values) {
     const sheet = editor.report?._styk?.layerSheet;
-    if (sheet && !editor.autoKey && typeof editor.sheetInsertKey === 'function' && typeof editor.movieclipBatch === 'function') {
-      editor.movieclipBatch(interfaceText('layoutView.keyCamera'), () => { editor.sheetInsertKey(['camera'], editor.tick); editor.setCameraValues(values); });
-    } else {
+    if (!sheet || typeof editor.movieclipBatch !== 'function') { editor.setCameraValues(values); return; }
+    const tick = editor.tick, keys = sheet.tracks?.camera?.keys ?? [], fresh = !keys.some(key => key.tick === tick);
+    const before = [...keys].reverse().find(key => key.tick < tick);
+    const held = key => key && ['constant', 'hold'].includes(key.interpolation);
+    editor.movieclipBatch(interfaceText('layoutView.keyCamera'), () => {
+      if (fresh && !editor.autoKey && typeof editor.sheetInsertKey === 'function') editor.sheetInsertKey(['camera'], tick);
       editor.setCameraValues(values);
-    }
+      if (fresh && typeof editor.sheetSetEasing === 'function') {
+        editor.sheetSetEasing(['camera'], tick, tick, CAMERA_EASING);
+        if (held(before)) editor.sheetSetEasing(['camera'], before.tick, before.tick, CAMERA_EASING);
+      }
+    });
   }
 
   /** Puts Layout view's camera on the scene camera (as it is shown), whole frame in sight. */
