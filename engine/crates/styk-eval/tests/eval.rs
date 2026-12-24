@@ -120,27 +120,40 @@ fn an_object_at_a_depth_of_its_own_moves_as_a_layer_at_its_distance() {
     // Each figure's layer response (1 without parallax) and reference, and where a layer at a response goes.
     let parallax_of = |uid: u32| layers.parallax.iter().find(|(id, _)| id == layers.layer_of(uid)).map_or((1.0, 1.0, [0.0, 0.0]), |(_, p)| (p.x, p.y, p.reference));
     let offset = |(rx, ry): (f64, f64), reference: [f64; 2]| [(1.0 - rx) * (camera.x - reference[0]), (1.0 - ry) * (camera.y - reference[1])];
+    // Each figure moves with the root of its join chain (the fixture's layer keys join some of them).
+    let root_of = |frame: &styk_eval::eval::Frame, mut slot: usize| {
+        for _ in 0..frame.objects.len() {
+            match frame.objects[slot].join.as_ref().map(|j| j.slot as usize).filter(|&s| s < frame.objects.len()) {
+                Some(parent) => slot = parent,
+                None => break,
+            }
+        }
+        slot
+    };
     let before = resolve(doc, &frame, Some(&camera)).unwrap();
-    let uids: Vec<u32> = frame.objects.iter().map(|o| o.uid).collect();
-    assert!(uids.len() >= 2);
-    for (slot, &uid) in uids.iter().enumerate() {
-        let (rx, ry, reference) = parallax_of(uid);
+    let count = frame.objects.len();
+    assert!(count >= 2);
+    for slot in 0..count {
+        let (rx, ry, reference) = parallax_of(frame.objects[root_of(&frame, slot)].uid);
         near(before.slots[slot], offset((rx, ry), reference));
     }
-    // One farther than its layer, the next two nearer: as layers at those Distances, from their layers' references.
-    let depths = [1.0, -2.0];
-    for (slot, depth) in depths.iter().enumerate() {
-        Arc::make_mut(&mut frame.objects[slot]).depth = *depth;
+    // The chain roots: the first one farther than its layer, the others nearer, as layers at those Distances.
+    let mut roots: Vec<usize> = (0..count).map(|slot| root_of(&frame, slot)).collect();
+    roots.sort_unstable();
+    roots.dedup();
+    let depth_of = |root: usize| if root == roots[0] { 1.0 } else { -2.0 };
+    for &root in &roots {
+        Arc::make_mut(&mut frame.objects[root]).depth = depth_of(root);
     }
     let after = resolve(doc, &frame, Some(&camera)).unwrap();
-    for (slot, &uid) in uids.iter().enumerate() {
-        let (rx, ry, reference) = parallax_of(uid);
-        let depth = depths.get(slot).copied().unwrap_or(0.0);
-        let want = offset((deepened(rx, depth), deepened(ry, depth)), reference);
+    for slot in 0..count {
+        let root = root_of(&frame, slot);
+        let (rx, ry, reference) = parallax_of(frame.objects[root].uid);
+        let want = offset((deepened(rx, depth_of(root)), deepened(ry, depth_of(root))), reference);
         near(after.slots[slot], want);
-        near(after.of_uid(layers, uid), want);
+        near(after.of_uid(layers, frame.objects[slot].uid), want);
     }
-    assert_ne!(after.slots[0], before.slots[0], "a depth moves it otherwise");
+    assert_ne!(after.slots[roots[0]], before.slots[roots[0]], "a depth moves it otherwise");
     // Never nearer than the nearest layer; the sky stays the sky; no depth, its layer's.
     assert_eq!(deepened(1.0, -5.0), 4.0);
     assert_eq!(deepened(0.0, 3.0), 0.0);
@@ -150,7 +163,7 @@ fn an_object_at_a_depth_of_its_own_moves_as_a_layer_at_its_distance() {
     let mut flat = (**doc).clone();
     Arc::make_mut(flat.layers.as_mut().unwrap()).parallax.clear();
     let moved = resolve(&flat, &frame, Some(&camera)).unwrap();
-    near(moved.slots[0], [50.0, -20.0]);
+    near(moved.slots[roots[0]], [50.0, -20.0]);
     for slot in 0..frame.objects.len() {
         Arc::make_mut(&mut frame.objects[slot]).depth = 0.0;
     }
