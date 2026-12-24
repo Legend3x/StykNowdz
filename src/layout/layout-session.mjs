@@ -68,6 +68,14 @@ export function figureOf(editor, uid) {
   return object ? (editor.report?.figure_types ?? []).find(f => f.figure_type_id === object.figure_type_id) ?? null : null;
 }
 
+/** Where 3D bone `index` of figure `uid` starts, in figure space as the stage shows it (as figureJoints has its joints,
+ * whether or not the bone is one you pose), or null. */
+function boneOrigin(editor, uid, index) {
+  const g = geometryOf(editor, uid), s = g?.segments?.[index], rest = s?.seg?._stykRig?.spatial?.origin;
+  if (!g?.fig || !s?.spatialFrame || !Array.isArray(rest)) return null;
+  return figureScreen(g.fig, g.obj).screen(spatialPoint(s.spatialFrame, rest));
+}
+
 export function figureJoints(editor, uid) {
   const g = geometryOf(editor, uid);
   if (!g?.obj || !g.fig) return null;
@@ -398,9 +406,10 @@ export function createLayoutSession({editor, onChange = () => {}}) {
       if (editor.getLayer?.(figure.layer)?.locked) return 'locked';
       let pivot = figure.at;
       if (kind === 'rotate') {
-        const index = rootBone(uid), found = index >= 0 ? figureJoints(editor, uid) : null, joint = found?.joints.find(j => j.joint === index);
-        if (!joint) return 'no-turn';
-        pivot = jointPoints({figure, unit: scene().cam.unit, joints: [joint], scale: found.object.scale ?? 1})[0].at;
+        const index = rootBone(uid), origin = index >= 0 ? boneOrigin(editor, uid, index) : null;
+        if (!origin) return 'no-turn';
+        const object = geometryOf(editor, uid).obj;
+        pivot = jointPoints({figure, unit: scene().cam.unit, joints: [{joint: index, origin, parent: -1}], scale: object.scale ?? 1})[0].at;
       }
       drag = {kind: 'transform', document: editor._documentToken, figure, transform: beginTransform({kind, figure, pivot, start})};
       changed();

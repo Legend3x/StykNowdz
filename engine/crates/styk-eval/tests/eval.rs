@@ -107,44 +107,53 @@ fn parallax_fixtures_depend_on_parallax() {
 }
 
 /// StykNowdz, Layout view: an object standing at a depth of its own (`_stykDepth`) moves with the camera as a layer at
-/// its own Distance would, from its layer's reference, and the objects joined to it go with it.
+/// its own Distance would, from its layer's reference.
 #[test]
 fn an_object_at_a_depth_of_its_own_moves_as_a_layer_at_its_distance() {
     use styk_eval::parallax::{deepened, resolve};
     let near = |a: [f64; 2], b: [f64; 2]| assert!((a[0] - b[0]).abs() < 1e-9 && (a[1] - b[1]).abs() < 1e-9, "{a:?} != {b:?}");
     let prepared = styk_eval::prepare(open("parallax-layers"));
     let doc = &prepared.doc;
+    let layers = doc.layers.as_deref().unwrap();
     let camera = styk_eval::doc::Camera { is_default: false, x: 100.0, y: -40.0, ..Default::default() };
     let mut frame = prepared.evaluate(0.0);
-    let slot = |frame: &styk_eval::eval::Frame, uid: u32| frame.objects.iter().position(|o| o.uid == uid).unwrap();
-    // Figure 3 is on Layer 1, without parallax: it stays where it is. Figure 1 is on Back (response 0.25, reference
-    // 60, -30): a quarter of the way along.
+    // Each figure's layer response (1 without parallax) and reference, and where a layer at a response goes.
+    let parallax_of = |uid: u32| layers.parallax.iter().find(|(id, _)| id == layers.layer_of(uid)).map_or((1.0, 1.0, [0.0, 0.0]), |(_, p)| (p.x, p.y, p.reference));
+    let offset = |(rx, ry): (f64, f64), reference: [f64; 2]| [(1.0 - rx) * (camera.x - reference[0]), (1.0 - ry) * (camera.y - reference[1])];
     let before = resolve(doc, &frame, Some(&camera)).unwrap();
-    near(before.slots[slot(&frame, 3)], [0.0, 0.0]);
-    near(before.slots[slot(&frame, 1)], [0.75 * 40.0, 0.75 * -10.0]);
-    // One Distance farther than the stage: as a layer at 2 (response 0.5), from no reference.
-    let (three, one) = (slot(&frame, 3), slot(&frame, 1));
-    Arc::make_mut(&mut frame.objects[three]).depth = 1.0;
-    // Two nearer than Back (at 4): as a layer at 2, from Back's reference.
-    Arc::make_mut(&mut frame.objects[one]).depth = -2.0;
+    let uids: Vec<u32> = frame.objects.iter().map(|o| o.uid).collect();
+    assert!(uids.len() >= 2);
+    for (slot, &uid) in uids.iter().enumerate() {
+        let (rx, ry, reference) = parallax_of(uid);
+        near(before.slots[slot], offset((rx, ry), reference));
+    }
+    // One farther than its layer, the next two nearer: as layers at those Distances, from their layers' references.
+    let depths = [1.0, -2.0];
+    for (slot, depth) in depths.iter().enumerate() {
+        Arc::make_mut(&mut frame.objects[slot]).depth = *depth;
+    }
     let after = resolve(doc, &frame, Some(&camera)).unwrap();
-    near(after.slots[three], [50.0, -20.0]);
-    near(after.slots[one], [0.5 * 40.0, 0.5 * -10.0]);
-    let layers = doc.layers.as_deref().unwrap();
-    near(after.of_uid(layers, 3), [50.0, -20.0]);
-    near(after.slots[slot(&frame, 2)], before.slots[slot(&frame, 2)]);
-    // Never nearer than the nearest layer; the sky stays the sky.
+    for (slot, &uid) in uids.iter().enumerate() {
+        let (rx, ry, reference) = parallax_of(uid);
+        let depth = depths.get(slot).copied().unwrap_or(0.0);
+        let want = offset((deepened(rx, depth), deepened(ry, depth)), reference);
+        near(after.slots[slot], want);
+        near(after.of_uid(layers, uid), want);
+    }
+    assert_ne!(after.slots[0], before.slots[0], "a depth moves it otherwise");
+    // Never nearer than the nearest layer; the sky stays the sky; no depth, its layer's.
     assert_eq!(deepened(1.0, -5.0), 4.0);
     assert_eq!(deepened(0.0, 3.0), 0.0);
     assert_eq!(deepened(0.5, 0.0), 0.5);
-    // With no layer's parallax on, a figure at a depth still moves.
+    near([deepened(1.0, 1.0), deepened(0.25, -2.0)], [0.5, 0.5]);
+    // With no layer's parallax on, a figure at a depth still moves; with no depth either, nothing does.
     let mut flat = (**doc).clone();
     Arc::make_mut(flat.layers.as_mut().unwrap()).parallax.clear();
     let moved = resolve(&flat, &frame, Some(&camera)).unwrap();
-    near(moved.slots[three], [50.0, -20.0]);
-    near(moved.slots[one], [0.0, 0.0]);
-    Arc::make_mut(&mut frame.objects[three]).depth = 0.0;
-    Arc::make_mut(&mut frame.objects[one]).depth = 0.0;
+    near(moved.slots[0], [50.0, -20.0]);
+    for slot in 0..frame.objects.len() {
+        Arc::make_mut(&mut frame.objects[slot]).depth = 0.0;
+    }
     assert!(resolve(&flat, &frame, Some(&camera)).is_none(), "nothing moves");
 }
 
