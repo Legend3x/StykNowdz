@@ -2,11 +2,13 @@
 // work. The 3D placement is checked against what the stage's camera sees; the session against a real engine editor.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {layoutScene, sceneCamera, placeCamera, layerDistance, distanceAtDepth, cameraDrag, pictureSize, turnVector, unturnVector, jointPlaces, SKY_DISTANCE, PICTURE_PIXELS,
+import {layoutScene, sceneCamera, placeCamera, layerDistance, distanceAtDepth, cameraDrag, pictureSize, turnVector, unturnVector, jointPlaces, jointPoints, SKY_DISTANCE, PICTURE_PIXELS,
   viewThrough, cameraFromView, stagePointAt, cameraSlide, THROUGH_MARGIN} from '../src/layout/layout-scene.mjs';
 import {cameraFrame} from '../src/modeler/viewport.mjs';
 import {createLayoutSession, spatialFigures, figureJoints, LAYOUT_VIEWS} from '../src/layout/layout-session.mjs';
 import {createLayoutPictures, pictureKey, pictureMatrix, TURN_STEP} from '../src/layout/layout-pictures.mjs';
+import {readPosedMesh, meshDefinition, placePoints, toonPieces, meshTriangles, pictureQuad, meshBox, createTextureCache} from '../src/layout/layout-meshes.mjs';
+import {vertexBatch} from '../src/modeler/depth-pass.mjs';
 import {stageDistance, pushOf} from '../src/pivot/background.mjs';
 import {responseOf} from '../src/layer-distance.mjs';
 import {ownedEditorFor} from './support/owned-editor.mjs';
@@ -605,4 +607,171 @@ test('on a layer timeline without Auto key, a camera edit in Layout view keys th
   session.orbit(.1, 0); session.cameraToView();
   assert.deepEqual(steps.map(s => s[0]), ['batch', 'ease', 'end'], 'the key before (at 11) is the camera\'s own, left as it is');
   assert.equal(editor.calls.length, 3);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// 3D figures in 3D (layout-meshes.mjs): the engine's posed mesh placed in Layout space and drawn with a depth buffer.
+
+/** A posed mesh as the engine packs it (styk-eval layout.rs PosedMesh::packed). */
+const packed = ({points, lightness = null, colors, shadowAt = colors.length / 3, tint = [1, 1, 1], parity = 1}) =>
+  Float32Array.from([points.length / 3, lightness ? 1 : 0, colors.length / 3, shadowAt, ...tint, parity, ...points, ...(lightness ?? []), ...colors]);
+
+test('the engine\'s posed 3D figure is read whole, or not at all', () => {
+  const data = packed({points: [1, 2, 3, 4, 5, 6, 7, 8, 9], lightness: [.5, -.5, 0], colors: [10, 20, 30, 1, 2, 3], shadowAt: 1, tint: [.5, .6, .7]});
+  const mesh = readPosedMesh(data);
+  assert.equal(mesh.count, 3);
+  assert.deepEqual([...mesh.points], [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.deepEqual([...mesh.lightness], [.5, -.5, 0]);
+  assert.deepEqual([...mesh.colors], [10, 20, 30, 1, 2, 3]);
+  assert.equal(mesh.shadowAt, 1);
+  mesh.shadowTint.forEach((v, i) => near(v, [.5, .6, .7][i], 1e-6));
+  assert.equal(mesh.parity, 1);
+  assert.equal(readPosedMesh(packed({points: [0, 0, 0], colors: [0, 0, 0], parity: .5})), null, 'not a way round');
+  assert.equal(readPosedMesh(packed({points: [0, 0, 0], colors: [0, 0, 0]})).lightness, null, 'no toon shading');
+  assert.equal(readPosedMesh(data.subarray(0, data.length - 1)), null, 'cut short');
+  assert.equal(readPosedMesh(Float32Array.from([1.5, 0, 0, 0, 1, 1, 1, 1])), null, 'not a count');
+  assert.equal(readPosedMesh([3, 0, 0, 0, 1, 1, 1, 1]), null, 'not numbers from the engine');
+});
+
+test('a posed mesh stands where its figure stands in Layout view, its depth scaled as its layer\'s card is', () => {
+  const layers = [layer('far', distant(responseOf(2))), layer('stage')];
+  const figures = [{uid: 1, layer: 'far', root: [300, 200], reach: 50}, {uid: 2, layer: 'stage', root: [500, 260], reach: 50}];
+  const scene = layoutScene({canvas: CANVAS, camera: {x: 40, y: -20, scale: 1}, layers, figures});
+  for (const figure of scene.figures) {
+    // The root, on its layer's plane, is where the figure is placed; a point 30 in front of it stands 30 × Distance / unit nearer.
+    const [root, ahead] = [0, 30].map(z => placePoints(Float32Array.from([...figure.root, z]), {distance: figure.distance, anchor: figure.anchor, cam: scene.cam}));
+    [0, 1, 2].forEach(i => near(root[i], figure.at[i], 1e-5));
+    near(ahead[2] - root[2], 30 * figure.distance / scene.cam.unit, 1e-5);
+    // Seen from the scene camera at rest, every point of its layer's plane is where the stage draws it.
+    const right = placePoints(Float32Array.from([figure.root[0] + 40, figure.root[1] - 10, 0]), {distance: figure.distance, anchor: figure.anchor, cam: scene.cam});
+    const [a, b] = [seenOnStage(root, scene), seenOnStage(right, scene)];
+    // (Within what the engine's single-precision numbers hold.)
+    near(b[0] - a[0], 40, 1e-4); near(b[1] - a[1], -10, 1e-4);
+    // A joint stands where the mesh point it is on stands: 10 right, 5 down and 8 in front of the root, at scale 2.
+    const [joint] = jointPoints({figure, unit: scene.cam.unit, joints: [{joint: 3, origin: [10, 5, 8], parent: -1}], scale: 2});
+    const point = placePoints(Float32Array.from([figure.root[0] + 20, figure.root[1] + 10, 16]), {distance: figure.distance, anchor: figure.anchor, cam: scene.cam});
+    [0, 1, 2].forEach(i => near(joint.at[i], point[i], 1e-5));
+    // Flipped (a negative scale), its points come turned over in x and y already, and its depth turns over too.
+    const [flipped] = jointPoints({figure, unit: scene.cam.unit, joints: [{joint: 3, origin: [10, 5, 8], parent: -1}], scale: -2});
+    near(flipped.at[2] - figure.at[2], -(joint.at[2] - figure.at[2]), 1e-9);
+  }
+});
+
+test('a toon face is cut where its lightness crosses the cut-off, into lit and shadow pieces that cover it', () => {
+  assert.deepEqual(toonPieces([1, .2, 0]), [{lit: true, corners: [[1, 0, 0], [0, 1, 0], [0, 0, 1]]}], 'all lit (0 is lit)');
+  assert.equal(toonPieces([-1, -.2, -3])[0].lit, false);
+  const area = corners => { const p = corners.map(w => [w[1], w[2]]); return ((p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[2][0] - p[0][0]) * (p[1][1] - p[0][1])) / 2; };
+  for (const light of [[1, -1, -1], [-1, 2, -1], [-2, -1, 3], [1, 1, -3], [-.5, .5, .5]]) {
+    const pieces = toonPieces(light);
+    assert.equal(pieces.length, 3);
+    // The pieces turn as the face does, and together they are the whole face.
+    const whole = area([[1, 0, 0], [0, 1, 0], [0, 0, 1]]);
+    pieces.forEach(piece => assert.ok(area(piece.corners) * whole > 0, `${light}: the same way round`));
+    near(pieces.reduce((sum, piece) => sum + area(piece.corners), 0), whole, 1e-12);
+    // Each cut point lies where the lightness is 0, and each piece is on its own side.
+    for (const piece of pieces) for (const w of piece.corners) {
+      const l = w[0] * light[0] + w[1] * light[1] + w[2] * light[2];
+      assert.ok(piece.lit ? l >= -1e-12 : l <= 1e-12, `${light}: ${w} is on its piece's side`);
+    }
+    assert.equal(pieces.filter(p => p.lit).length === 1 || pieces.filter(p => !p.lit).length === 1, true);
+  }
+});
+
+test('a 3D figure\'s triangles go to the depth pass in their colours, lit or in shadow, and its pictures by texture', () => {
+  const figure = {_styk: {spatialMesh: {positions: Array(12).fill(0), indices: [0, 1, 2, 0, 2, 3, 1, 2, 3], materials: [0, 1, 1],
+    uvs: [0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1], textureIndex: [-1, 0, 1], textures: [{src: 'data:a'}, {src: 'data:b', overlay: true}]}}};
+  const definition = meshDefinition(figure);
+  assert.equal(meshDefinition(figure), definition, 'read once');
+  assert.equal(meshDefinition({}), null);
+  assert.deepEqual(definition.textures, [{src: 'data:a', overlay: false}, {src: 'data:b', overlay: true}]);
+  const world = Float32Array.from([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]);
+  const frame = {project: ([x, y, z]) => ({x: 50 + x * 10, y: 50 - y * 10, d: .5 - z / 10, w: 1, ok: true})};
+  const posed = readPosedMesh(packed({points: [...world], lightness: [1, 1, 1, 1], colors: [255, 0, 0, 0, 255, 0, 100, 0, 0, 0, 100, 0], shadowAt: 2, tint: [.5, .5, .5], parity: -1}));
+  const lit = meshTriangles({definition, posed, world, frame, width: 100, height: 100, makeBatch: vertexBatch});
+  assert.equal(lit.plain.positions.length / 3, 6, 'the plain face and the overlay\'s faces in their colours');
+  assert.deepEqual([...lit.plain.colors.subarray(0, 4)], [255, 0, 0, 255]);
+  assert.deepEqual([...lit.plain.colors.subarray(12, 16)], [0, 255, 0, 255], 'the overlay face\'s own colour under its picture');
+  assert.deepEqual(lit.textured.map(run => [run.texture, run.batch.positions.length / 3]), [[0, 3], [1, 3]]);
+  assert.deepEqual([...lit.textured[0].batch.colors.subarray(0, 4)], [255, 255, 255, 255], 'a picture lit as it is');
+  assert.deepEqual([...lit.textured[0].batch.surface.subarray(0, 4)], [0, 0, 1, 0], 'with its texture coordinates');
+  // Clip space: x and y from -1 to 1 (y up), the depth as projected.
+  assert.deepEqual([...lit.plain.positions.subarray(0, 6)].map(v => Math.round(v * 100) / 100), [0, 0, .5, .2, 0, .5]);
+  // In shadow: the shadow colours, and the shadow's tint on pictures.
+  const dark = meshTriangles({definition, posed: {...posed, lightness: Float32Array.of(-1, -1, -1, -1)}, world, frame, width: 100, height: 100, makeBatch: vertexBatch});
+  assert.deepEqual([...dark.plain.colors.subarray(0, 4)], [100, 0, 0, 255]);
+  assert.deepEqual([...dark.textured[0].batch.colors.subarray(0, 3)], [128, 128, 128]);
+  // Half lit: the first face is cut in three.
+  const half = meshTriangles({definition: {...definition, indices: definition.indices.subarray(0, 3), materials: definition.materials.subarray(0, 1)}, posed: {...posed, lightness: Float32Array.of(1, -1, -1, 1)}, world, frame, width: 100, height: 100, makeBatch: vertexBatch});
+  assert.equal(half.plain.positions.length / 3, 9);
+  // A corner behind the eye leaves its faces out.
+  const behind = meshTriangles({definition, posed, world, frame: {project: p => p[0] === 0 && p[1] === 0 ? {ok: false} : frame.project(p)}, width: 100, height: 100, makeBatch: vertexBatch});
+  assert.equal(behind.plain.positions.length / 3, 3, 'only the face without corner 0');
+  assert.deepEqual(behind.textured.map(run => run.texture), [1]);
+  // Only faces turned toward the eye show, as on the stage: these go round the other way on screen.
+  const away = meshTriangles({definition, posed: {...posed, parity: 1}, world, frame, width: 100, height: 100, makeBatch: vertexBatch});
+  assert.deepEqual([away.plain.positions.length, away.textured.length], [0, 0]);
+  // A toon group that is never shaded keeps its colour in shadow.
+  const flat = meshTriangles({definition: {...definition, flat: Uint8Array.of(1, 0, 0)}, posed: {...posed, lightness: Float32Array.of(-1, -1, -1, -1)}, world, frame, width: 100, height: 100, makeBatch: vertexBatch});
+  assert.deepEqual([...flat.plain.colors.subarray(0, 4)], [255, 0, 0, 255]);
+  assert.deepEqual(meshDefinition({_styk: {spatialMesh: {positions: [], indices: [0, 1, 2, 0, 1, 2, 0, 1, 2], groups: [{name: 'a', start: 0, count: 1}, {name: 'b', start: 1, count: 2}], toon: {flat: [1]}}}}).flat, Uint8Array.of(0, 1, 1));
+  assert.deepEqual(meshBox(world, frame), [{x: 50, y: 40}, {x: 60, y: 40}, {x: 60, y: 50}, {x: 50, y: 50}]);
+});
+
+test('a card goes to the depth pass as a picture on its quad, see-through, with its whole picture on it', () => {
+  const frame = {project: ([x, y, z]) => ({x: x * 100, y: 100 - y * 100, d: .5 - z, w: 2, ok: true})};
+  const quad = pictureQuad({tl: [0, 1, 0], tr: [1, 1, 0], bl: [0, 0, 0]}, frame, 100, 100, .5, vertexBatch);
+  assert.equal(quad.positions.length / 3, 6);
+  assert.deepEqual([...quad.positions.subarray(0, 3)], [-1, 1, .5], 'the top left corner');
+  const uv = [...quad.surface].filter((_, i) => i % 4 < 2).map(v => Math.round(v));
+  assert.deepEqual(uv, [0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 0, 0], 'top of the picture at the top (v up)');
+  assert.ok([...quad.surface].filter((_, i) => i % 4 < 2).every(v => v >= 0 && v < 1), 'kept within the picture');
+  assert.equal(quad.surface[2], 2, 'with its distance, for perspective');
+  assert.equal(quad.colors[3], 128, 'at its opacity');
+  // Seen from close by, what is behind the eye is cut off and the rest still shows, its picture where it was.
+  const view = {yaw: 0, pitch: 0, dist: 1, target: [0, 0, 0], fov: .7}, close = cameraFrame(view, 100, 100);
+  const card = {tl: [-5, 5, .5], tr: [5, 5, .5], bl: [-5, -5, -1.5]};
+  const cut = pictureQuad(card, close, 100, 100, 1, vertexBatch);
+  assert.ok(cut && cut.positions.length / 3 >= 6, 'a part of it shows');
+  for (let v = 0; v < cut.positions.length / 3; v++) assert.ok(cut.surface[v * 4 + 2] >= .03 - 1e-9, 'none of it behind the cut');
+  assert.equal(pictureQuad({tl: [-1, 1, 3], tr: [1, 1, 3], bl: [-1, -1, 3]}, close, 100, 100, 1, vertexBatch), null, 'all of it behind the eye');
+});
+
+test('a 3D figure\'s texture pictures are made once each and let go when no longer drawn', async () => {
+  const made = [], closed = [];
+  let ready = 0;
+  const cache = createTextureCache({onReady: () => ready++, make: async src => { made.push(src); return {src, close() { closed.push(src); }}; }});
+  assert.equal(cache.get('data:a'), null, 'none while it is made');
+  cache.get('data:a'); cache.get('data:b');
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.deepEqual(made, ['data:a', 'data:b']); assert.equal(ready, 2);
+  assert.equal(cache.get('data:a').src, 'data:a');
+  cache.keep(new Set(['data:b']));
+  assert.deepEqual(closed, ['data:a']); assert.equal(cache.size, 1);
+  // One that comes after it was let go is let go at once.
+  cache.get('data:c'); cache.clear();
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.deepEqual(closed, ['data:a', 'data:b', 'data:c']); assert.equal(cache.size, 0);
+});
+
+test('a 3D figure\'s pose comes from the engine once a frame, and one it cannot pose is not asked for again', async () => {
+  const asked = [];
+  let now = {report: {}, revision: 3, tick: 4}, answer = packed({points: [1, 2, 3], colors: [9, 9, 9]});
+  const worker = {usable: true, request: async make => { const message = make(); asked.push(message); return answer instanceof Float32Array ? {mesh: answer.slice().buffer} : answer; }};
+  let ready = 0;
+  const pictures = createLayoutPictures({document: async () => null, engine: () => ({handle: {address: () => 7, forget_address: () => {}}}), current: () => now, onReady: () => ready++,
+    previews: async () => worker});
+  assert.equal(pictures.mesh('mesh:1', 1), null);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(asked, [{operation: 'layout-figure', address: 7, revision: 3, tick: 4, uid: 1}]);
+  assert.equal(ready, 1);
+  assert.deepEqual([...pictures.mesh('mesh:1', 1).points], [1, 2, 3]);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(asked.length, 1, 'whatever the angle, one pose a frame');
+  now = {...now, tick: 5}; answer = {refused: 'none'};
+  assert.ok(pictures.mesh('mesh:1', 1), 'the last pose stands in');
+  await new Promise(resolve => setTimeout(resolve, 20));
+  pictures.mesh('mesh:1', 1);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(asked.length, 2, 'not a 3D figure: not asked again at this frame');
+  pictures.close();
 });

@@ -302,6 +302,16 @@ pub struct MeshGeometry {
     /// Cloth (StykNowdz): where this pose's skin puts the cloth, which the ticks after it read ([`crate::cloth`]).
     pub cloth: Option<Arc<crate::cloth::ClothTick>>,
     pub w: Vec<f32>,
+    /// StykNowdz, Layout view ([`MeshContext::keep_points`]): each of the mesh's own vertices posed in stage space before
+    /// any perspective (x, y on the stage, y down; its depth toward the viewer, in stage units, scaled as x and y are).
+    /// Empty unless asked for.
+    pub points: Vec<f32>,
+    /// With [`MeshGeometry::points`], a toon mesh's lightness at each of them past its lit/shadow cut-off (lit at 0 or
+    /// more, as [`crate::toon::Lightness`] has it). Empty without toon shading.
+    pub lightness: Vec<f32>,
+    /// With [`MeshGeometry::points`], which way round the pose's faces look at the viewer: a face is turned toward it
+    /// when its corners, seen with y down, turn this way (1 clockwise, -1 the other way; 0 hides every face).
+    pub parity: f32,
 }
 
 /// [`MeshGeometry::images`] of a face drawn in its colour.
@@ -533,6 +543,9 @@ impl Faces {
             face: None,
             glow: None,
             cloth: None,
+            points: Vec::new(),
+            lightness: Vec::new(),
+            parity: 0.0,
             bounds: visible.then_some(self.bounds),
             z_min: self.range[0],
             z_max: self.range[1],
@@ -965,6 +978,8 @@ pub struct MeshContext<'a> {
     pub puffs: Option<&'a crate::puffs::Puffs>,
     /// StykNowdz: the cloth's ticks before this one ([`crate::cloth`]); without them the cloth is as its skin puts it.
     pub cloth: Option<&'a crate::cloth::ClothHistory>,
+    /// StykNowdz, Layout view: also keep each vertex as posed ([`MeshGeometry::points`], [`MeshGeometry::lightness`]).
+    pub keep_points: bool,
 }
 
 /// `evaluateSpatialMeshSteps(plan, frames, context)`: skins and projects the
@@ -972,7 +987,7 @@ pub struct MeshContext<'a> {
 /// near plane. `frame(i)` is the spatial frame of segment `i`. `None` when a
 /// bone was not evaluated.
 pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, context: MeshContext<'_>) -> Option<MeshGeometry> {
-    let MeshContext { root, scale, figure_angle, mirror, camera, joint, colors, face, squash, swing, time, puffs, cloth } = context;
+    let MeshContext { root, scale, figure_angle, mirror, camera, joint, colors, face, squash, swing, time, puffs, cloth, keep_points } = context;
     let bones: Vec<Bone> = plan.bones.iter().map(|&i| frame(i as usize).map(|f| Bone::of(&f, plan.views))).collect::<Option<_>>()?;
     let (o, bx, by) = (joint(plan.basis[0]), joint(plan.basis[1]), joint(plan.basis[2]));
     let n = plan.vertices;
@@ -987,6 +1002,7 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
     // A textured mesh keeps each vertex's perspective divisor, so its pictures are sampled with perspective.
     let textured = !plan.texture_slots.is_empty();
     let mut divisors = if textured { vec![1f32; n] } else { Vec::new() };
+    let mut points = if keep_points { vec![0f32; n * 3] } else { Vec::new() };
     let (dx, dy) = match (bx, o) {
         (Some(bx), Some(o)) => (bx[0] - o[0], bx[1] - o[1]),
         _ => (0.0, 0.0),
@@ -1077,6 +1093,11 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
             let flat = [root[0] + turned[0] * scale, root[1] + turned[1] * scale];
             squash.map_or(flat, |q| q.map(flat))
         };
+        if keep_points {
+            points[v * 3] = x as f32;
+            points[v * 3 + 1] = y as f32;
+            points[v * 3 + 2] = (turned[2] * scale) as f32;
+        }
         let (sx, sy, d);
         match &camera {
             Some(camera) => {
@@ -1432,6 +1453,11 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
         }
     }
     let mut geometry = faces.finish(colors);
+    if keep_points {
+        geometry.points = points;
+        geometry.lightness = side.as_ref().map(|side| side.iter().map(|&l| l as f32).collect()).unwrap_or_default();
+        geometry.parity = if parity == 1.0 || parity == -1.0 { parity as f32 } else { 0.0 };
+    }
     geometry.shadow = toon.map(|toon| (shadow_at, toon.shade_number()));
     if let (Some(toon), Some(tones)) = (toon, tones.as_ref()) {
         geometry.tones = tones.starts.iter().filter(|(tone, _)| *tone != crate::toon::Tone::Shadow).map(|&(tone, at)| (tone, at, toon.tone_number(tone))).collect();
@@ -1776,7 +1802,7 @@ mod tests {
         };
         let identity = frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0);
         let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
-        evaluate_mesh(&plan, &|_| Some(identity), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing, time: 0.0, puffs: None, cloth: None }).unwrap()
+        evaluate_mesh(&plan, &|_| Some(identity), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing, time: 0.0, puffs: None, cloth: None, keep_points: false }).unwrap()
     }
 
     #[test]
@@ -2228,7 +2254,7 @@ mod tests {
         let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
         let glow = |stretch: f64| {
             let (still, control) = (frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0), frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], stretch));
-            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing: None, time: 0.0, puffs: None, cloth: None };
+            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing: None, time: 0.0, puffs: None, cloth: None, keep_points: false };
             evaluate_mesh(&plan, &|i| Some(if i == 1 { control } else { still }), context).unwrap().glow
         };
         assert!(glow(1.0).is_none(), "at rest length nothing glows");
@@ -2265,7 +2291,7 @@ mod tests {
         let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
         let still = frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0);
         let place = |puffs: Option<&crate::puffs::Puffs>| {
-            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing: None, time: 0.0, puffs, cloth: None };
+            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing: None, time: 0.0, puffs, cloth: None, keep_points: false };
             evaluate_mesh(&plan, &|_| Some(still), context).unwrap().positions
         };
         let points = |p: &[f32]| (3..9).map(|v| [p[v * 2], p[v * 2 + 1]]).collect::<Vec<_>>();

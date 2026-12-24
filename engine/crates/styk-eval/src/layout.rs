@@ -39,6 +39,61 @@ pub fn turn(turn: [f64; 2]) -> Option<crate::parallax::Swing> {
     Camera { is_default: false, swing: turn[0], tilt: turn[1], ..Camera::default() }.swung()
 }
 
+/// A 3D figure as Layout view draws it in 3D (src/layout/layout-meshes.mjs): its mesh posed as on the stage, not swung by
+/// the scene camera, and how it is lit there. Its triangles, their colours, texture coordinates and pictures are its
+/// figure's mesh (`_styk.spatialMesh`), which the interface already holds.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PosedMesh {
+    /// Each vertex in stage space: x, y on the stage (y down) and its depth toward the viewer, in stage units.
+    pub points: Vec<f32>,
+    /// A toon mesh's lightness at each vertex past its lit/shadow cut-off (lit at 0 or more); empty without toon shading.
+    pub lightness: Vec<f32>,
+    /// The palette as the pose draws it (the object's colour applied), then each toon tone's colours.
+    pub colors: Vec<[u8; 3]>,
+    /// Where the shadow colours start: a face of colour `m` in shadow takes colour `m + shadow_at`.
+    pub shadow_at: u32,
+    /// What a textured face in shadow multiplies its picture by (styk-draw `toon_shade`); white without toon shading.
+    pub shadow_tint: [f32; 3],
+    /// Which way round a face turned toward the viewer goes ([`crate::spatial::MeshGeometry::parity`]): the stage shows
+    /// only those, and so does Layout view (an ink outline's shell shows only from inside, as on the stage).
+    pub parity: f32,
+}
+
+impl PosedMesh {
+    /// The mesh as one list of numbers for the interface: the vertex count, whether there is lightness, the colour count,
+    /// `shadow_at`, the shadow tint (three), the parity, then the points (three a vertex), the lightness (one a vertex, if any) and the
+    /// colours (three a colour, 0 to 255).
+    pub fn packed(&self) -> Vec<f32> {
+        let n = self.points.len() / 3;
+        let mut out = Vec::with_capacity(8 + self.points.len() + self.lightness.len() + self.colors.len() * 3);
+        out.extend([n as f32, if self.lightness.is_empty() { 0.0 } else { 1.0 }, self.colors.len() as f32, self.shadow_at as f32]);
+        out.extend(self.shadow_tint);
+        out.push(self.parity);
+        out.extend_from_slice(&self.points);
+        out.extend_from_slice(&self.lightness);
+        out.extend(self.colors.iter().flat_map(|c| c.map(f32::from)));
+        out
+    }
+}
+
+/// The 3D figure `uid` of `frame` posed for Layout view ([`PosedMesh`]). `None` when there is no such object, or it is
+/// not a 3D figure, or its mesh could not be posed (a bone not evaluated).
+pub fn posed_mesh(doc: &Document, frame: &Frame, uid: u32) -> Option<PosedMesh> {
+    let slot = frame.objects.iter().position(|object| object.uid == uid)?;
+    let mesh = crate::geometry::posed_mesh(doc, frame, slot)?;
+    if mesh.points.is_empty() {
+        return None;
+    }
+    Some(PosedMesh {
+        points: mesh.points.clone(),
+        lightness: mesh.lightness.clone(),
+        colors: mesh.colors.clone(),
+        shadow_at: mesh.shadow.map_or(mesh.colors.len() as u32, |(at, _)| u32::from(at)),
+        shadow_tint: mesh.shadow.map_or([1.0; 3], |(_, shade)| styk_draw::toon_shade(shade)),
+        parity: mesh.parity,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::turn;

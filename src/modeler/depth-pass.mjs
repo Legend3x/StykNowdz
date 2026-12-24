@@ -21,6 +21,11 @@
 // interpolated with perspective and textures don't warp across large faces;
 // depth is unchanged by it. Untextured faces use a white image. Texels below
 // half alpha are cut out (hair cards, lace) instead of blended.
+//
+// Layout view (src/layout/layout-view.mjs) also draws see-through pictures with
+// it (its layers' cards): runs marked `blend` come after the rest, in their
+// order (back to front), each texel blended by its alpha, behind whatever
+// nearer surface was already drawn and hiding nothing.
 
 const VERTEX = `
 attribute vec3 position;
@@ -33,15 +38,18 @@ void main() { tint = color; uv = surface.xy; lift = surface.w; gl_Position = vec
 const FRAGMENT = `
 precision mediump float;
 uniform sampler2D image;
+uniform float blend;
 varying vec4 tint;
 varying vec2 uv;
 varying float lift;
 void main() {
   vec4 texel = texture2D(image, vec2(fract(uv.x), 1.0 - fract(uv.y)));
-  if (texel.a < 0.5) discard;
+  if (texel.a < 0.5 * (1.0 - blend) || texel.a <= 0.0) discard;
   // A toon rim light brightens a textured face toward white (lift; 0 otherwise).
   vec3 rgb = texel.rgb * tint.rgb;
-  gl_FragColor = vec4(rgb + (vec3(1.0) - rgb) * lift * tint.a, tint.a);
+  // Blended, the texel's own alpha counts too (premultiplied, as the canvas is).
+  float a = mix(1.0, texel.a, blend);
+  gl_FragColor = vec4(rgb + (vec3(1.0) - rgb) * lift * tint.a, tint.a) * a;
 }`;
 
 export function createDepthPass(makeCanvas = () => (typeof document === 'undefined' ? null : document.createElement('canvas'))) {
@@ -117,10 +125,11 @@ export function createDepthPass(makeCanvas = () => (typeof document === 'undefin
      * colors: Uint8Array rgba} in clip x/y and 0..1 depth) at `width`×`height`
      * pixels, then each of `textured` ([{image, batch}], batches with `surface`:
      * u, v, w per vertex; image null for plain colour; `first` and `count` draw
-     * a run of a batch shared by several entries, uploaded once). With `xray`
-     * there is no depth: the runs are blended in their order (already back to
-     * front), as see-through faces. Returns the canvas to lay over the view, or
-     * null. */
+     * a run of a batch shared by several entries, uploaded once; `blend`: a
+     * see-through picture, drawn after every other run, blended by its texels'
+     * alpha behind nearer surfaces and hiding nothing). With `xray` there is no
+     * depth: the runs are blended in their order (already back to front), as
+     * see-through faces. Returns the canvas to lay over the view, or null. */
     draw(width, height, triangles, lines = null, textured = [], {xray = false} = {}) {
       if (broken || (!gl && !setup())) return null;
       if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
@@ -135,12 +144,18 @@ export function createDepthPass(makeCanvas = () => (typeof document === 'undefin
       gl.bindTexture(gl.TEXTURE_2D, white);
       if (triangles.positions.length) { upload(triangles); gl.drawArrays(gl.TRIANGLES, 0, triangles.positions.length / 3); }
       let uploaded = null;
-      for (const {image, batch, first = 0, count = batch.positions.length / 3} of textured) {
+      const blending = gl.getUniformLocation(program, 'blend');
+      gl.uniform1f(blending, 0);
+      const runs = textured.some(run => run.blend) ? [...textured.filter(run => !run.blend), ...textured.filter(run => run.blend)] : textured;
+      for (const {image, batch, first = 0, count = batch.positions.length / 3, blend = false} of runs) {
         const t = image ? imageTexture(image) : white;
         if (!count) continue;
+        if (blend && !xray) { gl.uniform1f(blending, 1); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
         if (batch !== uploaded) { upload(batch); uploaded = batch; }
         gl.bindTexture(gl.TEXTURE_2D, t); gl.drawArrays(gl.TRIANGLES, first, count);
       }
+      gl.uniform1f(blending, 0);
+      if (!xray) { gl.disable(gl.BLEND); gl.depthMask(true); }
       sweep();
       gl.bindTexture(gl.TEXTURE_2D, white);
       gl.disable(gl.POLYGON_OFFSET_FILL);

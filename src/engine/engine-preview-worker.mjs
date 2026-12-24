@@ -197,6 +197,19 @@ async function layoutPicture({id, address, revision, tick, layer = '', uid = -1,
   } finally { previews.forget_picture(); }
 }
 
+/**
+ * StykNowdz, Layout view (src/layout/layout-meshes.mjs): the 3D figure `uid` at `tick` posed in 3D, as one list of
+ * numbers (styk-eval layout.rs `PosedMesh::packed`), or why not: `stale` (the engine holds another revision) or `none`
+ * (no such 3D figure).
+ */
+function layoutFigure({address, revision, tick, uid}) {
+  previews.adopt_engine(address);
+  const answer = previews.layout_figure(revision, tick, uid);
+  if (answer[0] === 2) return {refused: 'stale'};
+  if (answer[0] !== 0) return {refused: 'none'};
+  return {mesh: answer.slice(1).buffer};
+}
+
 /** A pose of the open document (a keyframe record) seen through its own camera, framed by `mode` and `params`. */
 async function pose({id, address, revision, json, width, height, mode, params}) {
   previews.adopt_engine(address);
@@ -247,7 +260,7 @@ async function operate(message) {
   if (message.operation === 'start') return start(message);
   if (!previews) {
     if (message.operation === 'monitor' && wasm) inside(guard, () => Previews.forget_monitor(message.address));
-    if (['thumbnail', 'pose', 'composite', 'layout-picture'].includes(message.operation) && wasm) inside(guard, () => Previews.forget_engine(message.address));
+    if (['thumbnail', 'pose', 'composite', 'layout-picture', 'layout-figure'].includes(message.operation) && wasm) inside(guard, () => Previews.forget_engine(message.address));
     throw new Error('The preview worker has not started.');
   }
   if (['library-begin', 'library-frame', 'library-close'].includes(message.operation) && message.session !== session) return {refused: 'stale', message: 'another library preview is open'};
@@ -260,6 +273,7 @@ async function operate(message) {
     case 'thumbnail': return thumbnail(message);
     case 'composite': return composite(message);
     case 'layout-picture': return layoutPicture(message);
+    case 'layout-figure': return layoutFigure(message);
     case 'sketch': return sketch(message);
     case 'pose': return pose(message);
     case 'monitor': return monitor(message);
@@ -290,7 +304,7 @@ self.addEventListener('message', ({data: message}) => {
   const run = running.then(() => {
     if (releasing) {
       // A thumbnail's engine address is consumed even when it is not drawn.
-      if (['thumbnail', 'pose', 'composite', 'layout-picture'].includes(message.operation) && wasm) try { inside(guard, () => Previews.forget_engine(message.address)); } catch { /* the module is gone */ }
+      if (['thumbnail', 'pose', 'composite', 'layout-picture', 'layout-figure'].includes(message.operation) && wasm) try { inside(guard, () => Previews.forget_engine(message.address)); } catch { /* the module is gone */ }
       if (message.operation === 'monitor' && wasm) try { inside(guard, () => Previews.forget_monitor(message.address)); } catch { /* the module is gone */ }
       throw new DOMException('The preview worker was released.', 'AbortError');
     }
@@ -299,7 +313,7 @@ self.addEventListener('message', ({data: message}) => {
   running = run.catch(() => {});
   run.then(result => {
     cancelled.delete(message.id);
-    const transfer = result?.bitmap ? [result.bitmap] : result?.pixels ? [result.pixels] : [];
+    const transfer = result?.bitmap ? [result.bitmap] : result?.pixels ? [result.pixels] : result?.mesh ? [result.mesh] : [];
     self.postMessage({id: message.id, ok: true, ...result}, transfer);
   }, error => {
     cancelled.delete(message.id);

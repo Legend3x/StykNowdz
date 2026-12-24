@@ -89,7 +89,8 @@ export function placeCamera(cam, canvas) {
  * - `layers`: `{id, name, visible, locked, parallax}` of the layers back to front (editor.getLayers(), kind 'layer');
  * - `figures`: the 3D figures `{uid, layer, root: [x, y], reach}` (reach: the farthest its model goes from its root).
  * Hidden layers, and their figures, are left out. Each card has the world rectangle its picture shows (`region`) and its
- * corners in Layout space (`tl`, `tr`, `bl`); each figure the world square its picture shows and its root's place.
+ * corners in Layout space (`tl`, `tr`, `bl`); each figure the world square its picture shows, its root's place and its
+ * layer's Distance and anchor (what layout-meshes.mjs placePoints places its mesh by).
  */
 export function layoutScene({canvas, camera, layers, figures = []}) {
   const cam = sceneCamera(camera, canvas);
@@ -110,7 +111,7 @@ export function layoutScene({canvas, camera, layers, figures = []}) {
   const byId = new Map(cards.map(card => [card.id, card]));
   const people = figures.filter(f => byId.has(f.layer) && f.reach > 0).map(f => {
     const card = byId.get(f.layer), reach = f.reach * FIGURE_MARGIN;
-    return {uid: f.uid, layer: f.layer, distance: card.distance, root: f.root, at: place(f.root, card.distance, card.anchor, cam),
+    return {uid: f.uid, layer: f.layer, distance: card.distance, anchor: card.anchor, root: f.root, at: place(f.root, card.distance, card.anchor, cam),
       // Half its picture's side in Layout space, as its layer's card scales it.
       half: reach * card.distance / cam.unit, region: {x: f.root[0] - reach, y: f.root[1] - reach, width: 2 * reach, height: 2 * reach}};
   });
@@ -174,6 +175,15 @@ export function jointPlaces({figure, unit, joints, scale, turn, right, up}) {
     const [x, y] = turnVector(turn, origin);
     return {joint, parent, at: figure.at.map((v, i) => v + (right[i] * x - up[i] * y) * k)};
   });
+}
+
+/** Where a 3D figure's joints are in Layout space when its mesh is drawn in 3D (layout-meshes.mjs): as jointPlaces has
+ * them, each joint's point stood at its depth rather than laid on a picture (figure space has y down and z toward the
+ * viewer, Layout space y up). */
+export function jointPoints({figure, unit, joints, scale}) {
+  // Its x and y come turned over already for a negative scale (figureScreen); its depth is scaled as the engine scales it.
+  const k = Math.abs(scale) * figure.distance / unit, kz = scale * figure.distance / unit;
+  return joints.map(({joint, origin: [x, y, z = 0], parent}) => ({joint, parent, at: [figure.at[0] + x * k, figure.at[1] - y * k, figure.at[2] + z * kz]}));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

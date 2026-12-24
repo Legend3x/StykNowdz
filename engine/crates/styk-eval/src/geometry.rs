@@ -176,6 +176,9 @@ enum Measure {
     /// Only the joints and the 3D bones' frames ([`ObjectGeometry::spatial`]), with nothing drawn: a pose as keyed, for
     /// swaying hair that stays out of the body ([`crate::hair`]).
     Bones,
+    /// StykNowdz, Layout view: drawn as [`Measure::Off`] builds it, each 3D mesh also keeping its vertices as posed
+    /// ([`crate::spatial::MeshGeometry::points`]).
+    Points,
 }
 
 /// `figureBounds`, accumulated point by point.
@@ -789,6 +792,21 @@ pub fn cloth_input(doc: &Document, frame: &Frame, slot: usize) -> Option<Arc<cra
     built.meshes.iter().find_map(|mesh| mesh.cloth.clone())
 }
 
+/// StykNowdz, Layout view ([`crate::layout::posed_mesh`]): the 3D mesh of the pose at `slot` of `frame` as the stage
+/// poses it (its cloth, swaying hair and billowing as the stage has them), not swung by the scene camera, with its
+/// vertices as posed ([`crate::spatial::MeshGeometry::points`]). `None` when its figure has no 3D mesh.
+pub fn posed_mesh(doc: &Document, frame: &Frame, slot: usize) -> Option<crate::spatial::SharedMesh> {
+    let obj = frame.objects.get(slot)?;
+    let fig = match &obj.figure_override {
+        Some(f) => f.clone(),
+        None => doc.figure(obj.figure)?.clone(),
+    };
+    fig.mesh.as_ref()?;
+    let ik = crate::ik::solve_local(&fig, obj, obj.root);
+    let built = build_object(doc, doc.version, frame, slot, 0, &fig, obj.root, ik.as_ref(), Measure::Points, true, &|| false, None, None);
+    built.meshes.into_iter().next()
+}
+
 #[allow(clippy::too_many_arguments)]
 fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure_slot: u32, fig: &Figure, root: [f64; 2], ik: Option<&crate::ik::Solution>, measure: Measure, render_output: bool, cancelled: &(dyn Fn() -> bool + Sync), spare: Option<Built>, swing: Option<crate::parallax::Swing>) -> Built {
     let obj = &frame.objects[slot];
@@ -1189,6 +1207,7 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
             time: obj.billow_time,
             puffs: obj.puffs.as_deref(),
             cloth: obj.cloth.as_deref(),
+            keep_points: measure == Measure::Points,
         };
         // Swaying hair that stays out of the body (StykNowdz, [`crate::hair`]): its bones as swung, kept from going
         // into the body deeper than in the pose as keyed (the same pose built without its sway, bones only).
@@ -1268,7 +1287,7 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
         match measure {
             Measure::Shapes if in_painter_order(&items, by_depth) => measured_is_items = true,
             Measure::Shapes | Measure::Bounds => measured.extend(order.iter().map(|&i| items[i as usize])),
-            Measure::Off | Measure::Follow | Measure::Bones => {}
+            Measure::Off | Measure::Follow | Measure::Bones | Measure::Points => {}
         }
     } else {
         if measure == Measure::Bounds {

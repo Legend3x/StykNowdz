@@ -57,22 +57,35 @@ After Blender's 3D viewport (`ED_view3d_from_object`, `ED_view3d_to_object`, `ED
 - A card shows 1.5 times what the camera sees of its layer at rest, so you see what lies just outside the shot.
 - The camera circles the centre of its view on the stage by its Swing and Tilt, as the 3D Nowdz viewport's camera circles its target by yaw and pitch (`cameraFrame` in `src/modeler/viewport.mjs`), and stands `1 / push` from it (Dolly). Its pyramid ends on what it sees on the stage.
 - A 3D figure stands at its root on its layer's card, as big as the card scales it. It faces the way the camera at rest looks: a Swing moves the camera, not the figure.
-- A 3D figure's joints are its bones' origins (the stage's geometry, `spatialFrame.origin`) shown as the stage shows the figure (`figureScreen`), turned as its picture is (`turnVector`, the engine's `Swing::turn` with no camera rotation, in the pictures' 5° steps) and laid on the picture (`jointPlaces`). The selected joint's rings are the stage's, turned the same way (`createSpatialGizmo` with a `view`).
+- A 3D figure's joints are its bones' origins (the stage's geometry, `spatialFrame.origin`) shown as the stage shows the figure (`figureScreen`). On a figure drawn in 3D (below) each stands at its depth, where the mesh point it sits on stands (`jointPoints`); on a figure's picture they are turned as the picture is (`turnVector`, the engine's `Swing::turn` with no camera rotation, in the pictures' 5° steps) and laid on it (`jointPlaces`). The selected joint's rings are the stage's, turned as Layout view looks at the figure (`createSpatialGizmo` with a `view`).
 
 Cards are flat planes that face the camera at rest. The stage draws a swung camera's layers as cards that keep facing it (docs/camera-motion.md, Swing and Tilt), so a swung camera's view in Layout view differs slightly from the stage's at the card edges.
 
+## 3D figures in 3D
+
+With WebGL, each 3D figure is its mesh, drawn by Layout view itself with a depth buffer (`src/layout/layout-meshes.mjs`, through the 3D Nowdz depth pass, `src/modeler/depth-pass.mjs`), so it can be seen from any angle as it is, and a figure and a card in front of each other overlap as they stand:
+
+- The engine poses it as the stage does, cloth, swaying hair and billowing included, but not swung by the scene camera (`styk_eval::layout::posed_mesh`, `ExportFrames::layout_mesh`; the preview worker's `layout-figure`, styk-wasm `Previews::layout_figure`). It answers each vertex in stage space before any perspective, a toon mesh's lightness at each, the colours as the pose draws them, the shadow colours and the shadow's tint for pictures, and which way round its faces look at the viewer (`PosedMesh::packed`). That is one answer a frame, whatever the angle: orbiting asks the engine for nothing.
+- The triangles, their colours, texture coordinates and pictures are the figure's mesh (`_styk.spatialMesh`, `meshDefinition`), which the interface already holds; each texture's picture is made once from its `src` and let go when it is no longer drawn (`createTextureCache`).
+- Each vertex is placed as its layer's card is (`placePoints`): its stage point where the card puts it, its depth in front of the card's plane, scaled as the card is.
+- As on the stage, only faces turned toward the eye show (an open part's inside is a face of its own; an ink outline's shell shows only from inside), and a toon face is lit or in shadow on either side of the exact line where its lightness crosses the cut-off (`toonPieces`); groups that are never shaded keep their colour. A face with a corner behind Layout view's eye is left out.
+- Cards go to the same pass as see-through pictures after the figures (`pictureQuad`, the pass's `blend` runs), back to front, each cut off where it passes behind Layout view's eye.
+
+Without WebGL, or until a figure's pose comes, the figure is its picture (below), and cards and pictures are laid on back to front as before.
+
 ## Pictures
 
-Each card and each figure is a picture the engine draws on its preview worker with the CPU rasterizer (`src/layout/layout-pictures.mjs`, operation `layout-picture`), the way the fill's composite is drawn, so Layout view works on every graphics setup:
+Each card, and each figure not drawn in 3D, is a picture the engine draws on its preview worker with the CPU rasterizer (`src/layout/layout-pictures.mjs`, operation `layout-picture`), the way the fill's composite is drawn, so Layout view works on every graphics setup:
 
 - A layer's card is `ExportFrames::layout_composite` with the layer: the layer's artwork as the composite draws it (no background, effects or camera), without 3D figures. Hidden layers are left out.
-- A 3D figure is drawn alone, turned to Layout view's angle (`styk_eval::layout::turn`, the same turn as a camera Swing, `Swing::turn`, through `styk_eval::geometry::build_turned`), and shown as a billboard facing Layout view's camera. It turns in 5° steps, so orbiting asks for a picture every 5°, not every pixel.
+- A 3D figure not drawn in 3D is drawn alone, turned to Layout view's angle (`styk_eval::layout::turn`, the same turn as a camera Swing, `Swing::turn`, through `styk_eval::geometry::build_turned`), and shown as a billboard facing Layout view's camera. It turns in 5° steps, so orbiting asks for a picture every 5°, not every pixel.
 
 Pictures are at most 1,024 pixels on their longer side. One is drawn at a time, newest wish first; until a slot's picture for the frame on show comes, its last one stands in. Pictures are kept only for what is on show and all go when Layout view closes. Drawing them reads the document and changes nothing (`engine/crates/styk-engine/tests/layout.rs`).
 
 ## Not yet
 
-- Joints and rings ignore a 3D figure's own perspective (the 3D rig panel's Perspective): with a strong one, they sit slightly off the picture.
+- A 3D figure drawn in 3D shows its lit and shadow colours only: its deep shadow, rim light, shine, cast shadows, glowing marks and 2D face drawings are the stage's. Puffs show where their part made them.
+- Joints and rings ignore a 3D figure's own perspective (the 3D rig panel's Perspective): with a strong one, they sit slightly off its picture. A figure drawn in 3D is drawn without it.
 - Posing by dragging a joint (IK) is the stage's; Layout view turns joints with their rings.
 - A 3D figure turns about its root, and parts joined to it are drawn on its layer's card.
 - Effects are not drawn in Layout view.

@@ -367,7 +367,8 @@ src/layer-parallax.mjs	engine	styk-eval::parallax	partial	Rust: per-slot offsets
 src/layer-sheet.mjs	engine	styk-eval	partial	Rust: sampling and editing the sheet (styk_eval, styk-edit sheet.rs); the JavaScript keeps sheetKeyAt, sheetKeyTimes and the validation open, save and paste run
 src/layer-timeline.mjs	ui	-	stays	
 src/layers.mjs	engine	styk-eval	partial	Rust: layer order and membership (applyLayerOrder); layer commands and validation still JS
-src/layout/layout-pictures.mjs	ui	-	stays	StykNowdz: Layout view's pictures of each layer and 3D figure, drawn by the engine's preview worker (docs/LAYOUT-VIEW.md)
+src/layout/layout-meshes.mjs	ui	-	stays	StykNowdz: Layout view's 3D figures in 3D, their posed meshes drawn with a depth buffer (docs/LAYOUT-VIEW.md)
+src/layout/layout-pictures.mjs	ui	-	stays	StykNowdz: Layout view's pictures of each layer and 3D figure, and 3D figures' poses, brought by the engine's preview worker (docs/LAYOUT-VIEW.md)
 src/layout/layout-scene.mjs	ui	-	stays	StykNowdz: Layout view's scene, the camera, layers and 3D figures placed in 3D (docs/LAYOUT-VIEW.md)
 src/layout/layout-session.mjs	ui	-	stays	StykNowdz: Layout view's switching, orbiting and its three edits (docs/LAYOUT-VIEW.md)
 src/layout/layout-view.mjs	ui	-	stays	StykNowdz: Layout view, the scene in 3D over the stage (docs/LAYOUT-VIEW.md)

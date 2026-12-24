@@ -24208,107 +24208,107 @@
   },
   "layoutView.back": {
     "locations": [
-      "src/layout/layout-view.mjs:89"
+      "src/layout/layout-view.mjs:94"
     ],
     "context": "<button type=\"button\" class=\"ui-button\" data-variant=\"outline\" data-size=\"sm\" data-layout-back>${interfaceText('layoutView.back')}</button>"
   },
   "layoutView.camera": {
     "locations": [
-      "src/layout/layout-view.mjs:230"
+      "src/layout/layout-view.mjs:277"
     ],
     "context": "ctx.fillStyle = COLORS.camera; ctx.font = '12px system-ui, sans-serif'; ctx.fillText(interfaceText('layoutView.camera'), eye.x + 12, eye.y - 10);"
   },
   "layoutView.cameraLocked": {
     "locations": [
-      "src/layout/layout-view.mjs:326",
-      "src/layout/layout-view.mjs:336",
-      "src/layout/layout-view.mjs:388",
-      "src/layout/layout-view.mjs:395",
-      "src/layout/layout-view.mjs:454"
+      "src/layout/layout-view.mjs:374",
+      "src/layout/layout-view.mjs:384",
+      "src/layout/layout-view.mjs:436",
+      "src/layout/layout-view.mjs:443",
+      "src/layout/layout-view.mjs:502"
     ],
     "context": "if (!session.setLocked(!session.locked)) toast(interfaceText('layoutView.cameraLocked'));"
   },
   "layoutView.distance": {
     "locations": [
-      "src/layout/layout-view.mjs:420"
+      "src/layout/layout-view.mjs:468"
     ],
     "context": "readoutText(interfaceText('layoutView.distance', {name: card.name, value: distanceText(distance)}));"
   },
   "layoutView.figureLocked": {
     "locations": [
-      "src/layout/layout-view.mjs:357"
+      "src/layout/layout-view.mjs:405"
     ],
     "context": "toast(interfaceText('layoutView.figureLocked'));"
   },
   "layoutView.hint": {
     "locations": [
-      "src/layout/layout-view.mjs:91"
+      "src/layout/layout-view.mjs:96"
     ],
     "context": "<p class=\"layout-hint\">${interfaceText('layoutView.hint')}</p>"
   },
   "layoutView.keyCamera": {
     "locations": [
-      "src/layout/layout-session.mjs:120"
+      "src/layout/layout-session.mjs:131"
     ],
     "context": "editor.movieclipBatch(interfaceText('layoutView.keyCamera'), () => {"
   },
   "layoutView.keyed": {
     "locations": [
-      "src/layout/layout-view.mjs:118"
+      "src/layout/layout-view.mjs:125"
     ],
     "context": "const keyedNote = held => note(interfaceText(held ? 'layoutView.keyedHeld' : 'layoutView.keyed', {frame: (editor.tick ?? 0) + 1}));"
   },
   "layoutView.keyedHeld": {
     "locations": [
-      "src/layout/layout-view.mjs:118"
+      "src/layout/layout-view.mjs:125"
     ],
     "context": "const keyedNote = held => note(interfaceText(held ? 'layoutView.keyedHeld' : 'layoutView.keyed', {frame: (editor.tick ?? 0) + 1}));"
   },
   "layoutView.lock": {
     "locations": [
-      "src/layout/layout-view.mjs:88"
+      "src/layout/layout-view.mjs:93"
     ],
     "context": "<button type=\"button\" class=\"ui-button\" data-variant=\"ghost\" data-size=\"sm\" data-layout-lock aria-pressed=\"false\">${interfaceText('layoutView.lock')}</button>"
   },
   "layoutView.locked": {
     "locations": [
-      "src/layout/layout-view.mjs:388"
+      "src/layout/layout-view.mjs:436"
     ],
     "context": "toast(press.mode === 'card' ? interfaceText('layoutView.locked', {name: press.hit.card.name}) : interfaceText('layoutView.cameraLocked'));"
   },
   "layoutView.noStage": {
     "locations": [
-      "src/layout/layout-view.mjs:335"
+      "src/layout/layout-view.mjs:383"
     ],
     "context": "if (!done) toast(interfaceText('layoutView.noStage'));"
   },
   "layoutView.through": {
     "locations": [
-      "src/layout/layout-view.mjs:84"
+      "src/layout/layout-view.mjs:89"
     ],
     "context": "<button type=\"button\" class=\"ui-button\" data-variant=\"ghost\" data-size=\"sm\" data-layout-through aria-pressed=\"false\" title=\"0\">${interfaceText('layoutView.throu"
   },
   "layoutView.title": {
     "locations": [
-      "src/layout/layout-view.mjs:81"
+      "src/layout/layout-view.mjs:86"
     ],
     "context": "root.setAttribute('aria-label', interfaceText('layoutView.title'));"
   },
   "layoutView.toView": {
     "locations": [
-      "src/layout/layout-view.mjs:87"
+      "src/layout/layout-view.mjs:92"
     ],
     "context": "<button type=\"button\" class=\"ui-button\" data-variant=\"ghost\" data-size=\"sm\" data-layout-to-view title=\"Ctrl+Alt+0\">${interfaceText('layoutView.toView')}</button"
   },
   "layoutView.unchanged": {
     "locations": [
-      "src/layout/layout-view.mjs:337"
+      "src/layout/layout-view.mjs:385"
     ],
     "context": "else if (!done.edited) note(interfaceText('layoutView.unchanged'));"
   },
   "layoutView.views": {
     "locations": [
-      "src/layout/layout-view.mjs:83"
+      "src/layout/layout-view.mjs:88"
     ],
     "context": "<div class=\"layout-bar\" role=\"toolbar\" aria-label=\"${interfaceText('layoutView.views')}\">"
   },

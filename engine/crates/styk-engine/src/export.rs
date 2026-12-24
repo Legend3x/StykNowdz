@@ -236,6 +236,12 @@ impl ExportFrames {
         Arc::new(styk_eval::drawlist::encode_with(doc, &self.generation.assets, &scene, &overrides))
     }
 
+    /// StykNowdz, Layout view: the 3D figure `uid` at `tick` posed in 3D ([`styk_eval::layout::posed_mesh`]).
+    pub fn layout_mesh(&self, tick: u32, uid: u32) -> Option<styk_eval::layout::PosedMesh> {
+        let prepared = &self.generation.prepared;
+        styk_eval::layout::posed_mesh(&prepared.doc, &prepared.evaluate(tick as f64), uid)
+    }
+
     /// Decodes every image and drawing cel of the document on the engine's workers.
     pub fn decode_images(&self) {
         self.decode_images_since(None);

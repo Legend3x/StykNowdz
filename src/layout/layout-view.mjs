@@ -3,15 +3,20 @@
  *
  * It lies over the stage (the stage itself is not hidden, resized or refitted, so its zoom, pan and selection are as
  * they were when you come back), takes the pointer and the keys it uses, and draws with the 3D Nowdz viewport's camera
- * and quads (src/modeler/viewport.mjs). Every change to the document goes through layout-session.mjs, at the end of a
+ * and quads (src/modeler/viewport.mjs). With WebGL its pictures and its 3D figures, posed in 3D (layout-meshes.mjs),
+ * are drawn with a depth buffer (src/modeler/depth-pass.mjs), so a figure and a card in front of each other overlap as
+ * they stand; without it, cards and figures' pictures are laid on back to front. Every change to the document goes
+ * through layout-session.mjs, at the end of a
  * drag. It draws again only when what it shows changes: the document's revision, the playhead, the active layer, its
  * own camera or a picture that came.
  */
 import {cameraFrame, drawImagePlane, insidePolygon} from '../modeler/viewport.mjs';
-import {createLayoutSession, figureJoints} from './layout-session.mjs';
-import {distanceAtDepth, jointPlaces, turnVector, unturnVector, stagePointAt, sceneCamera, placeCamera} from './layout-scene.mjs';
+import {createLayoutSession, figureJoints, figureOf} from './layout-session.mjs';
+import {distanceAtDepth, jointPlaces, jointPoints, turnVector, unturnVector, stagePointAt, sceneCamera, placeCamera} from './layout-scene.mjs';
 import {MotionTrails} from '../motion-path.mjs';
 import {createLayoutPictures, TURN_STEP} from './layout-pictures.mjs';
+import {createDepthPass, vertexBatch} from '../modeler/depth-pass.mjs';
+import {meshDefinition, placePoints, meshTriangles, pictureQuad, meshBox, createTextureCache} from './layout-meshes.mjs';
 import {createSpatialGizmo, drawRotationGizmo, startRotationGizmo, rotateGizmo} from '../spatial-gizmo.mjs';
 import {spatialControlMode} from '../spatial-controls.mjs';
 import {distanceText} from '../layer-distance.mjs';
@@ -99,6 +104,8 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
   // The camera's path over the animation: the engine samples its shot at each tick (trails.rs, `shot`).
   const path = new MotionTrails(editor, {budgetMs: PATH_BUDGET});
   const pictures = createLayoutPictures({...pictureSource, onReady: () => { dirty = true; }});
+  // Drawing with a depth buffer, and the pictures of 3D figures' textures.
+  const depth = createDepthPass(), textures = createTextureCache({onReady: () => { dirty = true; }});
 
   /** Lies over the stage, the size it is. */
   function place() {
@@ -144,43 +151,83 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     for (const figure of scene.figures) items.push({kind: 'figure', figure, depth: frame.toCamera(figure.at)[2] + 1e-6, centre: figure.at});
     // Back to front: farther from Layout view's eye first.
     items.sort((a, b) => a.depth - b.depth);
-    const shown = new Set(), picked = [];
+    const shown = new Set(), picked = [], srcs = new Set();
+    // With WebGL, pictures and meshes go to the depth pass (`runs`), and what is drawn over them waits until they are
+    // laid on (`over`); without it, each is drawn in its turn, back to front.
+    const gl = !depth.unavailable, runs = [], over = [], posed = new Map();
+    const then = draw => gl ? over.push(draw) : draw();
+    const lay = (bitmap, corners, opacity) => {
+      if (!gl) { drawImagePlane(ctx, frame, bitmap, corners, opacity); return; }
+      const batch = pictureQuad(corners, frame, w, h, opacity, vertexBatch);
+      if (batch) runs.push({image: bitmap, batch, blend: true});
+    };
     for (const item of items) {
       if (item.kind === 'card') {
         const {card} = item, name = `card:${card.id}`;
         shown.add(name);
         const bitmap = pictures.picture(name, {layer: card.id, region: card.region});
-        if (bitmap) drawImagePlane(ctx, frame, bitmap, {tl: card.tl, tr: card.tr, bl: card.bl}, card.id === active ? 1 : .9);
+        if (bitmap) lay(bitmap, {tl: card.tl, tr: card.tr, bl: card.bl}, card.id === active ? 1 : .9);
         const outline = polygon([card.tl, card.tr, card.br, card.bl]);
-        strokePolygon(outline, card.id === active ? COLORS.cardActive : COLORS.card, card.id === active ? 2 : 1);
-        if (outline) {
-          ctx.fillStyle = COLORS.label; ctx.font = '12px system-ui, sans-serif';
-          ctx.fillText(card.name, outline[0].x + 6, outline[0].y + 16);
-          picked.push({kind: 'card', id: card.id, layer: card.id, points: outline, depth: item.depth, card});
-        }
+        then(() => {
+          strokePolygon(outline, card.id === active ? COLORS.cardActive : COLORS.card, card.id === active ? 2 : 1);
+          if (outline) { ctx.fillStyle = COLORS.label; ctx.font = '12px system-ui, sans-serif'; ctx.fillText(card.name, outline[0].x + 6, outline[0].y + 16); }
+        });
+        if (outline) picked.push({kind: 'card', id: card.id, layer: card.id, points: outline, depth: item.depth, card});
       } else {
-        const {figure} = item, name = `figure:${figure.uid}`;
+        const {figure} = item;
+        // In 3D: its mesh as the stage poses it, seen from Layout view's angle.
+        const meshName = `mesh:${figure.uid}`, definition = gl ? meshDefinition(figureOf(editor, figure.uid)) : null;
+        if (definition) shown.add(meshName);
+        const mesh = definition ? pictures.mesh(meshName, figure.uid) : null;
+        if (mesh && mesh.count === definition.count) {
+          const world = placePoints(mesh.points, {distance: figure.distance, anchor: figure.anchor, cam: scene.cam});
+          const {plain, textured} = meshTriangles({definition, posed: mesh, world, frame, width: w, height: h, makeBatch: vertexBatch});
+          runs.push({image: null, batch: plain});
+          for (const run of textured) {
+            const {src} = definition.textures[run.texture];
+            srcs.add(src);
+            runs.push({image: textures.get(src), batch: run.batch});
+          }
+          posed.set(figure.uid, true);
+          const box = meshBox(world, frame);
+          if (box) picked.push({kind: 'figure', layer: figure.layer, points: box, depth: item.depth});
+          continue;
+        }
+        // Until then (or without WebGL), a picture facing Layout view's camera, turned to Layout view's angle. The
+        // figure faces the way the scene camera at rest looks (a Swing moves the camera, not the figure), so the turn is
+        // Layout view's own angle.
+        const name = `figure:${figure.uid}`;
         shown.add(name);
-        // A billboard facing Layout view's camera, its picture turned to Layout view's angle. The figure faces the way the
-        // scene camera at rest looks (a Swing moves the camera, not the figure), so the turn is Layout view's own angle.
         const r = scaled(frame.right, figure.half), u = scaled(frame.up, figure.half);
         const corners = {tl: add(add(figure.at, scaled(r, -1)), u), tr: add(add(figure.at, r), u), bl: add(add(figure.at, scaled(r, -1)), scaled(u, -1))};
         const turn = [session.view.yaw * 180 / Math.PI, session.view.pitch * 180 / Math.PI];
         const bitmap = pictures.picture(name, {uid: figure.uid, turn, region: figure.region});
-        if (bitmap) drawImagePlane(ctx, frame, bitmap, corners, 1);
+        if (bitmap) lay(bitmap, corners, 1);
         const box = polygon([corners.tl, corners.tr, add(corners.tr, scaled(u, -2)), corners.bl]);
-        if (!bitmap) strokePolygon(box, COLORS.figure, 1, [4, 4]);
+        if (!bitmap) then(() => strokePolygon(box, COLORS.figure, 1, [4, 4]));
         if (box) picked.push({kind: 'figure', layer: figure.layer, points: box, depth: item.depth});
       }
     }
     pictures.keep(shown);
-    // 3D figures' joints, on their pictures (front of everything, so they can be picked), and the selected joint's rings.
-    const turn = pictureTurn(session.view);
+    textures.keep(srcs);
+    if (gl) {
+      const drawn = runs.length ? depth.draw(canvas.width, canvas.height, vertexBatch().done(), null, runs) : null;
+      if (drawn) ctx.drawImage(drawn, 0, 0, w, h);
+      // WebGL turned out not to work: next time, everything is drawn without it.
+      else if (runs.length) dirty = true;
+      for (const draw of over) draw();
+    }
+    // 3D figures' joints, on their meshes (or their pictures), in front of everything so they can be picked, and the
+    // selected joint's rings.
     gizmo = null;
     for (const figure of scene.figures) {
       const found = figureJoints(editor, figure.uid);
       if (!found) continue;
-      const places = jointPlaces({figure, unit: scene.cam.unit, joints: found.joints, scale: found.object.scale ?? 1, turn, right: frame.right, up: frame.up});
+      // Turned exactly as Layout view looks at a figure drawn in 3D; in the pictures' steps on a picture.
+      const inThreeD = posed.has(figure.uid), turn = inThreeD ? [session.view.yaw, session.view.pitch].map(a => a * 180 / Math.PI) : pictureTurn(session.view);
+      const scale = found.object.scale ?? 1;
+      const places = inThreeD ? jointPoints({figure, unit: scene.cam.unit, joints: found.joints, scale})
+        : jointPlaces({figure, unit: scene.cam.unit, joints: found.joints, scale, turn, right: frame.right, up: frame.up});
       const at = new Map(places.map(p => [p.joint, project(p.at)]));
       ctx.save(); ctx.strokeStyle = COLORS.bone; ctx.lineWidth = 1.5;
       for (const p of places) {
@@ -304,6 +351,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     session.leave();
     root.hidden = true;
     pictures.close();
+    textures.clear(); depth.release();
     path.clear(); pathMissing = '';
     if (frameRequest) globalThis.cancelAnimationFrame(frameRequest);
     frameRequest = 0;

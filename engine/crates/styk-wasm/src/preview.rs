@@ -464,6 +464,23 @@ impl Previews {
         self.composite_of(revision, tick, x, y, width, height, matrix, Some((layer, uid, [turn_right, turn_up])))
     }
 
+    /// StykNowdz, Layout view (src/layout/layout-meshes.mjs): the 3D figure `uid` at `tick` of the document at
+    /// `revision`, posed in 3D as the stage poses it ([`styk_eval::layout::PosedMesh::packed`]), after a status: 0 and the
+    /// mesh, [`STALE`] alone when the engine holds another revision, or 3 alone when there is no such 3D figure.
+    pub fn layout_figure(&mut self, revision: f64, tick: u32, uid: u32) -> Result<Box<[f32]>, JsError> {
+        let Some(engine) = self.engine.clone() else { return Ok(vec![STALE as f32].into_boxed_slice()) };
+        let Some(generation) = engine.generation().filter(|g| g.revision == revision as u64) else { return Ok(vec![STALE as f32].into_boxed_slice()) };
+        self.pin(&engine, &generation)?;
+        let pictures = self.thumbnails.as_ref().expect("pinned above");
+        if tick >= pictures.frames.ticks() {
+            return Err(js_error(format!("The document has no tick {tick} ({} ticks).", pictures.frames.ticks())));
+        }
+        Ok(match pictures.frames.layout_mesh(tick, uid) {
+            Some(mesh) => std::iter::once(READY as f32).chain(mesh.packed()).collect(),
+            None => vec![3.0f32].into_boxed_slice(),
+        })
+    }
+
     /// [`Self::composite`], or with `layout` (a layer, a 3D figure and its turn) [`Self::layout_picture`].
     #[allow(clippy::too_many_arguments, clippy::type_complexity)]
     fn composite_of(&mut self, revision: f64, tick: u32, x: i32, y: i32, width: u32, height: u32, matrix: &[f64], layout: Option<(Option<String>, Option<u32>, [f64; 2])>) -> Result<u32, JsError> {

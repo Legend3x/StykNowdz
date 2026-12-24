@@ -74,7 +74,10 @@ decided by a tolerance of 2e-7 relative to the face, so the last bits matter.
    where each bone puts it instead. Skinned joints (`rig::skin_point`) blend the
    same way. `styk-wasm` `verify_skinned_mesh` skins a mesh for given frames, so
    the JavaScript tests compare the stage with 3D Nowdz's Pose preview), placed by the figure's rotation, scale and reflection, projected; faces
-   are kept by the reference parity and clipped at the near plane. A toon mesh
+   are kept by the reference parity and clipped at the near plane. Asked to (`MeshContext::keep_points`, a build with
+   `Measure::Points`, `geometry::posed_mesh`), it also keeps every vertex as posed before any perspective, its toon
+   lightness and the parity (`MeshGeometry::points`, `lightness`, `parity`): Layout view draws the figure in 3D from
+   them (`layout::posed_mesh`, docs/LAYOUT-VIEW.md). The stage never asks, so it pays nothing for them. A toon mesh
    (StykNowdz `toon`, `ToonPlan`) adds each colour's shadow twin (`shadow_color`:
    from the strength, or the colour multiplied by the shadow colour picked, `shade`)
    and gives every point a smooth view-space normal (area-weighted, signed by the

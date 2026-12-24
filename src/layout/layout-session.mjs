@@ -52,8 +52,19 @@ export function spatialFigures(editor) {
 /** The 3D joints of the figure `uid` on show (the stage's geometry, editor.geometry), posed, in figure space as the stage
  * shows it: `{joint, origin, parent}`, with its object; null when it is not a posable 3D figure. A joint is its bone's
  * origin (`_stykRig.spatial.origin`, at rest) where the bone's frame puts it (`spatialPoint`: the pose, the figure's turn). */
+const geometryOf = (editor, uid) => [...(editor.geometry?.objects?.values() ?? [])].find(o => o?.obj?.unique_id === uid);
+
+/** The figure the object `uid` is drawn with, as the interface reads it: the stage's (its own when it has one), else its
+ * figure type, as spatialFigures finds it. Null when there is none. */
+export function figureOf(editor, uid) {
+  const fig = geometryOf(editor, uid)?.fig;
+  if (fig) return fig;
+  const object = editor.evaluatedFrame?.objects?.find(o => o.unique_id === uid);
+  return object ? (editor.report?.figure_types ?? []).find(f => f.figure_type_id === object.figure_type_id) ?? null : null;
+}
+
 export function figureJoints(editor, uid) {
-  const g = [...(editor.geometry?.objects?.values() ?? [])].find(o => o?.obj?.unique_id === uid);
+  const g = geometryOf(editor, uid);
   if (!g?.obj || !g.fig) return null;
   const shown = figureScreen(g.fig, g.obj), byId = new Map(g.fig.segments.map((s, i) => [s.segment_id, i]));
   const joints = [];

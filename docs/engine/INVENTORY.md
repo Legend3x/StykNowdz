@@ -19,7 +19,7 @@ the old module is deleted; **stays** not engine logic. Shares are of the engine 
 | `styk-export` | 16 | 80 KiB | 10 | 2 | 0 | 0 | 4 | 0 % | 6 % | 0 % |
 | `styk-formats` | 56 | 726 KiB | 21 | 7 | 1 | 22 | 5 | 66 % | 8 % | 7 % |
 | `styk-render` | 52 | 82 KiB | 5 | 1 | 0 | 0 | 46 | 32 % | 27 % | 32 % |
-| **Total** | 365 | 2079 KiB | 87 | 64 | 12 | 28 | 174 | 52 % | 19 % | 26 % |
+| **Total** | 365 | 2080 KiB | 87 | 64 | 12 | 28 | 174 | 52 % | 19 % | 26 % |
 
 ## Engine modules
 
@@ -559,7 +559,8 @@ Interface: stays in JS.
 | `src/keyframe-easing-view.mjs` |  | stays |  |
 | `src/layer-distance.mjs` |  | stays | Distance from camera as a parallax response (StykNowdz) |
 | `src/layer-timeline.mjs` |  | stays |  |
-| `src/layout/layout-pictures.mjs` |  | stays | StykNowdz: Layout view's pictures of each layer and 3D figure, drawn by the engine's preview worker (docs/LAYOUT-VIEW.md) |
+| `src/layout/layout-meshes.mjs` |  | stays | StykNowdz: Layout view's 3D figures in 3D, their posed meshes drawn with a depth buffer (docs/LAYOUT-VIEW.md) |
+| `src/layout/layout-pictures.mjs` |  | stays | StykNowdz: Layout view's pictures of each layer and 3D figure, and 3D figures' poses, brought by the engine's preview worker (docs/LAYOUT-VIEW.md) |
 | `src/layout/layout-scene.mjs` |  | stays | StykNowdz: Layout view's scene, the camera, layers and 3D figures placed in 3D (docs/LAYOUT-VIEW.md) |
 | `src/layout/layout-session.mjs` |  | stays | StykNowdz: Layout view's switching, orbiting and its three edits (docs/LAYOUT-VIEW.md) |
 | `src/layout/layout-view.mjs` |  | stays | StykNowdz: Layout view, the scene in 3D over the stage (docs/LAYOUT-VIEW.md) |
