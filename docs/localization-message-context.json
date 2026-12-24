@@ -24249,7 +24249,7 @@
   },
   "layoutView.keyCamera": {
     "locations": [
-      "src/layout/layout-session.mjs:136"
+      "src/layout/layout-session.mjs:144"
     ],
     "context": "keyedEdit('camera', interfaceText('layoutView.keyCamera'), () => {"
   },
@@ -24279,7 +24279,7 @@
   },
   "layoutView.moveFigure": {
     "locations": [
-      "src/layout/layout-session.mjs:189"
+      "src/layout/layout-session.mjs:197"
     ],
     "context": "const label = interfaceText(transform.kind === 'scale' ? 'layoutView.scaleFigure' : 'layoutView.moveFigure');"
   },
@@ -24309,7 +24309,7 @@
   },
   "layoutView.scaleFigure": {
     "locations": [
-      "src/layout/layout-session.mjs:189"
+      "src/layout/layout-session.mjs:197"
     ],
     "context": "const label = interfaceText(transform.kind === 'scale' ? 'layoutView.scaleFigure' : 'layoutView.moveFigure');"
   },
@@ -24345,7 +24345,7 @@
   },
   "layoutView.turnFigure": {
     "locations": [
-      "src/layout/layout-session.mjs:183"
+      "src/layout/layout-session.mjs:191"
     ],
     "context": "keyedEdit(figure.layer, interfaceText('layoutView.turnFigure'), () => editor.setSpatialPose(next, {wholeFigure: true}));"
   },
