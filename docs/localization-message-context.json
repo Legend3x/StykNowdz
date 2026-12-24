@@ -24248,9 +24248,9 @@
   },
   "layoutView.keyCamera": {
     "locations": [
-      "src/layout/layout-session.mjs:114"
+      "src/layout/layout-session.mjs:120"
     ],
-    "context": "editor.movieclipBatch(interfaceText('layoutView.keyCamera'), () => { editor.sheetInsertKey(['camera'], editor.tick); editor.setCameraValues(values); });"
+    "context": "editor.movieclipBatch(interfaceText('layoutView.keyCamera'), () => {"
   },
   "layoutView.keyed": {
     "locations": [
