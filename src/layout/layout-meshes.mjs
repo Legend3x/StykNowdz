@@ -211,12 +211,20 @@ export function meshBox(world, frame) {
   return x0 <= x1 ? [{x: x0, y: y0}, {x: x1, y: y0}, {x: x1, y: y1}, {x: x0, y: y1}] : null;
 }
 
+/** A texture's picture from its data URL, decoded as an image: the app's content policy lets images load data URLs, not
+ * fetch() (tests/shell-contract.test.mjs). */
+function decodePicture(src) {
+  const img = new Image();
+  img.src = src;
+  return img.decode().then(() => img);
+}
+
 /**
  * The pictures of 3D figures' textures, made from their `src` (a data URL) once each and kept while they are drawn:
  * `get(src)` answers the picture, or null while it is made (`onReady` then says to draw again). `keep(srcs)` lets go of
  * the others; `clear()` of all.
  */
-export function createTextureCache({onReady = () => {}, make = src => fetch(src).then(r => r.blob()).then(b => createImageBitmap(b))} = {}) {
+export function createTextureCache({onReady = () => {}, make = decodePicture} = {}) {
   const pictures = new Map();
   let generation = 0;
   return {
