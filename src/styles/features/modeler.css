@@ -391,7 +391,10 @@
   .modeler-glow-row { display: flex; align-items: center; gap: var(--space-2); }
   .modeler-glow-preview { inline-size: 160px; block-size: 160px; border-radius: var(--radius-sm); background: var(--surface-sunken); }
   .modeler-glow-colour { display: grid; gap: var(--space-1); }
-  .modeler-glow-panel .modeler-color-input.modeler-glow-color { position: static; opacity: 1; pointer-events: auto; inline-size: 44px; block-size: 28px; padding: 0; }
+  /* A colour picker shown as itself (a palette swatch hides its own under the swatch): the glow colour and the toon shadow colour. */
+  .modeler-glow-panel .modeler-color-input.modeler-glow-color,
+  .modeler-shade-row { display: flex; align-items: center; gap: var(--space-2); }
+  .modeler-props .modeler-color-input.modeler-shade-color { position: static; opacity: 1; pointer-events: auto; inline-size: 44px; block-size: 28px; padding: 0; }
   .modeler-layer-sub { margin: var(--space-1) 0 0; color: var(--text-2); font: var(--type-small); }
   .modeler-layer-row { display: grid; grid-template-columns: minmax(5em, 1fr) minmax(7em, 1.4fr) auto auto; align-items: center; gap: var(--space-1); }
   .modeler-layer-paint { padding-inline: var(--space-1-5); }

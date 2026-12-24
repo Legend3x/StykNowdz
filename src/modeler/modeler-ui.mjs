@@ -817,10 +817,10 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
         slider(t("modeler.shadowSize"), toon.size, 0, 1, .02, v => set({size: v})),
         // Shadow colour: what white looks like in shadow (every colour and texture is multiplied by it); Auto is a cool
         // darker shade set by Darkness, so Darkness shows only then.
-        el('div', {class: 'modeler-field modeler-wide', title: t("modeler.shadowColorHint")}, [el('span', {text: t("modeler.shadowColor")}),
-          el('input', {type: 'color', class: 'modeler-color-input', 'data-toon-shade': '', value: hex(toon.shade ?? shadowColor([255, 255, 255], toon.strength)),
+        el('div', {class: 'modeler-field modeler-wide', title: t("modeler.shadowColorHint")}, [el('span', {text: t("modeler.shadowColor")}), el('span', {class: 'modeler-shade-row'}, [
+          el('input', {type: 'color', class: 'modeler-color-input modeler-shade-color', 'data-toon-shade': '', value: hex(toon.shade ?? shadowColor([255, 255, 255], toon.strength)),
             'aria-label': t("modeler.shadowColor"), onchange: e => set({shade: rgbOf(e.target.value)})}),
-          toon.shade ? button(t("modeler.shadowColorAuto"), () => set({shade: null}), {title: t("modeler.shadowColorAutoHint")}) : el('span', {class: 'modeler-hint', text: t("modeler.shadowColorAuto")})]),
+          toon.shade ? button(t("modeler.shadowColorAuto"), () => set({shade: null}), {title: t("modeler.shadowColorAutoHint")}) : el('span', {class: 'modeler-hint', text: t("modeler.shadowColorAuto")})])]),
         ...(toon.shade ? [] : [slider(t("modeler.shadowStrength"), toon.strength, .05, .8, .01, v => set({strength: v}))]),
         // Deep shadow: a third, darker step where the surface turns furthest from the light (the shadow of the shadow).
         el('label', {class: 'modeler-check', title: t("modeler.deepShadowHint")}, [el('input', {type: 'checkbox', 'data-toon-deep': '', checked: toon.deep, onchange: e => set({deep: e.target.checked})}), t("modeler.deepShadow")]),

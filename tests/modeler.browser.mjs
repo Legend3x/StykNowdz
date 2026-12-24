@@ -46,6 +46,15 @@ try {
     const result = await page.evaluate(async () => {
       button('Juniper').click(); await wait(500);
       const juniper = [m.model.name, m.model.parts.length > 10, m.model.bones.length >= 19, allValid(), Boolean(m.model.toon?.shadows)];
+      // Toon look's Shadow colour: a swatch you can see and click (it was hidden as palette swatches hide theirs), and a
+      // colour picked there replaces Auto, which becomes a button back to it.
+      const shade = document.querySelector('[data-toon-shade]'), box = shade.getBoundingClientRect(), style = getComputedStyle(shade);
+      const at = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      juniper.push(box.width > 20 && box.height > 10 && style.opacity === '1' && style.pointerEvents !== 'none' && at === shade);
+      shade.value = '#6a4c9c'; shade.dispatchEvent(new Event('change', {bubbles: true})); await wait(100);
+      juniper.push(m.model.toon.shade?.join(',') === '106,76,156' && Boolean(button('Auto')));
+      button('Auto').click(); await wait(100);
+      juniper.push(m.model.toon.shade === undefined);
       m.setMode('object'); m.state.parts = new Set(); m.refresh(); await wait(50);
       button('Kettle').click(); await wait(100);
       const ask = button('Replace'); ask?.click(); await wait(500);
@@ -53,7 +62,7 @@ try {
       press('z', {ctrlKey: true}); await wait(150);
       return {juniper, asked: Boolean(ask), kettle, undone: m.model.name};
     });
-    assert.deepEqual(result, {juniper: ['Juniper', true, true, true, true], asked: true, kettle: ['Kettle', true, true, true], undone: 'Juniper'});
+    assert.deepEqual(result, {juniper: ['Juniper', true, true, true, true, true, true, true], asked: true, kettle: ['Kettle', true, true, true], undone: 'Juniper'});
   });
 
   await step('shortcuts: Ctrl+X dissolves in Edit, ? opens the controls, Humanoid skeleton asks its own question', async () => {

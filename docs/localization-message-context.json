@@ -28965,7 +28965,7 @@
       "src/modeler/modeler-ui.mjs:820",
       "src/modeler/modeler-ui.mjs:822"
     ],
-    "context": "el('div', {class: 'modeler-field modeler-wide', title: t(\"modeler.shadowColorHint\")}, [el('span', {text: t(\"modeler.shadowColor\")}),"
+    "context": "el('div', {class: 'modeler-field modeler-wide', title: t(\"modeler.shadowColorHint\")}, [el('span', {text: t(\"modeler.shadowColor\")}), el('span', {class: 'modeler"
   },
   "modeler.shadowColorAuto": {
     "locations": [
@@ -28983,7 +28983,7 @@
     "locations": [
       "src/modeler/modeler-ui.mjs:820"
     ],
-    "context": "el('div', {class: 'modeler-field modeler-wide', title: t(\"modeler.shadowColorHint\")}, [el('span', {text: t(\"modeler.shadowColor\")}),"
+    "context": "el('div', {class: 'modeler-field modeler-wide', title: t(\"modeler.shadowColorHint\")}, [el('span', {text: t(\"modeler.shadowColor\")}), el('span', {class: 'modeler"
   },
   "modeler.shadowSize": {
     "locations": [
