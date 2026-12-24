@@ -87,7 +87,8 @@ export function placeCamera(cam, canvas) {
  * The scene Layout view draws, from what the interface reads of the document at the playhead:
  * - `canvas`: `[width, height]`; `camera`: the frame's camera record or null;
  * - `layers`: `{id, name, visible, locked, parallax}` of the layers back to front (editor.getLayers(), kind 'layer');
- * - `figures`: the 3D figures `{uid, layer, root: [x, y], reach}` (reach: the farthest its model goes from its root).
+ * - `figures`: the 3D figures `{uid, layer, root: [x, y], reach, depth}` (reach: the farthest its model goes from its root;
+ *   depth: how much farther than its layer it stands, `_stykDepth`).
  * Hidden layers, and their figures, are left out. Each card has the world rectangle its picture shows (`region`) and its
  * corners in Layout space (`tl`, `tr`, `bl`); each figure the world square its picture shows, its root's place and its
  * layer's Distance and anchor (what layout-meshes.mjs placePoints places its mesh by).
@@ -106,14 +107,19 @@ export function layoutScene({canvas, camera, layers, figures = []}) {
     const region = {x: anchor[0] - vw / 2, y: anchor[1] - vh / 2, width: vw, height: vh};
     const at = (x, y) => place([x, y], distance, anchor, cam);
     return {id: layer.id, name: layer.name ?? layer.id, order, locked: Boolean(layer.locked), distance, sky: distance === SKY_DISTANCE && response === 0,
-      anchor, region, tl: at(region.x, region.y), tr: at(region.x + vw, region.y), bl: at(region.x, region.y + vh), br: at(region.x + vw, region.y + vh)};
+      anchor, reference, region, tl: at(region.x, region.y), tr: at(region.x + vw, region.y), bl: at(region.x, region.y + vh), br: at(region.x + vw, region.y + vh)};
   });
   const byId = new Map(cards.map(card => [card.id, card]));
   const people = figures.filter(f => byId.has(f.layer) && f.reach > 0).map(f => {
-    const card = byId.get(f.layer), reach = f.reach * FIGURE_MARGIN;
-    return {uid: f.uid, layer: f.layer, distance: card.distance, anchor: card.anchor, root: f.root, at: place(f.root, card.distance, card.anchor, cam),
-      // Half its picture's side in Layout space, as its layer's card scales it.
-      half: reach * card.distance / cam.unit, region: {x: f.root[0] - reach, y: f.root[1] - reach, width: 2 * reach, height: 2 * reach}};
+    const card = byId.get(f.layer), reach = f.reach * FIGURE_MARGIN, depth = Number.isFinite(f.depth) ? f.depth : 0;
+    // A figure standing at a depth of its own (`_stykDepth`) is placed as a card at its own Distance would be, from its
+    // layer's reference (styk_eval::parallax::deepened); the sky's stay on the sky.
+    const distance = card.sky || !depth ? card.distance : Math.max(NEAREST, card.distance + depth);
+    const base = [canvas[0] / 2 + card.reference[0], canvas[1] / 2 + card.reference[1]];
+    const anchor = distance === card.distance ? card.anchor : anchorOf(1 / distance, card.reference, cam, canvas);
+    return {uid: f.uid, layer: f.layer, distance, layerDistance: card.distance, depth, sky: card.sky, base, anchor, root: f.root, at: place(f.root, distance, anchor, cam),
+      // Half its picture's side in Layout space, as a card at its Distance scales it.
+      half: reach * distance / cam.unit, region: {x: f.root[0] - reach, y: f.root[1] - reach, width: 2 * reach, height: 2 * reach}};
   });
   return {cam, camera: placeCamera(cam, canvas), cards, figures: people};
 }

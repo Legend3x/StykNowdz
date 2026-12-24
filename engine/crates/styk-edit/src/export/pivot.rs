@@ -415,6 +415,9 @@ struct Parallax {
     centre: [f64; 2],
     roots: HashMap<u32, u32>,
     layers: Option<Value>,
+    /// StykNowdz: the offset and push-in scale of each chain root standing at a depth of its own (`_stykDepth`), as
+    /// `styk_eval::parallax::resolve` has them.
+    own: HashMap<u32, ([f64; 2], f64)>,
 }
 
 impl Parallax {
@@ -426,6 +429,9 @@ impl Parallax {
     }
 
     fn of(&self, uid: u32) -> [f64; 2] {
+        if let Some(&(offset, _)) = self.own.get(&self.roots.get(&uid).copied().unwrap_or(uid)) {
+            return offset;
+        }
         if self.offsets.is_empty() {
             return [0.0, 0.0];
         }
@@ -434,6 +440,9 @@ impl Parallax {
     }
 
     fn scale(&self, uid: u32) -> f64 {
+        if let Some(&(_, scale)) = self.own.get(&self.roots.get(&uid).copied().unwrap_or(uid)) {
+            return scale;
+        }
         if self.scales.is_empty() {
             return 1.0;
         }
@@ -462,7 +471,7 @@ impl Parallax {
 
 impl Context {
     fn parallax(&self, frame: &Value, tick: f64) -> Result<Parallax, EditError> {
-        let none = Parallax { offsets: Vec::new(), scales: Vec::new(), centre: [0.0, 0.0], roots: HashMap::new(), layers: None };
+        let none = Parallax { offsets: Vec::new(), scales: Vec::new(), centre: [0.0, 0.0], roots: HashMap::new(), layers: None, own: HashMap::new() };
         let Some(layers) = self.report.path(&["_styk", "layers"]).filter(|layers| layers.truthy()) else { return Ok(none) };
         if matches!(layers.path(&["fixed", "camera", "visible"]), Some(Value::Bool(false))) {
             return Ok(none);
@@ -488,11 +497,13 @@ impl Context {
             }
         }
         let centre = [half("canvas_width", 640.0) + at("x") - impulse("x"), half("canvas_height", 480.0) + at("y") - impulse("y")];
-        if offsets.is_empty() {
+        let objects = items(frame.get("objects"));
+        let depth_of = |object: &Value| number(object, "_stykDepth").filter(|d| d.is_finite() && d.abs() <= styk_eval::parallax::DEPTH_LIMIT).unwrap_or(0.0);
+        let deep = objects.iter().any(|object| depth_of(object) != 0.0);
+        if offsets.is_empty() && !deep {
             return Ok(none);
         }
         // Only joined members need identity mapping; path compression keeps long chains linear.
-        let objects = items(frame.get("objects"));
         let mut slot_roots: HashMap<usize, u32> = HashMap::new();
         let mut roots: HashMap<u32, u32> = HashMap::new();
         for i in 0..objects.len() {
@@ -514,7 +525,26 @@ impl Context {
                 }
             }
         }
-        Ok(Parallax { offsets, scales, centre, roots, layers: Some(layers.clone()) })
+        // StykNowdz: a chain root standing at a depth of its own moves and scales as a layer at its Distance would, from its
+        // layer's reference.
+        let mut own = HashMap::new();
+        let mut placed = Parallax { offsets, scales, centre, roots, layers: Some(layers.clone()), own: HashMap::new() };
+        for object in objects.iter().filter(|object| deep && depth_of(*object) != 0.0) {
+            let Some(uid) = number(object, "unique_id").map(|uid| uid as u32) else { continue };
+            if placed.roots.get(&uid).is_some_and(|&root| root != uid) {
+                continue;
+            }
+            let layer = placed.layer(uid).to_string();
+            let parallax = layers.path(&["byId", &layer, "parallax"]).filter(|p| truthy(p.get("enabled")));
+            let read = |key: &str, fallback: f64| parallax.and_then(|p| p.get(key)).and_then(Value::as_f64).unwrap_or(fallback);
+            let reference = |key: &str| parallax.and_then(|p| p.path(&["reference", key])).and_then(Value::as_f64).unwrap_or(0.0);
+            let depth = depth_of(object);
+            let (rx, ry) = (styk_eval::parallax::deepened(read("x", 1.0), depth), styk_eval::parallax::deepened(read("y", 1.0), depth));
+            let offset = [(1.0 - rx) * (at("x") + sx - impulse("x") - reference("x")), (1.0 - ry) * (at("y") + sy - impulse("y") - reference("y"))];
+            own.insert(uid, (offset, styk_eval::parallax::card_magnification(rx, push, share).map_or(0.0, |m| m / push)));
+        }
+        placed.own = own;
+        Ok(placed)
     }
 }
 

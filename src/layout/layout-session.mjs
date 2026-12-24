@@ -11,16 +11,20 @@
  *   rings do, `commitDrag` at the end).
  * - the camera put where Layout view's camera is (Camera to view), moved with it while Lock camera to view is on (one
  *   edit when the move ends), or slid over the stage by its frame: `setCameraValues`, keyed at the playhead (`keyCamera`).
+ * - a 3D figure moved (G), turned (R) or sized (S) as in Blender (layout-transform.mjs): its root, size and depth from its
+ *   layer (`moveSelection`, `scaleSelection`, `setPoseProperty('figure_depth')`), or its whole-figure turn
+ *   (`setSpatialPose` with `wholeFigure`), keyed at the playhead on its layer (`keyedEdit`), one undo step.
  * Looking through the camera (as Blender's camera view) keeps Layout view's camera on the scene camera's, the frame on
  * show's, until Layout view's camera is moved on its own.
  * While a drag goes on, only Layout view shows the new value (a pose shows live, as on the stage, inside the editor's
  * drag); leaving Layout view, Escape or a lost pointer drops it (`cancelDrag` puts a pose back). A click on a card or a
  * 3D figure makes its layer the active layer, as the Layers panel does; a click on a joint selects it, as on the stage.
  */
-import {layoutScene, sceneCamera, layerDistance, cameraDrag, viewThrough, cameraFromView, cameraSlide} from './layout-scene.mjs';
+import {layoutScene, sceneCamera, layerDistance, cameraDrag, viewThrough, cameraFromView, cameraSlide, jointPoints} from './layout-scene.mjs';
+import {beginTransform, updateTransform, toggleAxis, unchanged, placement, turnedPose, turnAngle, AXES} from './layout-transform.mjs';
 import {responseOf} from '../layer-distance.mjs';
 import {figureScreen} from '../spatial-gizmo.mjs';
-import {spatialPoint} from '../rig-spatial.mjs';
+import {spatialPoint, spatialBone, spatialQuaternion, quatMultiply, quatRotate, betweenVectors, quaternionPose} from '../rig-spatial.mjs';
 import {t as interfaceText} from '../localization.mjs';
 
 const DEGREE = Math.PI / 180;
@@ -45,7 +49,8 @@ export function spatialFigures(editor) {
       for (let i = 0; i + 2 < mesh.positions.length; i += 3) reach = Math.max(reach, Math.hypot(mesh.positions[i], mesh.positions[i + 1], mesh.positions[i + 2]));
       reaches.set(mesh, reach);
     }
-    return [{uid: object.unique_id, layer: editor.layerForUid(object.unique_id), root: [object.root_x, object.root_y], reach: reach * Math.abs(object.scale ?? 1)}];
+    return [{uid: object.unique_id, layer: editor.layerForUid(object.unique_id), root: [object.root_x, object.root_y], reach: reach * Math.abs(object.scale ?? 1),
+      depth: Number.isFinite(object._stykDepth) ? object._stykDepth : 0, scale: object.scale ?? 1}];
   });
 }
 
@@ -128,14 +133,67 @@ export function createLayoutSession({editor, onChange = () => {}}) {
     const tick = editor.tick, keys = sheet.tracks?.camera?.keys ?? [], fresh = !keys.some(key => key.tick === tick);
     const before = [...keys].reverse().find(key => key.tick < tick);
     const held = key => key && ['constant', 'hold'].includes(key.interpolation);
-    editor.movieclipBatch(interfaceText('layoutView.keyCamera'), () => {
-      if (fresh && !editor.autoKey && typeof editor.sheetInsertKey === 'function') editor.sheetInsertKey(['camera'], tick);
+    keyedEdit('camera', interfaceText('layoutView.keyCamera'), () => {
       editor.setCameraValues(values);
       if (fresh && typeof editor.sheetSetEasing === 'function') {
         editor.sheetSetEasing(['camera'], tick, tick, CAMERA_EASING);
         if (held(before)) editor.sheetSetEasing(['camera'], before.tick, before.tick, CAMERA_EASING);
       }
     });
+  }
+
+  /** Runs `edit` as one undo step keyed at the playhead on track `id` (a layer, or the camera's): on a layer timeline
+   * without Auto key, the playhead gets a key there first (holding things as they are at it), so the edit keys that
+   * frame rather than changing the key that holds it. A layer's keys keep their easing: they are its other figures' too. */
+  function keyedEdit(id, label, edit) {
+    const sheet = editor.report?._styk?.layerSheet;
+    if (!sheet || typeof editor.movieclipBatch !== 'function') { edit(); return; }
+    const tick = editor.tick, fresh = !(sheet.tracks?.[id]?.keys ?? []).some(key => key.tick === tick);
+    editor.movieclipBatch(label, () => {
+      if (fresh && !editor.autoKey && typeof editor.sheetInsertKey === 'function') editor.sheetInsertKey([id], tick);
+      edit();
+    });
+  }
+
+  /** The frames a figure edit in Layout view writes: the frame on show, at the playhead itself on a layer timeline. */
+  function playheadFrames() {
+    if (!editor.report?._styk?.layerSheet) return undefined;
+    const at = [editor.frameIndex];
+    at.sheetTicks = [editor.tick];
+    return at;
+  }
+
+  /** The index of figure `uid`'s root 3D bone (what a whole-figure turn turns, as the 3D rig panel's Rotate figure), or
+   * -1 without one. */
+  function rootBone(uid) {
+    return figureOf(editor, uid)?.segments?.findIndex(s => spatialBone(s) && !s._stykRig.spatial.parent) ?? -1;
+  }
+
+  /** Makes a figure transform's edit (layout-transform.mjs placement and turnedPose): what it edited, or null. */
+  function placeFigure(done) {
+    const {transform, figure} = done, uid = figure.uid, cam = scene().cam;
+    if (transform.kind === 'rotate') {
+      const index = rootBone(uid);
+      editor.select(uid, index);
+      const pose = editor.getSpatialPose?.(), g = [...(editor.geometry?.objects?.values() ?? [])].find(o => o?.obj?.unique_id === uid);
+      const q = g?.segments?.[index]?.spatialFrame?.q;
+      if (!pose || !q) return null;
+      const next = turnedPose({axis: AXES[transform.axis ?? 'z'], angle: turnAngle(transform), pose, q, local: spatialQuaternion(pose.bend, pose.turn, pose.pitch),
+        toFigure: figureScreen(g.fig, g.obj).back, math: {quatMultiply, quatRotate, betweenVectors, quaternionPose}});
+      keyedEdit(figure.layer, interfaceText('layoutView.turnFigure'), () => editor.setSpatialPose(next, {wholeFigure: true}));
+      return 'figure';
+    }
+    const p = placement(transform, figure, cam), object = editor.evaluatedFrame?.objects?.find(o => o.unique_id === uid);
+    if (!object) return null;
+    editor.select(uid, -1);
+    const label = interfaceText(transform.kind === 'scale' ? 'layoutView.scaleFigure' : 'layoutView.moveFigure');
+    keyedEdit(figure.layer, label, () => {
+      // Sized about its root, then moved, then stood at its new depth: what the scene showed while it moved.
+      if (Math.abs(p.factor - 1) > 1e-9) editor.scaleSelection(p.factor, {center: {x: object.root_x, y: object.root_y}, label});
+      if (Math.abs(p.dx) > 1e-9 || Math.abs(p.dy) > 1e-9) editor.moveSelection(p.dx, p.dy, {});
+      if (Math.abs(p.depth - figure.depth) > 1e-9) editor.setPoseProperty('figure_depth', Math.round(p.depth * 1e6) / 1e6, playheadFrames(), {label});
+    });
+    return 'figure';
   }
 
   /** Puts Layout view's camera on the scene camera (as it is shown), whole frame in sight. */
@@ -160,6 +218,7 @@ export function createLayoutSession({editor, onChange = () => {}}) {
   /** Drops a drag in progress without editing anything (a pose goes back as it was). */
   function cancel() {
     if (!drag) return false;
+    // A transform shows only in Layout view until it ends: dropping it edits nothing.
     const done = drag;
     drag = null;
     if (done.kind === 'pose') editor.cancelDrag();
@@ -326,6 +385,56 @@ export function createLayoutSession({editor, onChange = () => {}}) {
       }
       changed();
       return edited;
+    },
+    /**
+     * Starts moving (`kind` 'move', G), turning ('rotate', R) or sizing ('scale', S) 3D figure `uid` with the pointer at
+     * `start`, as Blender's transform modes do: only Layout view shows it until `commit` (or `cancel`). Refused with why:
+     * 'locked' (its layer is locked), 'no-turn' (a turn needs its 3D bones), or false (no such figure, or a drag is on).
+     */
+    beginTransform(kind, uid, start) {
+      if (!active || drag) return false;
+      const figure = scene().figures.find(f => f.uid === uid);
+      if (!figure) return false;
+      if (editor.getLayer?.(figure.layer)?.locked) return 'locked';
+      let pivot = figure.at;
+      if (kind === 'rotate') {
+        const index = rootBone(uid), found = index >= 0 ? figureJoints(editor, uid) : null, joint = found?.joints.find(j => j.joint === index);
+        if (!joint) return 'no-turn';
+        pivot = jointPoints({figure, unit: scene().cam.unit, joints: [joint], scale: found.object.scale ?? 1})[0].at;
+      }
+      drag = {kind: 'transform', document: editor._documentToken, figure, transform: beginTransform({kind, figure, pivot, start})};
+      changed();
+      return true;
+    },
+    /** The transform in progress (layout-transform.mjs), or null. */
+    get transform() { return drag?.kind === 'transform' ? drag.transform : null; },
+    /** The pointer moved to `point` during a transform, seen through `frame`; `options` as updateTransform takes them. */
+    moveTransform(point, frame, options) {
+      if (drag?.kind !== 'transform') return;
+      drag.transform = updateTransform(drag.transform, point, frame, options);
+      changed();
+    },
+    /** X, Y or Z during a transform: keep to that axis (again: free). */
+    transformAxis(name) {
+      if (drag?.kind !== 'transform') return;
+      drag.transform = toggleAxis(drag.transform, name);
+      changed();
+    },
+    /** Ends a transform: one edit when it changed something (answers 'figure'), none otherwise (null). */
+    commitTransform() {
+      if (drag?.kind !== 'transform') return null;
+      const done = drag;
+      drag = null;
+      const edited = done.document === editor._documentToken && !unchanged(done.transform) ? placeFigure(done) : null;
+      changed();
+      return edited;
+    },
+    /** A click on a 3D figure: it becomes the stage's selection, its layer the active one. */
+    selectFigure(uid) {
+      if (!active || drag) return false;
+      editor.select(uid, -1);
+      changed();
+      return editor.selectedUid === uid;
     },
     /** A click on a 3D figure's joint: it becomes the stage's selection, as a click on it there makes it. */
     selectJoint(uid, joint) {

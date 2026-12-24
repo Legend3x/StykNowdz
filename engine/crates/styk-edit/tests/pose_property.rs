@@ -216,3 +216,27 @@ fn a_figure_kept_joined_to_a_kept_figure_follows_it_to_its_new_slot() {
     ok(&mut session, "undo", "[]");
     assert_eq!(text(&session), original, "one undo brings back the definition and every instance");
 }
+
+#[test]
+fn a_depth_from_its_layer_is_set_on_the_chosen_figures_tweens_between_keys_and_zero_leaves_none() {
+    let mut session = session();
+    let original = text(&session);
+    ok(&mut session, "select", "[1,-1]");
+    // StykNowdz, Layout view: how much farther from the camera than its layer the figure stands, in Distance.
+    ok(&mut session, "setPoseProperty", r#"["figure_depth",1.5,{"@array":[1],"sheetTicks":[6]},{"label":"Depth"}]"#);
+    assert_eq!(number(&shown(&mut session, 6, 1), "_stykDepth"), 1.5);
+    assert!(shown(&mut session, 0, 1).get("_stykDepth").is_none(), "the other key keeps its place");
+    assert!(shown(&mut session, 6, 2).get("_stykDepth").is_none(), "an unselected figure stays on its layer");
+    // Between the keys it goes as its place does: part of the way.
+    let between = number(&shown(&mut session, 3, 1), "_stykDepth");
+    assert!(between > 0.0 && between < 1.5, "tweened: {between}");
+    // Back to its layer: no field at all, as the document was.
+    ok(&mut session, "setPoseProperty", r#"["figure_depth",0,{"@array":[1],"sheetTicks":[6]},{"label":"Depth"}]"#);
+    assert!(shown(&mut session, 6, 1).get("_stykDepth").is_none());
+    ok(&mut session, "undo", "[]");
+    ok(&mut session, "undo", "[]");
+    assert_eq!(text(&session), original);
+    // Past the farthest a layer goes, either way, it is refused.
+    refused(&mut session, "setPoseProperty", r#"["figure_depth",17,{"@array":[1],"sheetTicks":[6]},{"label":"Depth"}]"#);
+    assert_eq!(text(&session), original);
+}

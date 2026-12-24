@@ -1270,6 +1270,10 @@ fn tween_record(o: &Value, next: &Value, source: &crate::doc::Object, out: &crat
     record.set("root_x", Value::Num(out.root[0]));
     record.set("root_y", Value::Num(out.root[1]));
     record.set("scale", Value::Num(out.scale));
+    // StykNowdz: its depth from its layer, written whenever either key has one.
+    if num(o, "_stykDepth").is_some_and(|d| d != 0.0) || num(next, "_stykDepth").is_some_and(|d| d != 0.0) {
+        if out.depth != 0.0 { record.set("_stykDepth", Value::Num(out.depth)); } else { record.remove("_stykDepth"); }
+    }
     // An origin the typed loader did not read is not tweened: the record keeps its own.
     let tweened_origin = origin && truthy(o.get("_stykAnimationOrigin")) && truthy(next.get("_stykAnimationOrigin"));
     if let Some(pose) = out.origin.as_deref().filter(|_| tweened_origin) {

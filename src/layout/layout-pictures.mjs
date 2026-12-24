@@ -65,7 +65,10 @@ export function createLayoutPictures({document, engine, current, onReady = () =>
       const answer = await worker.request(() => ({operation: 'layout-figure', address: live.handle.address(), revision, tick, uid: wish.uid}),
         {discard: message => live.handle.forget_address(message.address)});
       if (answer?.refused === 'none') return NOT_3D;
-      return answer?.mesh && !closed ? readPosedMesh(new Float32Array(answer.mesh)) : null;
+      const mesh = answer?.mesh && !closed ? readPosedMesh(new Float32Array(answer.mesh)) : null;
+      // Which revision it is the pose of (Layout view keeps showing a placed figure where it went until its new pose comes).
+      if (mesh) mesh.revision = revision;
+      return mesh;
     }
     const answer = await worker.request(() => ({operation: 'layout-picture', address: live.handle.address(), revision, tick, layer: wish.layer ?? '', uid: wish.uid ?? -1,
       turn: wish.turn ?? [0, 0], x: 0, y: 0, width: wish.width, height: wish.height, matrix: pictureMatrix(wish.region, wish.scale)}),

@@ -381,6 +381,10 @@ pub struct Object {
     /// Local clip time chosen by evaluation (`_movieclipSample`).
     pub clip_time: Option<f64>,
     pub z_index: f64,
+    /// `_stykDepth` (StykNowdz, Layout view): how much farther from the camera than its layer the object stands, in
+    /// Distance (docs/LAYOUT-VIEW.md, "Placing 3D figures"); 0 on its layer, less is nearer. Its parallax is that of a
+    /// layer at its own Distance ([`crate::parallax::resolve`]).
+    pub depth: f64,
     /// Per-instance Stick Nodes shapes by segment id (`_sticknodesShapes`).
     pub sticknodes_shapes: Option<Arc<HashMap<u32, Arc<crate::sticknodes::Shape>>>>,
     /// Per-instance style overlay and the figure it resolves to.

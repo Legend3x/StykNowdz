@@ -9,6 +9,10 @@ import {createLayoutSession, spatialFigures, figureJoints, LAYOUT_VIEWS} from '.
 import {createLayoutPictures, pictureKey, pictureMatrix, TURN_STEP} from '../src/layout/layout-pictures.mjs';
 import {readPosedMesh, meshDefinition, placePoints, toonPieces, meshTriangles, pictureQuad, meshBox, createTextureCache} from '../src/layout/layout-meshes.mjs';
 import {vertexBatch} from '../src/modeler/depth-pass.mjs';
+import {beginTransform, updateTransform, toggleAxis, unchanged, placement, previewPoint, turnAngle, turnAbout, turnedPose, AXES, DEPTH_LIMIT} from '../src/layout/layout-transform.mjs';
+import {quatMultiply, quatRotate, betweenVectors, quaternionPose, spatialQuaternion} from '../src/rig-spatial.mjs';
+import {figureScreen} from '../src/spatial-gizmo.mjs';
+import {NEAREST as NEAREST_DISTANCE} from '../src/layer-distance.mjs';
 import {stageDistance, pushOf} from '../src/pivot/background.mjs';
 import {responseOf} from '../src/layer-distance.mjs';
 import {ownedEditorFor} from './support/owned-editor.mjs';
@@ -774,4 +778,154 @@ test('a 3D figure\'s pose comes from the engine once a frame, and one it cannot 
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(asked.length, 2, 'not a 3D figure: not asked again at this frame');
   pictures.close();
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Placing 3D figures (layout-transform.mjs): Blender's G, R and S in Layout view.
+
+test('a figure moved nearer or farther keeps its place and size in the scene, and one moved along its layer keeps its depth', () => {
+  const layers = [layer('back', distant(responseOf(2), {x: 30, y: -10})), layer('stage')];
+  const figures = [{uid: 1, layer: 'back', root: [300, 220], reach: 50, depth: 0}, {uid: 2, layer: 'stage', root: [500, 260], reach: 50, depth: .5}];
+  const camera = {x: 40, y: -20, scale: 1};
+  const scene = layoutScene({canvas: CANVAS, camera, layers, figures});
+  // A figure at a depth of its own stands as a card at its own Distance would: Layout view places it there.
+  const deep = scene.figures.find(f => f.uid === 2);
+  near(deep.distance, 1.5); near(deep.layerDistance, 1); near(deep.at[2], 1 - 1.5, 1e-12);
+  for (const figure of scene.figures) {
+    for (const value of [[0, 0, -.4], [.1, -.05, .3], [.2, .1, 0]]) {
+      const t = {...beginTransform({kind: 'move', figure, start: [0, 0]}), value};
+      const p = placement(t, figure, scene.cam);
+      // The figure as the document then has it, placed again: where it was moved to, as big in the scene as it was.
+      const again = layoutScene({canvas: CANVAS, camera, layers, figures: [{uid: figure.uid, layer: figure.layer, root: [figure.root[0] + p.dx, figure.root[1] + p.dy], reach: 50 * p.factor, depth: p.depth}]}).figures[0];
+      [0, 1, 2].forEach(i => near(again.at[i], figure.at[i] + value[i], 1e-9));
+      near(again.half, figure.half, 1e-9);
+      if (value[2] === 0) { near(p.depth, figure.depth, 1e-12); near(p.factor, 1, 1e-12); }
+    }
+  }
+  // Never nearer than the nearest layer, nor farther than the farthest from its layer.
+  const near_ = placement({...beginTransform({kind: 'move', figure: deep, start: [0, 0]}), value: [0, 0, 5]}, deep, scene.cam);
+  near(near_.distance, NEAREST_DISTANCE);
+  const far = placement({...beginTransform({kind: 'move', figure: deep, start: [0, 0]}), value: [0, 0, -40]}, deep, scene.cam);
+  near(far.depth, DEPTH_LIMIT);
+  // A resize sizes it about its root and nothing else.
+  const sized = placement({...beginTransform({kind: 'scale', figure: deep, start: [0, 0]}), value: 1.5}, deep, scene.cam);
+  assert.deepEqual([sized.dx, sized.dy, sized.factor, sized.depth], [0, 0, 1.5, .5]);
+});
+
+test('G, R and S follow the pointer as in Blender: across the view, along one axis, round the pivot, out from it', () => {
+  const view = {yaw: 0, pitch: 0, dist: 2, target: [0, 0, 0], fov: .7}, frame = cameraFrame(view, 800, 600);
+  const figure = {uid: 1, at: [0, 0, 0]}, centre = frame.project([0, 0, 0]);
+  // G: a free move stays across the view; X keeps it to X; Y from the front goes nearer and farther with the pointer
+  // going down and up.
+  let t = beginTransform({kind: 'move', figure, start: [centre.x, centre.y]});
+  t = updateTransform(t, [centre.x + 100, centre.y - 50], frame);
+  near(t.value[2], 0); assert.ok(t.value[0] > 0 && t.value[1] > 0, 'right and up');
+  t = updateTransform(toggleAxis(t, 'x'), [centre.x + 100, centre.y - 50], frame);
+  assert.ok(t.value[0] > 0); near(t.value[1], 0); near(t.value[2], 0);
+  t = updateTransform(toggleAxis(t, 'y'), [centre.x, centre.y - 50], frame);
+  assert.ok(t.value[2] < 0, 'up the screen is farther'); near(t.value[0], 0);
+  assert.equal(toggleAxis(toggleAxis(t, 'z'), 'z').axis, null, 'the same axis again frees it');
+  assert.equal(unchanged(beginTransform({kind: 'move', figure, start: [0, 0]})), true);
+  // R about Z (up), seen from above: a quarter turn of the pointer counterclockwise is a quarter turn counterclockwise.
+  const top = cameraFrame({...view, pitch: Math.PI / 2 - 1e-4}, 800, 600), c = top.project([0, 0, 0]);
+  let r = beginTransform({kind: 'rotate', figure, start: [c.x + 100, c.y]});
+  for (const a of [.3, .6, .9, 1.2, Math.PI / 2]) r = updateTransform(r, [c.x + 100 * Math.cos(a), c.y - 100 * Math.sin(a)], top);
+  near(turnAngle(r), Math.PI / 2, 1e-9);
+  const p = top.project(previewPoint(r, [1, 0, 0]));
+  assert.ok(p.y < c.y - 10 && Math.abs(p.x - c.x) < 1, 'the right side turned to the top of the screen, with the pointer');
+  r = updateTransform(r, [c.x + 100 * Math.cos(1.62), c.y - 100 * Math.sin(1.62)], top, {snap: true});
+  near(turnAngle(r) * 180 / Math.PI, 95, 1e-9);
+  // R about Z seen from the front (the axis across the view): the pointer going right turns it.
+  let across = beginTransform({kind: 'rotate', figure, start: [400, 300]});
+  across = updateTransform(across, [450, 300], frame);
+  near(turnAngle(across), .5, 1e-9);
+  // S: twice as far from the pivot, twice the size; Shift goes a tenth as far.
+  let s = beginTransform({kind: 'scale', figure, start: [centre.x + 50, centre.y]});
+  near(updateTransform(s, [centre.x + 100, centre.y], frame).value, 2);
+  near(updateTransform(s, [centre.x + 100, centre.y], frame, {precise: true}).value, 1.1);
+  near(previewPoint({...s, value: 2}, [1, 2, 3])[1], 4);
+  near(turnAbout([1, 0, 0], [0, 0, 0], [0, 1, 0], Math.PI / 2)[2], -1, 1e-12);
+});
+
+test('a whole-figure turn about a Layout axis is the pose that turns every point of the figure that way, flipped or not', () => {
+  const math = {quatMultiply, quatRotate, betweenVectors, quaternionPose};
+  const fsOf = v => [v[0], -v[1], v[2]];
+  for (const object of [{image_text_flags: false, scale: 1, angles: []}, {image_text_flags: true, scale: 1, angles: []}]) {
+    const shown = figureScreen({segments: [{angle_rad: 0}]}, object);
+    for (const [pose, axisName, angle] of [[{bend: 0, turn: 0, pitch: 0}, 'z', .7], [{bend: .3, turn: -.4, pitch: .2}, 'x', -1.1], [{bend: 0, turn: .5, pitch: 0}, 'y', 2.6]]) {
+      const local = spatialQuaternion(pose.bend, pose.turn, pose.pitch), q = quatMultiply([0, .2, 0, Math.sqrt(1 - .04)], local);
+      const parent = quatMultiply(q, [-local[0], -local[1], -local[2], local[3]]);
+      const next = turnedPose({axis: AXES[axisName], angle, pose, q, local, toFigure: shown.back, math});
+      const after = quatMultiply(parent, spatialQuaternion(next.bend, next.turn, next.pitch));
+      // A point of the figure as the stage shows it, before and after: turned about the axis in Layout space.
+      for (const point of [[1, 0, 0], [0, 1, 0], [.3, -.5, .8]]) {
+        const before = shown.screen(quatRotate(q, point)), now = shown.screen(quatRotate(after, point));
+        const expected = fsOf(turnAbout(fsOf(before), [0, 0, 0], AXES[axisName], angle));
+        [0, 1, 2].forEach(i => near(now[i], expected[i], 1e-9));
+      }
+    }
+  }
+});
+
+test('G, R and S on a 3D figure in Layout view are each one undo step keyed at the playhead, placed as Layout view showed them', {skip: !engineBuilt}, () => {
+  const {e, uid, layer} = hero();
+  e.sheetSetDuration(40, layer, 0);
+  const session = createLayoutSession({editor: e});
+  session.enter(); session.setView('front');
+  const frame = cameraFrame(session.view, 800, 600);
+  const figureNow = () => session.scene().figures.find(f => f.uid === uid);
+  const keysAt = tick => (e.report._styk.layerSheet.tracks[layer].keys ?? []).filter(key => key.tick === tick).length;
+  e.seek(20);
+  const start = snapshot(e), before = figureNow();
+  assert.equal(keysAt(20), 0);
+  // G, Y: nearer. Only Layout view shows it until it is placed; Escape would put it back.
+  assert.equal(session.beginTransform('move', uid, [400, 300]), true);
+  session.transformAxis('y');
+  session.moveTransform([400, 360], frame);
+  const shown = session.transform.value;
+  assert.ok(shown[2] > 0, 'down the screen from the front is nearer');
+  assert.deepEqual(e.serialize(), start.document, 'nothing edited meanwhile');
+  assert.equal(session.commitTransform(), 'figure');
+  assert.equal(e._undo.length, start.undo + 1, 'one undo step');
+  assert.equal(keysAt(20), 1, 'keyed at the playhead');
+  const after = figureNow(), object = e.evaluatedFrame.objects.find(o => o.unique_id === uid);
+  assert.ok(object._stykDepth < 0, `nearer than its layer: ${object._stykDepth}`);
+  // Where Layout view showed it, as big in the scene as it was.
+  [0, 1, 2].forEach(i => near(after.at[i], before.at[i] + shown[i], 1e-5));
+  near(after.half, before.half, 1e-5);
+  // Another frame keeps its own place: the key at 0 is as it was.
+  e.seek(0);
+  assert.equal(e.evaluatedFrame.objects.find(o => o.unique_id === uid)._stykDepth, undefined);
+  e.seek(20);
+  // S: twice the size, about its root.
+  const sized = figureNow();
+  session.beginTransform('scale', uid, [frame.project(sized.at).x + 50, frame.project(sized.at).y]);
+  session.moveTransform([frame.project(sized.at).x + 100, frame.project(sized.at).y], frame);
+  assert.equal(session.commitTransform(), 'figure');
+  near(figureNow().half, sized.half * 2, 1e-5);
+  [0, 1, 2].forEach(i => near(figureNow().at[i], sized.at[i], 1e-5));
+  // R about Z (up), seen from the front: the pointer going right turns it (a radian for 100 pixels); its root bone turns so.
+  const turnedFrom = [...e.geometry.objects.values()].find(o => o?.obj?.unique_id === uid);
+  const root = turnedFrom.fig.segments.findIndex(s => s._stykRig?.spatial?.origin && !s._stykRig.spatial.parent);
+  const q0 = turnedFrom.segments[root].spatialFrame.q;
+  assert.equal(session.beginTransform('rotate', uid, [400, 300]), true);
+  session.moveTransform([500, 300], frame);
+  near(turnAngle(session.transform), 1, 1e-9);
+  assert.equal(session.commitTransform(), 'figure');
+  const q1 = [...e.geometry.objects.values()].find(o => o?.obj?.unique_id === uid).segments[root].spatialFrame.q;
+  // The figure's front (toward the viewer, +z on the stage) now faces where a quarter turn about up takes it.
+  const facing = q => quatRotate(q, [0, 0, 1]), want = turnAbout(facing(q0).map((v, i) => i === 1 ? -v : v), [0, 0, 0], [0, 1, 0], 1);
+  facing(q1).forEach((v, i) => near(i === 1 ? -v : v, want[i], 1e-6));
+  assert.equal(e._undo.length, start.undo + 3);
+  // Each undo takes one back; all three, the document is as it was.
+  e.undo(); e.undo(); e.undo();
+  assert.deepEqual(e.serialize(), start.document);
+  // Dropped with Escape: nothing at all.
+  session.beginTransform('move', uid, [400, 300]); session.moveTransform([500, 200], frame);
+  assert.equal(session.cancel(), true);
+  assert.deepEqual(e.serialize(), start.document); assert.equal(e._undo.length, start.undo);
+  // A locked layer's figure stays where it is.
+  e.setLayerLocked(layer, true);
+  assert.equal(session.beginTransform('move', uid, [400, 300]), 'locked');
+  session.leave();
 });

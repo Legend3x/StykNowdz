@@ -17,6 +17,7 @@ import {MotionTrails} from '../motion-path.mjs';
 import {createLayoutPictures, TURN_STEP} from './layout-pictures.mjs';
 import {createDepthPass, vertexBatch} from '../modeler/depth-pass.mjs';
 import {meshDefinition, placePoints, meshTriangles, pictureQuad, meshBox, createTextureCache} from './layout-meshes.mjs';
+import {previewPoint, turnAngle} from './layout-transform.mjs';
 import {createSpatialGizmo, drawRotationGizmo, startRotationGizmo, rotateGizmo} from '../spatial-gizmo.mjs';
 import {spatialControlMode} from '../spatial-controls.mjs';
 import {distanceText} from '../layer-distance.mjs';
@@ -24,7 +25,9 @@ import {t as interfaceText} from '../localization.mjs';
 
 const COLORS = Object.freeze({background: '#1d2027', grid: 'rgba(255,255,255,.06)', stage: 'rgba(255,255,255,.35)', card: 'rgba(255,255,255,.18)',
   cardActive: '#ff8a1f', camera: '#5fb3ff', cameraBody: 'rgba(95,179,255,.25)', label: 'rgba(255,255,255,.8)', figure: 'rgba(255,255,255,.12)',
-  joint: '#ffffff', jointSelected: '#ff8a1f', bone: 'rgba(255,255,255,.55)'});
+  joint: '#ffffff', jointSelected: '#ff8a1f', bone: 'rgba(255,255,255,.55)', selected: '#ff8a1f'});
+/** G, R and S: Blender's move, turn and size of the selected 3D figure; X, Y and Z keep it to one axis. */
+const TRANSFORM_KEYS = Object.freeze({KeyG: 'move', KeyR: 'rotate', KeyS: 'scale'}), AXIS_KEYS = Object.freeze({KeyX: 'x', KeyY: 'y', KeyZ: 'z'});
 /** A joint is picked within this many pixels. */
 const JOINT_PICK = 8;
 /** A press moves this many pixels before it is a drag (less is a click). */
@@ -100,6 +103,9 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
   const ctx = canvas.getContext('2d');
 
   let shownKey = '', dirty = true, frameRequest = 0, hits = [], press = null, gizmo = null, wheelTimer = 0, noteTimer = 0, pathMissing = '';
+  // Where the pointer is over the canvas (a transform starts from there), and a figure just placed: it shows where it went
+  // until the engine's pose of it there comes (`settling`: its transform, its place before, the revision it made).
+  let hover = null, settling = null;
   const session = createLayoutSession({editor, onChange: () => { dirty = true; }});
   // The camera's path over the animation: the engine samples its shot at each tick (trails.rs, `shot`).
   const path = new MotionTrails(editor, {budgetMs: PATH_BUDGET});
@@ -126,6 +132,25 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
   function syncToolbar() {
     root.querySelector('[data-layout-through]').setAttribute('aria-pressed', String(session.through));
     root.querySelector('[data-layout-lock]').setAttribute('aria-pressed', String(session.locked));
+  }
+
+  /** How figure `figure`'s mesh `mesh` shows moved: by the transform going on, or by the one just made until the pose it
+   * made comes (with the place the figure had before it, which the old pose is placed by). Null when it shows as it is. */
+  function shownTransform(figure, mesh) {
+    const live = session.transform;
+    if (live?.uid === figure.uid) return {transform: live};
+    if (settling?.uid !== figure.uid) return null;
+    if ((mesh.revision ?? Infinity) >= settling.revision || editor._documentToken !== settling.document) { settling = null; return null; }
+    return {transform: settling.transform, figure: settling.figure};
+  }
+  /** Layout-space points (three numbers each) moved as a transform shows them. */
+  function moved(world, transform) {
+    const out = new Float32Array(world.length);
+    for (let i = 0; i < world.length; i += 3) {
+      const p = previewPoint(transform, [world[i], world[i + 1], world[i + 2]]);
+      out[i] = p[0]; out[i + 1] = p[1]; out[i + 2] = p[2];
+    }
+    return out;
   }
 
   /** Draws Layout view; answers what is under the pointer, front first, for picking. */
@@ -180,7 +205,9 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
         if (definition) shown.add(meshName);
         const mesh = definition ? pictures.mesh(meshName, figure.uid) : null;
         if (mesh && mesh.count === definition.count) {
-          const world = placePoints(mesh.points, {distance: figure.distance, anchor: figure.anchor, cam: scene.cam});
+          const shift = shownTransform(figure, mesh), placed = shift?.figure ?? figure;
+          let world = placePoints(mesh.points, {distance: placed.distance, anchor: placed.anchor, cam: scene.cam});
+          if (shift) world = moved(world, shift.transform);
           const {plain, textured} = meshTriangles({definition, posed: mesh, world, frame, width: w, height: h, makeBatch: vertexBatch});
           runs.push({image: null, batch: plain});
           for (const run of textured) {
@@ -190,7 +217,8 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
           }
           posed.set(figure.uid, true);
           const box = meshBox(world, frame);
-          if (box) picked.push({kind: 'figure', layer: figure.layer, points: box, depth: item.depth});
+          if (box) picked.push({kind: 'figure', uid: figure.uid, layer: figure.layer, points: box, depth: item.depth});
+          if (box && editor.selectedUid === figure.uid) then(() => strokePolygon(box.map(p => ({x: p.x, y: p.y})), COLORS.selected, 1.5, [5, 4]));
           continue;
         }
         // Until then (or without WebGL), a picture facing Layout view's camera, turned to Layout view's angle. The
@@ -199,13 +227,15 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
         const name = `figure:${figure.uid}`;
         shown.add(name);
         const r = scaled(frame.right, figure.half), u = scaled(frame.up, figure.half);
-        const corners = {tl: add(add(figure.at, scaled(r, -1)), u), tr: add(add(figure.at, r), u), bl: add(add(figure.at, scaled(r, -1)), scaled(u, -1))};
+        const live = session.transform?.uid === figure.uid ? session.transform : null, at = live ? previewPoint(live, figure.at) : figure.at;
+        const corners = {tl: add(add(at, scaled(r, -1)), u), tr: add(add(at, r), u), bl: add(add(at, scaled(r, -1)), scaled(u, -1))};
         const turn = [session.view.yaw * 180 / Math.PI, session.view.pitch * 180 / Math.PI];
         const bitmap = pictures.picture(name, {uid: figure.uid, turn, region: figure.region});
         if (bitmap) lay(bitmap, corners, 1);
         const box = polygon([corners.tl, corners.tr, add(corners.tr, scaled(u, -2)), corners.bl]);
         if (!bitmap) then(() => strokePolygon(box, COLORS.figure, 1, [4, 4]));
-        if (box) picked.push({kind: 'figure', layer: figure.layer, points: box, depth: item.depth});
+        if (box) picked.push({kind: 'figure', uid: figure.uid, layer: figure.layer, points: box, depth: item.depth});
+        if (box && editor.selectedUid === figure.uid) then(() => strokePolygon(box, COLORS.selected, 1.5, [5, 4]));
       }
     }
     pictures.keep(shown);
@@ -226,8 +256,11 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
       // Turned exactly as Layout view looks at a figure drawn in 3D; in the pictures' steps on a picture.
       const inThreeD = posed.has(figure.uid), turn = inThreeD ? [session.view.yaw, session.view.pitch].map(a => a * 180 / Math.PI) : pictureTurn(session.view);
       const scale = found.object.scale ?? 1;
-      const places = inThreeD ? jointPoints({figure, unit: scene.cam.unit, joints: found.joints, scale})
+      let places = inThreeD ? jointPoints({figure, unit: scene.cam.unit, joints: found.joints, scale})
         : jointPlaces({figure, unit: scene.cam.unit, joints: found.joints, scale, turn, right: frame.right, up: frame.up});
+      // A figure being placed shows its joints where it goes; no rings meanwhile.
+      const live = session.transform?.uid === figure.uid ? session.transform : null;
+      if (live) places = places.map(p => ({...p, at: previewPoint(live, p.at)}));
       const at = new Map(places.map(p => [p.joint, project(p.at)]));
       ctx.save(); ctx.strokeStyle = COLORS.bone; ctx.lineWidth = 1.5;
       for (const p of places) {
@@ -241,7 +274,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
         ctx.fillStyle = selected ? COLORS.jointSelected : COLORS.joint;
         ctx.beginPath(); ctx.arc(a.x, a.y, selected ? 5.5 : 3.5, 0, Math.PI * 2); ctx.fill();
         picked.push({kind: 'joint', uid: figure.uid, joint: p.joint, layer: figure.layer, point: a, depth: Infinity});
-        if (selected && editor.getSpatialPose?.())
+        if (selected && !live && editor.getSpatialPose?.())
           gizmo = createSpatialGizmo(editor, null, {turn: v => turnVector(turn, v), unturn: v => unturnVector(turn, v), center: {x: a.x, y: a.y}});
       }
       ctx.restore();
@@ -290,8 +323,8 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     return picked.reverse();
   }
 
-  /** What the pointer at `x`, `y` is over: the camera first, then a joint, the camera's frame by its edge, and the nearest
-   * card or figure. */
+  /** What the pointer at `x`, `y` is over: the camera first, then a joint, the camera's frame by its edge, the nearest 3D
+   * figure, and the nearest card. */
   function hitAt(x, y) {
     const camera = hits.find(hit => hit.kind === 'camera' && Math.hypot(hit.point.x - x, hit.point.y - y) <= 14);
     if (camera) return camera;
@@ -299,7 +332,9 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     if (joint) return joint.hit;
     const frame = hits.find(hit => hit.kind === 'frame' && hit.points.some((p, i) => edgeDistance(p, hit.points[(i + 1) % hit.points.length], x, y) <= FRAME_PICK));
     if (frame) return frame;
-    return hits.filter(hit => hit.kind !== 'frame' && hit.points && insidePolygon(hit.points.map(p => [p.x, p.y]), x, y)).sort((a, b) => b.depth - a.depth)[0] ?? null;
+    // A 3D figure before the cards it stands among (it is what the pointer is over, not the plane behind it).
+    const under = hits.filter(hit => hit.kind !== 'frame' && hit.points && insidePolygon(hit.points, x, y));
+    return under.filter(hit => hit.kind === 'figure').sort((a, b) => b.depth - a.depth)[0] ?? under.sort((a, b) => b.depth - a.depth)[0] ?? null;
   }
 
   function loop() {
@@ -392,6 +427,13 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
   canvas.addEventListener('pointerdown', event => {
     if (press) return;
     const [x, y] = pointer(event);
+    // During G, R or S, as in Blender: a click places the figure, the right button puts it back.
+    if (session.dragging === 'transform') {
+      event.preventDefault();
+      if (event.button === 0) endTransform(true);
+      else if (event.button === 2) endTransform(false);
+      return;
+    }
     canvas.setPointerCapture?.(event.pointerId);
     // The selected joint's rings come first, as on the stage: a press on them turns the joint at once.
     const rings = event.button === 0 && gizmo ? startRotationGizmo(gizmo, {x, y}) : null;
@@ -418,7 +460,15 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     event.preventDefault();
   });
   canvas.addEventListener('pointermove', event => {
-    if (!press || event.pointerId !== press.id) return;
+    if (!press) {
+      hover = pointer(event);
+      if (session.dragging === 'transform') {
+        session.moveTransform(hover, cameraFrame(session.view, canvas.clientWidth, canvas.clientHeight), {precise: event.shiftKey, snap: event.ctrlKey || event.metaKey});
+        transformReadout();
+      }
+      return;
+    }
+    if (event.pointerId !== press.id) return;
     const [x, y] = pointer(event), dx = x - press.last[0], dy = y - press.last[1];
     press.last = [x, y];
     if (press.mode === 'pose') {
@@ -478,6 +528,8 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
       return;
     }
     if (!done.moved && commit && (done.mode === 'card' || done.mode === 'figure')) {
+      // A click on a 3D figure selects it (for G, R and S), as a click on it on the stage does.
+      if (done.mode === 'figure' && done.hit.uid !== undefined) session.selectFigure(done.hit.uid);
       if (session.pick(done.hit.layer)) onLayer(done.hit.layer);
       dirty = true;
       return;
@@ -514,9 +566,62 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     }
   }, {passive: false});
 
+  /** G, R or S: starts placing the selected 3D figure from where the pointer is, as Blender's transform modes do. */
+  function startTransform(kind) {
+    if (press || session.dragging) return;
+    const uid = editor.selectedUid;
+    if (!session.scene().figures.some(f => f.uid === uid)) { note(interfaceText('layoutView.selectFigure')); return; }
+    if (isPlaying()) pause();
+    const began = session.beginTransform(kind, uid, hover ?? [canvas.clientWidth / 2, canvas.clientHeight / 2]);
+    if (began === 'locked') toast(interfaceText('layoutView.figureLocked'));
+    else if (began === 'no-turn') toast(interfaceText('layoutView.noTurn'));
+    else if (began) transformReadout();
+  }
+  /** The readout while a figure is placed: what is done, along which axis, and how far. */
+  function transformReadout() {
+    const t = session.transform;
+    if (!t) return;
+    const axis = t.axis ? interfaceText(`layoutView.${t.kind === 'rotate' ? 'about' : 'axis'}${t.axis.toUpperCase()}`) : '';
+    if (t.kind === 'move') readoutText(interfaceText('layoutView.moving', {axis, distance: distanceText(Math.max(.25, t.figure.distance - t.value[2]))}));
+    else if (t.kind === 'rotate') readoutText(interfaceText('layoutView.turning', {axis, angle: Math.round(turnAngle(t) * 1800 / Math.PI) / 10}));
+    else readoutText(interfaceText('layoutView.sizing', {value: Math.round(t.value * 100) / 100}));
+  }
+  /** Ends placing a figure: placed (one edit, keyed at the playhead) or put back. */
+  function endTransform(place) {
+    const t = session.transform;
+    if (!t) return;
+    if (!place) { session.cancel(); readoutText(''); return; }
+    const figure = t.figure, revision = editor.revision, edited = session.commitTransform();
+    readoutText('');
+    if (!edited) return;
+    // Until the engine's pose of it at its new place comes, it shows where it went.
+    if (editor.revision !== revision) settling = {uid: t.uid, transform: t, figure, revision: editor.revision, document: editor._documentToken};
+    note(interfaceText('layoutView.placed', {frame: (editor.tick ?? 0) + 1}));
+    onEdit(edited);
+  }
+
   // Keys: Layout view's own, and none of the stage's (which acts on what you cannot see here). Ctrl/Cmd shortcuts (undo,
   // save), Space (play) and the function keys still reach the app.
   root.addEventListener('keydown', event => {
+    const plain = !event.ctrlKey && !event.metaKey && !event.altKey && event.target.closest?.('input,select,textarea') == null;
+    // During G, R or S: X, Y and Z keep to an axis, Enter places, Escape puts it back.
+    if (session.dragging === 'transform' && plain) {
+      const axis = AXIS_KEYS[event.code];
+      if (axis || event.code === 'Enter' || event.code === 'NumpadEnter' || event.code === 'Escape') {
+        event.preventDefault(); event.stopPropagation();
+        if (axis) {
+          session.transformAxis(axis);
+          if (hover) session.moveTransform(hover, cameraFrame(session.view, canvas.clientWidth, canvas.clientHeight), {precise: event.shiftKey});
+          transformReadout();
+        } else endTransform(event.code !== 'Escape');
+        return;
+      }
+    }
+    // Nothing else acts while a figure is being placed (an undo would pull the frame from under it), as in Blender.
+    if (session.dragging === 'transform') { event.preventDefault(); event.stopPropagation(); return; }
+    if (TRANSFORM_KEYS[event.code] && plain && !event.shiftKey) {
+      event.preventDefault(); event.stopPropagation(); startTransform(TRANSFORM_KEYS[event.code]); return;
+    }
     // Ctrl+Alt+0: Camera to view, as in Blender (before the Ctrl shortcuts pass to the app).
     if ((event.code === 'Digit0' || event.code === 'Numpad0') && (event.ctrlKey || event.metaKey) && event.altKey && !event.shiftKey) {
       event.preventDefault(); event.stopPropagation(); cameraToView(); return;

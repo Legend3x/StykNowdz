@@ -678,6 +678,10 @@ fn tween_object(s: &Sampler, fig: &Figure, o: &Object, next: &Object, recs: &[Op
     }
     out.root = [s.value(read(&|x| x.root[0]), false), s.value(read(&|x| x.root[1]), false)];
     out.scale = s.value(read(&|x| x.scale), false);
+    // StykNowdz: its depth from its layer tweens as its place does.
+    if o.depth != 0.0 || next.depth != 0.0 {
+        out.depth = s.value(read(&|x| x.depth), false);
+    }
     // An animation origin's pivot tweens (its offset too when either key has one); the root
     // follows it once the angles are known ([`correct_origins`]).
     if fig.origin.is_some()

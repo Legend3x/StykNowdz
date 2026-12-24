@@ -8,6 +8,10 @@
 //! (`_parallaxMotionOffset`). A figure joined to another moves with the layer of
 //! the figure at the root of its join chain.
 //!
+//! StykNowdz: an object may stand farther from (or nearer to) the camera than its layer (`_stykDepth`, set in Layout
+//! view, docs/LAYOUT-VIEW.md): it then moves, and scales with a push-in, as a layer at its own Distance would, from its
+//! layer's reference. A figure joined to it goes with it.
+//!
 //! The offset is a translation of the whole object, artwork, effects and movieclip
 //! contents alike, which the editor's painters apply after a drag's: the draw list
 //! takes it as one more per-object translation. Geometry, records and editing never
@@ -36,6 +40,24 @@ pub struct Parallax {
     pub push_centre: [f64; 2],
     /// The push-in's scale of each layer at a distance whose scale is not 1, for what is looked up by identity.
     layer_scales: Vec<(String, f64)>,
+    /// StykNowdz: the offset and push-in scale of each object standing at a depth of its own, by the uid at the root of
+    /// its join chain, for what is looked up by identity.
+    own: Vec<(u32, [f64; 2], f64)>,
+}
+
+/// The most an object's depth from its layer may be, either way (in Distance, as the Distance slider's farthest).
+pub const DEPTH_LIMIT: f64 = 16.0;
+/// The nearest an object standing at a depth of its own can be (as the nearest layer: response 4).
+pub const NEAREST: f64 = 0.25;
+
+/// The response of a layer whose response is `layer` (1 for one without parallax) with something on it standing `depth`
+/// farther away: the response of a layer at its Distance plus `depth`, no nearer than [`NEAREST`]. The sky (0) stays the
+/// sky.
+pub fn deepened(layer: f64, depth: f64) -> f64 {
+    if depth == 0.0 || !(layer > 0.0) {
+        return layer;
+    }
+    1.0 / (1.0 / layer + depth).max(NEAREST)
 }
 
 impl Parallax {
@@ -43,16 +65,24 @@ impl Parallax {
     /// in this frame, or its own layer when it is not in the frame (generated effects look
     /// their targets up by identity).
     pub fn of_uid(&self, layers: &crate::doc::Layers, uid: u32) -> [f64; 2] {
-        let layer = layers.layer_of(self.roots.get(&uid).copied().unwrap_or(uid));
+        let root = self.roots.get(&uid).copied().unwrap_or(uid);
+        if let Some(&(_, offset, _)) = self.own.iter().find(|(id, _, _)| *id == root) {
+            return offset;
+        }
+        let layer = layers.layer_of(root);
         self.layers.iter().find(|(id, _)| id == layer).map_or([0.0, 0.0], |&(_, d)| d)
     }
 
     /// StykNowdz: the push-in's scale of the object `uid`, by its layer as [`Self::of_uid`] finds it (1 without one).
     pub fn scale_of_uid(&self, layers: &crate::doc::Layers, uid: u32) -> f64 {
+        let root = self.roots.get(&uid).copied().unwrap_or(uid);
+        if let Some(&(_, _, scale)) = self.own.iter().find(|(id, _, _)| *id == root) {
+            return scale;
+        }
         if self.layer_scales.is_empty() {
             return 1.0;
         }
-        let layer = layers.layer_of(self.roots.get(&uid).copied().unwrap_or(uid));
+        let layer = layers.layer_of(root);
         self.layer_scales.iter().find(|(id, _)| id == layer).map_or(1.0, |&(_, k)| k)
     }
 
@@ -79,7 +109,8 @@ impl Parallax {
 /// camera is (`cameraTravelAt`). `None` when no object moves, or scales with a push-in.
 pub fn resolve(doc: &Document, frame: &Frame, travel: Option<&Camera>) -> Option<Arc<Parallax>> {
     let layers = doc.layers.as_deref()?;
-    if !layers.camera_visible || layers.parallax.is_empty() {
+    let deep = frame.objects.iter().any(|object| object.depth != 0.0);
+    if !layers.camera_visible || (layers.parallax.is_empty() && !deep) {
         return None;
     }
     // A default camera counts as none: at the origin, without a baked impulse or a push-in.
@@ -106,19 +137,57 @@ pub fn resolve(doc: &Document, frame: &Frame, travel: Option<&Camera>) -> Option
         .iter()
         .map(|(id, p)| (id.as_str(), card_magnification(p.x, push, share).map_or(0.0, |m| m / push)))
         .collect();
-    let pushed = scales.iter().any(|&(_, k)| k != 1.0);
-    if !pushed && offsets.iter().all(|(_, d)| d[0] == 0.0 && d[1] == 0.0) {
+    let roots = join_roots(frame);
+    let root_of = |uid: u32| roots.get(&uid).copied().unwrap_or(uid);
+    // StykNowdz: the chain roots standing at a depth of their own, each with its offset and push-in scale, as a layer at
+    // its Distance from its layer's reference.
+    let own: Vec<(u32, [f64; 2], f64)> = if deep {
+        frame
+            .objects
+            .iter()
+            .filter(|object| object.depth != 0.0 && root_of(object.uid) == object.uid)
+            .map(|object| {
+                let layer = layers.parallax.iter().find(|(id, _)| id == layers.layer_of(object.uid)).map(|(_, p)| p);
+                let (rx, ry, reference) = layer.map_or((1.0, 1.0, [0.0, 0.0]), |p| (p.x, p.y, p.reference));
+                let (rx, ry) = (deepened(rx, object.depth), deepened(ry, object.depth));
+                let offset = [(1.0 - rx) * (x + sx - impulse[0] - reference[0]), (1.0 - ry) * (y + sy - impulse[1] - reference[1])];
+                (object.uid, offset, card_magnification(rx, push, share).map_or(0.0, |m| m / push))
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let pushed = scales.iter().any(|&(_, k)| k != 1.0) || own.iter().any(|&(_, _, k)| k != 1.0);
+    if !pushed && offsets.iter().all(|(_, d)| d[0] == 0.0 && d[1] == 0.0) && own.iter().all(|(_, d, _)| d[0] == 0.0 && d[1] == 0.0) {
         return None;
     }
-    let roots = join_roots(frame);
-    let layer_of = |object: &Arc<crate::doc::Object>| layers.layer_of(roots.get(&object.uid).copied().unwrap_or(object.uid));
-    let slots = frame.objects.iter().map(|object| offsets.iter().find(|(id, _)| *id == layer_of(object)).map_or([0.0, 0.0], |&(_, d)| d)).collect();
-    // A joined object scales with the layer of its chain's root, as it moves with it.
-    let push_scales = if pushed { frame.objects.iter().map(|object| scales.iter().find(|(id, _)| *id == layer_of(object)).map_or(1.0, |&(_, k)| k)).collect() } else { Vec::new() };
+    let mine = |object: &Arc<crate::doc::Object>| own.iter().find(|(id, _, _)| *id == root_of(object.uid));
+    let layer_of = |object: &Arc<crate::doc::Object>| layers.layer_of(root_of(object.uid));
+    let slots = frame
+        .objects
+        .iter()
+        .map(|object| match mine(object) {
+            Some(&(_, d, _)) => d,
+            None => offsets.iter().find(|(id, _)| *id == layer_of(object)).map_or([0.0, 0.0], |&(_, d)| d),
+        })
+        .collect();
+    // A joined object scales with the layer of its chain's root (or the root's own depth), as it moves with it.
+    let push_scales = if pushed {
+        frame
+            .objects
+            .iter()
+            .map(|object| match mine(object) {
+                Some(&(_, _, k)) => k,
+                None => scales.iter().find(|(id, _)| *id == layer_of(object)).map_or(1.0, |&(_, k)| k),
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     let push_centre = [doc.canvas[0] as f64 / 2.0 + x - impulse[0], doc.canvas[1] as f64 / 2.0 + y - impulse[1]];
     let layers = offsets.into_iter().map(|(id, d)| (id.to_string(), d)).collect();
     let layer_scales = scales.into_iter().filter(|&(_, k)| k != 1.0).map(|(id, k)| (id.to_string(), k)).collect();
-    Some(Arc::new(Parallax { slots, layers, roots, push_scales, push_centre, layer_scales }))
+    Some(Arc::new(Parallax { slots, layers, roots, push_scales, push_centre, layer_scales, own }))
 }
 
 /// The uid at the root of each joined object's chain, by the joined object's uid.

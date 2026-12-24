@@ -562,7 +562,8 @@ Interface: stays in JS.
 | `src/layout/layout-meshes.mjs` |  | stays | StykNowdz: Layout view's 3D figures in 3D, their posed meshes drawn with a depth buffer (docs/LAYOUT-VIEW.md) |
 | `src/layout/layout-pictures.mjs` |  | stays | StykNowdz: Layout view's pictures of each layer and 3D figure, and 3D figures' poses, brought by the engine's preview worker (docs/LAYOUT-VIEW.md) |
 | `src/layout/layout-scene.mjs` |  | stays | StykNowdz: Layout view's scene, the camera, layers and 3D figures placed in 3D (docs/LAYOUT-VIEW.md) |
-| `src/layout/layout-session.mjs` |  | stays | StykNowdz: Layout view's switching, orbiting and its three edits (docs/LAYOUT-VIEW.md) |
+| `src/layout/layout-session.mjs` |  | stays | StykNowdz: Layout view's switching, orbiting and its edits (docs/LAYOUT-VIEW.md) |
+| `src/layout/layout-transform.mjs` |  | stays | StykNowdz: Layout view's Blender-style move, turn and size of 3D figures (docs/LAYOUT-VIEW.md) |
 | `src/layout/layout-view.mjs` |  | stays | StykNowdz: Layout view, the scene in 3D over the stage (docs/LAYOUT-VIEW.md) |
 | `src/lazy-payload.mjs` |  | stays | the editor view's picture fields: a getter that asks the engine for the text on first read (styk_doc::payload names it), and the copies that keep it unread |
 | `src/lazy-table.mjs` |  | stays | the read view's tables, whose records the interface fetches from the engine's session when it reads them |

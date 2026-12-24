@@ -956,6 +956,7 @@ impl Loader {
             movieclip,
             clip_time: None,
             z_index: num(o, "_stykZIndex").unwrap_or(0.0),
+            depth: num(o, "_stykDepth").filter(|d| d.is_finite() && d.abs() <= crate::parallax::DEPTH_LIMIT).unwrap_or(0.0),
             style: crate::style::parse(o.get("_stykStyle"), o.get("_styk").and_then(|s| s.get("colorMode"))),
             sticknodes_shapes: match o.get("_sticknodesShapes") {
                 Some(Value::Obj(map)) => Some(Arc::new(

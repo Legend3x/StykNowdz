@@ -24,8 +24,10 @@ fn invalid(key: &str) -> EditError {
 const UNRESOLVED: &str = "errors.rangeFigureOperations.cannotTransformAFrameWithUnresolvedFigureGeometry";
 
 /// The keys a pose is set by, as the inspector names them.
-pub(crate) const KEYS: [&str; 13] = [
-    "root_x", "root_y", "group_x", "group_y", "group_width", "group_height", "scale", "rotation", "figure_opacity", "figure_z_order", "joint_angle", "joint_length", "joint_bend",
+/// `figure_depth` (StykNowdz, Layout view) is how much farther from the camera than its layer the figure stands, in
+/// Distance (`_stykDepth`, `styk_eval::parallax`).
+pub(crate) const KEYS: [&str; 14] = [
+    "root_x", "root_y", "group_x", "group_y", "group_width", "group_height", "scale", "rotation", "figure_opacity", "figure_z_order", "joint_angle", "joint_length", "joint_bend", "figure_depth",
 ];
 
 /// A pose property set to `value` (degrees, percent or pixels, as the inspector shows it), by the primary selected figure's lights.
@@ -44,6 +46,9 @@ impl Pose {
     pub(crate) fn validated(key: &str, value: &Value, uid: Option<u32>, joint: i64) -> Result<Pose, EditError> {
         let Some(key) = KEYS.iter().find(|known| **known == key) else { return Err(invalid("errors.nativePropertyEdit.selectThePropertyBeforeEditingIt")) };
         let value = native_finite(value.as_f64(), "Value").map_err(|_| invalid("errors.nativePropertyEdit.enterAFiniteNumberWithinTheNativeRange"))?;
+        if *key == "figure_depth" && value.abs() > styk_eval::parallax::DEPTH_LIMIT {
+            return Err(invalid("errors.nativePropertyEdit.enterAFiniteNumberWithinTheNativeRange"));
+        }
         Ok(Pose { key: (*key).to_string(), value, uid, joint })
     }
 
@@ -192,6 +197,19 @@ pub(crate) fn plan(context: &Context, frame: &Value, selected: &[usize], pose: &
             let byte = transparency(pose.value);
             for &slot in selected {
                 records.get_mut(&slot).map(|record| record.set("field28", Value::Num(byte)));
+            }
+        }
+        "figure_depth" => {
+            // Six decimals, as a typed Distance is stored; 0 is on its layer and leaves no field.
+            let depth = js_round(pose.value * 1e6) / 1e6;
+            for &slot in selected {
+                if let Some(record) = records.get_mut(&slot) {
+                    if depth != 0.0 {
+                        record.set("_stykDepth", Value::Num(depth));
+                    } else {
+                        record.remove("_stykDepth");
+                    }
+                }
             }
         }
         "figure_z_order" => {
