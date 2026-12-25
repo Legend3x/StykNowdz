@@ -94,6 +94,10 @@ pub struct Placement {
     /// smooths them (styk-draw `F_DRAWING`). The frame, plain groups on it and the camera
     /// image draw cels as the editor's GPU drawing display does.
     pub canvas: bool,
+    /// StykNowdz, a plane ([`LayerKind::Plane`]): this layer's pixels → its parent's target pixels, a projective map
+    /// (row by row, `x' = (a x + b y + c) / w`, `y' = (d x + e y + f) / w`, `w = g x + h y + i`), in place of the
+    /// parent's map of it.
+    pub plane: Option<[f64; 9]>,
 }
 
 impl Placement {
@@ -306,13 +310,13 @@ pub fn plan_with_grid(list: &DrawList, view: &View, drawing_grid: DrawingGrid) -
     let visible = mapped(to_world, screen);
     let visible = [visible[0], visible[1], visible[2] - visible[0], visible[3] - visible[1]];
     let mut out: Vec<Placement> = Vec::with_capacity(list.groups.len());
-    out.push(Placement { space: view.matrix, rect: screen, filter: None, camera: None, canvas: false });
+    out.push(Placement { space: view.matrix, rect: screen, filter: None, camera: None, canvas: false, plane: None });
     // A camera view shows the scene through the camera image alone: the unfiltered scene before it is not drawn.
     let scene = if view.camera_view { camera_group(list).unwrap_or(0) } else { 0 };
     for g in 1..list.groups.len() {
         let group = list.groups[g];
         let parent = out[group.parent as usize];
-        let none = Placement { space: parent.space, rect: NOTHING, filter: None, camera: None, canvas: false };
+        let none = Placement { space: parent.space, rect: NOTHING, filter: None, camera: None, canvas: false, plane: None };
         if !parent.drawn() || g < scene {
             out.push(none);
             continue;
@@ -327,7 +331,7 @@ pub fn plan_with_grid(list: &DrawList, view: &View, drawing_grid: DrawingGrid) -
                 } else {
                     let rect = mapped(parent.space, [b[0] as f64, b[1] as f64, b[2] as f64, b[3] as f64]);
                     let rect = intersect([rect[0].floor() - 2.0, rect[1].floor() - 2.0, rect[2].ceil() + 2.0, rect[3].ceil() + 2.0], parent.rect);
-                    Placement { space: parent.space, rect: capped(rect, max), filter: None, camera: None, canvas: parent.canvas }
+                    Placement { space: parent.space, rect: capped(rect, max), filter: None, camera: None, canvas: parent.canvas, plane: None }
                 }
             }
             Some(LayerKind::Raster { bounds }) => {
@@ -338,7 +342,7 @@ pub fn plan_with_grid(list: &DrawList, view: &View, drawing_grid: DrawingGrid) -
                     Some((origin, ps, size)) => {
                         let space = [ps, 0.0, 0.0, ps, -origin[0] * ps, -origin[1] * ps];
                         let wanted = outward(grow(mapped(space, region), 2.0));
-                        Placement { space, rect: capped(intersect([0.0, 0.0, size[0] as f64, size[1] as f64], wanted), max), filter: None, camera: None, canvas: true }
+                        Placement { space, rect: capped(intersect([0.0, 0.0, size[0] as f64, size[1] as f64], wanted), max), filter: None, camera: None, canvas: true, plane: None }
                     }
                 }
             }
@@ -361,19 +365,65 @@ pub fn plan_with_grid(list: &DrawList, view: &View, drawing_grid: DrawingGrid) -
                             origin: [(origin[0] - domain[0]) * ps + rect[0], (origin[1] - domain[1]) * ps + rect[1]],
                             output_size: [domain[2] * ps, domain[3] * ps],
                         });
-                        Placement { space, rect, filter, camera: None, canvas: true }
+                        Placement { space, rect, filter, camera: None, canvas: true, plane: None }
                     }
                 }
             }
             Some(LayerKind::Nested { bounds, domain, scale }) => {
                 destination_layer(parent, stack, bounds, domain, scale, max)
             }
+            Some(LayerKind::Plane { bounds, to_world }) => plane_layer(parent, bounds, to_world, view.max_texture, max),
             Some(LayerKind::Camera { canvas, camera }) => {
                 let c = camera_plan(stack, canvas, camera, view);
-                Placement { space: c.space, rect: capped([0.0, 0.0, c.size[0] as f64, c.size[1] as f64], max), filter: Some(c.filter), camera: Some(c.composite), canvas: false }
+                Placement { space: c.space, rect: capped([0.0, 0.0, c.size[0] as f64, c.size[1] as f64], max), filter: Some(c.filter), camera: Some(c.composite), canvas: false, plane: None }
             }
         };
         out.push(placement);
+    }
+    out
+}
+
+/// StykNowdz, flat artwork the swung camera sees on a plane ([`LayerKind::Plane`]): a grid of its own over `bounds`, as
+/// fine as the plane's nearest part is seen (its largest stretch into the parent's pixels, at most the device's largest
+/// texture and the raster budget), laid into the parent by the plane's projective map.
+fn plane_layer(parent: Placement, bounds: [f64; 4], to_world: [f64; 9], max_texture: u32, max: f64) -> Placement {
+    let none = Placement { space: parent.space, rect: NOTHING, filter: None, camera: None, canvas: false, plane: None };
+    let [x, y, w, h] = bounds;
+    if !(w > 0.0 && h > 0.0) {
+        return none;
+    }
+    let into_parent = projective_compose(affine_projective(parent.space), to_world);
+    // How far one unit of the plane goes in the parent's pixels at a point, along each axis, where the camera sees it.
+    let stretch = |p: [f64; 2]| -> Option<f64> {
+        let step = 1e-3 * w.max(h);
+        let at = styk_draw::project(&into_parent, p)?;
+        let across = styk_draw::project(&into_parent, [p[0] + step, p[1]])?;
+        let down = styk_draw::project(&into_parent, [p[0], p[1] + step])?;
+        Some((across[0] - at[0]).hypot(across[1] - at[1]).max((down[0] - at[0]).hypot(down[1] - at[1])) / step)
+    };
+    let probes = [[x, y], [x + w, y], [x, y + h], [x + w, y + h], [x + w / 2.0, y + h / 2.0]];
+    let Some(finest) = probes.iter().filter_map(|&p| stretch(p)).reduce(f64::max) else { return none };
+    let side = f64::from(max_texture).min(max);
+    let budget = (RASTER_BUDGET / 4.0 / (w * h)).sqrt();
+    let ps = finest.min(side / w).min(side / h).min(budget).max(1e-6);
+    let space: Affine = [ps, 0.0, 0.0, ps, -x * ps, -y * ps];
+    let rect = capped([0.0, 0.0, (w * ps).ceil().max(1.0), (h * ps).ceil().max(1.0)], max);
+    let plane = projective_compose(into_parent, affine_projective(invert(space)));
+    Placement { space, rect, filter: None, camera: None, canvas: true, plane: Some(plane) }
+}
+
+/// An affine map (`[a, b, c, d, e, f]`: `x' = a x + c y + e`) as a projective one, row by row.
+pub fn affine_projective(m: Affine) -> [f64; 9] {
+    [m[0], m[2], m[4], m[1], m[3], m[5], 0.0, 0.0, 1.0]
+}
+
+/// `a ∘ b` of projective maps, row by row: applies `b`, then `a`.
+pub fn projective_compose(a: [f64; 9], b: [f64; 9]) -> [f64; 9] {
+    let mut out = [0.0; 9];
+    for row in 0..3 {
+        for col in 0..3 {
+            out[row * 3 + col] = (0..3).map(|k| a[row * 3 + k] * b[k * 3 + col]).sum();
+        }
     }
     out
 }
@@ -394,7 +444,7 @@ fn destination_layer(parent: Placement, stack: &[Arc<Effect>], bounds: [f64; 4],
         origin: [rect[0] - anchor[0], rect[1] - anchor[1]],
         output_size: [domain[2] * ps, domain[3] * ps],
     });
-    Placement { space, rect, filter, camera: None, canvas: true }
+    Placement { space, rect, filter, camera: None, canvas: true, plane: None }
 }
 
 /// `a ∘ b⁻¹`, for composites: a child's layer pixels into its parent's.

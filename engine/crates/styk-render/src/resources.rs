@@ -19,7 +19,7 @@ pub(crate) struct GpuPrim {
     pub(crate) c: [f32; 4],
 }
 
-/// A group's placement for one frame: six texels of the group table, written by
+/// A group's placement for one frame: seven texels of the group table, written by
 /// [`crate::effects::record`] (layout in prim.wgsl, `Group`).
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]

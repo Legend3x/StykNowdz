@@ -285,10 +285,10 @@ fn a_push_in_scales_objects_about_the_camera_centre_and_hides_the_passed() {
         let encode = |push: Push<'_>| encode_composed(&prepared.doc, &assets, &scene, &Overrides { push, ..Default::default() }, &[], None);
         let original = encode(Push::default());
         let (centre, k) = ([100.0, 50.0], 2.0f64);
-        assert_eq!(encode(Push { scales: &[1.0], centre }).prims, original.prims, "{name}: a scale of 1 draws as before");
+        assert_eq!(encode(Push { scales: &[1.0], centre, planes: &[] }).prims, original.prims, "{name}: a scale of 1 draws as before");
         let hidden = encode_composed(&prepared.doc, &assets, &scene, &Overrides { hidden: &[true], ..Default::default() }, &[], None);
-        assert_eq!(encode(Push { scales: &[0.0], centre }).prims, hidden.prims, "{name}: a layer the camera passed is not drawn");
-        let pushed = encode(Push { scales: &[k], centre });
+        assert_eq!(encode(Push { scales: &[0.0], centre, planes: &[] }).prims, hidden.prims, "{name}: a layer the camera passed is not drawn");
+        let pushed = encode(Push { scales: &[k], centre, planes: &[] });
         assert_eq!(pushed.prims.len(), original.prims.len(), "{name}");
         let (cx, cy, kf) = (centre[0] as f32, centre[1] as f32, k as f32);
         let (x, y) = (|v: f32| cx + (v - cx) * kf, |v: f32| cy + (v - cy) * kf);

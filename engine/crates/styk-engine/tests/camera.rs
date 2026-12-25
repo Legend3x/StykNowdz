@@ -177,3 +177,61 @@ fn definitions_only_follow_waits_for_its_complete_target_owner() {
     assert!(scene.draw_list(&complete, &EditOptions { camera: true, ..Default::default() }).unwrap().is_some());
     assert_eq!(scene.camera(), engine.frame(14).unwrap().camera);
 }
+
+/// StykNowdz, the camera all the way round (docs/LAYOUT-VIEW.md): swung, each flat figure is drawn on its layer's plane,
+/// laid where the camera sees it (`LayerKind::Plane` with the parallax's projective map); unswung there is none. Drawn on
+/// the processor, the swung frame still shows its figures, elsewhere than unswung, and edge-on the far layer's are gone.
+#[test]
+fn a_swung_camera_draws_flat_figures_on_their_layers_planes() {
+    use styk_eval::drawlist::{DrawList, LayerKind};
+    let engine = parallax_engine();
+    let generation = engine.generation().unwrap();
+    let prepared = &generation.prepared;
+    let doc = &prepared.doc;
+    let encode = |swing: f64| -> (DrawList, Vec<Option<[f64; 9]>>) {
+        let mut frame = prepared.evaluate(0.0);
+        let camera = styk_eval::doc::Camera { is_default: false, swing, x: 30.0, ..frame.camera.unwrap_or_default() };
+        frame.camera = Some(camera);
+        frame.parallax = styk_eval::parallax::resolve(doc, &frame, Some(&camera));
+        let scene = styk_eval::geometry::build(doc, &frame);
+        let parallax = frame.parallax.clone();
+        let translations = parallax.as_ref().map(|p| p.translations(&[])).unwrap_or_default();
+        let push = parallax.as_ref().map(|p| p.push()).unwrap_or_default();
+        let list = encode_with(doc, &generation.assets, &scene, &Overrides { translations: &translations, push, ..Default::default() });
+        (list, parallax.map(|p| p.planes.clone()).unwrap_or_default())
+    };
+    let planes_of = |list: &DrawList| list.layers.iter().filter_map(|l| match l.kind { LayerKind::Plane { to_world, .. } => Some(to_world), _ => None }).collect::<Vec<_>>();
+    let (still, none) = encode(0.0);
+    assert!(planes_of(&still).is_empty() && none.is_empty(), "unswung, nothing is on a plane");
+    let (swung, planes) = encode(30.0);
+    let figures = prepared.evaluate(0.0).objects.len();
+    assert!(figures >= 2 && planes.len() == figures && planes.iter().all(Option::is_some), "every figure is flat: {planes:?}");
+    let drawn = planes_of(&swung);
+    assert_eq!(drawn.len(), figures, "a plane each");
+    for plane in planes.iter().flatten() {
+        assert!(drawn.contains(plane), "drawn on the plane the camera sees its layer on");
+    }
+    // On the processor: something drawn, and not where it was unswung.
+    let [cw, ch] = doc.canvas.map(f64::from);
+    let (w, h) = (192u32, (192.0 * ch / cw).round() as u32);
+    let zoom = w as f64 / cw;
+    let view = styk_raster::ViewParams {
+        matrix: [zoom, 0.0, 0.0, zoom, 0.0, 0.0],
+        artboard: [0.0, 0.0, w as f64, h as f64],
+        clip_to_artboard: true,
+        clear: [0.0, 0.0, 0.0, 0.0],
+        zoom,
+        pan: [0.0, 0.0],
+        stretch: 1.0,
+        camera_view: false,
+        camera_limit: f64::INFINITY,
+    };
+    let pixels = |list: &DrawList| styk_raster::render(list, &styk_raster::Images::default(), &view, [w, h], styk_raster::Edges::Smooth).pixels;
+    let (a, b) = (pixels(&still), pixels(&swung));
+    let inked = |p: &[u8]| p.chunks(4).filter(|px| px[3] > 0).count();
+    assert!(inked(&a) > 0 && inked(&b) > 0, "both draw the figures");
+    assert_ne!(a, b, "seen from the side, they are elsewhere");
+    // Edge-on, a plane is a line: little is left of the far layer's figures.
+    let (edge_on, _) = encode(90.0);
+    assert!(inked(&pixels(&edge_on)) < inked(&a), "edge-on, planes draw less");
+}

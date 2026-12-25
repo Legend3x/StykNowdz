@@ -43,6 +43,10 @@ pub struct Parallax {
     /// StykNowdz: the offset and push-in scale of each object standing at a depth of its own, by the uid at the root of
     /// its join chain, for what is looked up by identity.
     own: Vec<(u32, [f64; 2], f64)>,
+    /// StykNowdz, the camera all the way round: by slot, the plane a swung camera sees each flat object on (its artwork's
+    /// projective map into the world the view draws, [`Swing::plane`]); `None` for a 3D figure, which turns and stands
+    /// where its root is seen instead. Empty unless swung.
+    pub planes: Vec<Option<[f64; 9]>>,
 }
 
 /// The most an object's depth from its layer may be, either way (in Distance, as the Distance slider's farthest).
@@ -101,7 +105,7 @@ impl Parallax {
 
     /// What the draw list takes of the push-in ([`crate::drawlist::Push`]).
     pub fn push(&self) -> crate::drawlist::Push<'_> {
-        crate::drawlist::Push { scales: &self.push_scales, centre: self.push_centre }
+        crate::drawlist::Push { scales: &self.push_scales, centre: self.push_centre, planes: &self.planes }
     }
 }
 
@@ -185,7 +189,7 @@ pub fn resolve(doc: &Document, frame: &Frame, travel: Option<&Camera>) -> Option
     let push_centre = [doc.canvas[0] as f64 / 2.0 + x - impulse[0], doc.canvas[1] as f64 / 2.0 + y - impulse[1]];
     let layers = offsets.into_iter().map(|(id, d)| (id.to_string(), d)).collect();
     let layer_scales = scales.into_iter().filter(|&(_, k)| k != 1.0).map(|(id, k)| (id.to_string(), k)).collect();
-    Some(Arc::new(Parallax { slots, layers, roots, push_scales, push_centre, layer_scales, own }))
+    Some(Arc::new(Parallax { slots, layers, roots, push_scales, push_centre, layer_scales, own, planes: Vec::new() }))
 }
 
 /// StykNowdz, the camera all the way round ([`resolve`] of a swung `camera`): each object moved and scaled where the camera,
@@ -215,15 +219,32 @@ fn orbited(doc: &Document, frame: &Frame, layers: &crate::doc::Layers, camera: &
     };
     let of_layer = |id: &str| layer(id).map_or((1.0, [0.0, 0.0]), |p| (p.x, p.reference));
     // Each object by its chain's root: where it stands, its layer and its own depth.
+    let standing = |object: &Arc<crate::doc::Object>| {
+        let root = root_of(object.uid);
+        let owner = frame.objects.iter().find(|o| o.uid == root).unwrap_or(object);
+        let (response, reference) = of_layer(layers.layer_of(root));
+        let response = if owner.depth != 0.0 { deepened(response, owner.depth) } else { response };
+        (owner.root, response, reference)
+    };
     let placed: Vec<([f64; 2], f64)> = frame
         .objects
         .iter()
         .map(|object| {
-            let root = root_of(object.uid);
-            let owner = frame.objects.iter().find(|o| o.uid == root).unwrap_or(object);
-            let (response, reference) = of_layer(layers.layer_of(root));
-            let response = if owner.depth != 0.0 { deepened(response, owner.depth) } else { response };
-            seen(owner.root, response, reference)
+            let (root, response, reference) = standing(object);
+            seen(root, response, reference)
+        })
+        .collect();
+    // A flat object (a figure without a 3D mesh) stands on its layer's plane, which the camera sees at an angle.
+    let planes = frame
+        .objects
+        .iter()
+        .map(|object| {
+            let figure = object.figure_override.clone().or_else(|| doc.figure(object.figure).cloned());
+            figure.filter(|figure| figure.mesh.is_none()).map(|_| {
+                let (_, response, reference) = standing(object);
+                let d = 1.0 / response.max(1.0 / FAR);
+                swing.plane(centre, distance, [middle[0] + reference[0], middle[1] + reference[1]], d, -(d - 1.0) * reach)
+            })
         })
         .collect();
     let slots = placed.iter().map(|&(offset, _)| offset).collect();
@@ -242,7 +263,7 @@ fn orbited(doc: &Document, frame: &Frame, layers: &crate::doc::Layers, camera: &
         .filter(|(object, _)| object.depth != 0.0 && root_of(object.uid) == object.uid)
         .map(|(object, &(offset, scale))| (object.uid, offset, scale))
         .collect();
-    Parallax { slots, layers: layer_offsets, roots, push_scales, push_centre: centre, layer_scales, own }
+    Parallax { slots, layers: layer_offsets, roots, push_scales, push_centre: centre, layer_scales, own, planes }
 }
 
 /// The Distance a layer as far as the sky stands at, seen through a swung camera: far enough that it shows at the edge of
@@ -415,6 +436,24 @@ impl Swing {
         Some(([centre[0] + u * shows, centre[1] + v * shows], shows))
     }
 
+    /// The projective map ([`styk_draw::LayerKind::Plane`]'s `to_world`) of flat artwork standing on a plane the camera
+    /// sees as [`Swing::seen`] sees each of its points: a point `p` of it stands at `rest + d (p - rest)` on the stage,
+    /// `depth` toward the viewer (a layer at Distance `d`: `-(d - 1)` times the camera's distance from the stage).
+    pub fn plane(&self, centre: [f64; 2], distance: f64, rest: [f64; 2], d: f64, depth: f64) -> [f64; 9] {
+        let along = [self.turn([d, 0.0, 0.0]), self.turn([0.0, d, 0.0])];
+        let at = self.turn([rest[0] * (1.0 - d) - centre[0], rest[1] * (1.0 - d) - centre[1], depth]);
+        // x' = (c (distance - z) + distance u) / (distance - z), with u (or v) and z each linear in p.
+        let row = |axis: usize, c: f64| {
+            [
+                distance * along[0][axis] - c * along[0][2],
+                distance * along[1][axis] - c * along[1][2],
+                distance * at[axis] + c * (distance - at[2]),
+            ]
+        };
+        let (x, y) = (row(0, centre[0]), row(1, centre[1]));
+        [x[0], x[1], x[2], y[0], y[1], y[2], -along[0][2], -along[1][2], distance - at[2]]
+    }
+
     /// The swing as bits, for what remembers a build made with it.
     pub fn bits(&self) -> [u64; 6] {
         [self.yaw[0], self.yaw[1], self.pitch[0], self.pitch[1], self.roll[0], self.roll[1]].map(f64::to_bits)
@@ -491,6 +530,30 @@ mod swing_tests {
         let (at, shows) = Swing::of(&camera(0.0, 1e-9)).unwrap().seen(centre, reach, [centre[0] + 100.0, centre[1], reach / 2.0]).unwrap();
         near(shows, 2.0);
         near(at[0], centre[0] + 200.0);
+    }
+
+    /// A plane's projective map (`Swing::plane`) lays each point of its artwork where `Swing::seen` sees it.
+    #[test]
+    fn a_plane_is_seen_point_by_point_as_its_points_are() {
+        let (centre, reach) = ([1010.0, 500.0], stage_distance(50.0, [1920, 1080]));
+        for (swing, tilt, angle) in [(30.0, 10.0, 0.0), (75.0, -50.0, 0.4), (150.0, 30.0, 0.0), (-300.0, 89.0, -1.2)] {
+            let s = Swing::of(&Camera { angle, ..camera(swing, tilt) }).unwrap();
+            for (d, rest) in [(1.0, [960.0, 540.0]), (2.5, [900.0, 600.0]), (0.5, [1000.0, 520.0])] {
+                let (distance, depth) = (reach / 1.3, -(d - 1.0) * reach);
+                let h = s.plane(centre, distance, rest, d, depth);
+                for p in [[960.0, 540.0], [200.0, 100.0], [1700.0, 900.0]] {
+                    let world = [rest[0] + d * (p[0] - rest[0]), rest[1] + d * (p[1] - rest[1]), depth];
+                    match (s.seen(centre, distance, world), styk_draw::project(&h, p)) {
+                        (Some((seen, _)), Some(laid)) => {
+                            assert!((seen[0] - laid[0]).abs() < 1e-6 * reach && (seen[1] - laid[1]).abs() < 1e-6 * reach, "{swing} {tilt} d {d} {p:?}: {seen:?} != {laid:?}");
+                        }
+                        // Past the camera both refuse it (seen also refuses what is nearer than its push limit).
+                        (None, _) => {}
+                        (Some(seen), None) => panic!("{swing} {tilt} d {d} {p:?}: seen at {seen:?}, laid nowhere"),
+                    }
+                }
+            }
+        }
     }
 
     #[test]

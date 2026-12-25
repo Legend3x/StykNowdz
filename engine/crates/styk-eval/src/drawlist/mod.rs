@@ -912,8 +912,10 @@ struct ObjectOut {
     /// the editor entry, not the number or kinds of emitted primitives.
     single_drawing: bool,
     /// `objectBounds` of the object (x, y, width, height), with effect padding;
-    /// measured when the frame has effects, depth-tested faces or text.
+    /// measured when the frame has effects, depth-tested faces, text or planes.
     bounds: [f64; 4],
+    /// StykNowdz: the plane a swung camera sees the object on ([`Push::plane`]), its artwork as built (not moved).
+    plane: Option<[f64; 9]>,
 }
 
 /// A node with its own stack.
@@ -1068,12 +1070,20 @@ pub struct Overrides<'a> {
 pub struct Push<'a> {
     pub scales: &'a [f64],
     pub centre: [f64; 2],
+    /// StykNowdz, the camera all the way round: by slot, the plane a swung camera sees a flat object on
+    /// ([`crate::parallax::Parallax::planes`]): it is drawn on that plane instead of moved and scaled. Empty unswung.
+    pub planes: &'a [Option<[f64; 9]>],
 }
 
 impl Push<'_> {
     /// The scale of the object in `slot`.
     pub fn of(&self, slot: u32) -> f64 {
         self.scales.get(slot as usize).copied().unwrap_or(1.0)
+    }
+
+    /// The plane the object in `slot` is drawn on, when the camera is swung and it is flat.
+    pub fn plane(&self, slot: u32) -> Option<[f64; 9]> {
+        self.planes.get(slot as usize).copied().flatten()
     }
 }
 
@@ -1513,8 +1523,8 @@ fn encode_scene_span(assets: &Assets, live: Option<LiveView<'_>>, scene: &Scene,
         }
         moved[slot as usize] = Some(delta);
     }
-    // Objects with depth-tested faces or text are drawn on rasters of their own, sized by their bounds.
-    let measured = fx || !scene.meshes.is_empty() || !scene.depths.is_empty() || text;
+    // Objects with depth-tested faces or text are drawn on rasters of their own, sized by their bounds, and so are planes.
+    let measured = fx || !scene.meshes.is_empty() || !scene.depths.is_empty() || text || push.planes.iter().any(Option::is_some);
     let encode_run = |&(a, b): &(usize, usize)| -> Option<ObjectOut> {
         let first = &scene.items[a];
         // The 3D Nowdz models of one layer, drawn as one (merge_scene_runs).
@@ -1522,8 +1532,9 @@ fn encode_scene_span(assets: &Assets, live: Option<LiveView<'_>>, scene: &Scene,
             return encode_scene_group(&ctx, assets, scene, (a, b), hidden, &moved, push);
         }
         let opacity = first.opacity;
-        // A layer the camera has pushed past is not drawn.
-        if opacity <= 0.0 || hidden.get(first.slot as usize).copied().unwrap_or(false) || push.of(first.slot) <= 0.0 {
+        // A layer the camera has pushed past is not drawn; one seen on a plane is clipped where the camera passes it.
+        let plane = push.plane(first.slot);
+        if opacity <= 0.0 || hidden.get(first.slot as usize).copied().unwrap_or(false) || (push.of(first.slot) <= 0.0 && plane.is_none()) {
             return None;
         }
         let fig = &scene.figures[first.figure as usize];
@@ -1591,7 +1602,8 @@ fn encode_scene_span(assets: &Assets, live: Option<LiveView<'_>>, scene: &Scene,
         let raster = run_end > a || (glyph.is_none() && scene.items[a..b].iter().any(|it| it.kind == ItemKind::Text));
         let mut bounds = rounded(with);
         let mut figure = has_fx.then(|| Box::new(Fx { stack: figure_stack.to_vec(), bounds, domain: rounded(without), scale, padding: largest }));
-        if let Some(delta) = moved.get(first.slot as usize).copied().flatten() {
+        // On a plane the artwork stays as built: the plane lays it where the camera sees it.
+        if let Some(delta) = moved.get(first.slot as usize).copied().flatten().filter(|_| plane.is_none()) {
             outline.translate(delta);
             items.translate(delta);
             for node in &mut nodes {
@@ -1608,7 +1620,7 @@ fn encode_scene_span(assets: &Assets, live: Option<LiveView<'_>>, scene: &Scene,
             bounds[1] += delta[1];
         }
         // The camera pushing in through the object's layer (StykNowdz): after its translation, as the parallax moves it.
-        let k = push.of(first.slot);
+        let k = if plane.is_some() { 1.0 } else { push.of(first.slot) };
         if k != 1.0 {
             outline.scale_about(k, push.centre);
             items.scale_about(k, push.centre);
@@ -1627,7 +1639,7 @@ fn encode_scene_span(assets: &Assets, live: Option<LiveView<'_>>, scene: &Scene,
         // A lone glyph is one primitive: its opacity is in its colour (`glyphTextureDescriptor`),
         // with no isolation layer.
         let opacity = if glyph.is_some() { 1.0 } else { opacity };
-        Some(ObjectOut { opacity, outline_alpha, outline, items, nodes, figure, extents, has_fx, raster, single_drawing, bounds })
+        Some(ObjectOut { opacity, outline_alpha, outline, items, nodes, figure, extents, has_fx, raster, single_drawing, bounds, plane })
     };
     // Objects kept from the last frame are not encoded again; the others are, and are kept.
     let plain = !measured && tint.is_none() && scene.vfx.is_none() && scene.clip_vfx.iter().all(Option::is_none) && scene.built_in.len() == scene.objects.len();
@@ -1767,7 +1779,7 @@ fn encode_scene_group(ctx: &Ctx<'_>, assets: &Assets, scene: &Scene, (a, b): (us
             extents.push((extent, 0.0));
         }
     }
-    Some(ObjectOut { opacity: 1.0, outline_alpha: 1.0, outline: Out::new(), items: out, nodes: Vec::new(), figure: None, extents, has_fx: false, raster: true, single_drawing: false, bounds: rounded(with) })
+    Some(ObjectOut { opacity: 1.0, outline_alpha: 1.0, outline: Out::new(), items: out, nodes: Vec::new(), figure: None, extents, has_fx: false, raster: true, single_drawing: false, bounds: rounded(with), plane: None })
 }
 
 /// The mask an object is drawn from when it is one solid glyph (`glyphTextureDescriptor`): one text item, outside movieclips, with one visible
@@ -2549,7 +2561,7 @@ impl Builder {
                 *b = bounds;
                 *d = domain;
             }
-            LayerKind::Raster { bounds: b } => *b = bounds,
+            LayerKind::Raster { bounds: b } | LayerKind::Plane { bounds: b, .. } => *b = bounds,
             LayerKind::Camera { .. } => {}
         }
     }
@@ -2566,6 +2578,19 @@ impl Builder {
         }
         let bounds = match self.layers.get(g.layer as usize).map(|l| l.kind) {
             Some(LayerKind::Entry { bounds: r, .. } | LayerKind::Nested { bounds: r, .. } | LayerKind::Raster { bounds: r }) => [r[0] as f32, r[1] as f32, (r[0] + r[2]) as f32, (r[1] + r[3]) as f32],
+            // A plane covers its corners where the camera sees them (StykNowdz); one passing behind the camera, its own box.
+            Some(LayerKind::Plane { bounds: r, to_world }) => {
+                let corners = [[r[0], r[1]], [r[0] + r[2], r[1]], [r[0], r[1] + r[3]], [r[0] + r[2], r[1] + r[3]]].map(|c| styk_draw::project(&to_world, c));
+                match corners {
+                    [Some(a), Some(b), Some(c), Some(d)] => {
+                        let xs = [a[0], b[0], c[0], d[0]];
+                        let ys = [a[1], b[1], c[1], d[1]];
+                        let (lo, hi) = (|v: [f64; 4]| v.iter().copied().fold(f64::INFINITY, f64::min), |v: [f64; 4]| v.iter().copied().fold(f64::NEG_INFINITY, f64::max));
+                        [lo(xs) as f32, lo(ys) as f32, hi(xs) as f32, hi(ys) as f32]
+                    }
+                    _ => g.bounds,
+                }
+            }
             _ => g.bounds,
         };
         self.groups[target].bounds = bounds;
@@ -2638,6 +2663,18 @@ impl Builder {
     /// holding effects is drawn on a raster of its own even when opaque, and so is
     /// a `raster` entry, which holds depth-tested faces or text.
     fn object(&mut self, parent: usize, o: &Arc<ObjectOut>, entry: bool, raster: bool) {
+        // StykNowdz, the camera all the way round: a flat object the swung camera sees at an angle is drawn on its plane.
+        if let Some(to_world) = o.plane {
+            let plane = self.open_layer(parent, 1.0, Vec::new(), LayerKind::Plane { bounds: o.bounds, to_world });
+            self.object_on(plane, o, entry, raster);
+            self.close(plane, 1.0, true);
+            return;
+        }
+        self.object_on(parent, o, entry, raster);
+    }
+
+    /// [`Builder::object`] under `parent`, as the object is.
+    fn object_on(&mut self, parent: usize, o: &Arc<ObjectOut>, entry: bool, raster: bool) {
         let fx = o.figure.as_deref();
         let filtered = fx.is_some_and(|f| !f.stack.is_empty());
         let layered = filtered || (entry && fx.is_some());

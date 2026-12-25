@@ -533,7 +533,8 @@ impl EditScene {
             generators: batch.clone(),
             hidden: options.hidden.to_vec(),
             translations: translations.iter().map(|(slot, [x, y])| (*slot, [x.to_bits(), y.to_bits()])).collect(),
-            push: push.scales.iter().chain(&push.centre).map(|v| v.to_bits()).collect(),
+            // StykNowdz: and the planes a swung camera lays flat objects on (none: NaN).
+            push: push.scales.iter().chain(&push.centre).copied().chain(push.planes.iter().flat_map(|plane| plane.unwrap_or([f64::NAN; 9]))).map(f64::to_bits).collect(),
             background: options.background,
             bypass_effects: options.bypass_effects,
             camera: options.camera,

@@ -44,6 +44,7 @@ struct Group {
     pt: vec2<f32>,      // and its translation
     canvas: f32,        // 1 where the editor paints the layer with Canvas 2D (effects::plan)
     show: vec4<f32>,    // the part of the atlas rectangle its composite shows
+    ph: vec4<f32>,      // StykNowdz, a plane: the composite's divisor, w = ph.x * x + ph.y * y + ph.z (0, 0, 1 otherwise)
 };
 
 @group(0) @binding(0) var<uniform> view: View;
@@ -135,13 +136,14 @@ fn glyph_row(i: u32, k: u32) -> vec4<f32> {
 }
 
 fn group_at(g: u32) -> Group {
-    let r0 = textureLoad(group_table, table_at(g * 6u), 0);
-    let r1 = textureLoad(group_table, table_at(g * 6u + 1u), 0);
-    let r2 = textureLoad(group_table, table_at(g * 6u + 2u), 0);
-    let r3 = textureLoad(group_table, table_at(g * 6u + 3u), 0);
-    let r4 = textureLoad(group_table, table_at(g * 6u + 4u), 0);
-    let r5 = textureLoad(group_table, table_at(g * 6u + 5u), 0);
-    return Group(r0, r1.xy, r1.z, r1.w, r2, r3, r4.xy, r4.z, r5);
+    let r0 = textureLoad(group_table, table_at(g * 7u), 0);
+    let r1 = textureLoad(group_table, table_at(g * 7u + 1u), 0);
+    let r2 = textureLoad(group_table, table_at(g * 7u + 2u), 0);
+    let r3 = textureLoad(group_table, table_at(g * 7u + 3u), 0);
+    let r4 = textureLoad(group_table, table_at(g * 7u + 4u), 0);
+    let r5 = textureLoad(group_table, table_at(g * 7u + 5u), 0);
+    let r6 = textureLoad(group_table, table_at(g * 7u + 6u), 0);
+    return Group(r0, r1.xy, r1.z, r1.w, r2, r3, r4.xy, r4.z, r5, r6);
 }
 
 fn affine(m: vec4<f32>, t: vec2<f32>, q: vec2<f32>) -> vec2<f32> {
@@ -942,6 +944,15 @@ fn composite_vertex(out: ptr<function, VsOut>, p: Prim, c: vec2<f32>) {
     }
     let a = mix(child.show.xy, child.show.zw, c);
     (*out).uv = a;
+    // A plane (StykNowdz) is laid in perspective: the corner's divisor is its clip w, so its texture coordinates are
+    // interpolated with perspective and the part behind the eye (w below 0) is clipped away.
+    if (child.ph.x != 0.0 || child.ph.y != 0.0 || child.ph.z != 1.0) {
+        let w = child.ph.x * a.x + child.ph.y * a.y + child.ph.z;
+        let n = affine(child.p, child.pt, a);
+        let q = clip_pos(n / select(w, 1e-6, abs(w) < 1e-6));
+        (*out).pos = vec4<f32>(q.xy * w, 0.0, w);
+        return;
+    }
     (*out).pos = clip_pos(affine(child.p, child.pt, a));
 }
 

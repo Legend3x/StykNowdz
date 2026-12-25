@@ -383,6 +383,23 @@ pub enum LayerKind {
     /// camera at the camera preview's density, filtered, then projected onto the
     /// camera rectangle (`CameraVfx`). `canvas` is the scene's size.
     Camera { canvas: [u32; 2], camera: Option<CameraPose> },
+    /// StykNowdz, the camera all the way round: flat artwork standing on a plane the swung scene camera sees at an angle
+    /// (an object of a layer at a Distance, docs/LAYOUT-VIEW.md). Rasterized on a grid of its own over `bounds` (x, y,
+    /// width, height, in its own world units), then laid where the camera sees it: `to_world` takes a point of its own
+    /// world units to the world the view draws (row by row, `[a, b, c, d, e, f, g, h, i]`: `x' = (a x + b y + c) / w`,
+    /// `y' = (d x + e y + f) / w`, `w = g x + h y + i`), thinner as the plane turns from the camera, a line edge-on,
+    /// its back mirrored, its nearer side bigger.
+    Plane { bounds: [f64; 4], to_world: [f64; 9] },
+}
+
+/// A point `p` taken by the projective map `h` (`LayerKind::Plane::to_world`), or `None` where it goes to infinity or
+/// behind the eye (`w` not positive).
+pub fn project(h: &[f64; 9], p: [f64; 2]) -> Option<[f64; 2]> {
+    let w = h[6] * p[0] + h[7] * p[1] + h[8];
+    if !(w > 1e-12) {
+        return None;
+    }
+    Some([(h[0] * p[0] + h[1] * p[1] + h[2]) / w, (h[3] * p[0] + h[4] * p[1] + h[5]) / w])
 }
 
 /// A glyph the editor's WebGPU renderer draws from a mask of its own

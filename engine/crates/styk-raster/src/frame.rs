@@ -32,6 +32,8 @@ pub(crate) struct Layer {
     /// This layer's pixels → its parent's (composites), and the part of it shown.
     pub p: Affine,
     pub show: [f64; 4],
+    /// StykNowdz, a plane: the divisor of the composite's map (`p` its numerator), `[0, 0, 1]` for any other layer.
+    pub ph: [f64; 3],
     pub filter: Option<plan::Filter>,
     /// The editor paints this layer with Canvas 2D (`plan::Placement::canvas`).
     pub canvas: bool,
@@ -90,6 +92,7 @@ impl<'a> Frame<'a> {
             size: [size[0] as usize, size[1] as usize],
             p: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
             show: [0.0, 0.0, size[0] as f64, size[1] as f64],
+            ph: [0.0, 0.0, 1.0],
             filter: None,
             // Direct Canvas monitor paints use the same high-quality cel sampler
             // as isolated Canvas layers. Ordinary GPU/Prepared roots stay native.
@@ -112,6 +115,7 @@ impl<'a> Frame<'a> {
                 size: [size[0] as usize, size[1] as usize],
                 p: [f(12), f(13), f(14), f(15), f(16), f(17)],
                 show: [f(20), f(21), f(22), f(23)],
+                ph: [f(24), f(25), f(26)],
                 filter: placement.filter,
                 canvas: placement.canvas,
             };
@@ -705,6 +709,11 @@ impl<'a> Frame<'a> {
         });
         let width = target.width;
         let full = target.full();
+        if layer.ph != [0.0, 0.0, 1.0] {
+            self.plane_composite(target, clip, &layer, &texture, opacity);
+            self.hold(-((cw * ch * 4) as isize));
+            return;
+        }
         let lp = layer.p;
         let translation = lp[0] == 1.0 && lp[1] == 0.0 && lp[2] == 0.0 && lp[3] == 1.0 && lp[4].fract() == 0.0 && lp[5].fract() == 0.0;
         if translation && show == [0.0, 0.0, cw as f64, ch as f64] {
@@ -738,6 +747,67 @@ impl<'a> Frame<'a> {
             });
         }
         self.hold(-((cw * ch * 4) as isize));
+    }
+
+    /// StykNowdz, a plane's layer laid in perspective (prim.wgsl's `composite_vertex` with its divisor): each sample of the
+    /// target taken back through the projective map to the layer, kept where it lands inside the part shown and in front
+    /// of the eye; the pixel's colour is the layer's at the pixel's centre, bilinear.
+    fn plane_composite(&self, target: &mut Target, clip: [i64; 4], layer: &Layer, texture: &Texture<'_>, opacity: f32) {
+        let ([a, b, c, d, e, f], [g, h, i]) = (layer.p, layer.ph);
+        // Layer pixels (u, v, 1) → (x w, y w, w), and back.
+        let Some(back) = inverse3([a, c, e, b, d, f, g, h, i]) else { return };
+        let show = layer.show;
+        let (w, hgt) = (texture.width as f32, texture.height as f32);
+        let to_layer = |x: f64, y: f64| -> Option<[f64; 2]> {
+            let q = [back[0] * x + back[1] * y + back[2], back[3] * x + back[4] * y + back[5], back[6] * x + back[7] * y + back[8]];
+            if q[2].abs() < 1e-12 {
+                return None;
+            }
+            let (u, v) = (q[0] / q[2], q[1] / q[2]);
+            (g * u + h * v + i > 0.0 && u >= show[0] && u <= show[2] && v >= show[1] && v <= show[3]).then_some([u, v])
+        };
+        // The pixels it can cover: its corners' box when all are ahead of the eye, else all the clip.
+        let corners = [[show[0], show[1]], [show[2], show[1]], [show[0], show[3]], [show[2], show[3]]].map(|q| {
+            let w = g * q[0] + h * q[1] + i;
+            (w > 1e-12).then(|| [(a * q[0] + c * q[1] + e) / w, (b * q[0] + d * q[1] + f) / w])
+        });
+        let region = match corners {
+            [Some(p0), Some(p1), Some(p2), Some(p3)] => {
+                let xs = [p0[0], p1[0], p2[0], p3[0]];
+                let ys = [p0[1], p1[1], p2[1], p3[1]];
+                let lo = |v: [f64; 4]| v.iter().copied().fold(f64::INFINITY, f64::min);
+                let hi = |v: [f64; 4]| v.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+                [(lo(xs).floor() as i64).max(clip[0]), (lo(ys).floor() as i64).max(clip[1]), (hi(xs).ceil() as i64 + 1).min(clip[2]), (hi(ys).ceil() as i64 + 1).min(clip[3])]
+            }
+            _ => clip,
+        };
+        let samples = positions(self.samples);
+        let width = target.width;
+        for y in region[1]..region[3] {
+            if (self.cancelled)() {
+                return;
+            }
+            for x in region[0]..region[2] {
+                let mut mask = 0u8;
+                for (k, s) in samples.iter().enumerate() {
+                    if to_layer(x as f64 + s[0] as f64 / 256.0, y as f64 + s[1] as f64 / 256.0).is_some() {
+                        mask |= 1 << k;
+                    }
+                }
+                if mask == 0 {
+                    continue;
+                }
+                let Some(at) = to_layer(x as f64 + 0.5, y as f64 + 0.5).or_else(|| {
+                    let s = samples[mask.trailing_zeros() as usize];
+                    to_layer(x as f64 + s[0] as f64 / 256.0, y as f64 + s[1] as f64 / 256.0)
+                }) else { continue };
+                let mut uv = [(at[0] as f32).clamp(0.5, w - 0.5), (at[1] as f32).clamp(0.5, hgt - 0.5)];
+                if self.crisp {
+                    uv = [uv[0].floor() + 0.5, uv[1].floor() + 0.5];
+                }
+                target.blend(y as usize * width + x as usize, mask, scale(texture.bilinear(uv), opacity), false);
+            }
+        }
     }
 
     /// The artboard filled with a colour, paint or background picture (a group's whole layer).
@@ -879,6 +949,29 @@ fn capsule_quad(a: [f32; 2], b: [f32; 2], e: f32) -> [[f32; 2]; 4] {
 
 /// Pixels → the quad's (s, t) ∈ [0, 1]² for a parallelogram with corners `c` in the GPU's
 /// corner order ((0, 0), (1, 0), (0, 1), (1, 1)).
+/// The inverse of a 3 × 3 matrix, row by row; `None` when it has none.
+fn inverse3(m: [f64; 9]) -> Option<[f64; 9]> {
+    let [a, b, c, d, e, f, g, h, i] = m;
+    // The cofactors of the first row's minors: e i - f h, d i - f g, d h - e g.
+    let (ei, di, dh) = (e * i - f * h, d * i - f * g, d * h - e * g);
+    let det = a * ei - b * di + c * dh;
+    if !(det.abs() > 1e-18 && det.is_finite()) {
+        return None;
+    }
+    let k = 1.0 / det;
+    Some([
+        ei * k,
+        (c * h - b * i) * k,
+        (b * f - c * e) * k,
+        -di * k,
+        (a * i - c * g) * k,
+        (c * d - a * f) * k,
+        dh * k,
+        (b * g - a * h) * k,
+        (a * e - b * d) * k,
+    ])
+}
+
 fn quad_inverse(c: &[[f32; 2]; 4]) -> Option<Affine> {
     let o = [c[0][0] as f64, c[0][1] as f64];
     let u = [c[1][0] as f64 - o[0], c[1][1] as f64 - o[1]];
