@@ -18,7 +18,11 @@ A group whose artwork is filtered has a raster **layer** (`Group::layer` into
 `DrawList::layers`, an `EffectLayer`): the rectangles the editor filters on and
 the effect stack, opaque to the format ([vfx.md](vfx.md#rendering)). Top-level
 artwork holding 3D faces or text has one too, without effects (`LayerKind::Raster`):
-the editor draws it from a raster of its own ([Text](#text)). 3D faces are **depth runs**: a
+the editor draws it from a raster of its own ([Text](#text)). StykNowdz: a flat object a swung scene camera sees at an
+angle is a `LayerKind::Plane` group, rasterized on a grid of its own over its bounds and composited through a projective
+map (`to_world`; the group record's seventh texel holds the divisor row, `w = g x + h y + i`, which the vertex shader
+makes the clip `w` and the CPU rasterizer inverts sample by sample; [LAYOUT-VIEW.md](../LAYOUT-VIEW.md#the-camera-all-the-way-round)).
+3D faces are **depth runs**: a
 `K_DEPTH_RESET`, then `K_TRI` records with `F_DEPTH` and their corner depths, depth
 tested against each other and placed as a whole in painter order
 ([spatial.md](spatial.md#drawing)).

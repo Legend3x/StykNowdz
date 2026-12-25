@@ -85,6 +85,17 @@ The stage draws 3D Nowdz models as Layout view shows them (`engine/crates/styk-e
 - Nothing new is stored: an older version opens the same file and draws its models flat, each on its own. StykAnimate's own 3D figures are drawn as before (the recorded fixtures).
 - Tested in `engine/crates/styk-eval/tests/spatial.rs` (`models_on_one_layer_share_one_depth_run_and_the_nearer_hides_the_farther`) and `scene.rs`'s own tests.
 
+## The camera all the way round
+
+Swing goes to ±360° and Tilt to ±90° (docs/camera-motion.md, which also says how a file keeps them for older versions). A swung camera circles the centre of its view (`styk_eval::parallax`, `orbited`, `Swing::seen`):
+
+- Each layer stands at its Distance `d` behind the stage, `(d - 1)` times the camera's distance, its artwork `d` times as big about its rest point (where the camera's centre is at its reference), so seen from the front it is as drawn; an object's own depth adds to its layer's Distance. Swung by a hair this gives exactly the unswung offsets and push-in scales; past that, the true ones.
+- **3D figures** turn with the swing (`Swing::turn`) and stand where the camera sees their root; a 3D Nowdz model's perspective follows (`SceneView::camera`).
+- **Flat figures** stand on their layer's plane (`Swing::plane`, `Parallax::planes`): the draw list draws each into a picture of its own and lays it in perspective where the camera sees the plane (`LayerKind::Plane`, a projective map), as Layout view's cards are: thinner as it turns away, a line edge-on, its back mirrored from behind, its nearer side bigger. The graphics card lays it through the clip `w` (`composite_vertex`), the processor sample by sample (`plane_composite`); what passes behind the eye is clipped. Unswung, nothing is on a plane and drawing is as before.
+- What is behind the camera is not drawn. A layer whose X and Y follow the camera by different amounts stands at its X Distance (as the Distance panel reads it).
+- Tested in `parallax.rs` (`a_swung_camera_sees_the_world_round_the_centre_of_its_view`, `a_plane_is_seen_point_by_point_as_its_points_are`), `styk-eval/tests/eval.rs` (`a_camera_swung_by_a_hair_places_every_object_as_an_unswung_one`) and `styk-engine/tests/camera.rs` (`a_swung_camera_draws_flat_figures_on_their_layers_planes`).
+- Not yet: each flat figure is a plane of its own (a layer's figures are not one picture), so a layer of many figures costs a picture each when swung; selection handles and dragging a figure on a swung stage still work as if it were unswung.
+
 ## 3D figures in 3D
 
 With WebGL, each 3D figure is its mesh, drawn by Layout view itself with a depth buffer (`src/layout/layout-meshes.mjs`, through the 3D Nowdz depth pass, `src/modeler/depth-pass.mjs`), so it can be seen from any angle as it is, and a figure and a card in front of each other overlap as they stand:

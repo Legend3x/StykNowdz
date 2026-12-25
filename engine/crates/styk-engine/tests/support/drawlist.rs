@@ -138,6 +138,11 @@ impl Bytes {
                 }
                 self.camera(camera);
             }
+            LayerKind::Plane { bounds, to_world } => {
+                self.word(4);
+                self.doubles(bounds);
+                self.doubles(to_world);
+            }
         }
     }
 }
