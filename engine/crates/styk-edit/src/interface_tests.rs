@@ -87,7 +87,7 @@ fn unpack(packet: &[f64]) -> Value {
         let mut group = styk_doc::Obj::new();
         group.set("root", r.numbers(2));
         group.set("ends", r.counted());
-        for name in ["raws", "startRaws"] {
+        for name in ["raws", "startRaws", "camera"] {
             let n = r.word() as usize;
             if n > 0 {
                 group.set(name, r.numbers(n));

@@ -13,6 +13,9 @@
 //! - `root` (x, y);
 //! - `ends`: a count, then the joint of each segment of the figure, `x0, y0, x1, y1, …` (NaN where it was not built);
 //! - `raws` and `startRaws`: each a count (0 for none), then triples (x, y, z) before perspective, NaN where there is none;
+//! - `camera`: a count (0 for none, else 3), then the pose's perspective (StykNowdz: its own, or a 3D Nowdz model's scene camera,
+//!   [`crate::scene`]): the centre it is about and its strength, a point `z` toward the viewer before perspective showing `1 / (1 - k z)`
+//!   as far from that centre;
 //! - `segs`: a count of rows, then the rows ([`segment`]);
 //! - `polys`: a count, then the polygons ([`poly`]);
 //! - when `flags` say so, `solved` (a count and the angles, then, for [`SOLVED_LENGTHS`], a count and the lengths) and `bounds`
@@ -259,6 +262,14 @@ pub fn pack_groups_with(scene: &Scene, slots: &[usize], bounds: &[Option<[f64; 4
         }
         match spatial.filter(|spatial| spatial.start_raws.iter().any(Option::is_some)) {
             Some(spatial) => raws(out, spatial.start_raws.iter().copied()),
+            None => count(out, 0),
+        }
+        // The perspective the pose is seen through, so what the interface places in 3D lands where it is drawn.
+        match spatial.and_then(|spatial| spatial.camera) {
+            Some(camera) => {
+                count(out, 3);
+                out.extend_from_slice(&[camera.root[0], camera.root[1], camera.k]);
+            }
             None => count(out, 0),
         }
         if fig.movieclip.is_some() {

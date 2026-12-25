@@ -29,6 +29,9 @@ export function looseCopy(editor, holder, group) {
   return editor.evaluatedFrame?.objects?.find(o => o._stykLooseOf?.uid === holder && o._stykLooseOf?.group === group) ?? null;
 }
 
+/** The nearest a perspective divisor gets (styk_eval::spatial `NEAR`). */
+const PERSPECTIVE_NEAR = .05;
+
 /**
  * The free copy of the prop of set `group` that the selected figure shows at the playhead, standing where it is
  * shown: {figure, pose}; null when it shows none or the figure was not made in 3D Nowdz.
@@ -51,7 +54,13 @@ export async function looseProp(editor, group) {
   const turn = animationRotation(figure, holder), sign = holder.image_text_flags ? -1 : 1;
   const object = createObject(loose, 1, shape.start.x, shape.start.y);
   object.angles = loose.segments.map((s, i) => i === 0 ? turn : turn + sign * (s.angle_rad + (extra.get(i) ?? 0)));
-  object.scale = holder.scale;
+  // Seen in perspective (a 3D Nowdz model through the scene camera, docs/LAYOUT-VIEW.md), the hand stands nearer or
+  // farther than the holder's root by its depth `z`, so all round it shows 1 / (1 - k z) as big: the loose prop's root is
+  // the hand as drawn, and it is that much bigger, so it shows as it did in the hand. It stands at the holder's depth.
+  const camera = editor.geometry?.objects?.get(editor.selectedSlot)?.camera, z = shape.start.rawPoint?.[2] ?? 0;
+  const shown = camera && Number.isFinite(camera.k) ? 1 / Math.max(PERSPECTIVE_NEAR, 1 - camera.k * z) : 1;
+  object.scale = holder.scale * shown;
+  if (holder._stykDepth) object._stykDepth = holder._stykDepth;
   object.image_text_flags = holder.image_text_flags;
   if (holder._stykZIndex !== undefined) object._stykZIndex = holder._stykZIndex;
   return {figure: loose, pose: object};

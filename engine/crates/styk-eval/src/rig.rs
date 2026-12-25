@@ -993,8 +993,9 @@ fn evaluate_spatial(ctx: &Context, states: &[Option<State>], sp: &Spatial, seg: 
     // second value is the point before perspective (`rawPoint`).
     let project = |p: [f64; 3]| -> ([f64; 2], Option<[f64; 3]>) {
         let unsquashed = [root[0] + (p[0] * cs - p[1] * sign * sn) * scale, root[1] + (p[0] * sn + p[1] * sign * cs) * scale];
-        // Squash and stretch shapes the figure on screen, before perspective. Without perspective the joint keeps its
-        // unsquashed place as its raw point, so editing works on the pose itself.
+        // Squash and stretch shapes the figure on screen, before perspective. The joint keeps its unsquashed place as its
+        // raw point, with perspective or without, so editing works on the pose itself (a drag is unprojected, then
+        // unsquashed: styk-edit's `Context::unproject`).
         let flat = match &ctx.squash {
             Some(squash) => {
                 let flat = squash.map(unsquashed);
@@ -1006,10 +1007,7 @@ fn evaluate_spatial(ctx: &Context, states: &[Option<State>], sp: &Spatial, seg: 
             None => unsquashed,
         };
         match &ctx.camera {
-            Some(camera) => {
-                let raw = [flat[0], flat[1], p[2] * scale];
-                (camera.project(raw), Some(raw))
-            }
+            Some(camera) => (camera.project([flat[0], flat[1], p[2] * scale]), Some([unsquashed[0], unsquashed[1], p[2] * scale])),
             None => (flat, None),
         }
     };

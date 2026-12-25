@@ -2316,6 +2316,8 @@ impl Editor {
                     })
                     .collect();
                 let joints = if detached.is_empty() { HashMap::new() } else { editor.component_joints(&place, &detached)? };
+                // A model seen in perspective keeps its place as its origin moves nearer or farther (origin_shift).
+                let cameras = if move_origin.is_some() { editor.scene_cameras(&place) } else { HashMap::new() };
                 let Some(list) = objects_mut(&mut editor.report, &place) else { continue };
                 for slot in detached {
                     if let Some(geometry) = joints.get(&slot) {
@@ -2325,7 +2327,7 @@ impl Editor {
                     }
                     set(&mut list[slot], "join", Value::Null);
                 }
-                for object in list.iter_mut() {
+                for (slot, object) in list.iter_mut().enumerate() {
                     if !object.get("figure_type_id").is_some_and(|id| crate::history::js_strict_eq(id, &type_id)) {
                         continue;
                     }
@@ -2381,9 +2383,19 @@ impl Editor {
                     if lengthened {
                         set(object, "len_flag", Value::Num(1.0));
                     }
-                    if let Some([x, y]) = shift {
+                    if let Some([x, y, z]) = shift {
                         let at = |key: &str| object.get(key).and_then(Value::as_f64).unwrap_or(0.0);
-                        let (root_x, root_y) = (at("root_x") + x, at("root_y") + y);
+                        let (mut root_x, mut root_y) = (at("root_x") + x, at("root_y") + y);
+                        // Seen in perspective, the new origin stands `z` nearer, so all round it the model shows 1 / (1 - k z)
+                        // as big about the camera's centre: the root goes where the new origin is drawn, and the model is that
+                        // much bigger, so it shows as it did.
+                        if let Some(camera) = cameras.get(&slot).filter(|_| z != 0.0) {
+                            let q = (1.0 - camera.k * z).max(styk_eval::spatial::NEAR);
+                            root_x = camera.root[0] + (root_x - camera.root[0]) / q;
+                            root_y = camera.root[1] + (root_y - camera.root[1]) / q;
+                            let scale = object.get("scale").and_then(Value::as_f64).unwrap_or(1.0);
+                            set(object, "scale", Value::Num(scale / q));
+                        }
                         set(object, "root_x", Value::Num(root_x));
                         set(object, "root_y", Value::Num(root_y));
                     }
@@ -2681,8 +2693,10 @@ mod tests;
 /// `originShift(figure, object, from, to)` (src/modeler/export-figure.mjs): how far a placed 3D Nowdz figure's root
 /// moves on the stage when its model's origin moves by `offset` (figure space), so the model stays where it is: the
 /// offset turned by the figure's Figure rotation joint (its turn and tilt) and rotation, sized and mirrored as the
-/// figure is in that pose. The depth part has no place on the stage. `None` for a figure without that joint.
-fn origin_shift(figure: &Value, object: &Value, offset: [f64; 3]) -> Option<[f64; 2]> {
+/// figure is in that pose, and how much nearer the viewer the new origin stands (its depth, as a pose's points are
+/// before perspective), which a model seen in perspective takes into account ([`Editor::scene_cameras`]). `None` for a
+/// figure without that joint.
+fn origin_shift(figure: &Value, object: &Value, offset: [f64; 3]) -> Option<[f64; 3]> {
     use styk_math::{cos, hypot, sin};
     if hypot(hypot(offset[0], offset[1]), offset[2]) < 1e-9 {
         return None;
@@ -2701,5 +2715,30 @@ fn origin_shift(figure: &Value, object: &Value, offset: [f64; 3]) -> Option<[f64
     let r = styk_eval::rig::quat_rotate(q, offset);
     let scale = object.get("scale").and_then(Value::as_f64).unwrap_or(1.0);
     let (cs, sn) = (cos(figure_angle), sin(figure_angle));
-    Some([(r[0] * cs - r[1] * sign * sn) * scale, (r[0] * sn + r[1] * sign * cs) * scale])
+    Some([(r[0] * cs - r[1] * sign * sn) * scale, (r[0] * sn + r[1] * sign * cs) * scale, r[2] * scale])
+}
+
+impl Editor {
+    /// StykNowdz, one 3D scene on the stage (styk_eval::scene): the scene camera each 3D Nowdz model without a perspective
+    /// of its own is seen through in the frame at `place`, by slot. Empty when there is none, or the frame cannot be read.
+    fn scene_cameras(&self, place: &Place) -> HashMap<usize, styk_eval::spatial::Camera> {
+        let Some(record) = frame_at(&self.report, place).cloned() else { return HashMap::new() };
+        let Ok(prepared) = self.prepared() else { return HashMap::new() };
+        let doc = &prepared.doc;
+        if !doc.figures.iter().any(|figure| styk_eval::scene::is_member(figure)) {
+            return HashMap::new();
+        }
+        let Ok(frame) = self.eval.borrow_mut().loader.edit_frame(&record, None, doc) else { return HashMap::new() };
+        let view = styk_eval::scene::SceneView::of(doc, &frame);
+        let mut cameras = HashMap::new();
+        for (slot, object) in frame.objects.iter().enumerate() {
+            let figure = object.figure_override.clone().or_else(|| doc.figure(object.figure).cloned());
+            if figure.is_some_and(|figure| styk_eval::scene::is_member(&figure)) && styk_eval::spatial::Camera::of(object, object.root).is_none() {
+                if let Some(camera) = view.camera(&frame, slot) {
+                    cameras.insert(slot, camera);
+                }
+            }
+        }
+        cameras
+    }
 }

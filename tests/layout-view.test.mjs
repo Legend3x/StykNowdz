@@ -355,6 +355,8 @@ test('a joint turned with its rings in Layout view poses live, is one undo step,
   assert.deepEqual(snapshot(e), locked);
 });
 
+// One camera (docs/LAYOUT-VIEW.md, "One 3D scene on the stage"): a 3D Nowdz model's joints, each at its depth in Layout
+// view as its mesh is drawn there, are seen through the camera exactly where the stage draws them in perspective.
 test('a posed 3D figure’s joints in Layout view are where the stage shows them, seen from the camera', {skip: !engineBuilt}, () => {
   const {e, uid} = hero();
   // Posed: a bone with bones hanging from it (not the root) turned, so the joints below it are away from where they rest.
@@ -368,8 +370,9 @@ test('a posed 3D figure’s joints in Layout view are where the stage shows them
   session.enter();
   const scene = session.scene(), [figure] = scene.figures, found = figureJoints(e, uid);
   assert.ok(found.joints.length > 3);
-  const places = jointPlaces({figure, unit: scene.cam.unit, joints: found.joints, scale: found.object.scale ?? 1, turn: [0, 0], right: [1, 0, 0], up: [0, 1, 0]});
+  const places = jointPoints({figure, unit: scene.cam.unit, joints: found.joints, scale: found.object.scale ?? 1});
   const g = [...e.geometry.objects.values()].find(o => o?.obj?.unique_id === uid);
+  assert.ok(g.camera && g.camera.k > 0, 'the stage sees the model through the scene camera');
   for (const p of places) {
     const shape = g.segments[p.joint], seen = seenOnStage(p.at, scene);
     near(seen[0], shape.start.x, 1e-6); near(seen[1], shape.start.y, 1e-6);

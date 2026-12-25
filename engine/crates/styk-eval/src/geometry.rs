@@ -1026,10 +1026,18 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
         let i = *plan.index_of.get(&handle)? as usize;
         (!ends[i][0].is_nan()).then_some(ends[i])
     };
-    // What a joint is before perspective (`rawPoint`); the root has none.
+    // What a joint is before perspective (`rawPoint`); the root has none. A squashed figure's joint keeps its unsquashed
+    // place there (rig.rs), so with perspective a surface's corner is squashed again before it is projected.
     let raw_of = |handle: u32| -> Option<[f64; 3]> {
         let i = *plan.index_of.get(&handle)? as usize;
-        depths.get(i)?.raw
+        let raw = depths.get(i)?.raw?;
+        Some(match (&camera, &squash) {
+            (Some(_), Some(squash)) => {
+                let [x, y] = squash.map([raw[0], raw[1]]);
+                [x, y, raw[2]]
+            }
+            _ => raw,
+        })
     };
     let joint_depth = |handle: u32| -> crate::spatial::JointDepth { plan.index_of.get(&handle).and_then(|&i| depths.get(i as usize)).copied().unwrap_or_default() };
     let mut surface_depths: Vec<f64> = refill(std::mem::take(&mut spare.depths), 0, 0.0);

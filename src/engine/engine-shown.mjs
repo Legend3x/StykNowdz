@@ -181,7 +181,10 @@ function layoutOf(w, start, length) {
   at = rawsAt + rawsLength;
   const startRawsAt = at + 1, startRawsLength = w[at];
   at = startRawsAt + startRawsLength;
-  return {flags, root, layout: {endsAt, endsLength, rawsAt, rawsLength, startRawsAt, startRawsLength, rowsAt: at, from: start, to: start + length}};
+  // The pose's perspective (StykNowdz: a 3D Nowdz model's scene camera): the centre it is about and its strength.
+  const cameraLength = w[at], camera = cameraLength === 3 ? {x: fin(w[at + 1]), y: fin(w[at + 2]), k: fin(w[at + 3])} : null;
+  at += 1 + cameraLength;
+  return {flags, root, camera, layout: {endsAt, endsLength, rawsAt, rawsLength, startRawsAt, startRawsLength, rowsAt: at, from: start, to: start + length}};
 }
 
 function hydrate(w, start, length, slot, frame, report, defs, eager, source) {
@@ -199,7 +202,7 @@ function hydrate(w, start, length, slot, frame, report, defs, eager, source) {
     if (flags & DRAWN) group.drawn = true;
     return group;
   }
-  const {flags, root, layout} = layoutOf(w, start, length);
+  const {flags, root, camera, layout} = layoutOf(w, start, length);
   const at = layout.rowsAt;
   let group;
   if (isMovieclip(fig)) {
@@ -218,6 +221,9 @@ function hydrate(w, start, length, slot, frame, report, defs, eager, source) {
     group.bounds = {minX, minY, maxX, maxY};
   }
   if (flags & DRAWN) group.drawn = true;
+  // A 3D pose's perspective, `{x, y, k}`: a point `z` toward the viewer before perspective shows `1 / (1 - k z)` as far from
+  // (x, y). Absent without one.
+  if (camera) group.camera = camera;
   return group;
 }
 
