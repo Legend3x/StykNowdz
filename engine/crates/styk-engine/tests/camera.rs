@@ -233,12 +233,14 @@ fn a_swung_camera_draws_flat_figures_on_their_layers_planes() {
     let inked = |p: &[u8]| p.chunks(4).filter(|px| px[3] > 0).count();
     assert!(inked(&a) > 0 && inked(&b) > 0, "both draw the figures");
     assert_ne!(a, b, "seen from the side, they are elsewhere");
-    // A map is flat when it takes the plane onto a line: its determinant is nothing beside its size.
+    // A map is flat when it takes the plane onto a line: its determinant is nothing beside the product of its columns'
+    // lengths (the most it could be).
     let flat = |m: &[f64; 9]| {
         let det = m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]);
-        det.abs() <= 1e-9 * m.iter().map(|v| v * v).sum::<f64>().sqrt().powi(3)
+        let column = |c: usize| (m[c] * m[c] + m[3 + c] * m[3 + c] + m[6 + c] * m[6 + c]).sqrt();
+        det.abs() <= 1e-9 * column(0) * column(1) * column(2)
     };
-    assert!(planes.iter().flatten().all(|m| !flat(m)), "a third of the way round, every plane is seen face on enough");
+    assert!(planes.iter().flatten().all(|m| !flat(m)), "a twelfth of the way round, no plane is edge-on");
     let (edge_on, quarter) = encode(90.0);
     assert!(quarter.iter().flatten().any(|m| !flat(m)), "a layer off the stage is still seen, as a floor is");
     pixels(&edge_on);

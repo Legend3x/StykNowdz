@@ -207,13 +207,17 @@ fn orbited(doc: &Document, frame: &Frame, layers: &crate::doc::Layers, camera: &
     let roots = join_roots(frame);
     let root_of = |uid: u32| roots.get(&uid).copied().unwrap_or(uid);
     let layer = |id: &str| layers.parallax.iter().find(|(layer, _)| layer == id).map(|(_, p)| p);
-    // Where a point `p` of the artwork of a layer at response `response` with reference `reference` shows, and how big.
+    // How a point `p` of the artwork of a layer at response `response` with reference `reference` is moved and scaled to
+    // show where the camera sees it: the draw list moves an object by its offset, then scales it about the centre.
     let seen = |p: [f64; 2], response: f64, reference: [f64; 2]| -> ([f64; 2], f64) {
         let d = 1.0 / response.max(1.0 / FAR);
         let rest = [middle[0] + reference[0], middle[1] + reference[1]];
         let world = [rest[0] + (p[0] - rest[0]) * d, rest[1] + (p[1] - rest[1]) * d, -(d - 1.0) * reach];
         match swing.seen(centre, distance, world) {
-            Some((at, shows)) => ([at[0] - p[0], at[1] - p[1]], d * shows),
+            Some((at, shows)) => {
+                let k = d * shows;
+                ([centre[0] + (at[0] - centre[0]) / k - p[0], centre[1] + (at[1] - centre[1]) / k - p[1]], k)
+            }
             None => ([0.0, 0.0], 0.0),
         }
     };
@@ -556,15 +560,17 @@ mod swing_tests {
         }
         // A quarter turn round, the stage's plane passes through the eye: seen edge-on, a line (its map is flat), while a
         // layer behind it is seen as a floor is.
+        // Flat: its determinant is nothing beside the product of its columns' lengths (the most it could be).
         let flat = |m: &[f64; 9]| {
             let det = m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]);
-            det.abs() <= 1e-9 * m.iter().map(|v| v * v).sum::<f64>().sqrt().powi(3)
+            let column = |c: usize| (m[c] * m[c] + m[3 + c] * m[3 + c] + m[6 + c] * m[6 + c]).sqrt();
+            det.abs() <= 1e-9 * column(0) * column(1) * column(2)
         };
         let quarter = Swing::of(&camera(90.0, 0.0)).unwrap();
         let rest = [960.0, 540.0];
         assert!(flat(&quarter.plane(centre, reach, rest, 1.0, 0.0)), "the stage edge-on");
         assert!(!flat(&quarter.plane(centre, reach, rest, 2.5, -1.5 * reach)), "a layer behind it, as a floor");
-        assert!(!flat(&Swing::of(&camera(30.0, 0.0)).unwrap().plane(centre, reach, rest, 1.0, 0.0)), "the stage a third of the way round");
+        assert!(!flat(&Swing::of(&camera(30.0, 0.0)).unwrap().plane(centre, reach, rest, 1.0, 0.0)), "the stage a twelfth of the way round");
     }
 
     #[test]
