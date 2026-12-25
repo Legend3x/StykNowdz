@@ -489,13 +489,12 @@ fn models_on_one_layer_share_one_depth_run_and_the_nearer_hides_the_farther() {
         frame
     };
     let plain = styk_eval::prepare(open("mesh-instances"));
-    let mut made = open("mesh-instances");
-    for figure in &mut made.figures {
-        if let Some(mesh) = Arc::make_mut(figure).mesh.as_mut() {
+    // As if 3D Nowdz made the figure (each pose's own copy of it too: the fixture's poses are styled).
+    let made = styk_eval::prepare(with_figures(open("mesh-instances"), &|figure| {
+        if let Some(mesh) = figure.mesh.as_mut() {
             Arc::make_mut(mesh).scene = true;
         }
-    }
-    let made = styk_eval::prepare(made);
+    }));
     let (plain_frame, made_frame) = (frame_of(&plain), frame_of(&made));
     let (plain_scene, made_scene) = (build(&plain.doc, &plain_frame), build(&made.doc, &made_frame));
     let assets = styk_eval::assets::Assets::build(&made.doc);
