@@ -12426,7 +12426,7 @@
   },
   "errors.background.cameraScaleExceedsTheNativeRenderingRange": {
     "locations": [
-      "src/pivot/background.mjs:61"
+      "src/pivot/background.mjs:65"
     ],
     "context": "throw messageError(new Error(''), \"errors.background.cameraScaleExceedsTheNativeRenderingRange\", {});"
   },
@@ -13884,7 +13884,7 @@
     "locations": [
       "src/animation-channels.mjs:58"
     ],
-    "context": "if ((property === 'swing' || property === 'tilt') && Math.abs(value) > SWING_LIMIT) throw messageError(new Error(''), \"errors.editorCamera.cameraSwingOutOfRange"
+    "context": "if ((property === 'swing' || property === 'tilt') && Math.abs(value) > swingLimit(property)) throw messageError(new Error(''), \"errors.editorCamera.cameraSwingO"
   },
   "errors.editorCamera.cameraValueLabel": {
     "locations": [
@@ -23104,13 +23104,13 @@
     "locations": [
       "src/inspector-view.mjs:282"
     ],
-    "context": "number(interfaceText(\"inspectorView.tilt\"), 'camera_tilt', c._stykTilt ?? 0, '°', {min: -SWING_LIMIT, max: SWING_LIMIT, description: interfaceText(\"inspectorVie"
+    "context": "number(interfaceText(\"inspectorView.tilt\"), 'camera_tilt', c._stykTilt ?? 0, '°', {min: -TILT_LIMIT, max: TILT_LIMIT, description: interfaceText(\"inspectorView."
   },
   "inspectorView.tiltHint": {
     "locations": [
       "src/inspector-view.mjs:282"
     ],
-    "context": "number(interfaceText(\"inspectorView.tilt\"), 'camera_tilt', c._stykTilt ?? 0, '°', {min: -SWING_LIMIT, max: SWING_LIMIT, description: interfaceText(\"inspectorVie"
+    "context": "number(interfaceText(\"inspectorView.tilt\"), 'camera_tilt', c._stykTilt ?? 0, '°', {min: -TILT_LIMIT, max: TILT_LIMIT, description: interfaceText(\"inspectorView."
   },
   "inspectorView.timing": {
     "locations": [
