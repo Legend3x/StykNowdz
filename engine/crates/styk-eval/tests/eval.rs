@@ -106,6 +106,30 @@ fn parallax_fixtures_depend_on_parallax() {
     assert!(!compare("parallax-baked-motion", document).matches(), "matches without its baked offsets");
 }
 
+/// StykNowdz, the camera all the way round (`parallax::resolve` of a swung camera): each object is seen through the
+/// camera's true orbit, which, swung by a hair, gives the offsets and push-in scales an unswung camera gives. A layer whose
+/// X and Y follow the camera by different amounts stands at no one distance: the orbit stands it at its X one (as the
+/// Distance panel reads it), so only the others are compared.
+#[test]
+fn a_camera_swung_by_a_hair_places_every_object_as_an_unswung_one() {
+    use styk_eval::parallax::resolve;
+    let prepared = styk_eval::prepare(open("parallax-layers"));
+    let (doc, frame) = (&prepared.doc, prepared.evaluate(0.0));
+    let base = styk_eval::doc::Camera { is_default: false, x: 100.0, y: -40.0, dolly: 300.0, ..Default::default() };
+    let unswung = resolve(doc, &frame, Some(&base)).expect("the layers move");
+    let barely = resolve(doc, &frame, Some(&styk_eval::doc::Camera { swing: 1e-7, tilt: -1e-7, ..base })).expect("swung");
+    let layers = doc.layers.as_deref().unwrap();
+    let even = |uid: u32| layers.parallax.iter().find(|(id, _)| id == layers.layer_of(uid)).is_none_or(|(_, p)| p.x == p.y);
+    let compared: Vec<usize> = (0..frame.objects.len()).filter(|&slot| even(frame.objects[slot].uid)).collect();
+    assert!(compared.len() >= 2, "a figure on the stage and one on a layer at a distance");
+    for slot in compared {
+        let (a, b) = (barely.slots[slot], unswung.slots[slot]);
+        assert!((a[0] - b[0]).abs() < 1e-3 && (a[1] - b[1]).abs() < 1e-3, "slot {slot}: {a:?} != {b:?}");
+        let (a, b) = (barely.push_scales[slot], unswung.push_scales.get(slot).copied().unwrap_or(1.0));
+        assert!((a - b).abs() < 1e-6, "slot {slot}: scale {a} != {b}");
+    }
+}
+
 /// StykNowdz, Layout view: an object standing at a depth of its own (`_stykDepth`) moves with the camera as a layer at
 /// its own Distance would, from its layer's reference.
 #[test]

@@ -109,33 +109,31 @@ impl Parallax {
 /// camera is (`cameraTravelAt`). `None` when no object moves, or scales with a push-in.
 pub fn resolve(doc: &Document, frame: &Frame, travel: Option<&Camera>) -> Option<Arc<Parallax>> {
     let layers = doc.layers.as_deref()?;
+    // StykNowdz, the camera all the way round: a swung camera sees everything through its orbit, layers or none.
+    if let Some((camera, swing)) = travel.filter(|c| layers.camera_visible && !c.is_default).and_then(|c| Some((c, c.swung()?))) {
+        return Some(Arc::new(orbited(doc, frame, layers, camera, swing)));
+    }
     let deep = frame.objects.iter().any(|object| object.depth != 0.0);
     if !layers.camera_visible || (layers.parallax.is_empty() && !deep) {
         return None;
     }
     // A default camera counts as none: at the origin, without a baked impulse or a push-in.
-    let (x, y, impulse, push, swing) = match travel {
-        Some(c) if !c.is_default => (c.x, c.y, c.motion_offset.unwrap_or([0.0, 0.0]), c.push(doc.canvas), c.swung()),
-        _ => (0.0, 0.0, [0.0, 0.0], 1.0, None),
+    // Unswung (a swung camera is `orbited`'s): the camera's travel and push-in.
+    let (x, y, impulse, push) = match travel {
+        Some(c) if !c.is_default => (c.x, c.y, c.motion_offset.unwrap_or([0.0, 0.0]), c.push(doc.canvas)),
+        _ => (0.0, 0.0, [0.0, 0.0], 1.0),
     };
-    // StykNowdz: a camera swung around the stage moves each layer as a camera travelling sideways would (the stage stays
-    // framed, as its response keeps it where it is), and leaves less of each layer's depth along the view.
-    let [sx, sy] = match (swing, travel) {
-        (Some(swing), Some(c)) => swing.travel(c, doc.canvas),
-        _ => [0.0, 0.0],
-    };
-    let share = swing.map_or(1.0, |s| s.depth_share());
     let offsets: Vec<(&str, [f64; 2])> = layers
         .parallax
         .iter()
-        .map(|(id, p)| (id.as_str(), [(1.0 - p.x) * (x + sx - impulse[0] - p.reference[0]), (1.0 - p.y) * (y + sy - impulse[1] - p.reference[1])]))
+        .map(|(id, p)| (id.as_str(), [(1.0 - p.x) * (x - impulse[0] - p.reference[0]), (1.0 - p.y) * (y - impulse[1] - p.reference[1])]))
         .collect();
     // StykNowdz: the push-in's scale of each layer at a distance (its distance is read from its X response, as the
     // Distance from camera panel shows it), beyond the stage's, which the camera's view takes.
     let scales: Vec<(&str, f64)> = layers
         .parallax
         .iter()
-        .map(|(id, p)| (id.as_str(), card_magnification(p.x, push, share).map_or(0.0, |m| m / push)))
+        .map(|(id, p)| (id.as_str(), push_magnification(p.x, push).map_or(0.0, |m| m / push)))
         .collect();
     let roots = join_roots(frame);
     let root_of = |uid: u32| roots.get(&uid).copied().unwrap_or(uid);
@@ -150,8 +148,8 @@ pub fn resolve(doc: &Document, frame: &Frame, travel: Option<&Camera>) -> Option
                 let layer = layers.parallax.iter().find(|(id, _)| id == layers.layer_of(object.uid)).map(|(_, p)| p);
                 let (rx, ry, reference) = layer.map_or((1.0, 1.0, [0.0, 0.0]), |p| (p.x, p.y, p.reference));
                 let (rx, ry) = (deepened(rx, object.depth), deepened(ry, object.depth));
-                let offset = [(1.0 - rx) * (x + sx - impulse[0] - reference[0]), (1.0 - ry) * (y + sy - impulse[1] - reference[1])];
-                (object.uid, offset, card_magnification(rx, push, share).map_or(0.0, |m| m / push))
+                let offset = [(1.0 - rx) * (x - impulse[0] - reference[0]), (1.0 - ry) * (y - impulse[1] - reference[1])];
+                (object.uid, offset, push_magnification(rx, push).map_or(0.0, |m| m / push))
             })
             .collect()
     } else {
@@ -189,6 +187,67 @@ pub fn resolve(doc: &Document, frame: &Frame, travel: Option<&Camera>) -> Option
     let layer_scales = scales.into_iter().filter(|&(_, k)| k != 1.0).map(|(id, k)| (id.to_string(), k)).collect();
     Some(Arc::new(Parallax { slots, layers, roots, push_scales, push_centre, layer_scales, own }))
 }
+
+/// StykNowdz, the camera all the way round ([`resolve`] of a swung `camera`): each object moved and scaled where the camera,
+/// swung round the centre of its view, sees its root in the world ([`Swing::seen`]). A layer at a Distance `d` (its X
+/// response's reciprocal, an object's own depth added) stands `(d - 1)` times the camera's distance behind the stage, its
+/// artwork `d` times as big about the point the camera's centre is at rest (the layer's reference), so that seen from
+/// there it is as drawn: the same offsets and push-in scales an unswung camera gives, and the true ones swung. An object
+/// the camera has gone past is not drawn (scale 0).
+fn orbited(doc: &Document, frame: &Frame, layers: &crate::doc::Layers, camera: &Camera, swing: Swing) -> Parallax {
+    let middle = [f64::from(doc.canvas[0]) / 2.0, f64::from(doc.canvas[1]) / 2.0];
+    let impulse = camera.motion_offset.unwrap_or([0.0, 0.0]);
+    let centre = [middle[0] + camera.x - impulse[0], middle[1] + camera.y - impulse[1]];
+    let reach = stage_distance(camera.lens, doc.canvas) * camera.scale.abs();
+    let distance = reach / camera.push(doc.canvas);
+    let roots = join_roots(frame);
+    let root_of = |uid: u32| roots.get(&uid).copied().unwrap_or(uid);
+    let layer = |id: &str| layers.parallax.iter().find(|(layer, _)| layer == id).map(|(_, p)| p);
+    // Where a point `p` of the artwork of a layer at response `response` with reference `reference` shows, and how big.
+    let seen = |p: [f64; 2], response: f64, reference: [f64; 2]| -> ([f64; 2], f64) {
+        let d = 1.0 / response.max(1.0 / FAR);
+        let rest = [middle[0] + reference[0], middle[1] + reference[1]];
+        let world = [rest[0] + (p[0] - rest[0]) * d, rest[1] + (p[1] - rest[1]) * d, -(d - 1.0) * reach];
+        match swing.seen(centre, distance, world) {
+            Some((at, shows)) => ([at[0] - p[0], at[1] - p[1]], d * shows),
+            None => ([0.0, 0.0], 0.0),
+        }
+    };
+    let of_layer = |id: &str| layer(id).map_or((1.0, [0.0, 0.0]), |p| (p.x, p.reference));
+    // Each object by its chain's root: where it stands, its layer and its own depth.
+    let placed: Vec<([f64; 2], f64)> = frame
+        .objects
+        .iter()
+        .map(|object| {
+            let root = root_of(object.uid);
+            let owner = frame.objects.iter().find(|o| o.uid == root).unwrap_or(object);
+            let (response, reference) = of_layer(layers.layer_of(root));
+            let response = if owner.depth != 0.0 { deepened(response, owner.depth) } else { response };
+            seen(owner.root, response, reference)
+        })
+        .collect();
+    let slots = placed.iter().map(|&(offset, _)| offset).collect();
+    let push_scales = placed.iter().map(|&(_, scale)| scale).collect();
+    // A layer by its rest point, for what is looked up by identity (generated effects of objects not in the frame).
+    let at_rest = |id: &str| {
+        let (response, reference) = of_layer(id);
+        seen([middle[0] + reference[0], middle[1] + reference[1]], response, reference)
+    };
+    let layer_offsets: Vec<(String, [f64; 2])> = layers.parallax.iter().map(|(id, _)| (id.clone(), at_rest(id).0)).collect();
+    let layer_scales = layers.parallax.iter().map(|(id, _)| (id.clone(), at_rest(id).1)).filter(|&(_, k)| k != 1.0).collect();
+    let own = frame
+        .objects
+        .iter()
+        .zip(&placed)
+        .filter(|(object, _)| object.depth != 0.0 && root_of(object.uid) == object.uid)
+        .map(|(object, &(offset, scale))| (object.uid, offset, scale))
+        .collect();
+    Parallax { slots, layers: layer_offsets, roots, push_scales, push_centre: centre, layer_scales, own }
+}
+
+/// The Distance a layer as far as the sky stands at, seen through a swung camera: far enough that it shows at the edge of
+/// what is seen, as the sky does.
+const FAR: f64 = 10_000.0;
 
 /// The uid at the root of each joined object's chain, by the joined object's uid.
 /// Chains are followed as the editor does: a dangling join ends a chain at the first
@@ -342,6 +401,20 @@ impl Swing {
         [u * rc - v * rs, u * rs + v * rc, z]
     }
 
+    /// Where `point` (x and y in the world, z toward the viewer) shows through the camera swung round `centre`, standing
+    /// `distance` from it (the camera's distance from the stage over its push-in), in the world as the camera's view draws
+    /// it (the view takes the camera's place, size and turn), and how much bigger things there show than on the stage at
+    /// `centre`. `None` once the camera has gone past it ([`PUSH_LIMIT`] times bigger, or behind it).
+    pub fn seen(&self, centre: [f64; 2], distance: f64, point: [f64; 3]) -> Option<([f64; 2], f64)> {
+        let [u, v, z] = self.turn([point[0] - centre[0], point[1] - centre[1], point[2]]);
+        let ahead = distance - z;
+        if !(distance > 0.0 && ahead > distance / PUSH_LIMIT) {
+            return None;
+        }
+        let shows = distance / ahead;
+        Some(([centre[0] + u * shows, centre[1] + v * shows], shows))
+    }
+
     /// The swing as bits, for what remembers a build made with it.
     pub fn bits(&self) -> [u64; 6] {
         [self.yaw[0], self.yaw[1], self.pitch[0], self.pitch[1], self.roll[0], self.roll[1]].map(f64::to_bits)
@@ -394,6 +467,30 @@ mod swing_tests {
         assert_eq!(tilt_angle(Some(60.0)), 60.0);
         assert_eq!(tilt_angle(Some(120.0)), TILT_LIMIT);
         assert_eq!(tilt_angle(Some(-120.0)), -TILT_LIMIT);
+    }
+
+    /// The camera all the way round (`Swing::seen`): what is at the centre of its view stays there; a quarter turn sees a
+    /// far layer's middle off to the side, as far as it is behind the stage; half a turn has it behind the camera.
+    #[test]
+    fn a_swung_camera_sees_the_world_round_the_centre_of_its_view() {
+        let (centre, reach) = ([960.0, 540.0], stage_distance(50.0, [1920, 1080]));
+        for (swing, tilt) in [(30.0, 0.0), (120.0, -40.0), (-200.0, 85.0)] {
+            let (at, shows) = Swing::of(&camera(swing, tilt)).unwrap().seen(centre, reach, [centre[0], centre[1], 0.0]).unwrap();
+            near(at[0], centre[0]);
+            near(at[1], centre[1]);
+            near(shows, 1.0);
+        }
+        // A layer twice as far as the stage: its middle stands one camera's distance behind it.
+        let far = [centre[0], centre[1], -reach];
+        let (at, shows) = Swing::of(&camera(90.0, 0.0)).unwrap().seen(centre, reach, far).unwrap();
+        near((at[0] - centre[0]).abs(), reach);
+        near(at[1], centre[1]);
+        near(shows, 1.0);
+        assert_eq!(Swing::of(&camera(180.0, 0.0)).unwrap().seen(centre, reach, [centre[0], centre[1], -2.0 * reach]), None, "behind the camera");
+        // Unswung, a point nearer the camera shows bigger, as far from the centre as it shows.
+        let (at, shows) = Swing::of(&camera(0.0, 1e-9)).unwrap().seen(centre, reach, [centre[0] + 100.0, centre[1], reach / 2.0]).unwrap();
+        near(shows, 2.0);
+        near(at[0], centre[0] + 200.0);
     }
 
     #[test]

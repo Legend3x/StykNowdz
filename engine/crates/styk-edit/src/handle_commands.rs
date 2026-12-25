@@ -552,7 +552,7 @@ pub(crate) fn camera_swing(camera: &Value, report: &Value) -> Option<([f64; 2], 
         is_default: false,
         lens: number(camera.get(crate::camera_commands::LENS), styk_eval::parallax::DEFAULT_LENS),
         swing: styk_eval::parallax::swing_angle(camera.get(crate::camera_commands::SWING).and_then(Value::as_f64)),
-        tilt: styk_eval::parallax::swing_angle(camera.get(crate::camera_commands::TILT).and_then(Value::as_f64)),
+        tilt: styk_eval::parallax::tilt_angle(camera.get(crate::camera_commands::TILT).and_then(Value::as_f64)),
         ..styk_eval::doc::Camera::default()
     };
     let swing = camera.swung()?;
