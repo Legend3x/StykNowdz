@@ -296,7 +296,7 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
       ...(cloth ? {cloth} : {}),
       ...(hair ? {hair} : {}),
       ...(ink.length ? {ink} : {})},
-    ...(poseChoices.length ? {poseChoices} : {}), ...(loose ? {} : {modelSource: source})}};
+    ...(poseChoices.length ? {poseChoices} : {}), ...(loose ? {looseProp: true} : {modelSource: source})}};
   return {figure, hiddenChoices, stats: {vertices: positions.length / 3, triangles: indices.length / 3, bones: bones.length, parts: parts.length, props: props.map(p => p.name)}};
 }
 

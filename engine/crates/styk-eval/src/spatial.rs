@@ -663,7 +663,8 @@ pub struct MeshPlan {
     pub cloth: Option<Arc<crate::cloth::ClothPlan>>,
     /// StykNowdz: swaying bones that stay out of the body ([`crate::hair`]).
     pub hair: Option<Arc<crate::hair::HairPlan>>,
-    /// StykNowdz: a model 3D Nowdz made (its figure keeps its source, `_styk.modelSource`), seen through the scene
+    /// StykNowdz: a model 3D Nowdz made (its figure keeps its source, `_styk.modelSource`, or is a prop let go of one,
+    /// `_styk.looseProp`; [`crate::scene::made_in_3d_nowdz`]), seen through the scene
     /// camera on the stage and sharing depth with the other models on its layer ([`crate::scene`]). Set where the
     /// document is loaded.
     pub scene: bool,

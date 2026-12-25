@@ -131,6 +131,7 @@ test('a prop let go is a figure of its own: the prop alone, in its place, standi
   assert.ok(bones.every(s => !s._stykPoseChoice), 'always shown, no choice');
   assert.deepEqual(bones[0]._stykRig.spatial.origin.map(v => Math.abs(v)), [0, 0, 0], 'it turns about its grip, the figure’s root');
   assert.equal(figure._styk.modelSource, undefined, 'a loose copy is not reopened in 3D Nowdz');
+  assert.equal(figure._styk.looseProp, true, 'but is a 3D Nowdz model on the stage, seen through the scene camera as the hand it left');
   const mesh = figure._styk.spatialMesh;
   assert.equal(mesh.groups.map(g => g.name).join(','), 'Blade,Grip', 'the sword’s parts alone');
   assert.ok(mesh.bones.every((b, i) => i % 4 || b === bones[0].segment_id), 'riding its one bone');

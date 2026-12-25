@@ -671,7 +671,7 @@ impl Loader {
         let mesh = match styk.get("spatialMesh").map(|mesh| (mesh, crate::spatial::MeshPlan::compile(mesh, &|id| plan.index_of.get(&id).copied()))) {
             Some((source, Ok(mut mesh))) => {
                 // A model 3D Nowdz made is seen through the scene camera and shares depth on its layer (crate::scene).
-                mesh.scene = crate::spatial::swaps_snap(&styk);
+                mesh.scene = crate::scene::made_in_3d_nowdz(&styk);
                 // A textured mesh's pictures (StykNowdz) are images of the document, decoded and placed like the others.
                 if !mesh.texture_slots.is_empty() {
                     let textures: Vec<Value> = source.get("textures").and_then(Value::elements).map(|t| t.into_iter().collect()).unwrap_or_default();

@@ -43,6 +43,12 @@ impl SceneDepth {
     }
 }
 
+/// Whether a figure (its `_styk`) is a model 3D Nowdz made: one that keeps its source (`modelSource`), or a prop let go of
+/// one (`looseProp`, src/prop-let-go.mjs), which is seen through the same camera as the hand it left.
+pub fn made_in_3d_nowdz(styk: &styk_doc::Value) -> bool {
+    crate::spatial::swaps_snap(styk) || styk.get("looseProp").is_some_and(styk_doc::Value::truthy)
+}
+
 /// Whether the figure is a model 3D Nowdz made, which the scene camera sees and which shares depth on its layer.
 pub fn is_member(figure: &Figure) -> bool {
     figure.mesh.as_ref().is_some_and(|mesh| mesh.scene)
