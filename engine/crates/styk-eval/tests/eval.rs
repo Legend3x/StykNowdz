@@ -108,31 +108,25 @@ fn parallax_fixtures_depend_on_parallax() {
 
 /// StykNowdz, the camera all the way round (`parallax::resolve` of a swung camera): each object is seen through the
 /// camera's true orbit, which, swung by a hair, gives the offsets and push-in scales an unswung camera gives. A layer whose
-/// X and Y follow the camera by different amounts stands at no one distance: the orbit stands it at its X one (as the
-/// Distance panel reads it), so only the others are compared.
+/// X and Y follow the camera by different amounts stands at no one distance (the orbit stands it at its X one, as the
+/// Distance panel reads it), so here every layer follows by its X on both axes.
 #[test]
 fn a_camera_swung_by_a_hair_places_every_object_as_an_unswung_one() {
     use styk_eval::parallax::resolve;
-    let prepared = styk_eval::prepare(open("parallax-layers"));
+    let mut document = open("parallax-layers");
+    let layers = Arc::make_mut(document.layers.as_mut().expect("the fixture has layers"));
+    assert!(layers.parallax.iter().any(|(_, p)| p.x != p.y), "the fixture has a layer following unevenly");
+    for (_, p) in &mut layers.parallax {
+        p.y = p.x;
+    }
+    let prepared = styk_eval::prepare(document);
     let (doc, frame) = (&prepared.doc, prepared.evaluate(0.0));
     let base = styk_eval::doc::Camera { is_default: false, x: 100.0, y: -40.0, dolly: 300.0, ..Default::default() };
     let unswung = resolve(doc, &frame, Some(&base)).expect("the layers move");
     let barely = resolve(doc, &frame, Some(&styk_eval::doc::Camera { swing: 1e-7, tilt: -1e-7, ..base })).expect("swung");
-    let layers = doc.layers.as_deref().unwrap();
-    // An object goes with the root of its join chain, on that root's layer.
-    let root_of = |mut slot: usize| {
-        for _ in 0..frame.objects.len() {
-            match frame.objects[slot].join.as_ref().map(|j| j.slot as usize).filter(|&s| s < frame.objects.len()) {
-                Some(parent) => slot = parent,
-                None => break,
-            }
-        }
-        slot
-    };
-    let even = |uid: u32| layers.parallax.iter().find(|(id, _)| id == layers.layer_of(uid)).is_none_or(|(_, p)| p.x == p.y);
-    let compared: Vec<usize> = (0..frame.objects.len()).filter(|&slot| even(frame.objects[root_of(slot)].uid)).collect();
-    assert!(compared.len() >= 2, "a figure on the stage and one on a layer at a distance");
-    for slot in compared {
+    assert!(frame.objects.len() >= 2, "a figure on the stage and one on a layer at a distance");
+    assert!(unswung.slots.iter().any(|d| d[0] != 0.0 || d[1] != 0.0), "the layers move unswung");
+    for slot in 0..frame.objects.len() {
         let (a, b) = (barely.slots[slot], unswung.slots[slot]);
         assert!((a[0] - b[0]).abs() < 1e-3 && (a[1] - b[1]).abs() < 1e-3, "slot {slot}: {a:?} != {b:?}");
         let (a, b) = (barely.push_scales[slot], unswung.push_scales.get(slot).copied().unwrap_or(1.0));

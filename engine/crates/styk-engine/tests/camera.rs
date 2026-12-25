@@ -180,7 +180,9 @@ fn definitions_only_follow_waits_for_its_complete_target_owner() {
 
 /// StykNowdz, the camera all the way round (docs/LAYOUT-VIEW.md): swung, each flat figure is drawn on its layer's plane,
 /// laid where the camera sees it (`LayerKind::Plane` with the parallax's projective map); unswung there is none. Drawn on
-/// the processor, the swung frame still shows its figures, elsewhere than unswung, and edge-on the far layer's are gone.
+/// the processor, the swung frame still shows its figures, elsewhere than unswung. A quarter turn round, a layer behind or
+/// before the stage is seen as a floor is, running off toward the horizon (the stage's own plane, through the eye, is a
+/// line: `parallax.rs`'s `a_plane_is_seen_point_by_point_as_its_points_are`).
 #[test]
 fn a_swung_camera_draws_flat_figures_on_their_layers_planes() {
     use styk_eval::drawlist::{DrawList, LayerKind};
@@ -231,7 +233,13 @@ fn a_swung_camera_draws_flat_figures_on_their_layers_planes() {
     let inked = |p: &[u8]| p.chunks(4).filter(|px| px[3] > 0).count();
     assert!(inked(&a) > 0 && inked(&b) > 0, "both draw the figures");
     assert_ne!(a, b, "seen from the side, they are elsewhere");
-    // Edge-on, a plane is a line: little is left of the far layer's figures.
-    let (edge_on, _) = encode(90.0);
-    assert!(inked(&pixels(&edge_on)) < inked(&a), "edge-on, planes draw less");
+    // A map is flat when it takes the plane onto a line: its determinant is nothing beside its size.
+    let flat = |m: &[f64; 9]| {
+        let det = m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]);
+        det.abs() <= 1e-9 * m.iter().map(|v| v * v).sum::<f64>().sqrt().powi(3)
+    };
+    assert!(planes.iter().flatten().all(|m| !flat(m)), "a third of the way round, every plane is seen face on enough");
+    let (edge_on, quarter) = encode(90.0);
+    assert!(quarter.iter().flatten().any(|m| !flat(m)), "a layer off the stage is still seen, as a floor is");
+    pixels(&edge_on);
 }

@@ -554,6 +554,17 @@ mod swing_tests {
                 }
             }
         }
+        // A quarter turn round, the stage's plane passes through the eye: seen edge-on, a line (its map is flat), while a
+        // layer behind it is seen as a floor is.
+        let flat = |m: &[f64; 9]| {
+            let det = m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]);
+            det.abs() <= 1e-9 * m.iter().map(|v| v * v).sum::<f64>().sqrt().powi(3)
+        };
+        let quarter = Swing::of(&camera(90.0, 0.0)).unwrap();
+        let rest = [960.0, 540.0];
+        assert!(flat(&quarter.plane(centre, reach, rest, 1.0, 0.0)), "the stage edge-on");
+        assert!(!flat(&quarter.plane(centre, reach, rest, 2.5, -1.5 * reach)), "a layer behind it, as a floor");
+        assert!(!flat(&Swing::of(&camera(30.0, 0.0)).unwrap().plane(centre, reach, rest, 1.0, 0.0)), "the stage a third of the way round");
     }
 
     #[test]
