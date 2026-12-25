@@ -1854,7 +1854,12 @@ gathered into the model's, near copies counted once.
 
 A pixel glows by how near it is to a colour picked: all of it within 28 (RGB
 distance), fading out over 18 more, so smoothed edges glow too and black
-outlines stay out of dark purple marks. At Done (glow-images.mjs) every texture
+outlines stay out of dark purple marks. Every dark colour is that near every
+other one, so a colour picked with any colour in it also wants the pixel to
+have it: at least half as much of its hue as the pick has, fading to none at a
+quarter. Dark grey clothes and the dark lines of eyelids and mouth shapes stay
+out of dark purple marks however near they are; a grey picked still glows its
+greys. At Done (glow-images.mjs) every texture
 is looked through, and each one a colour picked shows in gets two pictures its shape, at most 1024 pixels a side: the marks in
 the glow colour with a soft fringe a little past their edges, and their
 white-hot core. They are made then, from the texture as last painted, so a

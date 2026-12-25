@@ -425,6 +425,9 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
   // The pointer: orbit and pan Layout view's own camera; drag a card or the scene camera; click a card or figure.
   const pointer = event => { const r = canvas.getBoundingClientRect(); return [event.clientX - r.left, event.clientY - r.top]; };
   canvas.addEventListener('pointerdown', event => {
+    // The keys come here after a click on it (G, R, S, the view keys): the presses below are kept from the browser, which
+    // would otherwise give it them, and they stayed wherever they were (the button that opened Layout view, the timeline).
+    if (!root.contains(doc.activeElement)) root.focus({preventScroll: true});
     if (press) return;
     const [x, y] = pointer(event);
     // During G, R or S, as in Blender: a click places the figure, the right button puts it back.

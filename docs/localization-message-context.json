@@ -24222,22 +24222,22 @@
     "locations": [
       "src/layout/layout-view.mjs:409",
       "src/layout/layout-view.mjs:419",
-      "src/layout/layout-view.mjs:486",
-      "src/layout/layout-view.mjs:493",
-      "src/layout/layout-view.mjs:554"
+      "src/layout/layout-view.mjs:489",
+      "src/layout/layout-view.mjs:496",
+      "src/layout/layout-view.mjs:557"
     ],
     "context": "if (!session.setLocked(!session.locked)) toast(interfaceText('layoutView.cameraLocked'));"
   },
   "layoutView.distance": {
     "locations": [
-      "src/layout/layout-view.mjs:518"
+      "src/layout/layout-view.mjs:521"
     ],
     "context": "readoutText(interfaceText('layoutView.distance', {name: card.name, value: distanceText(distance)}));"
   },
   "layoutView.figureLocked": {
     "locations": [
-      "src/layout/layout-view.mjs:447",
-      "src/layout/layout-view.mjs:576"
+      "src/layout/layout-view.mjs:450",
+      "src/layout/layout-view.mjs:579"
     ],
     "context": "toast(interfaceText('layoutView.figureLocked'));"
   },
@@ -24273,7 +24273,7 @@
   },
   "layoutView.locked": {
     "locations": [
-      "src/layout/layout-view.mjs:486"
+      "src/layout/layout-view.mjs:489"
     ],
     "context": "toast(press.mode === 'card' ? interfaceText('layoutView.locked', {name: press.hit.card.name}) : interfaceText('layoutView.cameraLocked'));"
   },
@@ -24285,7 +24285,7 @@
   },
   "layoutView.moving": {
     "locations": [
-      "src/layout/layout-view.mjs:585"
+      "src/layout/layout-view.mjs:588"
     ],
     "context": "if (t.kind === 'move') readoutText(interfaceText('layoutView.moving', {axis, distance: distanceText(Math.max(.25, t.figure.distance - t.value[2]))}));"
   },
@@ -24297,13 +24297,13 @@
   },
   "layoutView.noTurn": {
     "locations": [
-      "src/layout/layout-view.mjs:577"
+      "src/layout/layout-view.mjs:580"
     ],
     "context": "else if (began === 'no-turn') toast(interfaceText('layoutView.noTurn'));"
   },
   "layoutView.placed": {
     "locations": [
-      "src/layout/layout-view.mjs:599"
+      "src/layout/layout-view.mjs:602"
     ],
     "context": "note(interfaceText('layoutView.placed', {frame: (editor.tick ?? 0) + 1}));"
   },
@@ -24315,13 +24315,13 @@
   },
   "layoutView.selectFigure": {
     "locations": [
-      "src/layout/layout-view.mjs:573"
+      "src/layout/layout-view.mjs:576"
     ],
     "context": "if (!session.scene().figures.some(f => f.uid === uid)) { note(interfaceText('layoutView.selectFigure')); return; }"
   },
   "layoutView.sizing": {
     "locations": [
-      "src/layout/layout-view.mjs:587"
+      "src/layout/layout-view.mjs:590"
     ],
     "context": "else readoutText(interfaceText('layoutView.sizing', {value: Math.round(t.value * 100) / 100}));"
   },
@@ -24351,7 +24351,7 @@
   },
   "layoutView.turning": {
     "locations": [
-      "src/layout/layout-view.mjs:586"
+      "src/layout/layout-view.mjs:589"
     ],
     "context": "else if (t.kind === 'rotate') readoutText(interfaceText('layoutView.turning', {axis, angle: Math.round(turnAngle(t) * 1800 / Math.PI) / 10}));"
   },
