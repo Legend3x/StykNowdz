@@ -74,6 +74,16 @@ After Blender's 3D viewport (`ED_view3d_from_object`, `ED_view3d_to_object`, `ED
 
 Cards are flat planes that face the camera at rest. The stage draws a swung camera's layers as cards that keep facing it (docs/camera-motion.md, Swing and Tilt), so a swung camera's view in Layout view differs slightly from the stage's at the card edges.
 
+## One 3D scene on the stage
+
+The stage draws 3D Nowdz models as Layout view shows them (`engine/crates/styk-eval/src/scene.rs`), so a scene built in Layout view plays and exports as it looks there:
+
+- **One camera, true perspective.** Every model 3D Nowdz made (a figure that keeps its source, `_styk.modelSource`; `MeshPlan::scene`) is seen through the scene camera: its parts nearer the camera show bigger and a room's walls meet toward the back, about the camera's centre. Its camera is set up in the object's own space before its layer's parallax moves it (`SceneView::camera`): its centre is where the camera's centre comes from, and its strength is how much bigger the object shows (the camera's push times the object's) over the camera's distance from the stage (`stage_distance`, its lens). While the camera is hidden or not moved, it is a camera with the default lens at the stage's centre. A model with a perspective of its own (the 3D rig panel's Perspective) keeps it. Joints, rings and dragging a joint go through the same camera (the figure's built `ObjectSpatial::camera`), so they stay on the model.
+- **Shared depth on a layer.** The models next to each other in a layer's order are drawn as one depth run (`merge_scene_runs`, `encode_scene_group` in `drawlist/mod.rs`): wherever they overlap, the nearer hides the farther, so a character can stand behind a counter, go through a doorway or stand inside a room. A model's depth is its layer's Distance and its own depth (G then Y), each vertex measured as one over its distance from the camera in the world (`SceneDepth`), so it compares across models. Layers still stack in layer order; to build a scene, put its set and characters on one layer.
+- A model that is see-through, has effects of its own or an outline, sits inside a movieclip, or has a 2D drawing between it and the next model in the layer's order draws in a depth run of its own, as before. 2D drawings do not go between 3D models; shadows cast from one model onto another are Milestone 6.
+- Nothing new is stored: an older version opens the same file and draws its models flat, each on its own. StykAnimate's own 3D figures are drawn as before (the recorded fixtures).
+- Tested in `engine/crates/styk-eval/tests/spatial.rs` (`models_on_one_layer_share_one_depth_run_and_the_nearer_hides_the_farther`) and `scene.rs`'s own tests.
+
 ## 3D figures in 3D
 
 With WebGL, each 3D figure is its mesh, drawn by Layout view itself with a depth buffer (`src/layout/layout-meshes.mjs`, through the 3D Nowdz depth pass, `src/modeler/depth-pass.mjs`), so it can be seen from any angle as it is, and a figure and a card in front of each other overlap as they stand:

@@ -591,8 +591,9 @@ struct Kept {
     /// Where the figure stood in the scene's table (the items name it).
     table: u32,
     root: [u64; 2],
-    /// StykNowdz: the camera swing the figure's mesh was turned by ([`crate::parallax::Swing::bits`]), all 0 unswung.
-    swing: [u64; 6],
+    /// StykNowdz: the camera swing the figure's mesh was turned by ([`crate::parallax::Swing::bits`]), all 0 unswung, then
+    /// the scene camera a 3D Nowdz model was seen through ([`view_key`]).
+    swing: [u64; 9],
     ik: Option<crate::ik::Solution>,
     built: Arc<Built>,
     /// The build that made it ([`BuildMemory::serial`]).
@@ -600,14 +601,21 @@ struct Kept {
 }
 
 impl Kept {
-    fn new(object: &Arc<Object>, figure: &Arc<Figure>, table: u32, root: [f64; 2], swing: [u64; 6], ik: Option<crate::ik::Solution>, built: Arc<Built>) -> Kept {
+    fn new(object: &Arc<Object>, figure: &Arc<Figure>, table: u32, root: [f64; 2], swing: [u64; 9], ik: Option<crate::ik::Solution>, built: Arc<Built>) -> Kept {
         Kept { object: Arc::downgrade(object), figure: Arc::downgrade(figure), table, root: root.map(f64::to_bits), swing, ik, built, serial: 0 }
     }
 }
 
 /// The build of an object the last build kept, when everything the build reads of it is what it read then: the object
 /// (the same node of the typed frame), its figure, the root it hangs from and the pose inverse kinematics gave it.
-fn reuse(previous: Option<&[Option<Kept>]>, slot: usize, object: &Arc<Object>, figure: &Arc<Figure>, table: u32, root: [f64; 2], swing: [u64; 6], ik: Option<&crate::ik::Solution>) -> Option<Arc<Built>> {
+/// What a kept build was made with that the camera decides: the swing's bits, then the centre and strength of the scene
+/// camera a 3D Nowdz model is seen through ([`crate::scene`]; all 0 for any other figure).
+fn view_key(swing: [u64; 6], scene: Option<&(crate::spatial::Camera, Option<crate::scene::SceneDepth>)>) -> [u64; 9] {
+    let camera = scene.map_or([0; 3], |(c, _)| [c.root[0].to_bits(), c.root[1].to_bits(), c.k.to_bits()]);
+    [swing[0], swing[1], swing[2], swing[3], swing[4], swing[5], camera[0], camera[1], camera[2]]
+}
+
+fn reuse(previous: Option<&[Option<Kept>]>, slot: usize, object: &Arc<Object>, figure: &Arc<Figure>, table: u32, root: [f64; 2], swing: [u64; 9], ik: Option<&crate::ik::Solution>) -> Option<Arc<Built>> {
     let kept = previous?.get(slot)?.as_ref()?;
     (kept.object.as_ptr() == Arc::as_ptr(object) && kept.figure.as_ptr() == Arc::as_ptr(figure) && kept.table == table && kept.root == root.map(f64::to_bits) && kept.swing == swing && kept.ik.as_ref() == ik).then(|| kept.built.clone())
 }
@@ -788,7 +796,7 @@ pub fn cloth_input(doc: &Document, frame: &Frame, slot: usize) -> Option<Arc<cra
     fig.mesh.as_ref()?.cloth.as_ref()?;
     let ik = crate::ik::solve_local(&fig, obj, obj.root);
     // Drawn, not measured: only a drawn build evaluates the mesh.
-    let built = build_object(doc, doc.version, frame, slot, 0, &fig, obj.root, ik.as_ref(), Measure::Off, true, &|| false, None, None);
+    let built = build_object(doc, doc.version, frame, slot, 0, &fig, obj.root, ik.as_ref(), Measure::Off, true, &|| false, None, None, None);
     built.meshes.iter().find_map(|mesh| mesh.cloth.clone())
 }
 
@@ -803,12 +811,12 @@ pub fn posed_mesh(doc: &Document, frame: &Frame, slot: usize) -> Option<crate::s
     };
     fig.mesh.as_ref()?;
     let ik = crate::ik::solve_local(&fig, obj, obj.root);
-    let built = build_object(doc, doc.version, frame, slot, 0, &fig, obj.root, ik.as_ref(), Measure::Points, true, &|| false, None, None);
+    let built = build_object(doc, doc.version, frame, slot, 0, &fig, obj.root, ik.as_ref(), Measure::Points, true, &|| false, None, None, None);
     built.meshes.into_iter().next()
 }
 
 #[allow(clippy::too_many_arguments)]
-fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure_slot: u32, fig: &Figure, root: [f64; 2], ik: Option<&crate::ik::Solution>, measure: Measure, render_output: bool, cancelled: &(dyn Fn() -> bool + Sync), spare: Option<Built>, swing: Option<crate::parallax::Swing>) -> Built {
+fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure_slot: u32, fig: &Figure, root: [f64; 2], ik: Option<&crate::ik::Solution>, measure: Measure, render_output: bool, cancelled: &(dyn Fn() -> bool + Sync), spare: Option<Built>, swing: Option<crate::parallax::Swing>, scene: Option<(crate::spatial::Camera, Option<crate::scene::SceneDepth>)>) -> Built {
     let obj = &frame.objects[slot];
     let n = fig.segments.len();
     let scale = obj.scale;
@@ -844,7 +852,10 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
     };
     // 3D: the pose's perspective, and per joint what surfaces and meshes read.
     let has_spatial = rig_plan.is_some() && plan.spatial;
-    let camera = if has_spatial { crate::spatial::Camera::of(obj, root) } else { None };
+    // StykNowdz: a 3D Nowdz model without a perspective of its own is seen through the scene camera ([`crate::scene`]).
+    let own_camera = if has_spatial { crate::spatial::Camera::of(obj, root) } else { None };
+    let scene = scene.filter(|_| has_spatial && own_camera.is_none());
+    let camera = own_camera.or(scene.map(|(camera, _)| camera));
     let shape = obj.spatial.as_ref().and_then(|s| s.shape.as_ref());
     let squash = obj.squash.filter(|_| has_spatial).map(|q| crate::squash::SquashMap::new(&q, root, crate::squash::figure_box(fig), figure_angle, scale, obj.image_text_flags));
     let mut frames: Vec<Option<crate::rig::SpatialFrame>> = if has_spatial { vec![None; n] } else { Vec::new() };
@@ -1217,7 +1228,7 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
                 let o = Arc::make_mut(&mut posed.objects[slot]);
                 o.angles = keyed.clone();
                 o.unswayed = None;
-                let rest = build_object(doc, version, &posed, slot, figure_slot, fig, root, ik, Measure::Bones, false, cancelled, None, swing);
+                let rest = build_object(doc, version, &posed, slot, figure_slot, fig, root, ik, Measure::Bones, false, cancelled, None, swing, scene);
                 rest.geometry.spatial.as_ref().map(|rest| {
                     let mut swung = frames.clone();
                     crate::hair::collide(hair, &mut swung, &rest.frames);
@@ -1228,6 +1239,7 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
         };
         let mesh_frames = kept_out.as_ref().unwrap_or(&frames);
         if let Some(mut mesh) = crate::spatial::evaluate_mesh(mesh_plan, &|i| mesh_frames.get(i).copied().flatten(), context) {
+            mesh.scene = scene.and_then(|(_, depth)| depth);
             let mut levels: Vec<f64> = items.iter().map(|it| it.z).collect();
             // Zero-width lines paint nothing and must not split the depth-tested faces.
             levels.extend(segment_items.iter().filter(|it| fig.segments[it.index as usize].visible && !(matches!(it.kind, ItemKind::Line | ItemKind::SquareLine) && (it.thickness.is_nan() || it.thickness <= 0.0))).map(|it| it.z));
@@ -1388,7 +1400,7 @@ fn build_clip_mesh(frame: &Frame, slot: usize, figure_slot: u32, fig: &Figure, c
     let attachment = match (&parent, &bone) {
         (Some(p), Some((spatial, bone_frame, start))) => {
             root = *start;
-            Some(crate::spatial::Attachment { frame: bone_frame, figure_angle: spatial.figure_angle, root: p.geometry.root, scale: p.object.scale, mirror: p.object.image_text_flags, camera: crate::spatial::Camera::of(p.object, p.geometry.root) })
+            Some(crate::spatial::Attachment { frame: bone_frame, figure_angle: spatial.figure_angle, root: p.geometry.root, scale: p.object.scale, mirror: p.object.image_text_flags, camera: spatial.camera })
         }
         _ => None,
     };
@@ -1524,7 +1536,7 @@ fn rotated_drawing(clip: &Movieclip, obj: &Object, parent: &JoinedParent<'_>) ->
     let tilt = if pitch < -rotation.tilt_threshold { 1.0 } else if pitch > rotation.tilt_threshold { 2.0 } else { 0.0 };
     let view = (tilt * steps + direction) as usize;
     let frame = *clip.drawing_sets.get(drawing_group(clip, obj))?.get(view)?;
-    let camera = crate::spatial::Camera::of(parent.object, parent.geometry.root);
+    let camera = spatial.camera;
     let depth_scale = match (camera, spatial.start_raws.get(index).copied().flatten()) {
         (Some(camera), Some(raw)) => 1.0 / (1.0 - camera.k * raw[2]).max(0.05),
         _ => 1.0,
@@ -2073,6 +2085,16 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
     // kept build is one made with the same swing.
     let swung = turn.or_else(|| crate::parallax::swing_at(doc, frame));
     let swing = swung.map_or([0; 6], |s| s.bits());
+    // StykNowdz, one 3D scene on the stage ([`crate::scene`]): the scene camera 3D Nowdz models are seen through, and how
+    // each one's depths compare with the others' on its layer. Not in Layout view's own build (`turn`), which shows them
+    // in its own 3D, nor where only bones are measured.
+    let view = (turn.is_none() && measure != Measure::Points && doc.figures.iter().any(|f| crate::scene::is_member(f))).then(|| crate::scene::SceneView::of(doc, frame));
+    let scene_of = |i: usize, fig: &Figure| -> Option<(crate::spatial::Camera, Option<crate::scene::SceneDepth>)> {
+        let view = view.as_ref().filter(|_| crate::scene::is_member(fig))?;
+        let camera = view.camera(frame, i)?;
+        let base = fig.mesh.as_ref().map_or(0.0, |mesh| mesh.base);
+        Some((camera, view.depth(doc, frame, i, &camera, base)))
+    };
     // Builds object `i` over the objects of the levels before its own (`built`), in the buffers of `spare` where it has one.
     let make_with = |i: usize, built: &[Option<Arc<Built>>], figures: &[Arc<Figure>], spare: Option<Built>| -> Option<(usize, Arc<Built>, Option<Kept>)> {
         if cancelled() { return None; }
@@ -2088,7 +2110,7 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
             });
             // What an instance reads of its parent's geometry is not part of what a kept build is checked against.
             let remembered = previous.filter(|_| parent.is_none());
-            if let Some(kept) = reuse(remembered, i, &frame.objects[i], fig, fig_of[i], root, swing, None) {
+            if let Some(kept) = reuse(remembered, i, &frame.objects[i], fig, fig_of[i], root, view_key(swing, None), None) {
                 return Some((i, kept, None));
             }
             let built = if let Some(meshes) = &clip.meshes {
@@ -2098,7 +2120,7 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
             };
             let built = Arc::new(built);
             // Kept whether or not it can be reused, so that the build is numbered: what reads the scene learns the instance changed.
-            return Some((i, built.clone(), previous.map(|_| Kept::new(&frame.objects[i], fig, fig_of[i], root, swing, None, built))));
+            return Some((i, built.clone(), previous.map(|_| Kept::new(&frame.objects[i], fig, fig_of[i], root, view_key(swing, None), None, built))));
         }
         // IK: a pinned object draws its derived pose, from its assembly or solved on its own (`evaluateIKPose`).
         let local;
@@ -2109,11 +2131,13 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
                 local.as_ref()
             }
         };
-        if let Some(kept) = reuse(previous, i, &frame.objects[i], fig, fig_of[i], root, swing, ik) {
+        let scene = scene_of(i, fig);
+        let key = view_key(swing, scene.as_ref());
+        if let Some(kept) = reuse(previous, i, &frame.objects[i], fig, fig_of[i], root, key, ik) {
             return Some((i, kept, None));
         }
-        let built = Arc::new(build_object(doc, doc.version, frame, i, fig_of[i], fig, root, ik, measure, render_output, cancelled, spare, swung));
-        Some((i, built.clone(), previous.map(|_| Kept::new(&frame.objects[i], fig, fig_of[i], root, swing, ik.cloned(), built))))
+        let built = Arc::new(build_object(doc, doc.version, frame, i, fig_of[i], fig, root, ik, measure, render_output, cancelled, spare, swung, scene));
+        Some((i, built.clone(), previous.map(|_| Kept::new(&frame.objects[i], fig, fig_of[i], root, key, ik.cloned(), built))))
     };
     // A frame without joins built for no memory and not in parallel is built and spliced one object at a time, in draw order: each object
     // is built in the buffers the one before it was built in, once its parts are in the scene.

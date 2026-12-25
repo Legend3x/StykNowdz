@@ -161,6 +161,15 @@ glow's, so the decals after it cover it; a picture both shown on faces and drawn
 The glow is the stretch of the mesh's control bone past its rest length
 (`MeshPlan::glow`, `MeshGeometry::glow`); an onion skin draws neither.
 
+StykNowdz, one 3D scene on the stage (`scene.rs`, [LAYOUT-VIEW.md](../LAYOUT-VIEW.md#one-3d-scene-on-the-stage)):
+the runs of neighbouring 3D Nowdz models on one layer are one run (`merge_scene_runs`), encoded as one raster entry
+(`encode_scene_group`) whose faces are one depth run (`depth_run_placed`). Each model's faces are placed where its
+layer's parallax puts its object (`Placed`: its translation, then its push-in scale about the camera's centre, as
+`Out::translate` and `Out::scale_about` move a whole object), and their depths are in the measure the layer's models
+share (`SceneDepth`: one over the distance from the camera), over the run's range (`z_min` 0, `range` 1). The first
+model's slot holds the run; the others' hold the empty range after it, so the run is placed once. A run of one object is
+encoded exactly as before.
+
 ### Raster entries (`LayerKind::Raster`)
 
 The editor draws an object or movieclip instance that holds depth-tested faces from

@@ -287,7 +287,8 @@ impl Editor {
                 raw.map_or(drawn, |r| [r[0], r[1]])
             })
             .collect();
-        let camera = Camera::of(evaluated, root);
+        // The camera the stage built the figure with: its own perspective, or the scene camera of a 3D Nowdz model.
+        let camera = geometry.and_then(|g| g.spatial.as_ref()).map_or_else(|| Camera::of(evaluated, root), |s| s.camera);
         let scale = evaluated.scale;
         let ends = geometry.map(|g| g.ends.clone()).unwrap_or_default();
         let raws = (0..figure.segments.len()).map(|i| geometry.and_then(|g| g.spatial.as_ref()).and_then(|s| s.depths.get(i)).and_then(|d| d.raw)).collect();

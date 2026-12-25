@@ -471,6 +471,63 @@ fn depth_surfaces_encode_as_depth_runs() {
     assert!(runs >= 100, "only {runs} depth runs");
 }
 
+/// StykNowdz, one 3D scene on the stage (`styk_eval::scene`, docs/LAYOUT-VIEW.md): models 3D Nowdz made on one layer are
+/// seen through the scene camera and drawn as one depth run, so the nearer hides the farther wherever they overlap; a
+/// hidden one is left out of it. The same figures not made in 3D Nowdz keep a depth run each, as before.
+#[test]
+fn models_on_one_layer_share_one_depth_run_and_the_nearer_hides_the_farther() {
+    use styk_eval::drawlist::{encode, encode_with, DrawList, Overrides, Prim, F_DEPTH, K_DEPTH_RESET, K_TRI};
+    let face = |p: &Prim| p.kind & 255 == K_TRI && p.kind & F_DEPTH != 0;
+    let resets = |list: &DrawList| list.prims.iter().filter(|p| p.kind & 255 == K_DEPTH_RESET).count();
+    let faces = |list: &DrawList| list.prims.iter().filter(|p| face(p)).copied().collect::<Vec<Prim>>();
+    // Two instances of one mesh figure on the only layer; the second stands where the first does, two Distances farther.
+    let frame_of = |prepared: &styk_eval::eval::Prepared| {
+        let mut frame = prepared.evaluate(0.0);
+        let root = frame.objects[0].root;
+        let second = Arc::make_mut(&mut frame.objects[1]);
+        (second.root, second.depth, second.scale) = (root, 2.0, 1.0);
+        frame
+    };
+    let plain = styk_eval::prepare(open("mesh-instances"));
+    let mut made = open("mesh-instances");
+    for figure in &mut made.figures {
+        if let Some(mesh) = Arc::make_mut(figure).mesh.as_mut() {
+            Arc::make_mut(mesh).scene = true;
+        }
+    }
+    let made = styk_eval::prepare(made);
+    let (plain_frame, made_frame) = (frame_of(&plain), frame_of(&made));
+    let (plain_scene, made_scene) = (build(&plain.doc, &plain_frame), build(&made.doc, &made_frame));
+    let assets = styk_eval::assets::Assets::build(&made.doc);
+    // Without 3D Nowdz: a run each, no shared measure, no scene camera.
+    let before = encode(&plain.doc, &assets, &plain_scene);
+    assert_eq!(resets(&before), 2, "a depth run for each figure");
+    assert!(plain_scene.meshes.iter().all(|mesh| mesh.scene.is_none()));
+    // Made in 3D Nowdz: one run of every face, the near model's all in front of the far one's.
+    assert!(made_scene.meshes.iter().all(|mesh| mesh.scene.is_some_and(|depth| depth.layer == 0)), "both share the layer's depth");
+    assert_ne!(made_scene.meshes[0].positions, plain_scene.meshes[0].positions, "seen through the scene camera, in perspective");
+    let list = encode(&made.doc, &assets, &made_scene);
+    assert_eq!(resets(&list), 1, "one depth run for both");
+    let shared = faces(&list);
+    assert_eq!(shared.len(), faces(&before).len(), "every face of both, once");
+    assert!(shared.iter().all(|p| p.c[1] == 0.0 && p.c[2] == 1.0), "depths over the run's range");
+    // The run holds the faces of the model drawn first, then the other's; the first slot's is the nearer.
+    let count = |slot: u32| made_scene.items.iter().filter(|it| it.slot == slot && it.kind == ItemKind::Mesh).map(|it| (it.faces.1 - it.faces.0) as usize).sum::<usize>();
+    let lead = made_scene.items.iter().find(|it| it.kind == ItemKind::Mesh).map(|it| it.slot).unwrap();
+    let first = count(lead);
+    assert!(first > 0 && first < shared.len() && count(0) + count(1) == shared.len());
+    let depths = |faces: &[Prim]| faces.iter().flat_map(|p| [p.b[2], p.b[3], p.c[0]]).collect::<Vec<f32>>();
+    let (lead_depths, other_depths) = (depths(&shared[..first]), depths(&shared[first..]));
+    let (near, far) = if lead == 0 { (lead_depths, other_depths) } else { (other_depths, lead_depths) };
+    let nearest_far = far.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    assert!(near.iter().all(|&d| d > nearest_far), "the nearer model is wholly in front: {near:?} over {far:?}");
+    assert!(near.iter().chain(&far).all(|d| (0.0..=1.0).contains(d)));
+    // The far one hidden: the near one alone, still in the shared run.
+    let hidden = [false, true];
+    let alone = encode_with(&made.doc, &assets, &made_scene, &Overrides { hidden: &hidden, ..Default::default() });
+    assert_eq!((resets(&alone), faces(&alone).len()), (1, count(0)));
+}
+
 /// Sway (StykNowdz, `sway.rs`) on a 3D bone: the lower arm of the skinned mesh swings behind the upper arm as it lifts and
 /// turns (its bend, turn and tilt), its skin goes with it, and every other joint is posed as keyed.
 #[test]

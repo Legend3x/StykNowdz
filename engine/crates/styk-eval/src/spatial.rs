@@ -312,6 +312,9 @@ pub struct MeshGeometry {
     /// With [`MeshGeometry::points`], which way round the pose's faces look at the viewer: a face is turned toward it
     /// when its corners, seen with y down, turn this way (1 clockwise, -1 the other way; 0 hides every face).
     pub parity: f32,
+    /// StykNowdz: a 3D Nowdz model's depths in the measure it shares with the other models on its layer
+    /// ([`crate::scene`]); `None` for a mesh drawn in a depth run of its own.
+    pub scene: Option<crate::scene::SceneDepth>,
 }
 
 /// [`MeshGeometry::images`] of a face drawn in its colour.
@@ -546,6 +549,7 @@ impl Faces {
             points: Vec::new(),
             lightness: Vec::new(),
             parity: 0.0,
+            scene: None,
             bounds: visible.then_some(self.bounds),
             z_min: self.range[0],
             z_max: self.range[1],
@@ -659,6 +663,10 @@ pub struct MeshPlan {
     pub cloth: Option<Arc<crate::cloth::ClothPlan>>,
     /// StykNowdz: swaying bones that stay out of the body ([`crate::hair`]).
     pub hair: Option<Arc<crate::hair::HairPlan>>,
+    /// StykNowdz: a model 3D Nowdz made (its figure keeps its source, `_styk.modelSource`), seen through the scene
+    /// camera on the stage and sharing depth with the other models on its layer ([`crate::scene`]). Set where the
+    /// document is loaded.
+    pub scene: bool,
 }
 
 pub use crate::toon::{rim_color, shadow_color, ToonPlan, RIM_LIFT};
@@ -762,6 +770,7 @@ impl MeshPlan {
             glow: None,
             cloth: None,
             hair: mesh.get("hair").and_then(|hair| crate::hair::HairPlan::compile(hair, index_of)),
+            scene: false,
             puffs: mesh.get("puffs").and_then(Value::numbers).map(|p| crate::puffs::PuffPlan::compile(&p, vertices)).unwrap_or_default(),
             billow: mesh.get("billow").and_then(Value::numbers).filter(|b| b.len() == vertices * 3 && b.iter().any(|&a| a > 0.0)).map(|b| b.into_iter().map(|v| v as f32).collect()),
             ink: Vec::new(),

@@ -611,19 +611,55 @@ impl<'a> Ctx<'a> {
     }
 }
 
+/// StykNowdz, one 3D scene on the stage ([`crate::scene`]): where the faces of a 3D Nowdz model in a scene's depth run go.
+/// Its object is moved by `delta` and scaled by `k` about `centre`, as the stage moves a whole object after encoding it
+/// (its layer's parallax), and its depths are taken into the measure the models of its layer share (`depth`).
+#[derive(Clone, Copy, Debug)]
+struct Placed {
+    delta: [f32; 2],
+    k: f32,
+    centre: [f32; 2],
+    depth: crate::scene::SceneDepth,
+}
+
+impl Placed {
+    fn point(&self, p: [f32; 2]) -> [f32; 2] {
+        let [cx, cy] = self.centre;
+        [cx + (p[0] + self.delta[0] - cx) * self.k, cy + (p[1] + self.delta[1] - cy) * self.k]
+    }
+}
+
 impl Ctx<'_> {
     /// A depth run: consecutive depth-tested faces of one figure (`paintDepthSurfaces`).
     /// Their depths are normalized over the run's depth range: each mesh's whole range
     /// and each surface's corner depths, as the editor's raster does.
     fn depth_run(&self, out: &mut Out, items: &[Item]) {
+        self.depth_run_placed(out, items, &|_| None);
+    }
+
+    /// [`Ctx::depth_run`] with the faces of each item where `placed` puts them (StykNowdz, one 3D scene on the stage: the
+    /// 3D Nowdz models of one layer in one depth run, [`crate::scene`]). A run of placed items has its depths over its
+    /// range in the shared measure, 0 the farthest and 1 the nearest; one placed nowhere is as [`Ctx::depth_run`] has it.
+    fn depth_run_placed(&self, out: &mut Out, items: &[Item], placed: &dyn Fn(&Item) -> Option<Placed>) {
         let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
         let (mut z0, mut z1) = (f64::INFINITY, f64::NEG_INFINITY);
+        let mut shared = false;
         for it in items {
             if it.kind == ItemKind::Mesh {
                 let Some(mesh) = self.scene.mesh_of(it) else { continue };
                 if let Some(b) = mesh.bounds {
-                    (x0, y0, x1, y1) = (x0.min(b[0] as f64), y0.min(b[1] as f64), x1.max(b[2] as f64), y1.max(b[3] as f64));
-                    (z0, z1) = (z0.min(mesh.z_min as f64), z1.max(mesh.z_max as f64));
+                    match placed(it) {
+                        Some(place) => {
+                            let ([a0, a1], [b0, b1]) = (place.point([b[0], b[1]]), place.point([b[2], b[3]]));
+                            (x0, y0, x1, y1) = (x0.min(a0 as f64), y0.min(a1 as f64), x1.max(b0 as f64), y1.max(b1 as f64));
+                            (z0, z1) = (z0.min(place.depth.of(mesh.z_min)), z1.max(place.depth.of(mesh.z_max)));
+                            shared = true;
+                        }
+                        None => {
+                            (x0, y0, x1, y1) = (x0.min(b[0] as f64), y0.min(b[1] as f64), x1.max(b[2] as f64), y1.max(b[3] as f64));
+                            (z0, z1) = (z0.min(mesh.z_min as f64), z1.max(mesh.z_max as f64));
+                        }
+                    }
                 }
                 continue;
             }
@@ -636,7 +672,8 @@ impl Ctx<'_> {
         if !(x1 > x0 && y1 > y0) {
             return;
         }
-        let (z_min, range) = (z0 as f32, (z1 - z0).max(1e-8) as f32);
+        let (z_min, range) = if shared { (0.0f32, 1.0f32) } else { (z0 as f32, (z1 - z0).max(1e-8) as f32) };
+        let (shared_low, shared_range) = (z0, (z1 - z0).max(1e-300));
         out.push(prim(K_DEPTH_RESET, 0, NO_PAINT, [x0, y0, x1, y1], [0.0; 4], [0.0; 4]), [x0, y0, x1, y1]);
         // `texture`: a textured face's corner texture coordinates and perspective divisors, its picture's atlas place, its
         // toon shadow and its mode (StykNowdz, styk-draw `F_TEXTURE`: 0 cuts out under half opacity, 2 shows over the face's
@@ -667,6 +704,16 @@ impl Ctx<'_> {
         for it in items {
             if it.kind == ItemKind::Mesh {
                 let Some(mesh) = self.scene.mesh_of(it) else { continue };
+                // Each corner where it is drawn and its depth there: as evaluated, or placed in the scene (Placed).
+                let place = placed(it);
+                let corner = |v: usize| -> [f32; 2] {
+                    let p = [mesh.positions[v * 2], mesh.positions[v * 2 + 1]];
+                    place.map_or(p, |place| place.point(p))
+                };
+                let depth_at = |v: usize| -> f32 {
+                    let d = mesh.depth[v];
+                    place.map_or(d, |place| ((place.depth.of(d) - shared_low) / shared_range) as f32)
+                };
                 for t in it.faces.0 as usize..it.faces.1 as usize {
                     let v = [mesh.triangles[t * 3] as usize, mesh.triangles[t * 3 + 1] as usize, mesh.triangles[t * 3 + 2] as usize];
                     let color = mesh.colors.get(mesh.materials[t] as usize).copied().unwrap_or([0, 0, 0]);
@@ -690,7 +737,7 @@ impl Ctx<'_> {
                         });
                     let drawn = texture.is_some() && self.tint.is_none();
                     let shadow = texture.map_or(0.0, |(_, _, _, shadow, _)| shadow);
-                    face(out, color, v.map(|v| [mesh.positions[v * 2], mesh.positions[v * 2 + 1]]), v.map(|v| mesh.depth[v]), texture);
+                    face(out, color, v.map(corner), v.map(depth_at), texture);
                     // Glowing marks (StykNowdz, crate::glow): over the faces that show their texture, at their depth and
                     // never shaded, as a decal the texture's shape: the marks in the glow colour, then their white-hot core.
                     // Before a 2D face's drawings, so an eye drawn over a glowing mark covers its glow as it covers the mark.
@@ -702,8 +749,8 @@ impl Ctx<'_> {
                                 let (u, v) = (uv[k * 2] as f64, uv[k * 2 + 1] as f64);
                                 [(m[0] * u + m[1] * v + m[2]) as f32, (m[3] * u + m[4] * v + m[5]) as f32]
                             });
-                            let p = v.map(|v| [mesh.positions[v * 2], mesh.positions[v * 2 + 1]]);
-                            let (d, w) = (v.map(|v| mesh.depth[v]), v.map(|v| mesh.w.get(v).copied().unwrap_or(1.0)));
+                            let p = v.map(corner);
+                            let (d, w) = (v.map(depth_at), v.map(|v| mesh.w.get(v).copied().unwrap_or(1.0)));
                             for (image, opacity) in [(layer.color, layer.color_opacity), (layer.core, layer.core_opacity)] {
                                 if opacity <= 0.0 || image == crate::spatial::NO_IMAGE {
                                     continue;
@@ -734,8 +781,8 @@ impl Ctx<'_> {
                     if let Some(drawing) = mesh.face.as_ref().filter(|f| drawn && mesh.images.get(t) == Some(&f.image)) {
                         let uv = &mesh.uvs[t * 6..t * 6 + 6];
                         let corners = [0, 1, 2].map(|k| [uv[k * 2] as f64, uv[k * 2 + 1] as f64]);
-                        let p = v.map(|v| [mesh.positions[v * 2], mesh.positions[v * 2 + 1]]);
-                        let (d, w) = (v.map(|v| mesh.depth[v]), v.map(|v| mesh.w.get(v).copied().unwrap_or(1.0)));
+                        let p = v.map(corner);
+                        let (d, w) = (v.map(depth_at), v.map(|v| mesh.w.get(v).copied().unwrap_or(1.0)));
                         for decal in &drawing.decals {
                             let st = corners.map(|c| decal.at(c));
                             // A face wholly outside the drawing's box shows none of it.
@@ -1453,6 +1500,11 @@ fn encode_scene_span(assets: &Assets, live: Option<LiveView<'_>>, scene: &Scene,
         runs.push((i, j));
         i = j;
     }
+    let fx = !bypass && (scene.vfx.is_some() || scene.clip_vfx.iter().any(Option::is_some));
+    // StykNowdz, one 3D scene on the stage (crate::scene): neighbouring 3D Nowdz models on one layer are one run.
+    if scene.meshes.iter().any(|mesh| mesh.scene.is_some()) {
+        merge_scene_runs(scene, &mut runs, &mut of_slot, fx);
+    }
     // Translations by slot (drags and parallax layers can move every object of a frame).
     let mut moved: Vec<Option<[f64; 2]>> = Vec::new();
     for &(slot, delta) in translations {
@@ -1461,11 +1513,14 @@ fn encode_scene_span(assets: &Assets, live: Option<LiveView<'_>>, scene: &Scene,
         }
         moved[slot as usize] = Some(delta);
     }
-    let fx = !bypass && (scene.vfx.is_some() || scene.clip_vfx.iter().any(Option::is_some));
     // Objects with depth-tested faces or text are drawn on rasters of their own, sized by their bounds.
     let measured = fx || !scene.meshes.is_empty() || !scene.depths.is_empty() || text;
     let encode_run = |&(a, b): &(usize, usize)| -> Option<ObjectOut> {
         let first = &scene.items[a];
+        // The 3D Nowdz models of one layer, drawn as one (merge_scene_runs).
+        if scene.items[b - 1].slot != first.slot {
+            return encode_scene_group(&ctx, assets, scene, (a, b), hidden, &moved, push);
+        }
         let opacity = first.opacity;
         // A layer the camera has pushed past is not drawn.
         if opacity <= 0.0 || hidden.get(first.slot as usize).copied().unwrap_or(false) || push.of(first.slot) <= 0.0 {
@@ -1625,6 +1680,94 @@ fn encode_scene_span(assets: &Assets, live: Option<LiveView<'_>>, scene: &Scene,
     }
     memory.objects = kept;
     Encoded { runs, objects, of_slot, fx }
+}
+
+/// StykNowdz, one 3D scene on the stage ([`crate::scene`]): the layer of the 3D Nowdz model run `k` (of `runs`) holds,
+/// when it can share a depth run with the models beside it: all of one object outside movieclips (its slot's only run),
+/// all 3D Nowdz mesh faces, opaque, without an outline or effects of its own. Anything else keeps a run of its own.
+fn scene_run_layer(scene: &Scene, runs: &[(usize, usize)], k: usize, of_slot: &std::collections::HashMap<u32, (usize, usize)>, fx: bool) -> Option<u32> {
+    let (a, b) = runs[k];
+    let first = &scene.items[a];
+    if first.chain != crate::geometry::NO_CHAIN || first.opacity < 1.0 || of_slot.get(&first.slot) != Some(&(k, k + 1)) {
+        return None;
+    }
+    if scene.figures[first.figure as usize].outline.is_some() || (fx && object_fx(scene, first).is_some()) {
+        return None;
+    }
+    let mut layer = None;
+    for it in &scene.items[a..b] {
+        if it.kind != ItemKind::Mesh || it.slot != first.slot {
+            return None;
+        }
+        let depth = scene.mesh_of(it)?.scene?;
+        if layer.is_some_and(|l| l != depth.layer) {
+            return None;
+        }
+        layer = Some(depth.layer);
+    }
+    layer
+}
+
+/// Makes the runs of neighbouring 3D Nowdz models on one layer one run each ([`scene_run_layer`]), so their faces are one
+/// depth run in which the nearer hides the farther wherever they overlap. The first model's slot is the run's; the
+/// others' are the empty range right after it, so the run is placed once, where the first was.
+fn merge_scene_runs(scene: &Scene, runs: &mut Vec<(usize, usize)>, of_slot: &mut std::collections::HashMap<u32, (usize, usize)>, fx: bool) {
+    let layers: Vec<Option<u32>> = (0..runs.len()).map(|k| scene_run_layer(scene, runs, k, of_slot, fx)).collect();
+    let joins = |k: usize| layers[k].is_some() && layers[k] == layers[k - 1] && runs[k].0 == runs[k - 1].1;
+    if !(1..runs.len()).any(joins) {
+        return;
+    }
+    let mut merged = Vec::with_capacity(runs.len());
+    let mut slots: std::collections::HashMap<u32, (usize, usize)> = std::collections::HashMap::with_capacity(of_slot.len());
+    let mut k = 0;
+    while k < runs.len() {
+        let mut end = k + 1;
+        while end < runs.len() && joins(end) {
+            end += 1;
+        }
+        let at = merged.len();
+        merged.push((runs[k].0, runs[end - 1].1));
+        for (n, &(a, _)) in runs[k..end].iter().enumerate() {
+            let range = if n == 0 { (at, at + 1) } else { (at + 1, at + 1) };
+            slots.entry(scene.items[a].slot).and_modify(|r| *r = (r.0.min(range.0), r.1.max(range.1))).or_insert(range);
+        }
+        k = end;
+    }
+    *runs = merged;
+    *of_slot = slots;
+}
+
+/// A run of several 3D Nowdz models on one layer ([`merge_scene_runs`]) as one object drawn from one raster: the faces of
+/// those shown, each where its layer's parallax puts it ([`Placed`]), in one depth run with their depths in the measure
+/// the layer's models share.
+fn encode_scene_group(ctx: &Ctx<'_>, assets: &Assets, scene: &Scene, (a, b): (usize, usize), hidden: &[bool], moved: &[Option<[f64; 2]>], push: Push<'_>) -> Option<ObjectOut> {
+    let shown = |slot: u32| !hidden.get(slot as usize).copied().unwrap_or(false) && push.of(slot) > 0.0;
+    let items: Vec<Item> = scene.items[a..b].iter().filter(|it| shown(it.slot)).copied().collect();
+    if items.is_empty() {
+        return None;
+    }
+    let delta_of = |slot: u32| moved.get(slot as usize).copied().flatten().unwrap_or([0.0, 0.0]);
+    let centre = [push.centre[0] as f32, push.centre[1] as f32];
+    let placed = |it: &Item| -> Option<Placed> {
+        let depth = scene.mesh_of(it)?.scene?;
+        let delta = delta_of(it.slot);
+        Some(Placed { delta: [delta[0] as f32, delta[1] as f32], k: push.of(it.slot) as f32, centre, depth })
+    };
+    let mut out = Out::with_room(items.len());
+    ctx.depth_run_placed(&mut out, &items, &placed);
+    let (mut with, mut extents) = (EMPTY, Vec::with_capacity(items.len()));
+    for it in &items {
+        if let Some(mut extent) = item_extent(scene, assets, it) {
+            extent.translate(delta_of(it.slot));
+            let k = push.of(it.slot);
+            if k != 1.0 {
+                extent.scale_about(k, push.centre);
+            }
+            extent.include(&mut with, 0.0);
+            extents.push((extent, 0.0));
+        }
+    }
+    Some(ObjectOut { opacity: 1.0, outline_alpha: 1.0, outline: Out::new(), items: out, nodes: Vec::new(), figure: None, extents, has_fx: false, raster: true, single_drawing: false, bounds: rounded(with) })
 }
 
 /// The mask an object is drawn from when it is one solid glyph (`glyphTextureDescriptor`): one text item, outside movieclips, with one visible
