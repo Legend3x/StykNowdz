@@ -43,8 +43,9 @@ test('a texture’s main colours, the marks’ mask and its two pictures', () =>
   assert.equal(at(5, 10), 0, 'black outlines stay out of dark purple marks');
   assert.equal(at(20, 10), 0, 'skin');
   // Dark greys are as near a dark purple as its own edge is, but have none of its colour: dark clothes, an eye's or a
-  // mouth's dark lines do not glow with dark purple marks. A grey picked still glows its greys.
-  const greys = [[44, 44, 50], [40, 40, 40], [32, 32, 32], [20, 20, 24], [48, 48, 58]];
+  // mouth's dark lines do not glow with dark purple marks, nor a muted mauve (a mouth's inside) or an outline smoothed into
+  // brown skin. A grey picked still glows its greys.
+  const greys = [[44, 44, 50], [40, 40, 40], [32, 32, 32], [20, 20, 24], [48, 48, 58], [67, 39, 48], [37, 20, 23]];
   const grey = new Uint8ClampedArray(greys.flatMap(c => [...c, 255]));
   assert.deepEqual([...glowMask(grey, greys.length, 1, [MARK])], greys.map(() => 0));
   assert.deepEqual([...glowMask(grey, greys.length, 1, [[40, 40, 44]])].slice(0, 3), [1, 1, 1]);

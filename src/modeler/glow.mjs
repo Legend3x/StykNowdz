@@ -78,18 +78,28 @@ const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /** A colour picked with less colour in it than this (its channels' spread from their mean) is a grey: greys match it. */
 const GREY_PICK = 10;
+/** How much of a coloured pick's hue a pixel needs (its colour, less its mean, along the pick's, over the pick's): none
+ * under HUE_FROM, all of it from HUE_FULL. A mark's smoothed edge has 0.7 or more; a muted mauve near dark purple marks,
+ * or an outline smoothed into brown skin, under 0.45. */
+const HUE_FROM = .45, HUE_FULL = .75;
+/** And how saturated it is beside the pick (max less min, over max): none under SAT_FROM of the pick's, all of it from
+ * SAT_FULL. A mark smoothed into black keeps its saturation; a lighter, greyer colour of the same hue (a mouth's
+ * mauve inside beside dark purple marks) has half of it. */
+const SAT_FROM = .5, SAT_FULL = .7;
+/** A colour's saturation: its channels' spread over its brightest (0 for black). */
+const saturation = (r, g, b) => { const hi = Math.max(r, g, b); return hi > 0 ? (hi - Math.min(r, g, b)) / hi : 0; };
 /**
  * How much each pixel is one of the colours picked (0 to 1): all of it within `tolerance`, fading out over `soft` more
  * (the marks' smoothed edges), by the pixel's opacity. Black outlines stay out of dark purple marks. Every dark colour is
- * near every other one, so a coloured pick also wants the pixel to have its colour: as much of its hue as half the
- * pick's or more, none under a quarter. Dark grey clothes, an eye's or a mouth's dark lines stay out of dark purple
+ * near every other one, so a coloured pick also wants the pixel to have its colour: three quarters of its hue or
+ * more (none under nearly half), and as saturated, near enough. Dark grey clothes, an eye's or a mouth's dark lines stay out of dark purple
  * marks however near they are; the marks' smoothed edges onto skin keep it.
  */
 export function glowMask(pixels, width, height, picks, {tolerance = 28, soft = 18} = {}) {
   const mask = new Float32Array(width * height);
   if (!picks.length) return mask;
   // Each pick's colour: its channels less their mean, and how much of it there is.
-  const hues = picks.map(c => { const mean = (c[0] + c[1] + c[2]) / 3, q = c.map(v => v - mean), n = q[0] * q[0] + q[1] * q[1] + q[2] * q[2]; return {q, n, grey: Math.sqrt(n) < GREY_PICK}; });
+  const hues = picks.map(c => { const mean = (c[0] + c[1] + c[2]) / 3, q = c.map(v => v - mean), n = q[0] * q[0] + q[1] * q[1] + q[2] * q[2]; return {q, n, sat: saturation(...c), grey: Math.sqrt(n) < GREY_PICK}; });
   for (let i = 0; i < mask.length; i++) {
     const o = i * 4, a = pixels[o + 3] / 255;
     if (a <= 0) continue;
@@ -99,7 +109,10 @@ export function glowMask(pixels, width, height, picks, {tolerance = 28, soft = 1
       const d = Math.hypot(r - c[0], g - c[1], b - c[2]);
       let m = d <= tolerance ? 1 : d >= tolerance + soft ? 0 : 1 - (d - tolerance) / soft;
       const hue = hues[k];
-      if (m > 0 && !hue.grey) m *= smooth(.25, .5, ((r - mean) * hue.q[0] + (g - mean) * hue.q[1] + (b - mean) * hue.q[2]) / hue.n);
+      if (m > 0 && !hue.grey) {
+        m *= smooth(HUE_FROM, HUE_FULL, ((r - mean) * hue.q[0] + (g - mean) * hue.q[1] + (b - mean) * hue.q[2]) / hue.n)
+          * smooth(SAT_FROM, SAT_FULL, saturation(r, g, b) / hue.sat);
+      }
       if (m > best) best = m;
     });
     mask[i] = best * a;
