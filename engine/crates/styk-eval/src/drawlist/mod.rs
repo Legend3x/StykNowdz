@@ -615,14 +615,14 @@ impl<'a> Ctx<'a> {
 /// Its object is moved by `delta` and scaled by `k` about `centre`, as the stage moves a whole object after encoding it
 /// (its layer's parallax), and its depths are taken into the measure the models of its layer share (`depth`).
 #[derive(Clone, Copy, Debug)]
-struct Placed {
+struct ScenePlace {
     delta: [f32; 2],
     k: f32,
     centre: [f32; 2],
     depth: crate::scene::SceneDepth,
 }
 
-impl Placed {
+impl ScenePlace {
     fn point(&self, p: [f32; 2]) -> [f32; 2] {
         let [cx, cy] = self.centre;
         [cx + (p[0] + self.delta[0] - cx) * self.k, cy + (p[1] + self.delta[1] - cy) * self.k]
@@ -640,7 +640,7 @@ impl Ctx<'_> {
     /// [`Ctx::depth_run`] with the faces of each item where `placed` puts them (StykNowdz, one 3D scene on the stage: the
     /// 3D Nowdz models of one layer in one depth run, [`crate::scene`]). A run of placed items has its depths over its
     /// range in the shared measure, 0 the farthest and 1 the nearest; one placed nowhere is as [`Ctx::depth_run`] has it.
-    fn depth_run_placed(&self, out: &mut Out, items: &[Item], placed: &dyn Fn(&Item) -> Option<Placed>) {
+    fn depth_run_placed(&self, out: &mut Out, items: &[Item], placed: &dyn Fn(&Item) -> Option<ScenePlace>) {
         let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
         let (mut z0, mut z1) = (f64::INFINITY, f64::NEG_INFINITY);
         let mut shared = false;
@@ -704,7 +704,7 @@ impl Ctx<'_> {
         for it in items {
             if it.kind == ItemKind::Mesh {
                 let Some(mesh) = self.scene.mesh_of(it) else { continue };
-                // Each corner where it is drawn and its depth there: as evaluated, or placed in the scene (Placed).
+                // Each corner where it is drawn and its depth there: as evaluated, or placed in the scene (ScenePlace).
                 let place = placed(it);
                 let corner = |v: usize| -> [f32; 2] {
                     let p = [mesh.positions[v * 2], mesh.positions[v * 2 + 1]];
@@ -1738,7 +1738,7 @@ fn merge_scene_runs(scene: &Scene, runs: &mut Vec<(usize, usize)>, of_slot: &mut
 }
 
 /// A run of several 3D Nowdz models on one layer ([`merge_scene_runs`]) as one object drawn from one raster: the faces of
-/// those shown, each where its layer's parallax puts it ([`Placed`]), in one depth run with their depths in the measure
+/// those shown, each where its layer's parallax puts it ([`ScenePlace`]), in one depth run with their depths in the measure
 /// the layer's models share.
 fn encode_scene_group(ctx: &Ctx<'_>, assets: &Assets, scene: &Scene, (a, b): (usize, usize), hidden: &[bool], moved: &[Option<[f64; 2]>], push: Push<'_>) -> Option<ObjectOut> {
     let shown = |slot: u32| !hidden.get(slot as usize).copied().unwrap_or(false) && push.of(slot) > 0.0;
@@ -1748,10 +1748,10 @@ fn encode_scene_group(ctx: &Ctx<'_>, assets: &Assets, scene: &Scene, (a, b): (us
     }
     let delta_of = |slot: u32| moved.get(slot as usize).copied().flatten().unwrap_or([0.0, 0.0]);
     let centre = [push.centre[0] as f32, push.centre[1] as f32];
-    let placed = |it: &Item| -> Option<Placed> {
+    let placed = |it: &Item| -> Option<ScenePlace> {
         let depth = scene.mesh_of(it)?.scene?;
         let delta = delta_of(it.slot);
-        Some(Placed { delta: [delta[0] as f32, delta[1] as f32], k: push.of(it.slot) as f32, centre, depth })
+        Some(ScenePlace { delta: [delta[0] as f32, delta[1] as f32], k: push.of(it.slot) as f32, centre, depth })
     };
     let mut out = Out::with_room(items.len());
     ctx.depth_run_placed(&mut out, &items, &placed);
