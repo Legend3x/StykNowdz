@@ -119,8 +119,18 @@ fn a_camera_swung_by_a_hair_places_every_object_as_an_unswung_one() {
     let unswung = resolve(doc, &frame, Some(&base)).expect("the layers move");
     let barely = resolve(doc, &frame, Some(&styk_eval::doc::Camera { swing: 1e-7, tilt: -1e-7, ..base })).expect("swung");
     let layers = doc.layers.as_deref().unwrap();
+    // An object goes with the root of its join chain, on that root's layer.
+    let root_of = |mut slot: usize| {
+        for _ in 0..frame.objects.len() {
+            match frame.objects[slot].join.as_ref().map(|j| j.slot as usize).filter(|&s| s < frame.objects.len()) {
+                Some(parent) => slot = parent,
+                None => break,
+            }
+        }
+        slot
+    };
     let even = |uid: u32| layers.parallax.iter().find(|(id, _)| id == layers.layer_of(uid)).is_none_or(|(_, p)| p.x == p.y);
-    let compared: Vec<usize> = (0..frame.objects.len()).filter(|&slot| even(frame.objects[slot].uid)).collect();
+    let compared: Vec<usize> = (0..frame.objects.len()).filter(|&slot| even(frame.objects[root_of(slot)].uid)).collect();
     assert!(compared.len() >= 2, "a figure on the stage and one on a layer at a distance");
     for slot in compared {
         let (a, b) = (barely.slots[slot], unswung.slots[slot]);
