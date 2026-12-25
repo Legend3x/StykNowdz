@@ -395,9 +395,8 @@ fn check_frame(context: &Context, frame: &Value, total_objects: &mut usize) -> R
             return fail("errors.editorCamera.cameraLensOutOfRange");
         }
         // StykNowdz: a swing and tilt around the stage within the limit either way.
-        let limit = styk_eval::parallax::SWING_LIMIT;
         for key in [crate::camera_commands::SWING, crate::camera_commands::TILT] {
-            let swing = get(camera, key);
+            let (swing, limit) = (get(camera, key), styk_eval::parallax::swing_limit(key));
             if !missing(swing) && !num(swing).is_some_and(|s| s >= -limit && s <= limit) {
                 return fail("errors.editorCamera.cameraSwingOutOfRange");
             }

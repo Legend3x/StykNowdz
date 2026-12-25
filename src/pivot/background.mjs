@@ -41,9 +41,13 @@ export function cameraIsIdentity(camera) {
 /** Blender's camera (StykNowdz camera keys `_stykDolly` and `_stykLens`): a 36 mm sensor, a 50 mm lens, lenses from 1 to
  * 5,000 mm, and a dolly that makes the stage at most ten times bigger or smaller. styk_eval::parallax's constants. */
 export const SENSOR = 36, DEFAULT_LENS = 50, LENS_RANGE = Object.freeze([1, 5000]), PUSH_MAX = 10;
-/** The most the camera swings around the stage (`_stykSwing`) or over it (`_stykTilt`), either way, in degrees
- * (styk_eval::parallax::SWING_LIMIT). Layers are flat cards: they look best within about 30 degrees. */
-export const SWING_LIMIT = 45;
+/** The most the camera swings around the stage (`_stykSwing`), either way, in degrees: a whole turn, so a turn all the way
+ * round can be keyed; and over it (`_stykTilt`): straight down at 90, straight up at -90 (styk_eval::parallax's
+ * `SWING_LIMIT` and `TILT_LIMIT`). A file keeps ±45° of them where older versions read them (styk-edit camera_orbit). */
+export const SWING_LIMIT = 360, TILT_LIMIT = 90;
+/** The limit of the camera channel or field `property` (`swing`, `tilt`, `_stykSwing`, `_stykTilt`, `camera_swing`,
+ * `camera_tilt`), either way. */
+export const swingLimit = property => /tilt$/i.test(property) ? TILT_LIMIT : SWING_LIMIT;
 /** How far from the stage (`[width, height]`) a camera with a `lens` of that many millimetres stands for the stage to fill
  * its view, as Blender's camera with Sensor Fit Auto: the longer side over the sensor's width, times the lens. */
 export const stageDistance = (lens, [width, height]) => Math.max(width, height) * lens / SENSOR;

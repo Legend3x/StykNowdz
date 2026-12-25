@@ -208,6 +208,8 @@ pub fn prepare_editor_load_with(document: Value, fan: &dyn Fanout) -> Result<Pre
 /// opening a project file does, every other load of a document (a figure file imported, a clipboard) refuses it as it always did.
 fn prepare_editor_load_inner(document: Value, fan: &dyn Fanout, mend: bool) -> Result<Prepared, EditError> {
     let mut report = or(get(Some(&document), "document"), or(get(Some(&document), "report"), Some(&document))).cloned().unwrap_or(Value::Null);
+    // StykNowdz: a camera swung past what older versions accept holds its whole swing and tilt again (crate::camera_orbit).
+    crate::camera_orbit::opened(&mut report);
     // Retained scenes deeper than the graph allows are let go of, when mending: a project that was made too deep opens as one that is not.
     let mut shallowed = 0;
     if let Err(refusal) = movieclip::graph(&report) {

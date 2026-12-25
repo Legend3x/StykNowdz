@@ -174,7 +174,7 @@ test('a Pivot export bakes the dolly: the camera\'s scale takes the push-in, and
   // Once the camera has passed a layer, its figures are gone from the shot.
   e.setLayerParallax(layer,{x:2,y:2});near(figure().scale,0);
 });
-test('Swing and Tilt are kept on camera keys: a swung camera keeps the stage framed, and a swing past 45° is refused',()=>{
+test('Swing and Tilt are kept on camera keys: a swung camera keeps the stage framed, swings all the way round and tilts to straight down, no more',()=>{
   const e=fixture(),undo=e._undo.length,matrix=()=>cameraMatrix({report:e.report,frame:e.evaluatedFrame});
   const plain=matrix();
   assert.equal(e.evaluatedFrame.camera?._stykSwing,undefined,'an unswung camera stores no swing');
@@ -182,10 +182,13 @@ test('Swing and Tilt are kept on camera keys: a swung camera keeps the stage fra
   assert.equal(e.evaluatedFrame.camera._stykSwing,20);assert.equal(e.evaluatedFrame.camera._stykTilt,-10);
   assert.equal(e.evaluatedFrame.camera.is_default,false,'a camera that has only swung is a camera');
   matrix().forEach((v,i)=>near(v,plain[i],1e-9));
-  for(const bad of [46,-60])assert.throws(()=>e.setCameraValues({_stykSwing:bad}),/Swing/);
-  assert.throws(()=>e.setCameraValues({_stykTilt:90}),/Swing/);
+  for(const bad of [361,-400])assert.throws(()=>e.setCameraValues({_stykSwing:bad}),/Swing/);
+  assert.throws(()=>e.setCameraValues({_stykTilt:91}),/Swing/);
   assert.equal(e.evaluatedFrame.camera._stykSwing,20,'a refused value changes nothing');
-  e.undo();assert.equal(e.evaluatedFrame.camera?._stykSwing,undefined);assert.equal(e._undo.length,undo);
+  // Past the 45° older versions read: kept whole while the document is open (a file keeps 45° of it for them).
+  e.setCameraValues({_stykSwing:120,_stykTilt:90});
+  assert.equal(e.evaluatedFrame.camera._stykSwing,120);assert.equal(e.evaluatedFrame.camera._stykTilt,90);
+  e.undo();e.undo();assert.equal(e.evaluatedFrame.camera?._stykSwing,undefined);assert.equal(e._undo.length,undo);
 });
 test('camera keys tween the swing',()=>{
   const e=fixture();e.addCameraMotion('handheld',{duration:40});

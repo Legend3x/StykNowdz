@@ -12,7 +12,7 @@
  * The camera circles the centre of its view on the stage by its Swing and Tilt, as the 3D Nowdz viewport's camera
  * circles its target by yaw and pitch (src/modeler/viewport.mjs cameraFrame), and stands `1 / push` from it (Dolly).
  */
-import {stageDistance, pushOf, DEFAULT_LENS, SWING_LIMIT, PUSH_MAX} from '../pivot/background.mjs';
+import {stageDistance, pushOf, DEFAULT_LENS, SWING_LIMIT, TILT_LIMIT, PUSH_MAX} from '../pivot/background.mjs';
 import {distanceOf, responseOf, NEAREST, FARTHEST} from '../layer-distance.mjs';
 
 /** Where the sky's card stands (Distance), beyond the farthest a layer's slider reaches. */
@@ -146,9 +146,9 @@ export const SWING_PER_PIXEL = .25, DOLLY_PIXELS = 240;
  * moved `dx`, `dy` pixels: swung round the stage (right and up), or with `dolly` moved toward it (up) or away (down).
  * Held to the camera panel's limits; only what the drag changes, rounded as typed values are: what `setCameraValues`
  * stores. */
-export function cameraDrag(start, dx, dy, dolly, canvas, {swingLimit = SWING_LIMIT, pushLimit = PUSH_MAX} = {}) {
-  const round = v => Math.round(v * 100) / 100, clamp = v => Math.max(-swingLimit, Math.min(swingLimit, v));
-  if (!dolly) return {_stykSwing: round(clamp(start.swing + dx * SWING_PER_PIXEL)), _stykTilt: round(clamp(start.tilt - dy * SWING_PER_PIXEL))};
+export function cameraDrag(start, dx, dy, dolly, canvas, {swingLimit = SWING_LIMIT, tiltLimit = TILT_LIMIT, pushLimit = PUSH_MAX} = {}) {
+  const round = v => Math.round(v * 100) / 100, clamp = (v, limit) => Math.max(-limit, Math.min(limit, v));
+  if (!dolly) return {_stykSwing: round(clamp(start.swing + dx * SWING_PER_PIXEL, swingLimit)), _stykTilt: round(clamp(start.tilt - dy * SWING_PER_PIXEL, tiltLimit))};
   const push = Math.max(1 / pushLimit, Math.min(pushLimit, start.push * Math.exp(-dy / DOLLY_PIXELS)));
   const stage = stageDistance(start.lens, canvas);
   return {_stykDolly: round(stage - stage / push)};
@@ -240,15 +240,17 @@ export function stagePointAt(view, w, h, x, y) {
  * stay. Held to the camera panel's limits (`held` says when something was), rounded as typed values are: what
  * `setCameraValues` stores. Null when the view looks along the stage or away from it, or stands behind it.
  */
-export function cameraFromView(view, cam, canvas, {swingLimit = SWING_LIMIT, pushLimit = PUSH_MAX} = {}) {
+export function cameraFromView(view, cam, canvas, {swingLimit = SWING_LIMIT, tiltLimit = TILT_LIMIT, pushLimit = PUSH_MAX} = {}) {
   const back = [Math.sin(view.yaw) * Math.cos(view.pitch), Math.sin(view.pitch), Math.cos(view.yaw) * Math.cos(view.pitch)];
   const eye = view.target.map((v, i) => v + back[i] * view.dist);
-  // The line of sight runs along -back from the eye: it meets the stage only from in front of it.
-  if (!(eye[2] > 1e-6) || !(back[2] > 1e-3)) return null;
+  // The line of sight runs along -back from the eye: it must meet the stage ahead of the eye, from in front of it or
+  // (the camera all the way round) from behind; a view along the stage meets it nowhere.
+  if (!(Math.abs(back[2]) > 1e-3) || !(Math.abs(eye[2]) > 1e-6)) return null;
   const along = eye[2] / back[2], centre = eye.map((v, i) => v - back[i] * along);
+  if (!(along > 0)) return null;
   let held = false;
   const clamp = (v, limit) => { const out = Math.max(-limit, Math.min(limit, v)); if (Math.abs(out - v) > 1e-9) held = true; return out; };
-  const swing = clamp(wrapDegrees(view.yaw / DEGREE), swingLimit), tilt = clamp(view.pitch / DEGREE, swingLimit);
+  const swing = clamp(wrapDegrees(view.yaw / DEGREE), swingLimit), tilt = clamp(view.pitch / DEGREE, tiltLimit);
   const raw = 1 / along, push = Math.max(1 / pushLimit, Math.min(pushLimit, raw));
   if (Math.abs(push - raw) > 1e-9) held = true;
   const stage = stageDistance(cam.lens, canvas);

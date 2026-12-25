@@ -264,13 +264,27 @@ pub fn push_magnification(response: f64, push: f64) -> Option<f64> {
     (left > 1.0 / PUSH_LIMIT).then(|| 1.0 / left)
 }
 
-/// The most the camera swings around the stage, either way, in degrees (`SWING_LIMIT` in src/pivot/background.mjs).
-/// Layers are flat cards: they look best within about 30 degrees.
-pub const SWING_LIMIT: f64 = 45.0;
+/// The most the camera swings around the stage, either way, in degrees (`SWING_LIMIT` in src/pivot/background.mjs): a
+/// whole turn, so a turn all the way round can be keyed. A file keeps ±45° of it where older versions read it
+/// (styk-edit `camera_orbit`).
+pub const SWING_LIMIT: f64 = 360.0;
+/// The most the camera tilts over the stage, either way, in degrees (`TILT_LIMIT` in src/pivot/background.mjs): straight
+/// down on it at 90, straight up from below at -90.
+pub const TILT_LIMIT: f64 = 90.0;
 
-/// A camera key's `_stykSwing` or `_stykTilt`: 0 when missing or not a number, held to [`SWING_LIMIT`].
+/// The limit of the camera channel or key `property` (`swing` or `_stykSwing`, `tilt` or `_stykTilt`), either way.
+pub fn swing_limit(property: &str) -> f64 {
+    if property.eq_ignore_ascii_case("tilt") || property == "_stykTilt" { TILT_LIMIT } else { SWING_LIMIT }
+}
+
+/// A camera key's `_stykSwing`: 0 when missing or not a number, held to [`SWING_LIMIT`].
 pub fn swing_angle(degrees: Option<f64>) -> f64 {
     degrees.filter(|d| d.is_finite()).map_or(0.0, |d| d.clamp(-SWING_LIMIT, SWING_LIMIT))
+}
+
+/// A camera key's `_stykTilt`: 0 when missing or not a number, held to [`TILT_LIMIT`].
+pub fn tilt_angle(degrees: Option<f64>) -> f64 {
+    degrees.filter(|d| d.is_finite()).map_or(0.0, |d| d.clamp(-TILT_LIMIT, TILT_LIMIT))
 }
 
 /// StykNowdz, the camera swung around the stage ([`crate::doc::Camera::swing`] and [`crate::doc::Camera::tilt`]): it
@@ -356,7 +370,7 @@ pub fn swing_at(doc: &Document, frame: &Frame) -> Option<Swing> {
 
 #[cfg(test)]
 mod swing_tests {
-    use super::{card_magnification, push_magnification, stage_distance, swing_angle, Swing, SWING_LIMIT};
+    use super::{card_magnification, push_magnification, stage_distance, swing_angle, tilt_angle, Swing, SWING_LIMIT, TILT_LIMIT};
     use crate::doc::Camera;
 
     fn near(a: f64, b: f64) {
@@ -372,9 +386,14 @@ mod swing_tests {
         assert_eq!(camera(0.0, 0.0).swung(), None);
         assert_eq!(swing_angle(None), 0.0);
         assert_eq!(swing_angle(Some(f64::NAN)), 0.0);
-        assert_eq!(swing_angle(Some(90.0)), SWING_LIMIT);
-        assert_eq!(swing_angle(Some(-90.0)), -SWING_LIMIT);
+        // All the way round and back, and no more; a tilt to straight down or up.
+        assert_eq!(swing_angle(Some(200.0)), 200.0);
+        assert_eq!(swing_angle(Some(400.0)), SWING_LIMIT);
+        assert_eq!(swing_angle(Some(-400.0)), -SWING_LIMIT);
         assert_eq!(swing_angle(Some(12.5)), 12.5);
+        assert_eq!(tilt_angle(Some(60.0)), 60.0);
+        assert_eq!(tilt_angle(Some(120.0)), TILT_LIMIT);
+        assert_eq!(tilt_angle(Some(-120.0)), -TILT_LIMIT);
     }
 
     #[test]

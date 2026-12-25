@@ -1125,7 +1125,7 @@ impl Loader {
             dolly: num(c, "_stykDolly").filter(|d| d.is_finite()).unwrap_or(0.0),
             lens: num(c, "_stykLens").filter(|l| l.is_finite() && *l >= crate::parallax::LENS_RANGE.0).unwrap_or(crate::parallax::DEFAULT_LENS),
             swing: crate::parallax::swing_angle(num(c, "_stykSwing")),
-            tilt: crate::parallax::swing_angle(num(c, "_stykTilt")),
+            tilt: crate::parallax::tilt_angle(num(c, "_stykTilt")),
         });
         let styk = k.get("_styk");
         let mut frame = Keyframe {

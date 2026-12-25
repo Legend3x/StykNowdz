@@ -227,7 +227,7 @@ pub(crate) fn validate_value(target: &Value, property: &str, value: Option<&Valu
     if property == "lens" && !(styk_eval::parallax::LENS_RANGE.0..=styk_eval::parallax::LENS_RANGE.1).contains(&number) {
         return Err(invalid("errors.editorCamera.cameraLensOutOfRange"));
     }
-    if ["swing", "tilt"].contains(&property) && !(-styk_eval::parallax::SWING_LIMIT..=styk_eval::parallax::SWING_LIMIT).contains(&number) {
+    if ["swing", "tilt"].contains(&property) && !(-styk_eval::parallax::swing_limit(property)..=styk_eval::parallax::swing_limit(property)).contains(&number) {
         return Err(invalid("errors.editorCamera.cameraSwingOutOfRange"));
     }
     if ["opacity", "outlineOpacity", "gradientOpacity"].contains(&property) && !(0.0..=1.0).contains(&number) {

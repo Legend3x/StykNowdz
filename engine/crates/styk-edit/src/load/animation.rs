@@ -196,7 +196,7 @@ fn animation_value(kind: &str, property: &str, value: V) -> Result<(), EditError
     if property == "lens" && !(styk_eval::parallax::LENS_RANGE.0..=styk_eval::parallax::LENS_RANGE.1).contains(&n) {
         return fail("errors.editorCamera.cameraLensOutOfRange");
     }
-    if matches!(property, "swing" | "tilt") && !(-styk_eval::parallax::SWING_LIMIT..=styk_eval::parallax::SWING_LIMIT).contains(&n) {
+    if matches!(property, "swing" | "tilt") && !(-styk_eval::parallax::swing_limit(property)..=styk_eval::parallax::swing_limit(property)).contains(&n) {
         return fail("errors.editorCamera.cameraSwingOutOfRange");
     }
     if matches!(property, "opacity" | "outlineOpacity" | "gradientOpacity") && !(0.0..=1.0).contains(&n) {

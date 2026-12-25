@@ -75,7 +75,9 @@ pub fn prepare_project(tree: &Value, name: Option<&str>, hold: &Hold<'_>) -> Res
         styk.set("name", Value::str(name));
     }
     set(&mut document, "_styk", Value::object(styk));
-    let document = without_runtime_segments(&document);
+    let mut document = without_runtime_segments(&document);
+    // StykNowdz: a camera swung past ±45° is kept within it for older versions, its whole beside (crate::camera_orbit).
+    crate::camera_orbit::for_older_versions(&mut document);
     hold.check()?;
     let unmet = crate::load::validate_animation(&document).and_then(|()| crate::load::validate_movieclip_graph(&document)).err();
     hold.check()?;

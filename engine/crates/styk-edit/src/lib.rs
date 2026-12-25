@@ -30,6 +30,7 @@ mod sway_bake;
 mod scene_wind;
 mod camera_commands;
 mod camera_motion;
+mod camera_orbit;
 mod combine;
 mod camera_views;
 mod clipboards;

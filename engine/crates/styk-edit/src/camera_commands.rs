@@ -16,7 +16,8 @@ const FIELDS: [&str; 4] = ["x", "y", "scale", "angle_rad"];
 pub(crate) const DOLLY: &str = "_stykDolly";
 pub(crate) const LENS: &str = "_stykLens";
 /// StykNowdz: the camera swung around the stage (`_stykSwing`, degrees to the right) and over it (`_stykTilt`, degrees up),
-/// each 0 when missing and within `styk_eval::parallax::SWING_LIMIT`.
+/// each 0 when missing and within `styk_eval::parallax::SWING_LIMIT` and `TILT_LIMIT` (a file keeps ±45° of them where older
+/// versions read them: `camera_orbit`).
 pub(crate) const SWING: &str = "_stykSwing";
 pub(crate) const TILT: &str = "_stykTilt";
 const FINITE: &str = "errors.editorCamera.mustBeFinite";
@@ -96,9 +97,9 @@ fn checked(camera: &Value) -> Result<Value, EditError> {
     if camera.get(LENS).filter(|v| !v.is_null()).is_some_and(|l| !l.as_f64().is_some_and(|l| l >= low && l <= high)) {
         return Err(EditError::Invalid("errors.editorCamera.cameraLensOutOfRange".into()));
     }
-    let limit = styk_eval::parallax::SWING_LIMIT;
+    let limit = styk_eval::parallax::swing_limit;
     let swung = |key: &str| camera.get(key).filter(|v| !v.is_null());
-    if [SWING, TILT].into_iter().any(|key| swung(key).is_some_and(|s| !s.as_f64().is_some_and(|s| (-limit..=limit).contains(&s)))) {
+    if [SWING, TILT].into_iter().any(|key| swung(key).is_some_and(|s| !s.as_f64().is_some_and(|s| (-limit(key)..=limit(key)).contains(&s)))) {
         return Err(EditError::Invalid("errors.editorCamera.cameraSwingOutOfRange".into()));
     }
     let mut out = camera.as_obj().cloned().unwrap_or_default();

@@ -8,7 +8,7 @@ import {messageError} from './localized-error.mjs';
  * the session has no command for it. */
 import { objectBounds } from "./renderer-geometry.mjs";
 import { cameraValues } from "./pivot/model.mjs";
-import { SWING_LIMIT } from "./pivot/background.mjs";
+import { swingLimit } from "./pivot/background.mjs";
 import { animationStyleValue, polygonIdentity, resolveInstanceFigure } from "./animation-style.mjs";
 import { builderStyleProperty, builderOrderTargets, builderOrderValues } from './editor-builder-style.mjs';
 import { branchOpacityPlan } from './editor-branch-style.mjs';
@@ -235,7 +235,7 @@ function validate(key, value) {
     key === "camera_lens"
       ? 1
       : key === "camera_swing" || key === "camera_tilt"
-      ? -SWING_LIMIT
+      ? -swingLimit(key)
       : key === "figure_z_order"
       ? -1000000
       : key === "duration"
@@ -261,7 +261,7 @@ function validate(key, value) {
     key === "camera_lens"
       ? 5000
       : key === "camera_swing" || key === "camera_tilt"
-      ? SWING_LIMIT
+      ? swingLimit(key)
       : key === "figure_z_order"
       ? 1000000
       : key === "fps"
