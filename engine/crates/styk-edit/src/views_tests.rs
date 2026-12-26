@@ -70,15 +70,15 @@ fn a_trail_has_a_point_at_every_tick_of_a_short_animation_and_marks_the_keys() {
 
 #[test]
 fn a_shot_trail_carries_the_cameras_whole_shot_at_every_tick() {
-    // StykNowdz, Layout view's camera path: rows of `tick, x, y, flags, scale, angle, dolly, lens, swing, tilt`.
+    // StykNowdz, Layout view's camera path: rows of `tick, x, y, flags, scale, angle, dolly, lens, swing, tilt, focus`.
     let editor = editor_at(0.0);
     let answer = trails(&editor, r#"{"targets":[{"kind":"shot"},{"kind":"camera"}]}"#);
     let entries = answer.get("entries").unwrap();
     let (shot, camera) = (entries.item(0).unwrap(), entries.item(1).unwrap());
     assert_eq!(shot.get("key").and_then(Value::as_str), Some("shot"));
-    assert_eq!(shot.get("stride").and_then(Value::as_f64), Some(10.0));
+    assert_eq!(shot.get("stride").and_then(Value::as_f64), Some(11.0));
     assert!(camera.get("stride").is_none(), "other trails keep their six numbers");
-    let rows: Vec<Vec<f64>> = shot.get("points").unwrap().numbers().unwrap().chunks(10).map(<[f64]>::to_vec).collect();
+    let rows: Vec<Vec<f64>> = shot.get("points").unwrap().numbers().unwrap().chunks(11).map(<[f64]>::to_vec).collect();
     assert_eq!(rows.len(), 40);
     for row in &rows {
         let tick = row[0];
@@ -89,7 +89,7 @@ fn a_shot_trail_carries_the_cameras_whole_shot_at_every_tick() {
         // The rest of the shot is the frame's camera, each value at rest when the camera leaves it out.
         let frame = parse(&editor.interface_camera("frameCamera", &parse(&format!(r#"{{"tick":{tick}}}"#))).unwrap());
         let value = |key: &str, rest: f64| frame.get(key).and_then(Value::as_f64).unwrap_or(rest);
-        assert_eq!(row[4..], [value("scale", 1.0), value("angle_rad", 0.0), value("_stykDolly", 0.0), value("_stykLens", 50.0), value("_stykSwing", 0.0), value("_stykTilt", 0.0)], "tick {tick}");
+        assert_eq!(row[4..], [value("scale", 1.0), value("angle_rad", 0.0), value("_stykDolly", 0.0), value("_stykLens", 50.0), value("_stykSwing", 0.0), value("_stykTilt", 0.0), value("_stykFocus", 0.0)], "tick {tick}");
     }
     assert!(parse(&editor.interface_trail_ghost(&parse(r#"{"target":{"kind":"shot"},"tick":12}"#)).unwrap()).is_null(), "a shot has no ghost");
 }

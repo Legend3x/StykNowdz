@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {layoutScene, sceneCamera, placeCamera, layerDistance, distanceAtDepth, cameraDrag, pictureSize, turnVector, unturnVector, jointPlaces, jointPoints, SKY_DISTANCE, PICTURE_PIXELS,
-  viewThrough, cameraFromView, stagePointAt, cameraSlide, THROUGH_MARGIN} from '../src/layout/layout-scene.mjs';
+  viewThrough, cameraFromView, stagePointAt, cameraSlide, cameraPlaced, cameraMovedBy, cameraAimedBy, THROUGH_MARGIN} from '../src/layout/layout-scene.mjs';
 import {cameraFrame} from '../src/modeler/viewport.mjs';
 import {createLayoutSession, spatialFigures, figureJoints, LAYOUT_VIEWS} from '../src/layout/layout-session.mjs';
 import {createLayoutPictures, pictureKey, pictureMatrix, TURN_STEP} from '../src/layout/layout-pictures.mjs';
@@ -934,4 +934,77 @@ test('G, R and S on a 3D figure in Layout view are each one undo step keyed at t
   e.setLayerLocked(layer, true);
   assert.equal(session.beginTransform('move', uid, [400, 300]), 'locked');
   session.leave();
+});
+
+test('the camera placed where it stands, looking where it looks, keeps its values; moved or aimed, it looks at a new stage point', () => {
+  const record = {x: 40, y: -30, scale: 1.2, angle_rad: .1, _stykSwing: 25, _stykTilt: 10, _stykDolly: 200};
+  const cam = sceneCamera(record, CANVAS), placed = placeCamera(cam, CANVAS);
+  const same = cameraPlaced(cam, CANVAS, {eye: placed.eye, yaw: placed.yaw, pitch: placed.pitch});
+  near(same.values.x, 40, .01); near(same.values.y, -30, .01); near(same.values._stykSwing, 25, .01); near(same.values._stykTilt, 10, .01); near(same.values._stykDolly, 200, .02);
+  assert.equal(same.values.angle_rad, undefined, 'its own rotation untouched');
+  // Moved sideways along its own right: the same aim, from a new place, so the centre of its view moves with it (and,
+  // the stage lying at a slant to its view, so does how far it is).
+  const right = cameraMovedBy(cam, CANVAS, placed.right.map(v => v * .2));
+  near(right.values._stykSwing, 25, .01); near(right.values._stykTilt, 10, .01);
+  assert.ok(Math.hypot(right.values.x - 40, right.values.y + 30) > 50, 'its view centred elsewhere');
+  // Moved along its view toward the stage: the same centre, nearer (a Dolly in).
+  const nearer = cameraMovedBy(cam, CANVAS, placed.back.map(v => -v * .2));
+  near(nearer.values.x, 40, .02); near(nearer.values.y, -30, .02);
+  assert.ok(nearer.values._stykDolly > 200);
+  // Moved up (Blender's Z) and so looking down on more of the stage below: a new place, the same Swing and Tilt.
+  const up = cameraMovedBy(cam, CANVAS, [0, .3, 0]);
+  near(up.values._stykTilt, 10, .01);
+  assert.ok(up.values.y < -30, 'its view centred higher up the stage (y down)');
+  // Aimed right where it stands: its Swing goes down (it looks to the right), its eye stays.
+  const aimed = cameraAimedBy(cam, CANVAS, 40, 0);
+  assert.ok(aimed.values._stykSwing < 25);
+  const eye = placeCamera(sceneCamera({...record, ...aimed.values}, CANVAS), CANVAS).eye;
+  eye.forEach((v, i) => near(v, placed.eye[i], 2e-3));
+  // Aimed up only (X) or rolled only (Y).
+  const looked = cameraAimedBy(cam, CANVAS, 40, -20, 'x');
+  near(looked.values._stykSwing, 25, .01); assert.ok(looked.values._stykTilt < 10, 'it looks up');
+  const rolled = cameraAimedBy(cam, CANVAS, 30, 0, 'y');
+  near(rolled.values._stykSwing, 25, .01); near(rolled.values.angle_rad, .1 + .3, 1e-4);
+  // Looking away from the stage, it cannot be placed: the stage is what it looks at.
+  assert.equal(cameraPlaced(cam, CANVAS, {eye: placed.eye, yaw: placed.yaw + Math.PI, pitch: -placed.pitch}), null);
+  // A camera swung past a half turn stays near its Swing, so the key next to it does not spin back round.
+  const round = sceneCamera({_stykSwing: 200}, CANVAS), roundPlaced = placeCamera(round, CANVAS);
+  near(cameraPlaced(round, CANVAS, {eye: roundPlaced.eye, yaw: roundPlaced.yaw, pitch: roundPlaced.pitch}).values._stykSwing, 200, .01);
+});
+
+test('the camera clicked in Layout view moves with G and aims with R, keyed in one step at the end; S leaves it be', () => {
+  const editor = cameraEditor({x: 0, y: 0, _stykSwing: 20}), session = createLayoutSession({editor});
+  session.enter(); session.setAspect(1.5);
+  assert.equal(session.beginCameraTransform('move', [450, 300]), false, 'only once it is selected');
+  assert.equal(session.selectCamera(), true);
+  assert.equal(session.cameraSelected, true);
+  const frame = cameraFrame(session.view, 900, 600);
+  assert.equal(session.beginCameraTransform('move', [450, 300]), true);
+  session.moveTransform([520, 300], frame, {});
+  assert.equal(editor.calls.length, 0, 'only Layout view shows it meanwhile');
+  assert.ok(session.scene().cam.centre[0] !== CANVAS[0] / 2, 'Layout view shows the camera where it goes');
+  // Along X only.
+  session.transformAxis('x');
+  session.moveTransform([600, 260], frame, {});
+  assert.equal(session.cameraTransform.axis, 'x');
+  assert.equal(session.commitTransform(), 'camera');
+  assert.equal(editor.calls.length, 1);
+  assert.ok(editor.calls[0].x > 0, 'moved to the right');
+  // R: aims it where it stands.
+  assert.equal(session.beginCameraTransform('rotate', [450, 300]), true);
+  session.moveTransform([490, 300], frame, {});
+  assert.ok(session.cameraTransform.values._stykSwing < 20);
+  assert.equal(session.commitTransform(), 'camera');
+  assert.equal(editor.calls.length, 2);
+  // Escape drops it; a locked camera is not moved; a figure clicked takes the selection.
+  assert.equal(session.beginCameraTransform('move', [450, 300]), true);
+  session.moveTransform([500, 300], frame, {});
+  session.cancel();
+  assert.equal(editor.calls.length, 2);
+  editor.lockCamera(true);
+  assert.equal(session.beginCameraTransform('move', [450, 300]), 'locked');
+  editor.lockCamera(false);
+  editor.select = () => {}; editor.selectedUid = 7;
+  session.selectFigure(7);
+  assert.equal(session.cameraSelected, false);
 });

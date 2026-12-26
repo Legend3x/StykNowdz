@@ -277,3 +277,56 @@ export function cameraSlide(cam, canvas, from, to) {
     y: round2(cam.centre[1] - canvas[1] / 2 - (to[1] - from[1]) * cam.unit),
   };
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The scene camera moved anywhere and aimed anywhere (StykNowdz, docs/LAYOUT-VIEW.md, "Moving the camera freely"): Blender's
+// G and R on a camera. The camera still looks at a point on the stage, the centre of its view: any place and aim that
+// looks toward the stage (or, standing on it, along it) is a centre, a Swing and Tilt and a Dolly, so nothing new is stored.
+
+/** Where the camera looks from (`eye`, Layout space) and which way (`yaw`, `pitch`, radians, as placeCamera has them,
+ * `angle` its own rotation): the camera values that put the scene camera `cam` (sceneCamera) there, its Zoom and Lens kept,
+ * held to the camera panel's limits (`held` says when something was), rounded as typed values are; null when it would
+ * look away from the stage. Its Swing stays within half a turn of `cam`'s, so a key next to it does not spin round. */
+export function cameraPlaced(cam, canvas, {eye, yaw, pitch, angle = cam.angle}, {swingLimit = SWING_LIMIT, tiltLimit = TILT_LIMIT, pushLimit = PUSH_MAX} = {}) {
+  const back = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
+  let along;
+  if (Math.abs(back[2]) > 1e-3) along = eye[2] / back[2];
+  // Looking along the stage, it meets it only standing on it: as far from the centre of its view as it stood.
+  else if (Math.abs(eye[2]) < 1e-6) along = placeCamera(cam, canvas).dist;
+  if (!(along > 1e-6)) return null;
+  let held = false;
+  const clamp = (v, lo, hi) => { const out = Math.max(lo, Math.min(hi, v)); if (Math.abs(out - v) > 1e-9) held = true; return out; };
+  const centre = eye.map((v, i) => v - back[i] * along);
+  const push = clamp(1 / along, 1 / pushLimit, pushLimit);
+  const swing = clamp(cam.swing + wrapDegrees(yaw / DEGREE - cam.swing), -swingLimit, swingLimit), tilt = clamp(pitch / DEGREE, -tiltLimit, tiltLimit);
+  const stage = stageDistance(cam.lens, canvas);
+  const values = {
+    x: round2(centre[0] * cam.unit - canvas[0] / 2),
+    y: round2(-centre[1] * cam.unit - canvas[1] / 2),
+    _stykSwing: round2(swing), _stykTilt: round2(tilt),
+    _stykDolly: round2(stage - stage / push),
+  };
+  if (Math.abs(angle - cam.angle) > 1e-9) values.angle_rad = Math.round(angle * 1e4) / 1e4;
+  return {values, held};
+}
+
+/** G on the camera: the scene camera `cam` moved by the Layout-space vector `by`, looking the same way. */
+export function cameraMovedBy(cam, canvas, by, limits) {
+  const placed = placeCamera(cam, canvas);
+  return cameraPlaced(cam, canvas, {eye: placed.eye.map((v, i) => v + by[i]), yaw: placed.yaw, pitch: placed.pitch}, limits);
+}
+
+/** How fast R aims the camera: degrees a pixel (as a drag swings it), and its own rotation (radians a pixel). */
+export const AIM_PER_PIXEL = SWING_PER_PIXEL, ROLL_PER_PIXEL = .01;
+
+/** R on the camera: the scene camera `cam` turned where it stands by the pointer's travel `dx`, `dy` (pixels), looking
+ * that much farther right and up, as a head turns; `axis` keeps to one way: 'z' (Blender's Z, up) only right and left,
+ * 'x' only up and down, 'y' (along the view) only its own rotation. */
+export function cameraAimedBy(cam, canvas, dx, dy, axis = null, limits) {
+  const placed = placeCamera(cam, canvas);
+  const across = axis === null || axis === 'z' ? dx : 0, upDown = axis === null || axis === 'x' ? dy : 0, roll = axis === 'y' ? dx : 0;
+  // Its line of sight turns right as its yaw goes down, and down as its pitch goes up (placeCamera's `back` is toward it).
+  const yaw = placed.yaw - across * AIM_PER_PIXEL * DEGREE;
+  const pitch = Math.max(-89.9 * DEGREE, Math.min(89.9 * DEGREE, placed.pitch + upDown * AIM_PER_PIXEL * DEGREE));
+  return cameraPlaced(cam, canvas, {eye: placed.eye, yaw, pitch, angle: cam.angle + roll * ROLL_PER_PIXEL}, limits);
+}

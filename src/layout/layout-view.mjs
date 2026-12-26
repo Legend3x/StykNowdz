@@ -302,7 +302,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     // The scene camera: its pyramid onto what it sees on the stage.
     const camera = scene.camera, eye = project(camera.eye), corners = camera.corners.map(project);
     if (eye.ok && corners.every(p => p.ok)) {
-      ctx.save(); ctx.strokeStyle = COLORS.camera; ctx.lineWidth = session.dragging === 'camera' ? 2 : 1.25;
+      ctx.save(); ctx.strokeStyle = COLORS.camera; ctx.lineWidth = session.dragging === 'camera' || session.cameraSelected ? 2 : 1.25;
       ctx.beginPath(); for (const c of corners) { ctx.moveTo(eye.x, eye.y); ctx.lineTo(c.x, c.y); } ctx.stroke();
       strokePolygon(corners, COLORS.camera, 2);
       ctx.fillStyle = COLORS.cameraBody; ctx.beginPath(); ctx.arc(eye.x, eye.y, 9, 0, Math.PI * 2); ctx.fill();
@@ -525,6 +525,12 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     if (!press || (event && event.pointerId !== press.id)) return;
     const done = press;
     press = null;
+    // A click on the camera selects it (for G and R), as a click on a figure selects that.
+    if (!done.moved && commit && (done.mode === 'swing' || done.mode === 'dolly')) {
+      if (session.selectCamera()) note(interfaceText('layoutView.cameraSelected'));
+      dirty = true;
+      return;
+    }
     if (!done.moved && commit && done.mode === 'joint') {
       if (session.selectJoint(done.hit.uid, done.hit.joint)) { session.pick(done.hit.layer); onLayer(done.hit.layer); }
       dirty = true;
@@ -572,6 +578,15 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
   /** G, R or S: starts placing the selected 3D figure from where the pointer is, as Blender's transform modes do. */
   function startTransform(kind) {
     if (press || session.dragging) return;
+    // The camera clicked last: G moves it anywhere, R aims it (it has no size).
+    if (session.cameraSelected) {
+      if (kind === 'scale') { note(interfaceText('layoutView.cameraNoSize')); return; }
+      if (isPlaying()) pause();
+      const began = session.beginCameraTransform(kind, hover ?? [canvas.clientWidth / 2, canvas.clientHeight / 2]);
+      if (began === 'locked') toast(interfaceText('layoutView.cameraLocked'));
+      else if (began) transformReadout();
+      return;
+    }
     const uid = editor.selectedUid;
     if (!session.scene().figures.some(f => f.uid === uid)) { note(interfaceText('layoutView.selectFigure')); return; }
     if (isPlaying()) pause();
@@ -584,6 +599,15 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
   function transformReadout() {
     const t = session.transform;
     if (!t) return;
+    const moving = session.cameraTransform;
+    if (moving) {
+      const axisKey = moving.kind === 'aim' ? 'about' : 'axis';
+      const axis = moving.axis ? interfaceText(`layoutView.${axisKey}${moving.axis.toUpperCase()}`) : '';
+      if (moving.away) readoutText(interfaceText('layoutView.noStage'));
+      else if (moving.kind === 'move') readoutText(interfaceText('layoutView.cameraMoving', {axis, dolly: Math.round(moving.camera.dolly)}));
+      else readoutText(interfaceText('layoutView.cameraAiming', {axis, swing: moving.camera.swing, tilt: moving.camera.tilt}));
+      return;
+    }
     const axis = t.axis ? interfaceText(`layoutView.${t.kind === 'rotate' ? 'about' : 'axis'}${t.axis.toUpperCase()}`) : '';
     if (t.kind === 'move') readoutText(interfaceText('layoutView.moving', {axis, distance: distanceText(Math.max(.25, t.figure.distance - t.value[2]))}));
     else if (t.kind === 'rotate') readoutText(interfaceText('layoutView.turning', {axis, angle: Math.round(turnAngle(t) * 1800 / Math.PI) / 10}));
@@ -594,6 +618,13 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     const t = session.transform;
     if (!t) return;
     if (!place) { session.cancel(); readoutText(''); return; }
+    if (session.cameraTransform) {
+      const held = session.cameraTransform.held, edited = session.commitTransform();
+      readoutText('');
+      if (edited) { keyedNote(held); onEdit(edited); }
+      else note(interfaceText('layoutView.unchanged'));
+      return;
+    }
     const figure = t.figure, revision = editor.revision, edited = session.commitTransform();
     readoutText('');
     if (!edited) return;

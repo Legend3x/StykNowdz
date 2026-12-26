@@ -32,6 +32,9 @@ The mouse works as in 3D Nowdz: the right or middle button, or Alt with the left
 | Swing and tilt the camera | Drag the camera | The camera's Swing and Tilt, keyed at the playhead |
 | Dolly the camera | Shift-drag the camera | The camera's Dolly, keyed at the playhead |
 | Slide the camera | Drag the edge of its frame | The camera's position, keyed at the playhead |
+| Select the camera | Click it | What G and R act on, until a figure or joint is clicked; the camera shows bolder |
+| Move the camera anywhere | G, then the pointer; X, Y or Z keeps to an axis (Y: nearer and farther); click or Enter keys it, right-click or Escape puts it back | Where its view is centred, its Swing, Tilt and Dolly, keyed at the playhead |
+| Aim the camera | R, then the pointer (it turns where it stands: across turns it right and left, up and down tilts it); Z keeps to right and left, X to up and down, Y rolls it | The same, and its rotation with Y |
 | Make a layer active | Click its card or a 3D figure on it | The active layer, as the Layers panel does |
 | Select a 3D figure | Click it (it is picked before the cards behind it) | The selection, as a click on the stage makes it; an orange box shows it |
 | Move a 3D figure | G, then the pointer; X, Y or Z keeps to an axis (Y: nearer and farther); click or Enter places it, right-click or Escape puts it back | Its place, size and depth from its layer, keyed at the playhead |
@@ -56,10 +59,17 @@ After Blender's transform modes (`transform_mode_translate.cc`, `_rotate.cc`, `_
 After Blender's 3D viewport (`ED_view3d_from_object`, `ED_view3d_to_object`, `ED_view3d_camera_lock_sync` in its source), with the scene camera always looking at a point on the stage (`layout-scene.mjs`, tested in `tests/layout-view.test.mjs`):
 
 - **Camera (0)** looks through the scene camera (`viewThrough`): Layout view's camera on its eye, along its view, with a field of view that shows the camera's whole frame and a little room round it (`THROUGH_MARGIN`); what lies outside the frame is dimmed. While Layout view looks through the camera it follows it (`follow`: the playhead moved, an undo, a drag of the camera); moving Layout view's camera on its own, or another view, leaves it.
-- **Camera to view (Ctrl+Alt+0)** puts the camera where Layout view's camera is (`cameraFromView`): its Swing and Tilt from the view's angles, the centre of its view where the line of sight meets the stage, its Dolly from how far that is; its Zoom, Lens and rotation stay. Swing and tilt are held to ±45° and the push to ten times either way, and the note says when. A view that does not look at the stage (from the side, from behind it) is refused. It then looks through the camera.
+- **Camera to view (Ctrl+Alt+0)** puts the camera where Layout view's camera is (`cameraFromView`): its Swing and Tilt from the view's angles, the centre of its view where the line of sight meets the stage, its Dolly from how far that is; its Zoom, Lens and rotation stay. Swing and Tilt are held to the camera panel's limits (a whole turn, ±90°) and the push to ten times either way, and the note says when. A view that does not look at the stage (from the side, from behind it) is refused. It then looks through the camera.
 - **Lock camera to view** (a toggle) looks through the camera, and an orbit, a pan or a zoom then moves the camera with it: one drag of the camera (`beginNavigate`), shown live, keyed when the pointer lets go (a zoom with the wheel once the wheel has been still for 350 ms); Escape drops it. The view stays on the camera, so past a limit it stops there. Another view turns the lock off; a locked Camera layer refuses it.
 - **Sliding the frame**: a drag that starts on the edge of the camera's frame moves the centre of its view over the stage by the stage points under the pointer (`stagePointAt`, `cameraSlide`), seen from where Layout view's camera was when the drag began, so looking through the camera the frame stays put and the stage slides under it.
-- **The camera path**: a dotted line through where the camera's eye is at each tick, with a diamond on each of its keys. The engine samples the camera's whole shot per tick as a trail (`styk-edit` `trails.rs`, target `{kind: 'shot'}`: rows of tick, x, y, flags, Zoom, rotation, Dolly, Lens, Swing and Tilt), a few milliseconds a frame until it is whole, at most 600 ticks (`MotionTrails` in `src/motion-path.mjs`).
+- **The camera path**: a dotted line through where the camera's eye is at each tick, with a diamond on each of its keys. The engine samples the camera's whole shot per tick as a trail (`styk-edit` `trails.rs`, target `{kind: 'shot'}`: rows of tick, x, y, flags, Zoom, rotation, Dolly, Lens, Swing, Tilt and the depth of the point a follow in 3D circles, `_stykFocus`), a few milliseconds a frame until it is whole, at most 600 ticks (`MotionTrails` in `src/motion-path.mjs`), so a follow shows on it.
+
+## Moving the camera freely
+
+As Blender's G and R on a camera (`layout-scene.mjs` `cameraPlaced`, `cameraMovedBy`, `cameraAimedBy`; `layout-session.mjs` `selectCamera`, `beginCameraTransform`; tested in `tests/layout-view.test.mjs`):
+
+- Click the camera to select it, then **G** moves it anywhere in 3D with the pointer (the same transform a figure's move is, `updateTransform`, about its eye), looking the same way; **R** turns it where it stands to look elsewhere: the pointer across turns it right and left, up and down tilts it, and Y rolls it (its rotation). X, Y or Z keeps to one way, Shift goes finer; a click or Enter keys it at the playhead (`keyCamera`), a right-click, Escape or leaving Layout view puts it back. S does nothing to the camera.
+- Nothing new is stored: the camera still looks at a point on the stage, the centre of its view. Wherever it stands and however it is aimed, its line of sight meets the stage at a point, which is its new centre (`x`, `y`), and how far that is is its Dolly; its aim is its Swing and Tilt. A camera standing on the stage's own plane and looking along it keeps the distance it had. A place or aim that would look away from the stage keeps the last one that did not, and the readout says to turn toward the stage. Its Swing stays within half a turn of where it was, so the key beside it does not spin back round, and it is held to the camera's limits (Tilt ±90°, Dolly ten times either way), the note says when.
 
 ## How the scene is placed
 
@@ -124,4 +134,5 @@ Pictures are at most 1,024 pixels on their longer side. One is drawn at a time, 
 - Posing by dragging a joint (IK) is the stage's; Layout view turns joints with their rings.
 - A 3D figure turns about its root, and parts joined to it are drawn on its layer's card.
 - Effects are not drawn in Layout view.
+- The camera cannot look away from the stage or along it from off its plane (it always looks at a point on the stage), and a free move nearer than a tenth of its distance stops there.
 - Placing figures: one figure at a time, by the pointer only (no typed amounts yet), and a size is the same along every axis. A figure's depth is not shown in the Properties panel yet.

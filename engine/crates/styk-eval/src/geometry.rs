@@ -1282,6 +1282,12 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
                     export_vfx: false,
                 });
             }
+            // StykNowdz: a follow camera frames a 3D Nowdz model by its skin, the only part of it drawn (its bones are not).
+            if measure == Measure::Follow && mesh_plan.scene {
+                for p in mesh.positions.chunks_exact(2) {
+                    bounds.add([f64::from(p[0]), f64::from(p[1])], 0.0);
+                }
+            }
             meshes.push(Arc::new(mesh));
         }
     }
