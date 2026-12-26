@@ -245,3 +245,109 @@ fn a_swung_camera_draws_flat_figures_on_their_layers_planes() {
     assert!(quarter.iter().flatten().any(|m| !flat(m)), "a layer off the stage is still seen, as a floor is");
     pixels(&edge_on);
 }
+
+/// StykNowdz, one 3D scene on the stage (a report from the camera all the way round): of two 3D Nowdz models on one layer,
+/// overlapping, the one drawn first stands nearer the camera (`_stykDepth`, as Layout view's G and Y set it) and must hide
+/// the other where they overlap, however the camera stands: in the workspace, through the camera, and in prepared frames,
+/// with scene effects too. Each case reports how many depth runs its list has (one: the two share their depth) and, drawn
+/// on the processor, how much of the near model the far one covers.
+#[test]
+fn a_nearer_model_drawn_first_hides_the_farther_one_however_the_camera_stands() {
+    use styk_doc::{json, Obj, Value};
+    use styk_eval::drawlist::{DrawList, K_DEPTH_RESET};
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../styk-eval/tests/fixtures/spatial/mesh-instances.json");
+    let source = json::parse(&std::fs::read(path).unwrap()).unwrap();
+    let document = |camera: &str, effects: bool| -> Value {
+        let mut value = source.clone();
+        let doc = value.make_obj().unwrap();
+        for figure in doc.get_mut("figure_types").unwrap().make_arr().unwrap() {
+            let mut model = Obj::new();
+            model.set("name", Value::Str("test".into()));
+            figure.make_obj().unwrap().get_mut("_styk").unwrap().make_obj().unwrap().set("modelSource", Value::object(model));
+        }
+        let camera = json::parse(camera.as_bytes()).unwrap();
+        for keyframe in doc.get_mut("keyframes").unwrap().make_arr().unwrap() {
+            let keyframe = keyframe.make_obj().unwrap();
+            keyframe.set("camera", camera.clone());
+            let objects = keyframe.get_mut("objects").unwrap().make_arr().unwrap();
+            // The first drawn stands nearer; the second where it does, overlapping it.
+            objects[0].make_obj().unwrap().set("_stykDepth", Value::Num(-0.28));
+            let second = objects[1].make_obj().unwrap();
+            second.set("root_x", Value::Num(240.0));
+            second.set("root_y", Value::Num(300.0));
+        }
+        if effects {
+            let clip = r#"{"version":1,"clips":[{"id":"bloom","name":"","target":{"kind":"scene"},"start":0,"duration":null,"offset":0,"enabled":true,"strength":1,"fadeIn":0,"fadeOut":0,"includeAttached":false,"effects":[{"version":2,"id":"b","type":"bloom","enabled":true,"params":{"effectStrength":0.74,"threshold":0.65,"softness":0.2,"radius":16,"intensity":0.19,"color":16777215}}],"keys":{}}]}"#;
+            doc.get_mut("_styk").unwrap().make_obj().unwrap().set("vfxClips", json::parse(clip.as_bytes()).unwrap());
+        }
+        value
+    };
+    let resets = |list: &DrawList| list.prims.iter().filter(|p| p.kind & 255 == K_DEPTH_RESET).count();
+    let (w, h) = (192u32, 108u32);
+    let zoom = w as f64 / 960.0;
+    let view = styk_raster::ViewParams {
+        matrix: [zoom, 0.0, 0.0, zoom, 0.0, 0.0],
+        artboard: [0.0, 0.0, w as f64, h as f64],
+        clip_to_artboard: true,
+        clear: [0.0, 0.0, 0.0, 0.0],
+        zoom,
+        pan: [0.0, 0.0],
+        stretch: 1.0,
+        camera_view: false,
+        camera_limit: f64::INFINITY,
+    };
+    let pixels = |list: &DrawList| styk_raster::render(list, &styk_raster::Images::default(), &view, [w, h], styk_raster::Edges::Smooth).pixels;
+    // Of the pixels the near model alone inks, the share drawn otherwise with both (the far one over it).
+    let covered = |both: &[u8], near: &[u8]| {
+        let (mut inked, mut other) = (0usize, 0usize);
+        for (a, b) in both.chunks(4).zip(near.chunks(4)) {
+            if b[3] == 255 {
+                inked += 1;
+                other += a.iter().zip(b).any(|(x, y)| x.abs_diff(*y) > 24) as usize;
+            }
+        }
+        (other, inked)
+    };
+    let cameras = [
+        ("default camera", r#"{"is_default":true,"x":0,"y":0,"scale":1,"angle_rad":0}"#),
+        ("moved camera", r#"{"is_default":false,"x":16.5,"y":53.7,"scale":0.773,"angle_rad":0}"#),
+        ("pulled back", r#"{"is_default":false,"x":16.5,"y":53.7,"scale":0.773,"angle_rad":0,"_stykDolly":-1305.84}"#),
+        ("barely swung", r#"{"is_default":false,"x":16.5,"y":53.7,"scale":0.773,"angle_rad":0,"_stykDolly":-1305.84,"_stykSwing":-0.34,"_stykTilt":8}"#),
+        ("swung 30", r#"{"is_default":false,"x":16.5,"y":53.7,"scale":0.773,"angle_rad":0,"_stykSwing":30,"_stykTilt":10}"#),
+    ];
+    let mut report = Vec::new();
+    let mut wrong = false;
+    for effects in [false, true] {
+        for (name, camera) in cameras {
+            let value = document(camera, effects);
+            let engine = Engine::new(clock, Budgets::for_device(None));
+            engine.open(json::to_string(&value).as_bytes(), "json", name).unwrap();
+            let generation = engine.generation().unwrap();
+            let keyframe = value.get("keyframes").and_then(|k| k.elements()).and_then(|k| k.into_iter().next()).unwrap();
+            let mut pose = Obj::new();
+            pose.set("camera", keyframe.get("camera").unwrap().clone());
+            pose.set("objects", keyframe.get("objects").unwrap().clone());
+            let pose = json::to_string(&Value::object(pose));
+            let mut scene = EditScene::default();
+            scene.update(&generation, pose.as_bytes()).unwrap();
+            let mut line = format!("{name}{}:", if effects { " with effects" } else { "" });
+            for through in [false, true] {
+                let options = |hidden: &'static [u32]| EditOptions { camera: through, hidden, bypass_effects: !effects, ..Default::default() };
+                let both = scene.draw_list(&generation, &options(&[])).unwrap().expect("drawn");
+                let near = scene.draw_list(&generation, &options(&[1])).unwrap().expect("drawn");
+                let (other, inked) = covered(&pixels(&both), &pixels(&near));
+                let runs = resets(&both);
+                line += &format!(" {} runs {runs}, far over near {other}/{inked};", if through { "camera" } else { "workspace" });
+                wrong |= runs != 1 || inked == 0 || other * 20 > inked;
+            }
+            engine.request(0, &[0]);
+            while engine.step() {}
+            let prepared = engine.frame(0).expect("prepared");
+            let runs = resets(&prepared.list);
+            line += &format!(" prepared runs {runs}");
+            wrong |= runs != 1;
+            report.push(line);
+        }
+    }
+    assert!(!wrong, "{}", report.join("\n"));
+}
