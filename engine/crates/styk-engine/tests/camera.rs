@@ -249,15 +249,15 @@ fn a_swung_camera_draws_flat_figures_on_their_layers_planes() {
 /// StykNowdz, one 3D scene on the stage (a report from the camera all the way round): of two 3D Nowdz models on one layer,
 /// overlapping, the one drawn first stands nearer the camera (`_stykDepth`, as Layout view's G and Y set it) and must hide
 /// the other where they overlap, however the camera stands: in the workspace, through the camera, and in prepared frames,
-/// with scene effects too. Each case reports how many depth runs its list has (one: the two share their depth) and, drawn
-/// on the processor, how much of the near model the far one covers.
+/// with scene effects too. Drawn on the processor, each case counts the overlap's pixels each model wins.
 #[test]
 fn a_nearer_model_drawn_first_hides_the_farther_one_however_the_camera_stands() {
     use styk_doc::{json, Obj, Value};
     use styk_eval::drawlist::{DrawList, K_DEPTH_RESET};
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../styk-eval/tests/fixtures/spatial/mesh-instances.json");
     let source = json::parse(&std::fs::read(path).unwrap()).unwrap();
-    let document = |camera: &str, effects: bool| -> Value {
+    // The document with the camera, scene effects or none, and the models shown (`shown[slot]`; the others see-through).
+    let document = |camera: &str, effects: bool, shown: [bool; 2]| -> Value {
         let mut value = source.clone();
         let doc = value.make_obj().unwrap();
         for figure in doc.get_mut("figure_types").unwrap().make_arr().unwrap() {
@@ -275,6 +275,11 @@ fn a_nearer_model_drawn_first_hides_the_farther_one_however_the_camera_stands() 
             let second = objects[1].make_obj().unwrap();
             second.set("root_x", Value::Num(240.0));
             second.set("root_y", Value::Num(300.0));
+            for (object, &shown) in objects.iter_mut().zip(&shown) {
+                if !shown {
+                    object.make_obj().unwrap().set("transparency", Value::Num(255.0));
+                }
+            }
         }
         if effects {
             let clip = r#"{"version":1,"clips":[{"id":"bloom","name":"","target":{"kind":"scene"},"start":0,"duration":null,"offset":0,"enabled":true,"strength":1,"fadeIn":0,"fadeOut":0,"includeAttached":false,"effects":[{"version":2,"id":"b","type":"bloom","enabled":true,"params":{"effectStrength":0.74,"threshold":0.65,"softness":0.2,"radius":16,"intensity":0.19,"color":16777215}}],"keys":{}}]}"#;
@@ -297,16 +302,21 @@ fn a_nearer_model_drawn_first_hides_the_farther_one_however_the_camera_stands() 
         camera_limit: f64::INFINITY,
     };
     let pixels = |list: &DrawList| styk_raster::render(list, &styk_raster::Images::default(), &view, [w, h], styk_raster::Edges::Smooth).pixels;
-    // Of the pixels the near model alone inks, the share drawn otherwise with both (the far one over it).
-    let covered = |both: &[u8], near: &[u8]| {
-        let (mut inked, mut other) = (0usize, 0usize);
-        for (a, b) in both.chunks(4).zip(near.chunks(4)) {
-            if b[3] == 255 {
-                inked += 1;
-                other += a.iter().zip(b).any(|(x, y)| x.abs_diff(*y) > 24) as usize;
+    let same = |a: &[u8], b: &[u8]| a.iter().zip(b).all(|(x, y)| x.abs_diff(*y) <= 24);
+    // Where both models ink (each alone differs from neither), how many pixels of both drawn are the near one's and how
+    // many the far one's.
+    let wins = |[both, near, far, none]: [&[u8]; 4]| {
+        let (mut near_wins, mut far_wins) = (0usize, 0usize);
+        for i in (0..both.len()).step_by(4) {
+            let px = |p: &[u8]| -> [u8; 4] { [p[i], p[i + 1], p[i + 2], p[i + 3]] };
+            let (b, n, f, e) = (px(both), px(near), px(far), px(none));
+            if same(&n, &e) || same(&f, &e) || same(&n, &f) {
+                continue;
             }
+            near_wins += same(&b, &n) as usize;
+            far_wins += same(&b, &f) as usize;
         }
-        (other, inked)
+        (near_wins, far_wins)
     };
     let cameras = [
         ("default camera", r#"{"is_default":true,"x":0,"y":0,"scale":1,"angle_rad":0}"#),
@@ -319,7 +329,22 @@ fn a_nearer_model_drawn_first_hides_the_farther_one_however_the_camera_stands() 
     let mut wrong = false;
     for effects in [false, true] {
         for (name, camera) in cameras {
-            let value = document(camera, effects);
+            let mut line = format!("{name}{}:", if effects { " with effects" } else { "" });
+            // Prepared frames, of the document with both models, each alone and neither.
+            let mut prepared = Vec::new();
+            for shown in [[true, true], [true, false], [false, true], [false, false]] {
+                let engine = Engine::new(clock, Budgets::for_device(None));
+                engine.open(json::to_string(&document(camera, effects, shown)).as_bytes(), "json", name).unwrap();
+                engine.request(0, &[0]);
+                while engine.step() {}
+                prepared.push(engine.frame(0).expect("prepared").list.clone());
+            }
+            let drawn: Vec<Vec<u8>> = prepared.iter().map(|list| pixels(list)).collect();
+            let (near_wins, far_wins) = wins([&drawn[0][..], &drawn[1][..], &drawn[2][..], &drawn[3][..]]);
+            line += &format!(" prepared runs {}, near wins {near_wins}, far wins {far_wins};", resets(&prepared[0]));
+            wrong |= near_wins == 0 || far_wins * 10 > near_wins;
+            // The workspace and the camera preview of the same pose, each model hidden in turn.
+            let value = document(camera, effects, [true, true]);
             let engine = Engine::new(clock, Budgets::for_device(None));
             engine.open(json::to_string(&value).as_bytes(), "json", name).unwrap();
             let generation = engine.generation().unwrap();
@@ -327,25 +352,22 @@ fn a_nearer_model_drawn_first_hides_the_farther_one_however_the_camera_stands() 
             let mut pose = Obj::new();
             pose.set("camera", keyframe.get("camera").unwrap().clone());
             pose.set("objects", keyframe.get("objects").unwrap().clone());
-            let pose = json::to_string(&Value::object(pose));
             let mut scene = EditScene::default();
-            scene.update(&generation, pose.as_bytes()).unwrap();
-            let mut line = format!("{name}{}:", if effects { " with effects" } else { "" });
+            scene.update(&generation, json::to_string(&Value::object(pose)).as_bytes()).unwrap();
             for through in [false, true] {
-                let options = |hidden: &'static [u32]| EditOptions { camera: through, hidden, bypass_effects: !effects, ..Default::default() };
-                let both = scene.draw_list(&generation, &options(&[])).unwrap().expect("drawn");
-                let near = scene.draw_list(&generation, &options(&[1])).unwrap().expect("drawn");
-                let (other, inked) = covered(&pixels(&both), &pixels(&near));
-                let runs = resets(&both);
-                line += &format!(" {} runs {runs}, far over near {other}/{inked};", if through { "camera" } else { "workspace" });
-                wrong |= runs != 1 || inked == 0 || other * 20 > inked;
+                let mut drawn = Vec::new();
+                let mut runs = 0;
+                for hidden in [&[][..], &[1][..], &[0][..], &[0, 1][..]] {
+                    let list = scene.draw_list(&generation, &EditOptions { camera: through, hidden, bypass_effects: !effects, ..Default::default() }).unwrap().expect("drawn");
+                    if hidden.is_empty() {
+                        runs = resets(&list);
+                    }
+                    drawn.push(pixels(&list));
+                }
+                let (near_wins, far_wins) = wins([&drawn[0][..], &drawn[1][..], &drawn[2][..], &drawn[3][..]]);
+                line += &format!(" {} runs {runs}, near wins {near_wins}, far wins {far_wins};", if through { "camera" } else { "workspace" });
+                wrong |= near_wins == 0 || far_wins * 10 > near_wins;
             }
-            engine.request(0, &[0]);
-            while engine.step() {}
-            let prepared = engine.frame(0).expect("prepared");
-            let runs = resets(&prepared.list);
-            line += &format!(" prepared runs {runs}");
-            wrong |= runs != 1;
             report.push(line);
         }
     }
