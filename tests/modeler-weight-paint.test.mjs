@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {evaluatePart, readModel} from '../src/modeler/model.mjs';
-import {partWeights} from '../src/modeler/armature.mjs';
+import {partWeights, sideParts, otherSide, sideOf} from '../src/modeler/armature.mjs';
 import {objectTransform} from '../src/modeler/mesh.mjs';
 import {startStroke, paintPoint, withWeight, clearPainted, paintedCount, mirrorBone} from '../src/modeler/weight-paint.mjs';
 
@@ -69,6 +69,35 @@ test('Mirror: painting one side paints the other side\'s bone on the mirrored ha
   assert.ok(weightAt(skin, there, right.id) < .05, 'the mirrored point lost Thigh.R the same way');
   assert.equal(weightAt(skin, there, left.id), 0, 'and never takes the left bone');
   assert.ok(sums(skin, shaped.verts.length).every(s => Math.abs(s - 1) < 1e-6));
+});
+
+test('side names are read as Blender\'s Flip Names reads them', () => {
+  const pairs = [['Arm.L', 'Arm.R'], ['arm.r', 'arm.l'], ['Arm_L', 'Arm_R'], ['Arm-R', 'Arm-L'], ['Arm L', 'Arm R'], ['L_Arm', 'R_Arm'], ['r.leg', 'l.leg'],
+    ['LeftArm', 'RightArm'], ['rightLeg', 'leftLeg'], ['left_arm', 'right_arm'], ['Hand Left', 'Hand Right'], ['ArmLeft', 'ArmRight'], ['FOOT_RIGHT', 'FOOT_LEFT'],
+    ['Arm.L.001', 'Arm.R.001'], ['mixamorig:LeftHand', 'mixamorig:RightHand']];
+  for (const [a, b] of pairs) {
+    assert.equal(otherSide(a), b, a);
+    assert.equal(otherSide(b), a, b);
+    assert.equal(sideOf(a) && sideOf(b) && sideOf(a) !== sideOf(b), true, `${a} and ${b} are on two sides`);
+  }
+  assert.equal(sideOf('LeftArm'), 'L'); assert.equal(sideOf('Arm_R'), 'R');
+  for (const middle of ['Spine', 'Head', 'Bright', 'upright', 'Left', 'L', 'Clavicle', 'mixamorig:Hips']) assert.deepEqual(sideParts(middle), {side: '', flipped: middle}, middle);
+});
+
+test('Mirror with bones named Thigh_L and Thigh_R (or LeftThigh): the mirrored half takes the other side\'s bone, never the painted one', async () => {
+  for (const [l, r] of [['Thigh_L', 'Thigh_R'], ['LeftThigh', 'RightThigh'], ['L Thigh', 'R Thigh']]) {
+    const model = await juniper(), thigh = named(model, 'parts', 'Thigh'), left = named(model, 'bones', 'Thigh.L'), right = named(model, 'bones', 'Thigh.R');
+    left.name = l; right.name = r;
+    assert.equal(mirrorBone(model, left.id), right.id, l);
+    const stroke = startStroke(model, thigh, left.id);
+    const v = Object.keys(stroke.skin).map(Number).find(i => thigh.mesh.verts[i][0] > .02 && (stroke.skin[i].find(([id]) => id === left.id)?.[1] ?? 0) > .5);
+    for (let i = 0; i < 30; i++) paintPoint(stroke, v, 'remove', .5);
+    const shaped = evaluatePart(thigh), skin = partWeights(model, shaped, thigh), p = objectTransform(thigh)(thigh.mesh.verts[v]);
+    const here = nearest(shaped.verts, p), there = nearest(shaped.verts, [-p[0], p[1], p[2]]);
+    assert.ok(weightAt(skin, here, left.id) < .05, l);
+    assert.equal(weightAt(skin, there, left.id), 0, `${l}: the mirrored half never takes the painted bone`);
+    assert.ok(weightAt(skin, there, right.id) < .05, `${r} lost it the same way`);
+  }
 });
 
 test('smooth and set brushes', async () => {

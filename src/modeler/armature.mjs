@@ -1,14 +1,55 @@
 /** 3D Nowdz skeleton: bones in model space (Y up) and automatic skin
  * weights. A bone is {id, name, head, tail, parent} where parent is another
- * bone's id or 0. Side bones end in ".L"/".R" as in Blender: the character
- * faces the front view, so its left (".L") is on +X. */
+ * bone's id or 0. Side bones are named as Blender's Flip Names reads them (sideParts):
+ * the character faces the front view, so its left (".L") is on +X. */
 import {sub, dot, add, scale, length, bounds, transformMesh, objectMatrix} from './mesh.mjs';
 import {evaluatePart} from './model.mjs';
 import {limitTotal, normalizedWeights} from './weight-manager.mjs';
 import {groupIds, autoNormalizeOn} from './vertex-groups.mjs';
 
-export const sideOf = name => /\.L$/i.test(name) ? 'L' : /\.R$/i.test(name) ? 'R' : '';
-export const otherSide = name => name.replace(/\.L$/, '.~').replace(/\.R$/, '.L').replace(/\.~$/, '.R').replace(/\.l$/, '.~').replace(/\.r$/, '.l').replace(/\.~$/, '.r');
+/** A side's letter or word as the other side writes it, in the same case. */
+const FLIP_LETTER = {L: 'R', R: 'L', l: 'r', r: 'l'};
+const SEPARATORS = '._- ';
+const flipWord = word => {
+  const other = /^left$/i.test(word) ? 'right' : 'left';
+  return word === word.toUpperCase() ? other.toUpperCase() : word[0] === word[0].toUpperCase() ? other[0].toUpperCase() + other.slice(1) : other;
+};
+/**
+ * Which side a name says, and the name of the same thing on the other side, as Blender's Flip Names reads names
+ * (BLI_string_flip_side_name): a number Blender adds (".001") is kept aside; then a side letter at the start or end
+ * set off by a separator (`.`, `_`, `-` or a space: "Arm.L", "Arm_L", "arm-r", "Arm L", "L_Arm"), else the word Left
+ * or Right in any case at the start or end ("LeftArm", "arm_right", "Hand Left"), where it is a word of its own (not the
+ * end of "Bright"). {side: 'L' | 'R' | '', flipped} (flipped is the name itself when it says no side).
+ */
+export function sideParts(name) {
+  const number = /\.\d+$/.exec(name)?.[0] ?? '', base = name.slice(0, name.length - number.length);
+  const done = (side, flipped) => ({side, flipped: flipped + number});
+  if (base.length > 1 && FLIP_LETTER[base[0]] && SEPARATORS.includes(base[1])) return done(base[0].toUpperCase(), FLIP_LETTER[base[0]] + base.slice(1));
+  if (base.length > 1 && FLIP_LETTER[base.at(-1)] && SEPARATORS.includes(base.at(-2))) return done(base.at(-1).toUpperCase(), base.slice(0, -1) + FLIP_LETTER[base.at(-1)]);
+  // A namespace an exporter puts first ("mixamorig:LeftHand") is kept aside too.
+  const space = base.lastIndexOf(':');
+  if (space > 0 && space < base.length - 1) {
+    const inner = sideParts(base.slice(space + 1));
+    return inner.side ? done(inner.side, base.slice(0, space + 1) + inner.flipped) : {side: '', flipped: name};
+  }
+  const start = /^(left|right)/i.exec(base);
+  if (start && base.length > start[1].length) {
+    // At the start it must be a word of its own: before a separator or another character that is no letter, or a
+    // capital after its small letters ("LeftArm").
+    const word = start[1], after = base[word.length];
+    if (!/[a-z]/i.test(after) || (/[A-Z]/.test(after) && /[a-z]/.test(word.at(-1)))) return done(/^l/i.test(word) ? 'L' : 'R', flipWord(word) + base.slice(word.length));
+  }
+  const end = /(left|right)$/i.exec(base);
+  if (end && base.length > end[1].length) {
+    const word = end[1], at = base.length - word.length;
+    // At the end it must be a word of its own: after a separator, or a capital after a small letter ("ArmLeft").
+    const before = base[at - 1], own = SEPARATORS.includes(before) || (word[0] === word[0].toUpperCase() && /[a-z0-9]/.test(before));
+    if (own) return done(/^l/i.test(word) ? 'L' : 'R', base.slice(0, at) + flipWord(word));
+  }
+  return {side: '', flipped: name};
+}
+export const sideOf = name => sideParts(name).side;
+export const otherSide = name => sideParts(name).flipped;
 
 export function addBone(model, {name = 'Bone', head, tail, parent = 0, face, strength, range}) {
   const bone = {id: model.nextId++, name: uniqueName(model, name), head: head.slice(), tail: tail.slice(), parent};

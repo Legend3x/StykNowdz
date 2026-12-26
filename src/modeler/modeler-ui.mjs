@@ -1163,6 +1163,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       // Fill without pointing: says what it fills (the picked points, else with This piece only off the whole model, else the highlighted parts).
       B.mode === 'fill' ? button(t(pointMask() || B.pieceOnly !== false && !paintMask() ? "modeler.weightFillNow" : B.pieceOnly === false ? "modeler.weightFillModel" : "modeler.weightFillParts"), () => fillWeights(null), {title: t("modeler.weightFillHint")}) : null,
       gap(),
+      (refreshMirrorNote(), mirrorNoteBox),
       toggle('flip', t("modeler.mirrorPaint"), B.mirror, () => { B.mirror = !B.mirror; renderPaintTools(); }, t("modeler.mirrorPaintHint")),
       // Blender's Weight Paint options: Auto Normalize (saved with the model), Multi-Paint and Lock-Relative.
       toggle('level', t("modeler.autoNormalize"), autoNormalizeOn(model), () => setPaintOption('autoNormalize', !autoNormalizeOn(model)), t("modeler.autoNormalizeHint")),
@@ -1172,6 +1173,20 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       el('span', {class: 'modeler-spacer'}),
       button(t("modeler.weightPaintStop"), () => setPainting(false)),
     ].filter(Boolean));
+  }
+  /** A Mirror part's two halves are one set of points: each half takes the other's weights with the other side's bone
+   * (Arm.R for Arm.L), so a bone with no other side (Spine, Head) paints both halves at once, whatever Mirror painting
+   * says, as an unapplied Mirror modifier does in Blender. Said, with Apply mirror for one such part, while it is so. */
+  const mirrorNoteBox = el('span', {class: 'modeler-mirror-note'});
+  /** The note shown again for the bone and parts now (the bone list and the highlight change without redrawing the bar). */
+  function refreshMirrorNote() { mirrorNoteBox.replaceChildren(...mirrorPartNote().filter(Boolean)); }
+  function mirrorPartNote() {
+    const bone = paintBones();
+    if (bone === undefined || mirrorBone(model, bone) !== bone) return [];
+    const mask = paintMask(), mirrored = model.parts.filter(q => q.mirror && q.visible !== false && q.mesh.faces.length && (!mask || mask.has(q.id)));
+    if (!mirrored.length) return [];
+    return [el('span', {class: 'modeler-paint-note', 'data-mirror-part-note': '', text: t(mirrored.length === 1 ? "modeler.mirrorPartShared" : "modeler.mirrorPartsShared")}),
+      mirrored.length === 1 ? button(t("modeler.applyMirror"), () => applyMirror(mirrored[0]), {title: t("modeler.applyMirrorHint")}) : null];
   }
   /** The presets' pressed state, after the Amount slider moved. */
   function syncPresets() {
@@ -1684,6 +1699,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     setStatus();
   }
   function setStatus() {
+    if (paintingNow() && !texPaint.active()) refreshMirrorNote();
     status.classList.toggle('modeler-status-flash', Boolean(flash));
     if (flash) { status.textContent = flash; return; }
     if (S.refModal) { const m = S.refModal; status.textContent = m.edgeOn ? t("modeler.ref.edgeOn") : t(m.kind === 'move' ? "modeler.ref.moveStatus" : "modeler.ref.scaleStatus") + (m.axis ? ` · ${t("modeler.lockedTo", {axis: m.axis})}` : ''); return; }
@@ -3503,6 +3519,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     if (!p?.mirror) return;
     commit(() => { p.mesh = appliedMirror(model, p); p.mirror = false; delete p.mirrorU; S.verts = new Set(); S.cache.delete(p.id); });
     toast(t("modeler.mirrorApplied"));
+    if (paintingNow()) refreshMirrorNote();
   }
   /** Join to middle: the selected points go onto the mirror line (world X = 0), where the
    * two halves share them, so the halves join there. Clipping then keeps them on it. */

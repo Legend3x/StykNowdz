@@ -646,6 +646,8 @@ const messages = {
   "modeler.paintStatus": "Painting {bone}: drag to paint, Ctrl paints the other way, F size, Shift+F strength, Ctrl+X fills the piece under the pointer, Shift+X samples, Alt+click a part to paint only there, Shift+click picks another bone",
   "modeler.mirrorPaint": "Mirror painting",
   "modeler.mirrorPaintHint": "Paints the same spot on the other side too, with the other side's bone (Arm.R for Arm.L), for models whose two sides are separate.",
+  "modeler.mirrorPartShared": "This Mirror part's two halves share their points, and this bone has no other side (as Spine or Head), so both halves get its weight. Apply mirror to paint each side on its own.",
+  "modeler.mirrorPartsShared": "These Mirror parts' halves share their points, and this bone has no other side (as Spine or Head), so both halves get its weight. Apply mirror to a part to paint each side on its own.",
   "modeler.paintMaskOn": "Painting only on the {count} highlighted parts; the rest is greyed out.",
   "modeler.paintMaskOff": "To paint only some parts, highlight them: click them in the Parts list, or Alt+click them on the model.",
   "modeler.paintMaskClear": "Paint everywhere",
