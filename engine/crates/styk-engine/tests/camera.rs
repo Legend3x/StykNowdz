@@ -273,7 +273,7 @@ fn a_nearer_model_drawn_first_hides_the_farther_one_however_the_camera_stands() 
             // The first drawn stands nearer; the second where it does, overlapping it.
             objects[0].make_obj().unwrap().set("_stykDepth", Value::Num(-0.28));
             let second = objects[1].make_obj().unwrap();
-            second.set("root_x", Value::Num(228.0));
+            second.set("root_x", Value::Num(220.0));
             second.set("root_y", Value::Num(300.0));
             // Each with a perspective of its own, as figures posed in 3D before the scene camera have (`_stykSpatial.camera`).
             if own {
@@ -299,7 +299,7 @@ fn a_nearer_model_drawn_first_hides_the_farther_one_however_the_camera_stands() 
         value
     };
     let resets = |list: &DrawList| list.prims.iter().filter(|p| p.kind & 255 == K_DEPTH_RESET).count();
-    let (w, h) = (480u32, 270u32);
+    let (w, h) = (960u32, 540u32);
     let zoom = w as f64 / 960.0;
     let view = styk_raster::ViewParams {
         matrix: [zoom, 0.0, 0.0, zoom, 0.0, 0.0],
@@ -313,19 +313,22 @@ fn a_nearer_model_drawn_first_hides_the_farther_one_however_the_camera_stands() 
         camera_limit: f64::INFINITY,
     };
     let pixels = |list: &DrawList| styk_raster::render(list, &styk_raster::Images::default(), &view, [w, h], styk_raster::Edges::Smooth).pixels;
-    let same = |a: &[u8], b: &[u8]| a.iter().zip(b).all(|(x, y)| x.abs_diff(*y) <= 24);
-    // Where both models ink (each alone differs from neither), how many pixels of both drawn are the near one's and how
-    // many the far one's.
+    let apart = |a: &[u8], b: &[u8]| a.iter().zip(b).map(|(x, y)| u32::from(x.abs_diff(*y))).sum::<u32>();
+    // Where both models ink solidly and unlike each other (each alone far from neither and from the other: not their
+    // softened edges), how many pixels of both drawn are nearer the near one's colour and how many the far one's.
     let wins = |[both, near, far, none]: [&[u8]; 4]| {
         let (mut near_wins, mut far_wins) = (0usize, 0usize);
         for i in (0..both.len()).step_by(4) {
             let px = |p: &[u8]| -> [u8; 4] { [p[i], p[i + 1], p[i + 2], p[i + 3]] };
             let (b, n, f, e) = (px(both), px(near), px(far), px(none));
-            if same(&n, &e) || same(&f, &e) || same(&n, &f) {
+            if apart(&n, &e) < 120 || apart(&f, &e) < 120 || apart(&n, &f) < 60 {
                 continue;
             }
-            near_wins += same(&b, &n) as usize;
-            far_wins += same(&b, &f) as usize;
+            if apart(&b, &n) < apart(&b, &f) {
+                near_wins += 1;
+            } else {
+                far_wins += 1;
+            }
         }
         (near_wins, far_wins)
     };
@@ -362,7 +365,7 @@ fn a_nearer_model_drawn_first_hides_the_farther_one_however_the_camera_stands() 
             }
             let (near_wins, far_wins) = wins([&drawn[0][..], &drawn[1][..], &drawn[2][..], &drawn[3][..]]);
             line += &format!(" prepared runs {}, near wins {near_wins}, far wins {far_wins};", resets(&prepared[0]));
-            wrong |= near_wins == 0 || far_wins * 10 > near_wins;
+            wrong |= near_wins < 20 || far_wins * 10 > near_wins;
             // The workspace and the camera preview of the same pose, each model hidden in turn.
             let value = document(camera, effects, own, [true, true]);
             let engine = Engine::new(clock, Budgets::for_device(None));
@@ -386,7 +389,7 @@ fn a_nearer_model_drawn_first_hides_the_farther_one_however_the_camera_stands() 
                 }
                 let (near_wins, far_wins) = wins([&drawn[0][..], &drawn[1][..], &drawn[2][..], &drawn[3][..]]);
                 line += &format!(" {} runs {runs}, near wins {near_wins}, far wins {far_wins};", if through { "camera" } else { "workspace" });
-                wrong |= near_wins == 0 || far_wins * 10 > near_wins;
+                wrong |= near_wins < 20 || far_wins * 10 > near_wins;
             }
             report.push(line);
         }

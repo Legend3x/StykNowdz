@@ -852,9 +852,11 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
     };
     // 3D: the pose's perspective, and per joint what surfaces and meshes read.
     let has_spatial = rig_plan.is_some() && plan.spatial;
-    // StykNowdz: a 3D Nowdz model without a perspective of its own is seen through the scene camera ([`crate::scene`]).
+    // StykNowdz: a 3D Nowdz model is seen through the scene camera ([`crate::scene`]), or through a perspective of its own
+    // (its Perspective in the Pose panel) when it has one; either way it shares depth with the other models on its layer,
+    // measured from the scene camera, so the nearer hides the farther.
     let own_camera = if has_spatial { crate::spatial::Camera::of(obj, root) } else { None };
-    let scene = scene.filter(|_| has_spatial && own_camera.is_none());
+    let scene = scene.filter(|_| has_spatial);
     let camera = own_camera.or(scene.map(|(camera, _)| camera));
     let shape = obj.spatial.as_ref().and_then(|s| s.shape.as_ref());
     let squash = obj.squash.filter(|_| has_spatial).map(|q| crate::squash::SquashMap::new(&q, root, crate::squash::figure_box(fig), figure_angle, scale, obj.image_text_flags));
