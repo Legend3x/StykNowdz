@@ -330,7 +330,16 @@ impl Clip {
 
     /// `TargetSamples.ensure` for one tick: evaluate the projection and measure the targets.
     fn measure(&self, tick: f64, canvas: [f64; 2]) -> Sample {
-        let frame = self.projection.evaluate_figures(tick);
+        let mut frame = self.projection.evaluate_figures(tick);
+        // A follow in 3D aims at a 3D Nowdz model as seen from the front, the camera unswung: the point it circles is where
+        // the model stands, which does not turn with the camera.
+        let doc = &self.projection.doc;
+        let member = |o: &Arc<crate::doc::Object>| o.figure_override.clone().or_else(|| doc.figure(o.figure).cloned()).is_some_and(|f| crate::scene::is_member(&f));
+        if frame.objects.iter().any(|o| self.targets.iter().any(|(uid, _)| *uid == o.uid) && member(o))
+            && let Some(camera) = frame.camera.as_mut()
+        {
+            (camera.swing, camera.tilt) = (0.0, 0.0);
+        }
         let scene = crate::geometry::build_measured(&self.projection.doc, &frame);
         measure_frame(&self.projection.doc, &frame, &scene, &self.targets, canvas)
     }

@@ -688,8 +688,9 @@ fn a_billowing_cloth_hangs_and_churns() {
 }
 
 /// StykNowdz, a follow in 3D (`styk_eval::follow`, docs/camera-motion.md): a follow clip on a 3D Nowdz model that stands
-/// nearer than its layer (`_stykDepth`) moves the camera to where the model stands in 3D and circles it there
-/// (`Camera::focus`), so the model stays at the centre of the view however the camera swings and tilts.
+/// nearer than its layer (`_stykDepth`) moves the camera to where the model stands in 3D (the centre of the model seen
+/// from the front, at its depth) and circles it there (`Camera::focus`), so that point stays at the centre of the view
+/// however the camera swings and tilts.
 #[test]
 fn a_follow_keeps_a_3d_model_standing_off_the_stage_at_the_centre_however_the_camera_swings() {
     use styk_doc::{json, Obj};
@@ -715,11 +716,23 @@ fn a_follow_keeps_a_3d_model_standing_off_the_stage_at_the_centre_however_the_ca
         let camera = frame.camera.expect("the followed camera");
         assert!(camera.focus > 0.0, "{swing} {tilt}: it circles a point nearer than the stage: {}", camera.focus);
         let parallax = frame.parallax.as_deref().expect("seen through the camera's orbit");
-        let scene = styk_eval::geometry::build_measured(&prepared.doc, &frame);
+        // The model's centre seen from the front through the authored camera (as the follow measures it), stood at its
+        // Distance (0.6: its layer is the stage) and depth.
+        let mut front = frame.clone();
+        front.camera = Some(styk_eval::doc::Camera { is_default: false, x: -60.0, y: 20.0, ..Default::default() });
+        front.parallax = None;
+        let scene = styk_eval::geometry::build_measured(&prepared.doc, &front);
         let slot = frame.objects.iter().position(|o| o.uid == 1).unwrap();
-        let e = scene.objects[slot].extent.expect("drawn");
-        let (p, d, k, c) = ([(e[0] + e[2]) / 2.0, (e[1] + e[3]) / 2.0], parallax.slots[slot], parallax.push_scales.get(slot).copied().unwrap_or(1.0), parallax.push_centre);
-        let shown = [c[0] + (p[0] + d[0] - c[0]) * k, c[1] + (p[1] + d[1] - c[1]) * k];
-        assert!((shown[0] - c[0]).abs() < 8.0 && (shown[1] - c[1]).abs() < 8.0, "{swing} {tilt}: the followed model shows at {shown:?}, the view's centre is {c:?}");
+        let e = scene.objects[slot].extent.expect("its skin is measured");
+        let (middle, d) = ([480.0, 270.0], 0.6);
+        let at = [middle[0] + d * ((e[0] + e[2]) / 2.0 - middle[0]), middle[1] + d * ((e[1] + e[3]) / 2.0 - middle[1])];
+        let reach = styk_eval::parallax::stage_distance(camera.lens, prepared.doc.canvas) * camera.scale;
+        let c = parallax.push_centre;
+        assert!((c[0] - at[0]).abs() < 1.0 && (c[1] - at[1]).abs() < 1.0, "{swing} {tilt}: the camera circles {c:?}, the model stands at {at:?}");
+        assert!((camera.focus - (1.0 - d) * reach).abs() < 1e-6 * reach, "{swing} {tilt}: at its depth: {} for {}", camera.focus, (1.0 - d) * reach);
+        // That point is at the centre of the view from wherever the camera swings to.
+        let swung = styk_eval::parallax::Swing::of(&camera).unwrap_or_else(|| styk_eval::parallax::Swing::still(&camera));
+        let (seen, _) = swung.seen_about([c[0], c[1], camera.focus], reach / camera.push(prepared.doc.canvas), [at[0], at[1], camera.focus]).unwrap();
+        assert!((seen[0] - c[0]).abs() < 1.0 && (seen[1] - c[1]).abs() < 1.0, "{swing} {tilt}: it shows at {seen:?}");
     }
 }
