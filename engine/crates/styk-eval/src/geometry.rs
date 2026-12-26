@@ -1005,7 +1005,7 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
         {
             let item = segment_items.last_mut().unwrap();
             let q0 = points.len() as u32;
-            crate::sticknodes::curve(shape, shape.reversed, item.start, item.angle, item.length, scale, &mut points);
+            crate::sticknodes::curve(&shape, shape.reversed, item.start, item.angle, item.length, scale, &mut points);
             item.points = (q0, points.len() as u32);
             item.bend = 1e-6;
             item.flags |= ITEM_POLYLINE;
@@ -1343,7 +1343,7 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
             match crate::sticknodes::shape_for(seg, obj) {
                 Some(shape) => {
                     let own: Vec<[f64; 2]> = points[it.points.0 as usize..it.points.1 as usize].to_vec();
-                    crate::sticknodes::expand(&it, shape, &own, &mut points, &mut items);
+                    crate::sticknodes::expand(&it, &shape, &own, &mut points, &mut items);
                 }
                 None => items.push(it),
             }

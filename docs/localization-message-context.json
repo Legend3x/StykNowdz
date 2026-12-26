@@ -3457,7 +3457,7 @@
   "builderOutliner.image": {
     "locations": [
       "src/builder-outliner.mjs:43",
-      "src/inspector-view.mjs:529"
+      "src/inspector-view.mjs:530"
     ],
     "context": "const KIND_LABEL = {line: 'builderOutliner.line', squareLine: 'builderOutliner.squareLine', circle: 'builderOutliner.circle', circleFill: 'builderOutliner.circl"
   },
@@ -22087,8 +22087,8 @@
     "locations": [
       "src/inspector-view.mjs:215",
       "src/inspector-view.mjs:413",
-      "src/inspector-view.mjs:542",
-      "src/inspector-view.mjs:543"
+      "src/inspector-view.mjs:543",
+      "src/inspector-view.mjs:544"
     ],
     "context": "field(interfaceText(\"inspectorView.angle\"), 'rotation', ((o.angles[0] ?? 0) - (f.segments[0]?.angle_rad ?? 0)) * 180 / Math.PI, '°','','inspectorView.angle') +"
   },
@@ -22113,7 +22113,7 @@
   },
   "inspectorView.applyToBranch": {
     "locations": [
-      "src/inspector-view.mjs:585"
+      "src/inspector-view.mjs:586"
     ],
     "context": "{kind: 'field-switch', id: 'builder-branch', label: interfaceText(\"inspectorView.applyToBranch\"), labelKey: \"inspectorView.applyToBranch\", checked: builderBranc"
   },
@@ -22121,7 +22121,7 @@
     "locations": [
       "src/inspector-view.mjs:350",
       "src/inspector-view.mjs:427",
-      "src/inspector-view.mjs:567"
+      "src/inspector-view.mjs:568"
     ],
     "context": "{id: 'arrange', title: interfaceText(\"inspectorView.arrange\"), titleKey: \"inspectorView.arrange\", rows: [{kind: 'grid', ratio: '3:2', rows: ["
   },
@@ -22151,7 +22151,7 @@
   },
   "inspectorView.bend": {
     "locations": [
-      "src/inspector-view.mjs:545"
+      "src/inspector-view.mjs:546"
     ],
     "context": "number(interfaceText(\"inspectorView.bend\"), 'joint_bend', degrees(object.bend_flag ? object.bends[joint] : segment.bend_rad || 0), '°', {labelKey: \"inspectorVie"
   },
@@ -22171,7 +22171,7 @@
   },
   "inspectorView.bringPartForward": {
     "locations": [
-      "src/inspector-view.mjs:571"
+      "src/inspector-view.mjs:572"
     ],
     "context": "down: {action: 'segment-order-down', label: interfaceText(\"inspectorView.sendPartBackward\"), labelKey: \"inspectorView.sendPartBackward\", icon: STEP_DOWN}, up: {"
   },
@@ -22232,13 +22232,13 @@
   },
   "inspectorView.circularArc": {
     "locations": [
-      "src/inspector-view.mjs:517"
+      "src/inspector-view.mjs:518"
     ],
     "context": "flag('shape-circular', 'inspectorView.circularArc', curved?.curve_circulization),"
   },
   "inspectorView.clearCircle": {
     "locations": [
-      "src/inspector-view.mjs:527"
+      "src/inspector-view.mjs:528"
     ],
     "context": "messageTuple(['line', interfaceText(\"inspectorView.roundLine\")], {1: {key: \"inspectorView.roundLine\", params: {}}}), messageTuple(['squareLine', interfaceText(\""
   },
@@ -22253,7 +22253,7 @@
       "src/inspector-view.mjs:347",
       "src/inspector-view.mjs:424",
       "src/inspector-view.mjs:494",
-      "src/inspector-view.mjs:552"
+      "src/inspector-view.mjs:553"
     ],
     "context": "{kind: 'color', id: 'figure-color', label: interfaceText(\"inspectorView.colour\"), labelKey: \"inspectorView.colour\", description: interfaceText(\"inspectorView.fi"
   },
@@ -22285,13 +22285,13 @@
   },
   "inspectorView.connector": {
     "locations": [
-      "src/inspector-view.mjs:532"
+      "src/inspector-view.mjs:533"
     ],
     "context": "connector: {id: 'connector', title: interfaceText(\"inspectorView.connector\", {segment_id: segment.segment_id}), titleKey: \"inspectorView.connector\", titleParams"
   },
   "inspectorView.connectorProperties": {
     "locations": [
-      "src/inspector-view.mjs:533"
+      "src/inspector-view.mjs:534"
     ],
     "context": "{kind: 'segmented', mode: 'pressed', description: interfaceText(\"inspectorView.connectorProperties\"), descriptionKey: \"inspectorView.connectorProperties\", value"
   },
@@ -22303,7 +22303,7 @@
   },
   "inspectorView.curve": {
     "locations": [
-      "src/inspector-view.mjs:516"
+      "src/inspector-view.mjs:517"
     ],
     "context": "number(interfaceText(\"inspectorView.curve\"), 'shape_curve', curved?.sagitta ?? 0, 'px', {labelKey: \"inspectorView.curve\", labelParams: {}}),"
   },
@@ -22364,14 +22364,14 @@
   },
   "inspectorView.drawOrder": {
     "locations": [
-      "src/inspector-view.mjs:569",
-      "src/inspector-view.mjs:582"
+      "src/inspector-view.mjs:570",
+      "src/inspector-view.mjs:583"
     ],
     "context": "{kind: 'stepper-field', key: 'segment_z_order', label: interfaceText(\"inspectorView.order\"), labelKey: \"inspectorView.order\", description: interfaceText(\"inspec"
   },
   "inspectorView.drawOrderAndOneStepOrder": {
     "locations": [
-      "src/inspector-view.mjs:569"
+      "src/inspector-view.mjs:570"
     ],
     "context": "{kind: 'stepper-field', key: 'segment_z_order', label: interfaceText(\"inspectorView.order\"), labelKey: \"inspectorView.order\", description: interfaceText(\"inspec"
   },
@@ -22403,7 +22403,7 @@
   },
   "inspectorView.editingTheWholeBranch": {
     "locations": [
-      "src/inspector-view.mjs:560"
+      "src/inspector-view.mjs:561"
     ],
     "context": "? {label: interfaceText(\"inspectorView.editingTheWholeBranch\", {value: plural(branchParts, 'part')}), labelKey: \"inspectorView.editingTheWholeBranch\", labelPara"
   },
@@ -22415,7 +22415,7 @@
   },
   "inspectorView.editOnlyThisPartB": {
     "locations": [
-      "src/inspector-view.mjs:560"
+      "src/inspector-view.mjs:561"
     ],
     "context": "? {label: interfaceText(\"inspectorView.editingTheWholeBranch\", {value: plural(branchParts, 'part')}), labelKey: \"inspectorView.editingTheWholeBranch\", labelPara"
   },
@@ -22433,13 +22433,13 @@
   },
   "inspectorView.ellipse": {
     "locations": [
-      "src/inspector-view.mjs:528"
+      "src/inspector-view.mjs:529"
     ],
     "context": "messageTuple(['triangle', interfaceText(\"inspectorView.triangle\")], {1: {key: \"inspectorView.triangle\", params: {}}}), messageTuple(['trapezoid', interfaceText("
   },
   "inspectorView.endThickness": {
     "locations": [
-      "src/inspector-view.mjs:522"
+      "src/inspector-view.mjs:523"
     ],
     "context": "number(interfaceText(\"inspectorView.endThickness\"), 'trapezoid_end', ends.end, 'px', {min: 0, labelKey: \"inspectorView.endThickness\", labelParams: {}}),"
   },
@@ -22455,7 +22455,7 @@
       "src/inspector-view.mjs:174",
       "src/inspector-view.mjs:404",
       "src/inspector-view.mjs:416",
-      "src/inspector-view.mjs:589"
+      "src/inspector-view.mjs:590"
     ],
     "context": "return count > 1 ? {label: interfaceText(\"inspectorView.figures\"), labelKey: \"inspectorView.figures\", selection: 'figures'} : joint ? {label: interfaceText(\"ins"
   },
@@ -22503,7 +22503,7 @@
   },
   "inspectorView.filledCircle": {
     "locations": [
-      "src/inspector-view.mjs:527"
+      "src/inspector-view.mjs:528"
     ],
     "context": "messageTuple(['line', interfaceText(\"inspectorView.roundLine\")], {1: {key: \"inspectorView.roundLine\", params: {}}}), messageTuple(['squareLine', interfaceText(\""
   },
@@ -22552,8 +22552,8 @@
   },
   "inspectorView.flip": {
     "locations": [
-      "src/inspector-view.mjs:508",
-      "src/inspector-view.mjs:510"
+      "src/inspector-view.mjs:509",
+      "src/inspector-view.mjs:511"
     ],
     "context": "flag('shape-flip', 'inspectorView.flip', sn?.triangle_upside_down),"
   },
@@ -22565,7 +22565,7 @@
   },
   "inspectorView.geometry": {
     "locations": [
-      "src/inspector-view.mjs:541"
+      "src/inspector-view.mjs:542"
     ],
     "context": "joint: {id: 'joint', title: builder ? interfaceText(\"inspectorView.geometry\") : interfaceText(\"inspectorView.joint\"), titleKey: (builder ? \"inspectorView.geomet"
   },
@@ -22577,7 +22577,7 @@
   },
   "inspectorView.halfEllipse": {
     "locations": [
-      "src/inspector-view.mjs:510"
+      "src/inspector-view.mjs:511"
     ],
     "context": "flag('shape-half', 'inspectorView.halfEllipse', sn?.half_arc), ...(sn?.half_arc ? [flag('shape-flip', 'inspectorView.flip', sn?.triangle_upside_down)] : []),"
   },
@@ -22620,7 +22620,7 @@
   "inspectorView.joint": {
     "locations": [
       "src/inspector-view.mjs:136",
-      "src/inspector-view.mjs:541"
+      "src/inspector-view.mjs:542"
     ],
     "context": "return count > 1 ? {label: interfaceText(\"inspectorView.figures\"), labelKey: \"inspectorView.figures\", selection: 'figures'} : joint ? {label: interfaceText(\"ins"
   },
@@ -22653,7 +22653,7 @@
   },
   "inspectorView.length": {
     "locations": [
-      "src/inspector-view.mjs:544"
+      "src/inspector-view.mjs:545"
     ],
     "context": "!connector && number(interfaceText(\"inspectorView.length\"), 'joint_length', position, 'px', {min: 0, labelKey: \"inspectorView.length\", labelParams: {}}),"
   },
@@ -22756,8 +22756,8 @@
       "src/inspector-view.mjs:370",
       "src/inspector-view.mjs:385",
       "src/inspector-view.mjs:425",
-      "src/inspector-view.mjs:524",
-      "src/inspector-view.mjs:525"
+      "src/inspector-view.mjs:525",
+      "src/inspector-view.mjs:526"
     ],
     "context": "field(interfaceText(\"inspectorView.opacity\"), 'figure_opacity', (1 - (o.field28 ?? 0) / 255) * 100, '%', 'min=\"0\" max=\"100\"','inspectorView.opacity'))}</section"
   },
@@ -22765,8 +22765,8 @@
     "locations": [
       "src/inspector-view.mjs:386",
       "src/inspector-view.mjs:431",
-      "src/inspector-view.mjs:569",
-      "src/inspector-view.mjs:582"
+      "src/inspector-view.mjs:570",
+      "src/inspector-view.mjs:583"
     ],
     "context": "{kind: 'number', key: `polygon_${index}_z_order`, label: interfaceText(\"inspectorView.order\"), labelKey: \"inspectorView.order\", precision: 0, value: order.get(`"
   },
@@ -22809,13 +22809,13 @@
   },
   "inspectorView.polygonShape": {
     "locations": [
-      "src/inspector-view.mjs:528"
+      "src/inspector-view.mjs:529"
     ],
     "context": "messageTuple(['triangle', interfaceText(\"inspectorView.triangle\")], {1: {key: \"inspectorView.triangle\", params: {}}}), messageTuple(['trapezoid', interfaceText("
   },
   "inspectorView.position": {
     "locations": [
-      "src/inspector-view.mjs:538"
+      "src/inspector-view.mjs:539"
     ],
     "context": "{kind: 'number', id: 'rig-position', label: interfaceText(\"inspectorView.position\"), labelKey: \"inspectorView.position\", description: interfaceText(\"inspectorVi"
   },
@@ -22839,14 +22839,14 @@
   },
   "inspectorView.primaryColorOpacity": {
     "locations": [
-      "src/inspector-view.mjs:525"
+      "src/inspector-view.mjs:526"
     ],
     "context": "{min: 0, max: 100, id: 'segment-opacity', field: false, description: interfaceText(\"inspectorView.primaryColorOpacity\"), descriptionKey: \"inspectorView.primaryC"
   },
   "inspectorView.primaryOpacity": {
     "locations": [
-      "src/inspector-view.mjs:524",
-      "src/inspector-view.mjs:525"
+      "src/inspector-view.mjs:525",
+      "src/inspector-view.mjs:526"
     ],
     "context": "const alpha = number(secondary ? interfaceText(\"inspectorView.primaryOpacity\") : interfaceText(\"inspectorView.opacity\"), 'segment_opacity', opacity(segment.tran"
   },
@@ -22910,7 +22910,7 @@
   },
   "inspectorView.roundLine": {
     "locations": [
-      "src/inspector-view.mjs:527"
+      "src/inspector-view.mjs:528"
     ],
     "context": "messageTuple(['line', interfaceText(\"inspectorView.roundLine\")], {1: {key: \"inspectorView.roundLine\", params: {}}}), messageTuple(['squareLine', interfaceText(\""
   },
@@ -22943,32 +22943,32 @@
   },
   "inspectorView.secondaryColor": {
     "locations": [
-      "src/inspector-view.mjs:550",
-      "src/inspector-view.mjs:552"
+      "src/inspector-view.mjs:551",
+      "src/inspector-view.mjs:553"
     ],
     "context": "switch: {id: 'segment-gradient-enabled', label: interfaceText(\"inspectorView.secondaryColor\"), labelKey: \"inspectorView.secondaryColor\", checked: secondary, con"
   },
   "inspectorView.secondaryColorOpacity": {
     "locations": [
-      "src/inspector-view.mjs:553"
+      "src/inspector-view.mjs:554"
     ],
     "context": "number(interfaceText(\"inspectorView.secondaryOpacity\"), 'segment_gradient_opacity', (1 - (segment.secondary.a ?? 0) / 255) * 100, '%', {min: 0, max: 100, descri"
   },
   "inspectorView.secondaryOpacity": {
     "locations": [
-      "src/inspector-view.mjs:553"
+      "src/inspector-view.mjs:554"
     ],
     "context": "number(interfaceText(\"inspectorView.secondaryOpacity\"), 'segment_gradient_opacity', (1 - (segment.secondary.a ?? 0) / 255) * 100, '%', {min: 0, max: 100, descri"
   },
   "inspectorView.secondColour": {
     "locations": [
-      "src/inspector-view.mjs:549"
+      "src/inspector-view.mjs:550"
     ],
     "context": "secondColour: {id: 'second-colour', title: interfaceText(\"inspectorView.secondColour\"), titleKey: \"inspectorView.secondColour\", place: 'titled', open: secondary"
   },
   "inspectorView.segment": {
     "locations": [
-      "src/inspector-view.mjs:534"
+      "src/inspector-view.mjs:535"
     ],
     "context": "{value: 'segment', label: interfaceText(\"inspectorView.segment\"), labelKey: \"inspectorView.segment\", data: {'connector-part': 'segment'}}, {value: 'slider', lab"
   },
@@ -22980,7 +22980,7 @@
   },
   "inspectorView.segmentShape": {
     "locations": [
-      "src/inspector-view.mjs:526"
+      "src/inspector-view.mjs:527"
     ],
     "context": "const shapeSelect = {kind: 'select', id: 'segment-shape', label: interfaceText(\"inspectorView.shape\"), labelKey: \"inspectorView.shape\", description: interfaceTe"
   },
@@ -23007,7 +23007,7 @@
   },
   "inspectorView.sendPartBackward": {
     "locations": [
-      "src/inspector-view.mjs:571"
+      "src/inspector-view.mjs:572"
     ],
     "context": "down: {action: 'segment-order-down', label: interfaceText(\"inspectorView.sendPartBackward\"), labelKey: \"inspectorView.sendPartBackward\", icon: STEP_DOWN}, up: {"
   },
@@ -23019,7 +23019,7 @@
   },
   "inspectorView.shape": {
     "locations": [
-      "src/inspector-view.mjs:526"
+      "src/inspector-view.mjs:527"
     ],
     "context": "const shapeSelect = {kind: 'select', id: 'segment-shape', label: interfaceText(\"inspectorView.shape\"), labelKey: \"inspectorView.shape\", description: interfaceTe"
   },
@@ -23031,32 +23031,32 @@
   },
   "inspectorView.sides": {
     "locations": [
-      "src/inspector-view.mjs:512"
+      "src/inspector-view.mjs:513"
     ],
     "context": "number(interfaceText(\"inspectorView.sides\"), 'polygon_sides', sn?.num_polygon_vertices ?? POLYGON_SIDES.initial, '', {min: POLYGON_SIDES.min, max: POLYGON_SIDES"
   },
   "inspectorView.slidePosition": {
     "locations": [
-      "src/inspector-view.mjs:538"
+      "src/inspector-view.mjs:539"
     ],
     "context": "{kind: 'number', id: 'rig-position', label: interfaceText(\"inspectorView.position\"), labelKey: \"inspectorView.position\", description: interfaceText(\"inspectorVi"
   },
   "inspectorView.slider": {
     "locations": [
-      "src/inspector-view.mjs:534",
-      "src/inspector-view.mjs:537"
+      "src/inspector-view.mjs:535",
+      "src/inspector-view.mjs:538"
     ],
     "context": "{value: 'segment', label: interfaceText(\"inspectorView.segment\"), labelKey: \"inspectorView.segment\", data: {'connector-part': 'segment'}}, {value: 'slider', lab"
   },
   "inspectorView.squareLine": {
     "locations": [
-      "src/inspector-view.mjs:527"
+      "src/inspector-view.mjs:528"
     ],
     "context": "messageTuple(['line', interfaceText(\"inspectorView.roundLine\")], {1: {key: \"inspectorView.roundLine\", params: {}}}), messageTuple(['squareLine', interfaceText(\""
   },
   "inspectorView.startThickness": {
     "locations": [
-      "src/inspector-view.mjs:521"
+      "src/inspector-view.mjs:522"
     ],
     "context": "number(interfaceText(\"inspectorView.startThickness\"), 'trapezoid_start', ends.start, 'px', {min: 0, labelKey: \"inspectorView.startThickness\", labelParams: {}}),"
   },
@@ -23069,14 +23069,14 @@
   "inspectorView.stop": {
     "locations": [
       "src/inspector-view.mjs:117",
-      "src/inspector-view.mjs:560"
+      "src/inspector-view.mjs:561"
     ],
     "context": "return {label, labelKey: last - first + 1 === frames.length ? 'inspectorView.editingFrameRange' : 'inspectorView.editingFrames', labelParams: {first: first + 1,"
   },
   "inspectorView.style": {
     "locations": [
-      "src/inspector-view.mjs:564",
-      "src/inspector-view.mjs:579"
+      "src/inspector-view.mjs:565",
+      "src/inspector-view.mjs:580"
     ],
     "context": "{id: 'style', title: interfaceText(\"inspectorView.style\"), titleKey: \"inspectorView.style\", hidden: slider, rows: [{kind: 'grid', rows: [{...colour, span: 2}, ."
   },
@@ -23096,7 +23096,7 @@
     "locations": [
       "src/asset-library.mjs:23",
       "src/inspector-view.mjs:419",
-      "src/inspector-view.mjs:529"
+      "src/inspector-view.mjs:530"
     ],
     "context": "const kindMessage=kind=>({messageKey:{Movieclip:'assetLibrary.movieclip',Text:'inspectorView.text',Image:'assetLibrary.image',Figure:'assetLibrary.figure'}[kind"
   },
@@ -23121,19 +23121,19 @@
   },
   "inspectorView.tipCentered": {
     "locations": [
-      "src/inspector-view.mjs:504"
+      "src/inspector-view.mjs:505"
     ],
     "context": "const tipLabels = [['-1', 'inspectorView.tipLeft'], ['0', 'inspectorView.tipCentered'], ['1', 'inspectorView.tipRight']];"
   },
   "inspectorView.tipLeft": {
     "locations": [
-      "src/inspector-view.mjs:504"
+      "src/inspector-view.mjs:505"
     ],
     "context": "const tipLabels = [['-1', 'inspectorView.tipLeft'], ['0', 'inspectorView.tipCentered'], ['1', 'inspectorView.tipRight']];"
   },
   "inspectorView.tipRight": {
     "locations": [
-      "src/inspector-view.mjs:504"
+      "src/inspector-view.mjs:505"
     ],
     "context": "const tipLabels = [['-1', 'inspectorView.tipLeft'], ['0', 'inspectorView.tipCentered'], ['1', 'inspectorView.tipRight']];"
   },
@@ -23153,19 +23153,19 @@
   },
   "inspectorView.trapezoid": {
     "locations": [
-      "src/inspector-view.mjs:528"
+      "src/inspector-view.mjs:529"
     ],
     "context": "messageTuple(['triangle', interfaceText(\"inspectorView.triangle\")], {1: {key: \"inspectorView.triangle\", params: {}}}), messageTuple(['trapezoid', interfaceText("
   },
   "inspectorView.triangle": {
     "locations": [
-      "src/inspector-view.mjs:528"
+      "src/inspector-view.mjs:529"
     ],
     "context": "messageTuple(['triangle', interfaceText(\"inspectorView.triangle\")], {1: {key: \"inspectorView.triangle\", params: {}}}), messageTuple(['trapezoid', interfaceText("
   },
   "inspectorView.triangleTip": {
     "locations": [
-      "src/inspector-view.mjs:506"
+      "src/inspector-view.mjs:507"
     ],
     "context": "{kind: 'select', id: 'shape-lean', label: interfaceText(\"inspectorView.triangleTip\"), labelKey: \"inspectorView.triangleTip\", description: interfaceText(\"inspect"
   },
@@ -23195,7 +23195,7 @@
   },
   "inspectorView.whiteCircle": {
     "locations": [
-      "src/inspector-view.mjs:527"
+      "src/inspector-view.mjs:528"
     ],
     "context": "messageTuple(['line', interfaceText(\"inspectorView.roundLine\")], {1: {key: \"inspectorView.roundLine\", params: {}}}), messageTuple(['squareLine', interfaceText(\""
   },

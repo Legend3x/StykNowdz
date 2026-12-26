@@ -143,10 +143,20 @@ tangent to the caps, so a round end stays flush with the body at any thickness
 A curved round or square line stores its curve in a `rounded-segment` or `segment`
 shape that follows the cap style. A line with no curve and no other option has no
 shape and is an ordinary line, and changing a curved line to any other shape drops
-the curve. Every setting here belongs to the figure definition and is not animated.
-A shape that varies between poses in an imported project is stored per object and
-takes priority over the definition, so editing the definition does not change those
-poses. PIV/STK export still rejects these shapes.
+the curve. A trapezoid's Start and End thickness and its Round start and Round end
+belong to the frame, as a joint's width does (StykNowdz): they change the frame on
+show, or every frame chosen on the timeline when the edit applies to a range. Each
+frame keeps them in the object's `_sticknodesShapes`, under the part's handle, as an
+entry marked `styk_frame` that holds only those five fields
+(`trapezoid_top_thickness_ratio`, both widths and both rounded ends); it draws over
+the part's own trapezoid, so the curve and every other option stay the part's, and
+it is ignored once the part is no longer a Trapezoid. An entry equal to the part's
+own widths and ends is removed. Explicit widths tween between keys; rounded ends
+change at a key. Every other setting here belongs to the figure definition and is
+not animated. A shape that varies between poses in an imported project is stored per
+object without that mark and replaces the definition's, so editing the definition
+does not change those poses; editing its widths edits it where it is. PIV/STK export
+still rejects these shapes.
 
 The engine owns these rules. `convertSegment`, `setShapeOptions` and
 `setTrapezoidRounding` are commands of `styk-edit` (`src/builder/shapes.rs`); each
@@ -154,7 +164,11 @@ change is one undo step. The drawing, filled circles and flush round ends includ
 is `styk-eval`'s (`src/sticknodes.rs`). `src/sticknodes/geometry.mjs` keeps the
 interface's reading of a shape: which options a part has and the values its fields
 show. Sides, Curve and the trapezoid widths apply when you finish typing or let go of
-a drag, as one step (they belong to the definition, which has no live preview).
+a drag, as one step. The trapezoid's widths and rounded ends are a figure-range edit
+(`Request::Shape` in `src/range.rs`, planned by `builder::shapes::plan_frame`), so the
+chosen frames change together as one undo step. `frameShape` in
+`src/sticknodes/geometry.mjs` and `sticknodes::effective` in `styk-eval` read a frame's
+entry the same way.
 
 ## Integration and resource behavior
 

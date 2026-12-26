@@ -2,7 +2,19 @@
  * Handles keep their native chord endpoints; artwork may extend past them. */
 import {segmentCurve} from './decoder/geometry.mjs';
 
-export function sticknodesShape(seg,obj){const shape=obj._sticknodesShapes?.[seg.segment_id]??seg._sticknodes;if(!shape)return null;const primitive=shape.kind==='rounded-segment'?0:shape.kind==='segment'?6:3;return Number(seg.primitive_code??primitive)===primitive?shape:null;}
+/** A trapezoid's fields a frame keeps of its own once Build sets them there (`styk_frame`): its widths and rounded ends. */
+export const FRAME_SHAPE_FIELDS=Object.freeze(['trapezoid_top_thickness_ratio','trapezoid_thickness_start','trapezoid_thickness_end','trapezoid_is_rounded_start','trapezoid_is_rounded_end']);
+/** The shape a part draws in a frame: an imported frame shape replaces the part's; one set in Build gives the part's
+ * Trapezoid that frame's widths and rounded ends, and is ignored once the part is no longer a Trapezoid
+ * (the engine's `sticknodes::effective`). */
+export function frameShape(seg,obj){
+ const own=obj?._sticknodesShapes?.[seg?.segment_id],part=seg?._sticknodes;
+ if(!own?.styk_frame)return own??part;
+ if(part?.kind!=='trapezoid'||own.kind!=='trapezoid')return part;
+ const shape={...part};for(const key of FRAME_SHAPE_FIELDS){if(own[key]===undefined)delete shape[key];else shape[key]=own[key];}
+ return shape;
+}
+export function sticknodesShape(seg,obj){const shape=frameShape(seg,obj);if(!shape)return null;const primitive=shape.kind==='rounded-segment'?0:shape.kind==='segment'?6:3;return Number(seg.primitive_code??primitive)===primitive?shape:null;}
 export function sticknodesCurve(shape,start,angle,length,scale){
  const c=Math.cos(angle),s=Math.sin(angle);
  return segmentCurve(length,(shape.sagitta??0)*Math.abs(scale)*(shape.reversed?-1:1),shape.curve_circulization).points.map(p=>({x:start.x+c*p.x-s*p.y,y:start.y+s*p.x+c*p.y}));
@@ -94,9 +106,9 @@ export function sticknodesDrawables(s){
  return out;
 }
 /** The value a shape field shows for a part (`SHAPE_FIELDS`), or undefined when the part has no such field. */
-export function shapeFieldValue(segment,key){
+export function shapeFieldValue(segment,key,object){
  const authored=authoredShapeOf(segment),sn=segment?._sticknodes;
- if(key==='trapezoid_start'||key==='trapezoid_end')return authored==='trapezoid'?trapezoidWidths(sn,segment.thickness)[key==='trapezoid_start'?'start':'end']:undefined;
+ if(key==='trapezoid_start'||key==='trapezoid_end')return authored==='trapezoid'?trapezoidWidths(frameShape(segment,object),segment.thickness)[key==='trapezoid_start'?'start':'end']:undefined;
  if(key==='polygon_sides')return authored==='polygon'?sn.num_polygon_vertices??POLYGON_SIDES.initial:undefined;
  if(key==='shape_curve'){const kind=curvableKind(segment);return kind?(sn?.kind===kind?sn.sagitta??0:0):undefined;}
  return undefined;

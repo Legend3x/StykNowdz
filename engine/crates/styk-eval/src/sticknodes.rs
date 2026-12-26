@@ -2,6 +2,8 @@
 //! and the drawables a shaped segment expands into.
 
 use std::f64::consts::PI;
+use std::borrow::Cow;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use styk_doc::Value;
@@ -65,6 +67,9 @@ pub struct Shape {
     pub outline_alpha: Option<f64>,
     pub right_direction: f64,
     pub vertices: f64,
+    /// StykNowdz (`styk_frame`): a trapezoid's widths and rounded ends set in one frame in Build, drawn over the part's own
+    /// trapezoid (its curve and every other option stay the part's) and ignored once the part is no longer one.
+    pub frame: bool,
 }
 
 pub fn parse(v: &Value) -> Option<Arc<Shape>> {
@@ -106,18 +111,74 @@ pub fn parse(v: &Value) -> Option<Arc<Shape>> {
         outline_alpha: f("outlineAlpha"),
         right_direction: f("right_triangle_direction").unwrap_or(0.0),
         vertices: f("num_polygon_vertices").unwrap_or(5.0),
+        frame: b("styk_frame"),
     }))
 }
 
 /// `sticknodesShape`: the effective shape when its primitive matches.
-pub fn shape_for<'a>(seg: &'a Segment, obj: &'a Object) -> Option<&'a Shape> {
-    let shape = obj.sticknodes_shapes.as_ref().and_then(|m| m.get(&seg.id)).or(seg.sticknodes_shape.as_ref())?;
+pub fn shape_for<'a>(seg: &'a Segment, obj: &'a Object) -> Option<Cow<'a, Shape>> {
+    let shape = effective(seg, obj.sticknodes_shapes.as_ref().and_then(|m| m.get(&seg.id)))?;
     let primitive = match shape.kind {
         Kind::RoundedSegment => 0,
         Kind::Segment => 6,
         _ => 3,
     };
     (seg.prim as u8 == primitive).then_some(shape)
+}
+
+/// The shape a part draws with the frame's own shape `own`: an imported one replaces the part's; one set in Build
+/// (`frame`) gives the part's trapezoid its widths and rounded ends, and is ignored when the part is no longer a trapezoid.
+fn effective<'a>(seg: &'a Segment, own: Option<&'a Arc<Shape>>) -> Option<Cow<'a, Shape>> {
+    let part = seg.sticknodes_shape.as_deref();
+    match own {
+        Some(own) if own.frame => {
+            let part = part?;
+            if part.kind != Kind::Trapezoid || own.kind != Kind::Trapezoid {
+                return Some(Cow::Borrowed(part));
+            }
+            let mut shape = part.clone();
+            shape.top_ratio = own.top_ratio;
+            shape.thickness_start = own.thickness_start;
+            shape.thickness_end = own.thickness_end;
+            shape.rounded_start = own.rounded_start;
+            shape.rounded_end = own.rounded_end;
+            Some(Cow::Owned(shape))
+        }
+        Some(own) => Some(Cow::Borrowed(&**own)),
+        None => part.map(Cow::Borrowed),
+    }
+}
+
+/// StykNowdz: the shapes of a pose tweened from key `recs[1]` toward key `recs[2]` (the keys around them where the
+/// easing reads them): a trapezoid's widths set in a frame in Build tween toward the next key's, where both keys draw
+/// the part as a trapezoid with explicit widths. Every other shape holds until the next key, as it always has. `value`
+/// is the sampler's easing of one number. `None` when nothing tweens.
+pub fn tween(figure: &crate::doc::Figure, recs: [Option<&Object>; 4], value: &dyn Fn([Option<f64>; 4]) -> f64) -> Option<Arc<HashMap<u32, Arc<Shape>>>> {
+    let (from, to) = (recs[1]?, recs[2]?);
+    let own = |r: &Object, seg: &Segment| r.sticknodes_shapes.as_ref().and_then(|m| m.get(&seg.id)).cloned();
+    let mut out: HashMap<u32, Arc<Shape>> = from.sticknodes_shapes.as_deref().cloned().unwrap_or_default();
+    let mut tweened_any = false;
+    for seg in &figure.segments {
+        let (a, b) = (own(from, seg), own(to, seg));
+        if !a.as_ref().is_some_and(|s| s.frame) && !b.as_ref().is_some_and(|s| s.frame) {
+            continue;
+        }
+        let widths = |r: &Object| {
+            let own = own(r, seg);
+            let shape = effective(seg, own.as_ref())?;
+            (shape.kind == Kind::Trapezoid && shape.top_ratio < 0.0).then(|| (shape.thickness_start.unwrap_or(seg.thickness), shape.thickness_end.unwrap_or(seg.thickness / 2.0)))
+        };
+        let (Some(_), Some(_)) = (widths(from), widths(to)) else { continue };
+        let at = |end: usize| value(recs.map(|r| r.and_then(&widths).map(|w| if end == 0 { w.0 } else { w.1 })));
+        let Some(mut shape) = effective(seg, a.as_ref()).map(Cow::into_owned) else { continue };
+        shape.thickness_start = Some(at(0));
+        shape.thickness_end = Some(at(1));
+        shape.top_ratio = -1.0;
+        shape.frame = false;
+        out.insert(seg.id, Arc::new(shape));
+        tweened_any = true;
+    }
+    tweened_any.then(|| Arc::new(out))
 }
 
 /// `segmentCurve`: a sagitta curve in segment space.

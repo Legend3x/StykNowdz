@@ -6004,7 +6004,7 @@ async function init() {
   timelineHost.attach(shell);
   cameraMotionControls = new CameraMotionControls($('inspector'),editor,{onError:fail,onRender:()=>{queueUI();requestRender();},beforeEdit:()=>{pause();interruptRecovery();propertyControls?.commit();},onPreview:clip=>{pause();editor.seek(clip.start);state.motionPreviewRange={start:clip.start,end:Math.min(editor.totalTicks,clip.start+clip.duration)};play();},posePicture:(pose,options)=>posePictures.picture(pose,options)});
   /** A Stick Nodes shape field's value for the selected part (src/sticknodes/geometry.mjs), or undefined. */
-  const shapeField = (key) => SHAPE_FIELDS[key] ? shapeFieldValue(editor.figure?.segments[editor.selectedJoint], key) : undefined;
+  const shapeField = (key) => SHAPE_FIELDS[key] ? shapeFieldValue(editor.figure?.segments[editor.selectedJoint], key, editor.object) : undefined;
   propertyControls = new PropertyControls($("inspector"), {
     canHandle: (key, input) =>
       (drawingController?.active&&key.startsWith('draw:')) || cameraMotionControls.handlesProperty(input) || Boolean(propertyChannel(key)) || canEditNativeProperty(editor, key) || shapeField(key) !== undefined,
@@ -6059,7 +6059,7 @@ async function init() {
     commit: ({ token, value }) => {
       if(token.drawing){drawingController.propertySet(token.drawing,value);queueUI();return;}
       if (token.cameraMotion) return cameraMotionControls.commitProperty(token.cameraMotion, value);
-      if (token.shapeField) { editor.setShapeOptions({ [SHAPE_FIELDS[token.shapeField]]: value }); queueUI(); return; }
+      if (token.shapeField) { editor.setShapeOptions({ [SHAPE_FIELDS[token.shapeField]]: value }, rangeFrames()); queueUI(); return; }
       if(token.binding&&token.ticks){editor.cancelAnimationEdit();editor.addAnimationKeys(token.ticks.map(tick=>({target:token.binding.target,property:token.binding.property,tick,value:token.binding.fromUI(value),...token.binding.options})));
       } else if (token.binding && token.indices?.length > 1) {
         editor.cancelAnimationEdit();editor.addAnimationKeys(token.indices.map(index=>({target:token.binding.target,property:token.binding.property,

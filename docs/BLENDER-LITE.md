@@ -1200,7 +1200,14 @@ other way, Shift+click picks another bone, and a stroke is one undo step. Streng
   the brush circle at that depth), as Blender's default, so it never paints
   through to the far side. It paints a part's own points (every visible part
   in reach); on a Mirror part, the mirrored half is painted through its source
-  point with the other side's bone (`mirrorBone`).
+  point with the other side's bone (`mirrorBone`). Sides are read from bone
+  names as Blender's Flip Names reads them (`sideParts` in armature.mjs): `.L`,
+  `_L`, `-L` or ` L` at either end (any case), and Left/Right at the start or end
+  (`LeftHand`, `mixamorig:RightArm`, `Thigh_Left`), a `.001` number kept aside;
+  `Bright` and `upright` are not sides. A bone with no other side (a middle bone,
+  or one named in a way that names no side) paints both halves of a Mirror part,
+  because both halves are one set of points: the panel says so while that bone is
+  painted, with **Apply mirror** to give each half its own points.
 - **Paint only on highlighted parts**: while painting, click a part without
   moving the pointer (Alt+click) to add it to the highlight; the brush then
   paints only highlighted parts and the others are greyed out. **Paint

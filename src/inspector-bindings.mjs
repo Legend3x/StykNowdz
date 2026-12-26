@@ -125,8 +125,8 @@ export function inspectorBindings(ctx) {
     ['#shape-flip', (target) => { editor.setShapeOptions({flip: target.checked}); }],
     ['#shape-half', (target) => { editor.setShapeOptions({half: target.checked}); }],
     ['#shape-circular', (target) => { editor.setShapeOptions({circular: target.checked}); }],
-    ['#trapezoid-round-start', (target) => { editor.setTrapezoidRounding({start: target.checked}); }],
-    ['#trapezoid-round-end', (target) => { editor.setTrapezoidRounding({end: target.checked}); }],
+    ['#trapezoid-round-start', (target) => { editor.setTrapezoidRounding({start: target.checked}, ctx.rangeFrames()); }],
+    ['#trapezoid-round-end', (target) => { editor.setTrapezoidRounding({end: target.checked}, ctx.rangeFrames()); }],
     ['#static-joint', (target, event) => { ctx.updateBuilderStyle({ static: target.checked }, event); }],
     ['#background-color', (target) => {
       const raw = (0xff000000 | parseInt(target.value.slice(1), 16)) >>> 0;
@@ -183,7 +183,7 @@ function fieldChange(ctx, key, target, event) {
     else editor.updateObject({ [key]: value });
   } else if (key === "thickness")
     ctx.updateBuilderStyle({ thickness: value }, event);
-  else if (SHAPE_FIELDS[key]) editor.setShapeOptions({[SHAPE_FIELDS[key]]: value});
+  else if (SHAPE_FIELDS[key]) editor.setShapeOptions({[SHAPE_FIELDS[key]]: value}, ctx.rangeFrames());
   else if (key === "joint_angle") {
     const angle = (value * Math.PI) / 180,
       obj = editor.object,

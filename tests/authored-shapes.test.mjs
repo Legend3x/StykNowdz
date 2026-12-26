@@ -7,7 +7,7 @@ import {readFileSync} from 'node:fs';
 import {ownedEditorFor} from './support/owned-editor.mjs';
 import {engineBuilt} from './support/engine-node.mjs';
 import {inspectorDescriptor} from '../src/inspector-view.mjs';
-import {SHAPE_FIELDS, authoredShapeOf, shapeFieldValue} from '../src/sticknodes/geometry.mjs';
+import {SHAPE_FIELDS, authoredShapeOf, frameShape, shapeFieldValue, sticknodesShape} from '../src/sticknodes/geometry.mjs';
 
 const folder = new URL('../engine/tests/edit/', import.meta.url);
 /** The builder-styles recording's project: part 1 a round line, part 4 a circle fill, both 6 wide. */
@@ -55,17 +55,20 @@ test('the inspector shows each shape\'s own options, and a trapezoid swaps Width
   assert.deepEqual(has(text, 'shape_curve', 'shape-lean', 'polygon_sides', 'trapezoid_start'), [false, false, false, false]);
 });
 
-test('the shape fields read the part and set it through setShapeOptions in one step each', {skip: !engineBuilt}, () => {
+test('the shape fields read the part and the frame and set them through setShapeOptions in one step each', {skip: !engineBuilt}, () => {
   const editor = blank(4);
+  const field = key => shapeFieldValue(part(editor), key, editor.object);
   assert.deepEqual(Object.keys(SHAPE_FIELDS).map(key => shapeFieldValue(part(editor), key)), [undefined, undefined, undefined, undefined], 'a circle fill has none');
   editor.convertSegment('trapezoid');
-  assert.deepEqual(['trapezoid_start', 'trapezoid_end', 'shape_curve'].map(key => shapeFieldValue(part(editor), key)), [6, 3, 0]);
+  assert.deepEqual(['trapezoid_start', 'trapezoid_end', 'shape_curve'].map(field), [6, 3, 0]);
   assert.equal(editor.setShapeOptions({[SHAPE_FIELDS.trapezoid_end]: 1}), true);
   assert.equal(editor.undoLabel, 'Trapezoid end thickness');
   assert.equal(editor.setShapeOptions({[SHAPE_FIELDS.shape_curve]: 9}), true);
-  assert.deepEqual(['trapezoid_start', 'trapezoid_end', 'shape_curve'].map(key => shapeFieldValue(part(editor), key)), [6, 1, 9]);
+  assert.deepEqual(['trapezoid_start', 'trapezoid_end', 'shape_curve'].map(field), [6, 1, 9]);
+  assert.equal(part(editor)._sticknodes.trapezoid_thickness_end, 3, 'the end width is the frame\'s own, not the part\'s');
   assert.equal(editor.setTrapezoidRounding({end: true}), true);
   assert.equal(editor.undoLabel, 'Round trapezoid ends');
+  assert.equal(frameShape(part(editor), editor.object).trapezoid_is_rounded_end, true);
   editor.convertSegment('polygon');
   assert.equal(shapeFieldValue(part(editor), 'polygon_sides'), 5);
   editor.setShapeOptions({sides: 12});
@@ -81,4 +84,17 @@ test('a curved round line stays curved as a square line', {skip: !engineBuilt}, 
   editor.convertSegment('squareLine');
   assert.deepEqual(part(editor)._sticknodes, {kind: 'segment', sagitta: 12});
   assert.equal(shapeFieldValue(part(editor), 'shape_curve'), 12);
+});
+
+test('a frame\'s own trapezoid widths and rounded ends draw over the part\'s trapezoid, and an imported frame shape replaces it', () => {
+  const trapezoid = {kind: 'trapezoid', trapezoid_top_thickness_ratio: -1, trapezoid_thickness_start: 6, trapezoid_thickness_end: 3, sagitta: 5, trapezoid_is_rounded_start: true};
+  const seg = {segment_id: 7, primitive_code: 3, thickness: 6, _sticknodes: trapezoid};
+  const own = {kind: 'trapezoid', styk_frame: true, trapezoid_top_thickness_ratio: -1, trapezoid_thickness_start: 20, trapezoid_thickness_end: 3, trapezoid_is_rounded_end: true};
+  assert.deepEqual(frameShape(seg, {_sticknodesShapes: {7: own}}),
+    {kind: 'trapezoid', trapezoid_top_thickness_ratio: -1, trapezoid_thickness_start: 20, trapezoid_thickness_end: 3, sagitta: 5, trapezoid_is_rounded_end: true});
+  assert.equal(frameShape(seg, {}), trapezoid, 'a frame with nothing of its own draws the part');
+  const imported = {kind: 'triangle'};
+  assert.equal(frameShape(seg, {_sticknodesShapes: {7: imported}}), imported, 'an imported frame shape replaces the part\'s');
+  const triangle = {...seg, _sticknodes: {kind: 'triangle'}};
+  assert.deepEqual(sticknodesShape(triangle, {_sticknodesShapes: {7: own}}), {kind: 'triangle'}, 'widths kept by a frame are ignored once the part is no longer a trapezoid');
 });

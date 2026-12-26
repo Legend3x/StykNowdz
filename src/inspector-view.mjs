@@ -48,7 +48,7 @@ import {sheetKeyAt} from './layer-sheet.mjs';
 import {iconNames} from './icons.mjs';
 import {SectionMemory, renderInspector} from './inspector-kit.mjs';
 import {esc, grid, group, heading, numericField, propertyPrecision} from './inspector-legacy.mjs';
-import {authoredShapeOf, curvableKind, trapezoidWidths, POLYGON_SIDES} from './sticknodes/geometry.mjs';
+import {authoredShapeOf, curvableKind, frameShape, trapezoidWidths, POLYGON_SIDES} from './sticknodes/geometry.mjs';
 import {findFigureType} from './figure-types.mjs';
 
 const hex = rgb => `#${(rgb || [43, 43, 43]).map(n => (Math.round(n)).toString(16).padStart(2, '0')).join('')}`;
@@ -496,8 +496,9 @@ function jointDescriptor(editor, figure, segment, number, {range, scope, drawing
   const width = number(interfaceText("inspectorView.width"), 'thickness', segment.thickness, 'px', {min: 0, labelKey: "inspectorView.width", labelParams: {}});
   // Triangle and Trapezoid are circle-fill segments drawn from a Stick Nodes shape; a trapezoid trades the single width for one per end.
   const authored = authoredShapeOf(segment), trapezoid = single && authored === 'trapezoid';
-  const ends = trapezoid ? trapezoidWidths(segment._sticknodes, segment.thickness) : null;
-  const rounded = key => ({kind: 'field-switch', id: `trapezoid-round-${key}`, label: interfaceText(`inspectorView.round${key === 'start' ? 'Start' : 'End'}`), labelKey: `inspectorView.round${key === 'start' ? 'Start' : 'End'}`, checked: Boolean(segment._sticknodes?.[`trapezoid_is_rounded_${key}`])});
+  // A trapezoid's widths and rounded ends are the frame's own, as a joint's width is.
+  const ends = trapezoid ? trapezoidWidths(frameShape(segment, object), segment.thickness) : null;
+  const rounded = key => ({kind: 'field-switch', id: `trapezoid-round-${key}`, label: interfaceText(`inspectorView.round${key === 'start' ? 'Start' : 'End'}`), labelKey: `inspectorView.round${key === 'start' ? 'Start' : 'End'}`, checked: Boolean(frameShape(segment, object)?.[`trapezoid_is_rounded_${key}`])});
   const roundRows = trapezoid ? [rounded('start'), rounded('end')] : [];
   // Options that belong to the chosen shape: Triangle flip and tip, Ellipse half, Polygon sides, and a curve for lines and trapezoids.
   const sn = segment._sticknodes, flag = (id, labelKey, checked) => ({kind: 'field-switch', id, label: interfaceText(labelKey), labelKey, checked: Boolean(checked)});

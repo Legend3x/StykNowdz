@@ -645,8 +645,8 @@ impl Editor {
                 }
                 self.update_builder_segment_style(Some(&Value::object(patch)), None)
             }
-            "setShapeOptions" => self.set_shape_options(given(0)),
-            "setTrapezoidRounding" => self.set_trapezoid_rounding(given(0)),
+            "setShapeOptions" => self.set_shape_options(given(0), given(1), given(2)),
+            "setTrapezoidRounding" => self.set_trapezoid_rounding(given(0), given(1), given(2)),
             "setBranchCaps" => self.set_branch_caps(given(0)).map(Value::Bool),
             "setBranchFill" => self.set_branch_fill(given(0)).map(Value::Bool),
             "changeBranchThickness" => self.change_branch_thickness(given(0)),

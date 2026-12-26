@@ -91,6 +91,8 @@ pub(crate) enum Request {
     Recolor(Box<crate::recolor::Recolor>),
     /// A pose property at one value (the label comes with the options; the entry says how many frames it changed).
     Pose(crate::pose_value::Pose),
+    /// StykNowdz: a part's shape in each frame (`setShapeOptions`, `setTrapezoidRounding`; the label comes with the options).
+    Shape(Box<crate::builder::shapes::ShapeEdit>),
 }
 
 impl Request {
@@ -111,6 +113,7 @@ impl Request {
             Request::Reset => "Reset poses across frames",
             Request::Recolor(_) => "Edit figure colors",
             Request::Pose(_) => "Edit pose",
+            Request::Shape(_) => "Change shape options",
         }
     }
 }
@@ -341,6 +344,7 @@ fn validate(request: &Request, version: f64, canvas: [f64; 2], reference: Option
         Request::Reset => Kind::Reset,
         Request::Recolor(recolor) => Kind::Recolor(recolor.clone()),
         Request::Pose(pose) => Kind::Pose(pose.clone()),
+        Request::Shape(edit) => Kind::Shape(edit.clone()),
         Request::Add { .. } => unreachable!("an insertion is not planned"),
     };
     let center = match request {
@@ -605,7 +609,7 @@ impl Editor {
         };
         // The planner already produced the authoritative edited pose. Publish that read
         // with the commit; showing Properties must not evaluate the range a second time.
-        let shown = matches!(request, Request::Recolor(_) | Request::Pose(_)).then(|| plans.iter().find(|(target, _)| target.tick.to_bits() == self.tick.to_bits()).map(|(_, planned)| planned.frame.clone())).flatten();
+        let shown = matches!(request, Request::Recolor(_) | Request::Pose(_) | Request::Shape(_)).then(|| plans.iter().find(|(target, _)| target.tick.to_bits() == self.tick.to_bits()).map(|(_, planned)| planned.frame.clone())).flatten();
         let selection = self.selection_state();
         let ticks: Vec<f64> = plans.iter().map(|(t, _)| t.tick).collect();
         let inserted: Vec<u32> = payload.as_ref().map(|p| p.order.clone()).unwrap_or_default();

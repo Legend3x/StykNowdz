@@ -673,6 +673,10 @@ fn tween_object(s: &Sampler, fig: &Figure, o: &Object, next: &Object, recs: &[Op
     if o.squash.is_some() || next.squash.is_some() {
         out.squash = crate::squash::interpolate(o.squash.as_ref(), next.squash.as_ref(), t);
     }
+    // A part's own shape in a key (StykNowdz: a trapezoid's widths, a curve) tweens toward the next key's.
+    if o.sticknodes_shapes.is_some() || next.sticknodes_shapes.is_some() {
+        out.sticknodes_shapes = crate::sticknodes::tween(fig, used, &|v| s.value(v, false)).or_else(|| o.sticknodes_shapes.clone());
+    }
     // 3D: perspective and part proportions tween linearly within their limits (`interpolateSpatialPose`).
     if o.spatial.is_some() || next.spatial.is_some() {
         out.spatial = Some(Arc::new(crate::spatial::interpolate_pose(o, next, t)));

@@ -89,6 +89,8 @@ pub(crate) enum Kind {
     Reset,
     /// A pose property at one value ([`crate::pose_value`]).
     Pose(crate::pose_value::Pose),
+    /// A part's shape in the frame ([`crate::builder::shapes::plan_frame`]).
+    Shape(Box<crate::builder::shapes::ShapeEdit>),
 }
 
 #[derive(Clone, Debug)]
@@ -378,6 +380,9 @@ pub(crate) fn plan(context: &Context, frame: &Value, uids: &[u32], operation: &O
     }
     if let Kind::Pose(pose) = &operation.kind {
         return crate::pose_value::plan(context, frame, &slots, pose);
+    }
+    if let Kind::Shape(edit) = &operation.kind {
+        return crate::builder::shapes::plan_frame(context.figures, frame, &slots, edit);
     }
     let selected: HashSet<usize> = slots.iter().copied().collect();
     let mut changes = Changes { objects: &objects, changes: BTreeMap::new(), order: Vec::new() };
