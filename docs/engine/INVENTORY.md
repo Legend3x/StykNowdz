@@ -15,11 +15,11 @@ the old module is deleted; **stays** not engine logic. Shares are of the engine 
 | `styk-drawing` | 36 | 169 KiB | 9 | 7 | 8 | 0 | 12 | 27 % | 23 % | 4 % |
 | `styk-edit` | 96 | 611 KiB | 22 | 14 | 1 | 4 | 55 | 66 % | 10 % | 62 % |
 | `styk-engine` | 24 | 31 KiB | 6 | 0 | 0 | 0 | 18 | 56 % | 0 % | 56 % |
-| `styk-eval` | 83 | 361 KiB | 13 | 32 | 2 | 2 | 34 | 29 % | 54 % | 16 % |
+| `styk-eval` | 83 | 362 KiB | 13 | 32 | 2 | 2 | 34 | 29 % | 54 % | 16 % |
 | `styk-export` | 16 | 80 KiB | 10 | 2 | 0 | 0 | 4 | 0 % | 6 % | 0 % |
-| `styk-formats` | 56 | 726 KiB | 21 | 7 | 1 | 22 | 5 | 66 % | 8 % | 7 % |
+| `styk-formats` | 56 | 727 KiB | 21 | 7 | 1 | 22 | 5 | 66 % | 8 % | 7 % |
 | `styk-render` | 52 | 82 KiB | 5 | 1 | 0 | 0 | 46 | 32 % | 27 % | 32 % |
-| **Total** | 365 | 2080 KiB | 87 | 64 | 12 | 28 | 174 | 52 % | 19 % | 26 % |
+| **Total** | 365 | 2081 KiB | 87 | 64 | 12 | 28 | 174 | 52 % | 19 % | 26 % |
 
 ## Engine modules
 
@@ -590,6 +590,7 @@ Interface: stays in JS.
 | `src/modeler/face-layers-ui.mjs` |  | stays | StykNowdz: 3D Nowdz's panels for a face from layers (docs/FACE-RIG.md) |
 | `src/modeler/face-layers.mjs` |  | stays | StykNowdz: 3D Nowdz's face from layers, the tutorial way of rigging 2D eyes (docs/FACE-RIG.md) |
 | `src/modeler/face-sets.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
+| `src/modeler/fbx-format.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
 | `src/modeler/glow-images.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
 | `src/modeler/glow-ui.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
 | `src/modeler/glow.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
@@ -606,6 +607,7 @@ Interface: stays in JS.
 | `src/modeler/pose.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
 | `src/modeler/primitives.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
 | `src/modeler/skeleton-file.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
+| `src/modeler/stl-format.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
 | `src/modeler/texture-paint-ui.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
 | `src/modeler/texture-paint.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
 | `src/modeler/texture-picture.mjs` |  | stays | StykNowdz: pictures from a model's textures and UVs (colour bake, overlay, UV layout, clear sheet) |

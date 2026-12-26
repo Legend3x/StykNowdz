@@ -8,6 +8,8 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 ### Added
 
+- 3D Nowdz now imports and exports FBX, with bones, skin weights, colours and textures, so characters from Mixamo, Unity and Unreal stores, Prisma3D or Maya come in ready to animate. Find it in the File menu.
+- Import and export STL in 3D Nowdz, for 3D printing and printable models from the web.
 - Build characters faster from ones you've made: Append from model file in 3D Nowdz's File menu brings in the parts you tick, with their textures, colors, settings and bones, without replacing your model.
 - Paint the inside of a hood, cape or other open part in 3D Nowdz's Paint mode without changing its outside, and see it on the stage.
 - In Layout view, click the camera, then press G to move it anywhere in 3D or R to aim it any way, Blender-style (X, Y or Z keeps to one axis; Y with R rolls it), keyed at the playhead: it can stand among your characters and look across the scene, up or away from the stage. Camera to view and Lock camera to view now work from anywhere too.

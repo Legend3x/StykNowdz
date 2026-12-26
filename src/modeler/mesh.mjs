@@ -18,7 +18,7 @@
  *   printed report) is thrown. Edits return the new selection where that
  *   matters. */
 import {fromTRS, invert, transformPoint, transformDirection, determinant3} from './matrix.mjs';
-import {assertValidMesh} from './topology.mjs';
+import {assertValidMesh, validateMesh, TopologyError} from './topology.mjs';
 import {faceCopy, reversedFace, keepUVs, textured, flipFace} from './uv.mjs';
 
 /** Run a topology edit atomically: validate afterwards, roll back and throw if it broke a rule. */
@@ -2060,3 +2060,20 @@ export const triangulateFaces = atomic('Triangulate', triangulateFacesEdit);
 export const trisToQuads = atomic('Tris to quads', trisToQuadsEdit);
 export const pokeFaces = atomic('Poke faces', pokeFacesEdit);
 export const fillHoles = atomic('Fill holes', fillHolesEdit);
+
+/** Imported parts made ready to edit (OBJ, glTF, FBX, STL): files from games and other programs often break the
+ * topology rules (doubled faces, fins, mixed winding, bow-ties, points split along seams), so each part's points are
+ * welded and those faults split apart, and its normals worked out. Anything still wrong refuses the whole file, naming
+ * the part. */
+export function readyImportedParts(parts, {weld = 1e-6} = {}) {
+  for (const p of parts) {
+    repairImportedMesh(p.mesh, {weld});
+    try { recalculateNormals(p.mesh); }
+    catch (error) {
+      if (!(error instanceof TopologyError)) throw error;
+      const check = validateMesh(p.mesh, {label: `imported part “${p.name}”`, print: false});
+      throw new TopologyError(`Importing part “${p.name}”`, check.ok ? error.result : check);
+    }
+  }
+  return parts;
+}

@@ -3,8 +3,7 @@
  * become palette colors when a companion MTL's `Kd` is given (without one,
  * each material takes the next palette colour). */
 import {evaluatePart} from './model.mjs';
-import {recalculateNormals, repairImportedMesh} from './mesh.mjs';
-import {validateMesh, TopologyError} from './topology.mjs';
+import {readyImportedParts} from './mesh.mjs';
 
 /** The model's evaluated parts (mirror and smooth applied) as OBJ text, plus an MTL for colors. */
 export function exportObj(model, {name = 'model'} = {}) {
@@ -63,18 +62,7 @@ export function importObj(text, {mtl = '', palette = []} = {}) {
   }
   const out = parts.filter(p => p.mesh.faces.length).map(p => ({name: p.name, mesh: p.mesh}));
   if (!out.length) throw new Error('This OBJ file has no faces.');
-  // Imported parts must follow the topology rules. Files from games and other
-  // programs often break them (doubled faces, fins, mixed winding, bow-ties), so
-  // those are split apart on the way in; anything still wrong is refused in full.
-  for (const p of out) {
-    repairImportedMesh(p.mesh, {weld: 1e-6});
-    try { recalculateNormals(p.mesh); }
-    catch (error) {
-      if (!(error instanceof TopologyError)) throw error;
-      const check = validateMesh(p.mesh, {label: `imported part “${p.name}”`, print: false});
-      throw new TopologyError(`Importing part “${p.name}”`, check.ok ? error.result : check);
-    }
-  }
+  readyImportedParts(out);
   /** How many materials had no colour in the MTL (for the import message). */
   out.uncoloredMaterials = unnamed.size;
   return out;

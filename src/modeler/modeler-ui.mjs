@@ -24,6 +24,8 @@ import {newLayerFace, fillFromNames, layerFeatures, layerTextureUses, forgetLaye
 import {createFaceLayerUI} from './face-layers-ui.mjs';
 import {exportObj, importObj} from './obj-format.mjs';
 import {exportGlb, importGltf} from './gltf-format.mjs';
+import {exportFbx, importFbx} from './fbx-format.mjs';
+import {exportStl, importStl} from './stl-format.mjs';
 import {startBlenderLink, applyBlenderLink} from './blender-link.mjs';
 import {engineRequest, applyEngineResult, chainOf} from './blender-engine.mjs';
 import {GRADIENT_TYPES, MIRROR_WAYS, gradientFactor, gradientWeight, invertWeight, levelsWeight, quantizeWeight, cleanPairs, mirroredPairs, mirrorPartners, mirrorTakes} from './weight-tools.mjs';
@@ -300,6 +302,8 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
         editing ? null : el('button', {type: 'button', class: 'modeler-menu-item', onclick: () => { closePopover(); startOver(); }}, t("modeler.startOver")),
         el('button', {type: 'button', class: 'modeler-menu-item', onclick: () => { closePopover(); exportObjFile(); }}, t("modeler.exportObj")),
         el('button', {type: 'button', class: 'modeler-menu-item', onclick: () => { closePopover(); exportGlbFile(); }}, t("modeler.exportGlb")),
+        el('button', {type: 'button', class: 'modeler-menu-item', onclick: () => { closePopover(); exportFbxFile(); }}, t("modeler.exportFbx")),
+        el('button', {type: 'button', class: 'modeler-menu-item', onclick: () => { closePopover(); exportStlFile(); }}, t("modeler.exportStl")),
         desktop()?.openInBlender ? el('button', {type: 'button', class: 'modeler-menu-item', title: t("modeler.openInBlenderHint"), onclick: () => { closePopover(); openInBlender(); }}, t("modeler.openInBlender")) : null,
         desktop()?.locateBlender ? el('button', {type: 'button', class: 'modeler-menu-item', onclick: () => { closePopover(); desktop().locateBlender().then(found => { if (found) toast(t("modeler.blenderChosen")); }, error => toast(error.message)); }}, t("modeler.chooseBlender")) : null].filter(Boolean))),
       iconButton('keyboard', t("modeler.controls"), () => showControls()),
@@ -3588,6 +3592,18 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     const name = (model.name || 'model').replace(/[^\w-]+/g, '_');
     try { download(`${name}.glb`, exportGlb(model, {name: model.name || name}), 'model/gltf-binary'); } catch (error) { toast(error.message); }
   }
+  /** File > Export FBX: the model with its skeleton and weights, for Unity, Unreal, Maya, Prisma3D and Blender. */
+  function exportFbxFile() {
+    if (!model.parts.length) { toast(t("modeler.nothingToExport")); return; }
+    const name = (model.name || 'model').replace(/[^\w-]+/g, '_');
+    try { download(`${name}.fbx`, exportFbx(model, {name: model.name || name}), 'application/octet-stream'); } catch (error) { toast(error.message); }
+  }
+  /** File > Export STL: the shown surface as triangles, for 3D printing. */
+  function exportStlFile() {
+    if (!model.parts.length) { toast(t("modeler.nothingToExport")); return; }
+    const name = (model.name || 'model').replace(/[^\w-]+/g, '_');
+    try { download(`${name}.stl`, exportStl(model), 'model/stl'); } catch (error) { toast(error.message); }
+  }
   /** File › Save model file: the whole model (parts, bones, weights, textures, face) as a
    * .nowdz file to keep, back up or share, and open again with File › Open model file. */
   async function saveModelFile() {
@@ -3680,23 +3696,23 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       toast(t("modeler.appended", {parts: result.parts, bones: result.bonesAdded, joined: result.bonesJoined}));
     }, {yesLabel: t("modeler.appendButton"), noLabel: t("app.cancel"), extra: picker.element});
   }
-  /** glTF (.glb, or .gltf with its .bin): parts, colours, and the skeleton with its
+  /** glTF (.glb, or .gltf with its .bin) or FBX (with the pictures it names): parts, colours, and the skeleton with its
    * weights. Imported bones join the model's; points keep the file's weights. */
-  async function importGltfFiles(files) {
-    const main = files.find(f => /\.glb$/i.test(f.name)) ?? files.find(f => /\.gltf$/i.test(f.name));
+  async function importRiggedFiles(files) {
+    const main = files.find(f => /\.glb$/i.test(f.name)) ?? files.find(f => /\.gltf$/i.test(f.name)) ?? files.find(f => /\.fbx$/i.test(f.name)), fbx = /\.fbx$/i.test(main.name);
     const others = new Map(await Promise.all(files.filter(f => f !== main).map(async f => [f.name, await f.arrayBuffer()])));
-    const source = /\.glb$/i.test(main.name) ? await main.arrayBuffer() : JSON.parse(await main.text());
+    const source = /\.(glb|fbx)$/i.test(main.name) ? await main.arrayBuffer() : JSON.parse(await main.text());
     commit(() => {
-      const result = importGltf(source, {palette: model.palette, files: others}), ids = new Map(), textureIds = adoptTextures(model, result.textures ?? []);
+      const result = (fbx ? importFbx : importGltf)(source, {palette: model.palette, files: others}), ids = new Map(), textureIds = adoptTextures(model, result.textures ?? []);
       for (const b of result.bones) { const made = addBone(model, {name: b.name, head: b.head, tail: b.tail, parent: b.parent === null ? 0 : ids.get(b.parent) ?? 0}); ids.set(b.key, made.id); }
-      const folder = result.parts.length > 1 ? addFolder(model, {name: main.name.replace(/\.(glb|gltf)$/i, '') || 'Model'}).id : 0;
+      const folder = result.parts.length > 1 ? addFolder(model, {name: main.name.replace(/\.(glb|gltf|fbx)$/i, '') || 'Model'}).id : 0;
       for (const p of result.parts) {
         remapStoredWeights(p.mesh, key => ids.get(key));
         remapFaceTextures(p.mesh, textureIds);
         const made = addPart(model, {name: p.name, mesh: p.mesh, mirror: Boolean(p.mirror)}); if (folder) made.folder = folder;
       }
       S.parts = new Set();
-      toast(t("modeler.importedGltf", {parts: result.parts.length, bones: result.bones.length}));
+      toast(t(fbx ? "modeler.importedFbx" : "modeler.importedGltf", {parts: result.parts.length, bones: result.bones.length}));
     });
     frameSelected();
   }
@@ -3747,10 +3763,19 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
       .reduce((n, p) => n + evaluated(p).verts.length * (partOutline(p, model.palette.length) ? 2 : 1), 0);
   }
   function importObjFile() {
-    const input = el('input', {type: 'file', accept: '.obj,.mtl,.glb,.gltf,.bin', multiple: true});
+    const input = el('input', {type: 'file', accept: '.obj,.mtl,.glb,.gltf,.bin,.fbx,.stl,.png,.jpg,.jpeg', multiple: true});
     input.addEventListener('change', async () => {
       const files = [...input.files], objFile = files.find(f => /\.obj$/i.test(f.name)), mtlFile = files.find(f => /\.mtl$/i.test(f.name));
-      if (files.some(f => /\.(glb|gltf)$/i.test(f.name))) { try { await importGltfFiles(files); } catch (error) { toast(error.message); } return; }
+      if (files.some(f => /\.(glb|gltf|fbx)$/i.test(f.name))) { try { await importRiggedFiles(files); } catch (error) { toast(error.message); } return; }
+      const stlFile = files.find(f => /\.stl$/i.test(f.name));
+      if (stlFile) {
+        try {
+          const buffer = await stlFile.arrayBuffer();
+          const added = commit(() => { for (const p of importStl(buffer, {name: stlFile.name.replace(/\.stl$/i, '') || 'STL model'})) addPart(model, {name: p.name, mesh: p.mesh}); S.parts = new Set(); return true; });
+          if (added) { frameSelected(); toast(t("modeler.importedStl")); }
+        } catch (error) { toast(error.message); }
+        return;
+      }
       if (!objFile) { toast(t("modeler.chooseAnObjFile")); return; }
       try {
         const [text, mtl] = await Promise.all([objFile.text(), mtlFile ? mtlFile.text() : '']);
@@ -4341,7 +4366,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   const api = {close, requestClose, element: root, get state() { return S; }, get model() { return model; }, get frame() { return frame; }, setMode, startTransform, extrude, addBaseCharacter, addPrimitive, selectAll, setView, applyColor,
     /** Where a model-space point is on screen, in client coordinates (for tests and tours). */
     screenPoint(p) { const q = frame?.project(p), box = canvas.getBoundingClientRect(); return q?.ok ? {x: box.left + q.x, y: box.top + q.y} : null; },
-    showControls, closeControls, unwrap, toggleUVEditor, paintTexture, joinToMiddle, setMirror, openModelData, importGltfFiles, loadSkeletonData, add2DFace, paintFaceState, previewFace, renderProps, get uvEditor() { return uvEditor; },
+    showControls, closeControls, unwrap, toggleUVEditor, paintTexture, joinToMiddle, setMirror, openModelData, importRiggedFiles, loadSkeletonData, add2DFace, paintFaceState, previewFace, renderProps, get uvEditor() { return uvEditor; },
     /** Redraw after the model was changed from outside (tests). */
     refresh() { S.cache.clear(); refresh(); }};
   // Tests and tours reach the workspace through its element.

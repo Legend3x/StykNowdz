@@ -17,7 +17,7 @@ docs/SPATIAL-MESHES.md and docs/RIG-CONSTRAINTS.md).
 
 | Area | What's there |
 | --- | --- |
-| Top bar | Object / Edit / Bones modes; Points / Edges / Faces in Edit; Move, Rotate, Scale (keys only on narrow windows); Undo, Redo; Front, Side, Top; perspective or flat view; Frame; File (Save model file, Open model file, Append from model file, Import OBJ or glTF, Export OBJ, Export GLB, Open in Blender and Choose Blender… in the desktop app, Start over); the keyboard button (the controls card); Close (or any other workspace tab: the unfinished model is kept as a draft, see below); **Add to animation** (or **Update figure**) |
+| Top bar | Object / Edit / Bones modes; Points / Edges / Faces in Edit; Move, Rotate, Scale (keys only on narrow windows); Undo, Redo; Front, Side, Top; perspective or flat view; Frame; File (Save model file, Open model file, Append from model file, Import OBJ, glTF, FBX or STL, Export OBJ, Export GLB, Export FBX, Export STL, Open in Blender and Choose Blender… in the desktop app, Start over); the keyboard button (the controls card); Close (or any other workspace tab: the unfinished model is kept as a draft, see below); **Add to animation** (or **Update figure**) |
 | Left | Parts list (click, Shift-click, double-click to rename, ● to hide), Add (Base character and primitives), Duplicate, Delete; the color palette (click to paint, right-click to change a color, + to add one) |
 | Right | Properties for the mode: part position, rotation, size, Mirror left and right, Smooth 0–3, Moves with (a rigid bone or automatic); Edit tools; Skeleton tools and the selected bone; View toggles; reference images |
 | Controls card | Shown over the viewport when 3D Nowdz opens: the main keys in four groups (Look around, Select, Shape, Bones). "Don't show this when 3D Nowdz opens" remembers the choice on this computer (`localStorage` key `stykNowdz.modeler.hideControls`); the keyboard button in the bar opens it again. Esc, Got it or a click outside closes it |
@@ -308,7 +308,7 @@ character, and the status line shows what is typed. `G Z 0.5 Enter`,
 
 ### glTF (.glb / .gltf) with bones
 
-**File > Import OBJ or glTF** reads glTF 2.0: a `.glb`, or a `.gltf` chosen
+**File > Import OBJ, glTF, FBX or STL** reads glTF 2.0: a `.glb`, or a `.gltf` chosen
 together with its `.bin` files (data-URI buffers work too). Written from the
 glTF 2.0 specification:
 
@@ -355,6 +355,56 @@ colour (linear factors), and with a skeleton a skin named Armature: one joint pe
 bone, +Y along the bone like Blender's exporter, inverse bind matrices, up to
 four weights per point (the strongest four, normalised: `limitTotal`). Bone tails ride along in `extras.tail`, so
 a model exported and imported again keeps its exact skeleton.
+
+### FBX with bones
+
+**File > Import OBJ, glTF, FBX or STL** reads binary FBX of version 7 (7.0 to
+7.7, 32- and 64-bit; compressed arrays are inflated by `src/zlib-sync.mjs`),
+as Mixamo, Unity and Unreal asset stores, Maya, Prisma3D and Blender write it
+(`src/modeler/fbx-format.mjs`, written from the published structure of the
+format and Blender's own reader). A text (ASCII) FBX says to export it as binary.
+
+- The file's axes and unit come from its GlobalSettings (`UpAxis`, `FrontAxis`,
+  `CoordAxis` with their signs, `UnitScaleFactor` in centimetres), so a Z-up or
+  centimetre file (Mixamo's) stands up at its real size in metres, as Blender's
+  importer reads it.
+- Each mesh becomes a part, its polygons kept as they are (quads stay quads).
+  A node's place is composed as FBX does (translation, rotation offset and pivot,
+  pre-rotation, rotation in its own order, post-rotation, scale offset and pivot,
+  scale) with its geometric transform on the mesh only. A skinned mesh stands
+  where its skin binds it (each cluster's `TransformLink` · `Transform`), not
+  where its node was left, so a file saved mid-animation still comes in at rest.
+- Materials (in the order the mesh's material indices count them) give palette
+  colours from `DiffuseColor` (linear, as glTF's); a material's diffuse picture
+  becomes a texture, from the file itself (a Video's `Content`) or from a PNG or
+  JPEG chosen together with the FBX by its file name, with the first UV set
+  (FBX counts V from the bottom, as 3D Nowdz does). Other picture types (TGA,
+  PSD) leave their faces coloured.
+- Bones are the LimbNode nodes and every node a skin cluster links; the bones
+  that move points (and their twins) are kept, named, parented and given tails
+  exactly as for glTF (above), with each head at its bind place. The clusters'
+  weights stay on the points. Animations, blend shapes and cameras aren't read.
+
+**File > Export FBX (with bones)** writes binary FBX 7.4, Y up, one unit a metre
+(`UnitScaleFactor` 100): the visible parts, evaluated, as polygons with smooth or
+custom normals; one material per palette colour (linear) and one per picture,
+the picture embedded; with a skeleton, one LimbNode per bone (+Y along the bone,
+as Blender's exporter), a skin with one cluster per bone that moves the part
+(the strongest four weights per point, normalised) and a bind pose. Each bone's
+tail is a `StykTail` property, so a model exported and imported again keeps its
+exact skeleton. The file id, creation time and footer are the fixed ones
+Blender's exporter writes.
+
+### STL
+
+STL (`src/modeler/stl-format.mjs`) holds triangles only, with no colours, parts or
+units. Import reads binary STL (a file whose size matches its triangle count,
+whatever its header says) and ASCII STL into one part named after the file, in
+the first palette colour, its repeated corners joined into shared points and
+checked like any import; one unit is a metre, as Blender reads it, so a model
+drawn in millimetres comes in large (the import message says to scale it).
+**File > Export STL (for 3D printing)** writes the shown parts' evaluated surface
+as one binary STL, each face split into triangles with its normal.
 
 ### Open in Blender
 
@@ -2000,6 +2050,8 @@ undo step.
 | src/modeler/export-figure.mjs | Model → figure |
 | src/modeler/obj-format.mjs | OBJ/MTL import and export |
 | src/modeler/gltf-format.mjs | glTF 2.0 (.glb, .gltf + .bin) import and export, with skeleton and skin weights |
+| src/modeler/fbx-format.mjs | Binary FBX import and export, with skeleton and skin weights |
+| src/modeler/stl-format.mjs | STL import (binary and ASCII) and export (binary) |
 | src/modeler/blender-link.mjs | Open in Blender: the link format and merging Blender's changes |
 | desktop/blender-bridge.cjs | Finding and starting Blender, watching for its saves |
 | desktop/blender/styk_link.py | The script Blender runs: builds the scene, sends it back on save |

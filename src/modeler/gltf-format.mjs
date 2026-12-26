@@ -19,10 +19,9 @@
  * exporter, with the same weights the animation uses (partWeights).
  */
 import {evaluatePart} from './model.mjs';
-import {add, sub, scale, normalize, cross, length, dot, bounds, triangulate, vertexNormals, recalculateNormals, repairImportedMesh} from './mesh.mjs';
+import {add, sub, scale, normalize, cross, length, dot, bounds, triangulate, vertexNormals, readyImportedParts} from './mesh.mjs';
 import {partWeights, boneOrder, sideOf, otherSide} from './armature.mjs';
 import * as X from './matrix.mjs';
-import {validateMesh, TopologyError} from './topology.mjs';
 import {textureFromBytes, dataUrlBytes, textured} from './uv.mjs';
 
 const GLB_MAGIC = 0x46546c67, CHUNK_JSON = 0x4e4f534a, CHUNK_BIN = 0x004e4942;
@@ -32,8 +31,8 @@ const NORMALIZE = {5120: 127, 5121: 255, 5122: 32767, 5123: 65535};
 const fail = why => { throw new Error(`This glTF file can't be imported: ${why}.`); };
 
 // glTF matrices are column-major; ours (matrix.mjs) are row-major.
-const fromColumns = m => X.multiply(X.IDENTITY, [m[0], m[4], m[8], m[12], m[1], m[5], m[9], m[13], m[2], m[6], m[10], m[14], m[3], m[7], m[11], m[15]]);
-const toColumns = m => [m[0], m[4], m[8], m[12], m[1], m[5], m[9], m[13], m[2], m[6], m[10], m[14], m[3], m[7], m[11], m[15]];
+export const fromColumns = m => X.multiply(X.IDENTITY, [m[0], m[4], m[8], m[12], m[1], m[5], m[9], m[13], m[2], m[6], m[10], m[14], m[3], m[7], m[11], m[15]]);
+export const toColumns = m => [m[0], m[4], m[8], m[12], m[1], m[5], m[9], m[13], m[2], m[6], m[10], m[14], m[3], m[7], m[11], m[15]];
 /** Rotation matrix from a unit quaternion [x, y, z, w]. */
 function quatMatrix([x, y, z, w]) {
   return [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), 0,
@@ -52,8 +51,8 @@ function matrixQuat(m) {
 }
 const nodeMatrix = node => node.matrix ? fromColumns(node.matrix)
   : X.compose(X.translation(node.translation ?? [0, 0, 0]), quatMatrix(node.rotation ?? [0, 0, 0, 1]), X.scaling(node.scale ?? [1, 1, 1]));
-const toSrgb = v => Math.max(0, Math.min(255, Math.round(255 * (v <= .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055))));
-const toLinear = v => { const c = v / 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; };
+export const toSrgb = v => Math.max(0, Math.min(255, Math.round(255 * (v <= .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055))));
+export const toLinear = v => { const c = v / 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; };
 
 // ---------- reading ----------
 
@@ -211,18 +210,8 @@ export function importGltf(source, {palette = [], files = new Map()} = {}) {
     parts.push({name: node.name || meshDef.name || `Part ${parts.length + 1}`, mesh});
   }
   if (!parts.length) fail('it has no triangle meshes');
-  // Files split points along UV and normal seams; weld them back so the surface
-  // is one piece, split apart anything that breaks the rules, then check it as
-  // any edit is checked.
-  for (const p of parts) {
-    repairImportedMesh(p.mesh, {weld: 1e-6});
-    try { recalculateNormals(p.mesh); }
-    catch (error) {
-      if (!(error instanceof TopologyError)) throw error;
-      const check = validateMesh(p.mesh, {label: `imported part “${p.name}”`, print: false});
-      throw new TopologyError(`Importing part “${p.name}”`, check.ok ? error.result : check);
-    }
-  }
+  // Files split points along UV and normal seams: welded back, so the surface is one piece.
+  readyImportedParts(parts);
   const skeleton = skeletonOf(bones, nodes, parentOf, worldOf, parts);
   markHalves(parts, skeleton);
   return {parts, bones: skeleton, textures: textures.filter(t => parts.some(p => p.mesh.faces.some(f => f.t === t.key)))};
@@ -237,7 +226,7 @@ export function importGltf(source, {palette = [], files = new Map()} = {}) {
  * Tails: 3D Nowdz's own `extras.tail`, else the kept child that lies along the joint's
  * +Y axis (the bone's direction in Blender's exports), else the children's middle,
  * else along +Y. */
-function skeletonOf(all, nodes, parentOf, worldOf, parts) {
+export function skeletonOf(all, nodes, parentOf, worldOf, parts) {
   // Names: a prefix every bone shares is dropped (Rigify's DEF- only where that names no other bone), and
   // Blender's segment numbers go before the side (thigh.L.001 → thigh.001.L), so both sides pair up.
   const prefix = ['mixamorig:', 'mixamorig_'].find(x => all.length && all.every(b => b.name.startsWith(x)));
@@ -284,7 +273,7 @@ function skeletonOf(all, nodes, parentOf, worldOf, parts) {
  * that either touches the middle (half a torso) or moves only with one side's
  * bones whose other side moves nothing anywhere (a left leg with no right one),
  * gets Mirror on. Only for a skeleton with both sides. */
-function markHalves(parts, bones, tolerance = 1e-3) {
+export function markHalves(parts, bones, tolerance = 1e-3) {
   const nameOf = new Map(bones.map(b => [b.key, b.name]));
   if (!bones.some(b => sideOf(b.name) === 'L') || !bones.some(b => sideOf(b.name) === 'R')) return;
   const moving = new Set(parts.flatMap(p => Object.values(p.mesh.vdata?.skin ?? {}).flatMap(pairs => pairs.filter(([, w]) => w > 0).map(([b]) => nameOf.get(b)))));
