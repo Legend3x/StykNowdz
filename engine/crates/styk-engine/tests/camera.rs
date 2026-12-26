@@ -273,13 +273,17 @@ fn a_nearer_model_drawn_first_hides_the_farther_one_however_the_camera_stands() 
             // The first drawn stands nearer; the second where it does, overlapping it.
             objects[0].make_obj().unwrap().set("_stykDepth", Value::Num(-0.28));
             let second = objects[1].make_obj().unwrap();
-            second.set("root_x", Value::Num(240.0));
+            second.set("root_x", Value::Num(228.0));
             second.set("root_y", Value::Num(300.0));
-            for (object, &shown) in objects.iter_mut().zip(&shown) {
-                if !shown {
-                    object.make_obj().unwrap().set("transparency", Value::Num(255.0));
-                }
+            let uids: Vec<f64> = objects.iter().filter_map(|o| o.get("unique_id").and_then(Value::as_f64)).collect();
+            let mut kept: Vec<Value> = objects.iter().zip(&shown).filter(|(_, shown)| **shown).map(|(o, _)| o.clone()).collect();
+            for (slot, object) in kept.iter_mut().enumerate() {
+                object.make_obj().unwrap().set("object_slot", Value::Num(slot as f64));
             }
+            let order: Vec<f64> = uids.iter().zip(&shown).filter(|(_, shown)| **shown).map(|(uid, _)| *uid).collect();
+            *objects = kept;
+            keyframe.set("object_draw_order", Value::array((0..order.len()).map(|i| Value::Num(i as f64)).collect()));
+            keyframe.set("object_draw_order_unique_ids", Value::array(order.into_iter().map(Value::Num).collect()));
         }
         if effects {
             let clip = r#"{"version":1,"clips":[{"id":"bloom","name":"","target":{"kind":"scene"},"start":0,"duration":null,"offset":0,"enabled":true,"strength":1,"fadeIn":0,"fadeOut":0,"includeAttached":false,"effects":[{"version":2,"id":"b","type":"bloom","enabled":true,"params":{"effectStrength":0.74,"threshold":0.65,"softness":0.2,"radius":16,"intensity":0.19,"color":16777215}}],"keys":{}}]}"#;
@@ -288,7 +292,7 @@ fn a_nearer_model_drawn_first_hides_the_farther_one_however_the_camera_stands() 
         value
     };
     let resets = |list: &DrawList| list.prims.iter().filter(|p| p.kind & 255 == K_DEPTH_RESET).count();
-    let (w, h) = (192u32, 108u32);
+    let (w, h) = (480u32, 270u32);
     let zoom = w as f64 / 960.0;
     let view = styk_raster::ViewParams {
         matrix: [zoom, 0.0, 0.0, zoom, 0.0, 0.0],
@@ -340,6 +344,15 @@ fn a_nearer_model_drawn_first_hides_the_farther_one_however_the_camera_stands() 
                 prepared.push(engine.frame(0).expect("prepared").list.clone());
             }
             let drawn: Vec<Vec<u8>> = prepared.iter().map(|list| pixels(list)).collect();
+            {
+                let engine = Engine::new(clock, Budgets::for_device(None));
+                engine.open(json::to_string(&document(camera, effects, [true, true])).as_bytes(), "json", name).unwrap();
+                let generation = engine.generation().unwrap();
+                let frame = generation.prepared.evaluate(0.0);
+                let scene = styk_eval::geometry::build(&generation.prepared.doc, &frame);
+                let depths: Vec<String> = scene.meshes.iter().map(|m| format!("{:?} z {}..{}", m.scene.map(|d| (d.layer, d.a, d.b)), m.z_min, m.z_max)).collect();
+                line += &format!(" depths {depths:?} parallax {};", frame.parallax.is_some());
+            }
             let (near_wins, far_wins) = wins([&drawn[0][..], &drawn[1][..], &drawn[2][..], &drawn[3][..]]);
             line += &format!(" prepared runs {}, near wins {near_wins}, far wins {far_wins};", resets(&prepared[0]));
             wrong |= near_wins == 0 || far_wins * 10 > near_wins;
