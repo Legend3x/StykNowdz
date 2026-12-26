@@ -257,7 +257,7 @@ fn a_nearer_model_drawn_first_hides_the_farther_one_however_the_camera_stands() 
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../styk-eval/tests/fixtures/spatial/mesh-instances.json");
     let source = json::parse(&std::fs::read(path).unwrap()).unwrap();
     // The document with the camera, scene effects or none, and the models shown (`shown[slot]`; the others see-through).
-    let document = |camera: &str, effects: bool, shown: [bool; 2]| -> Value {
+    let document = |camera: &str, effects: bool, own: bool, shown: [bool; 2]| -> Value {
         let mut value = source.clone();
         let doc = value.make_obj().unwrap();
         for figure in doc.get_mut("figure_types").unwrap().make_arr().unwrap() {
@@ -275,6 +275,13 @@ fn a_nearer_model_drawn_first_hides_the_farther_one_however_the_camera_stands() 
             let second = objects[1].make_obj().unwrap();
             second.set("root_x", Value::Num(228.0));
             second.set("root_y", Value::Num(300.0));
+            // Each with a perspective of its own, as figures posed in 3D before the scene camera have (`_stykSpatial.camera`).
+            if own {
+                for (object, x) in objects.iter_mut().zip([342.0, 486.0]) {
+                    let spatial = format!(r#"{{"camera":{{"strength":1,"distance":560,"centerX":{x},"centerY":288}}}}"#);
+                    object.make_obj().unwrap().set("_stykSpatial", json::parse(spatial.as_bytes()).unwrap());
+                }
+            }
             let uids: Vec<f64> = objects.iter().filter_map(|o| o.get("unique_id").and_then(Value::as_f64)).collect();
             let mut kept: Vec<Value> = objects.iter().zip(&shown).filter(|(_, shown)| **shown).map(|(o, _)| o.clone()).collect();
             for (slot, object) in kept.iter_mut().enumerate() {
@@ -331,14 +338,14 @@ fn a_nearer_model_drawn_first_hides_the_farther_one_however_the_camera_stands() 
     ];
     let mut report = Vec::new();
     let mut wrong = false;
-    for effects in [false, true] {
+    for (effects, own) in [(false, false), (true, false), (false, true)] {
         for (name, camera) in cameras {
-            let mut line = format!("{name}{}:", if effects { " with effects" } else { "" });
+            let mut line = format!("{name}{}{}:", if effects { " with effects" } else { "" }, if own { " with own perspective" } else { "" });
             // Prepared frames, of the document with both models, each alone and neither.
             let mut prepared = Vec::new();
             for shown in [[true, true], [true, false], [false, true], [false, false]] {
                 let engine = Engine::new(clock, Budgets::for_device(None));
-                engine.open(json::to_string(&document(camera, effects, shown)).as_bytes(), "json", name).unwrap();
+                engine.open(json::to_string(&document(camera, effects, own, shown)).as_bytes(), "json", name).unwrap();
                 engine.request(0, &[0]);
                 while engine.step() {}
                 prepared.push(engine.frame(0).expect("prepared").list.clone());
@@ -346,7 +353,7 @@ fn a_nearer_model_drawn_first_hides_the_farther_one_however_the_camera_stands() 
             let drawn: Vec<Vec<u8>> = prepared.iter().map(|list| pixels(list)).collect();
             {
                 let engine = Engine::new(clock, Budgets::for_device(None));
-                engine.open(json::to_string(&document(camera, effects, [true, true])).as_bytes(), "json", name).unwrap();
+                engine.open(json::to_string(&document(camera, effects, own, [true, true])).as_bytes(), "json", name).unwrap();
                 let generation = engine.generation().unwrap();
                 let frame = generation.prepared.evaluate(0.0);
                 let scene = styk_eval::geometry::build(&generation.prepared.doc, &frame);
@@ -357,7 +364,7 @@ fn a_nearer_model_drawn_first_hides_the_farther_one_however_the_camera_stands() 
             line += &format!(" prepared runs {}, near wins {near_wins}, far wins {far_wins};", resets(&prepared[0]));
             wrong |= near_wins == 0 || far_wins * 10 > near_wins;
             // The workspace and the camera preview of the same pose, each model hidden in turn.
-            let value = document(camera, effects, [true, true]);
+            let value = document(camera, effects, own, [true, true]);
             let engine = Engine::new(clock, Budgets::for_device(None));
             engine.open(json::to_string(&value).as_bytes(), "json", name).unwrap();
             let generation = engine.generation().unwrap();
