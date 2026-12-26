@@ -586,6 +586,9 @@ impl<'a> Records<'a> {
             if camera.tilt != 0.0 {
                 record.set("_stykTilt", Value::Num(camera.tilt));
             }
+            if camera.focus != 0.0 {
+                record.set("_stykFocus", Value::Num(camera.focus));
+            }
             frame.set("camera", Value::object(record));
         }
         frame.set("background_id", Value::Num(typed.background as f64));

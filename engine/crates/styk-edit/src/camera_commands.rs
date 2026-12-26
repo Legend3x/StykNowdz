@@ -20,6 +20,9 @@ pub(crate) const LENS: &str = "_stykLens";
 /// versions read them: `camera_orbit`).
 pub(crate) const SWING: &str = "_stykSwing";
 pub(crate) const TILT: &str = "_stykTilt";
+/// StykNowdz, the camera moved freely (styk_eval::doc::Camera::focus): how far toward the viewer the point it looks at and
+/// circles stands, in world units, 0 (on the stage) when missing. Finite; older versions ignore it.
+pub(crate) const FOCUS: &str = "_stykFocus";
 const FINITE: &str = "errors.editorCamera.mustBeFinite";
 
 /// A frame's camera as edited (`{index, tick, camera}`).
@@ -93,6 +96,10 @@ fn checked(camera: &Value) -> Result<Value, EditError> {
     if dolly.is_some_and(|d| !d.as_f64().is_some_and(|d| (d as f32).is_finite())) {
         return Err(crate::invalid_with("errors.editorCamera.cameraExceedsTheNativeRange", vec![("field", Value::str(DOLLY))]));
     }
+    let focus = camera.get(FOCUS).filter(|v| !v.is_null());
+    if focus.is_some_and(|f| !f.as_f64().is_some_and(|f| (f as f32).is_finite())) {
+        return Err(crate::invalid_with("errors.editorCamera.cameraExceedsTheNativeRange", vec![("field", Value::str(FOCUS))]));
+    }
     let (low, high) = styk_eval::parallax::LENS_RANGE;
     if camera.get(LENS).filter(|v| !v.is_null()).is_some_and(|l| !l.as_f64().is_some_and(|l| l >= low && l <= high)) {
         return Err(EditError::Invalid("errors.editorCamera.cameraLensOutOfRange".into()));
@@ -106,7 +113,7 @@ fn checked(camera: &Value) -> Result<Value, EditError> {
     // A camera that has moved toward the stage or swung around it is not the default camera; a lens alone changes nothing.
     let default = field(camera, "x") == 0.0 && field(camera, "y") == 0.0 && scale == 1.0 && field(camera, "angle_rad") == 0.0
         && dolly.and_then(Value::as_f64).is_none_or(|d| d == 0.0)
-        && [SWING, TILT].into_iter().all(|key| swung(key).and_then(Value::as_f64).is_none_or(|s| s == 0.0));
+        && [SWING, TILT, FOCUS].into_iter().all(|key| swung(key).and_then(Value::as_f64).is_none_or(|s| s == 0.0));
     out.set("is_default", Value::Bool(default));
     Ok(Value::object(out))
 }
@@ -126,13 +133,13 @@ fn checked_patch(patch: &Value) -> Result<Vec<(String, f64)>, EditError> {
 }
 
 /// The dolly, lens, swing and tilt offsets of a delta, each `None` when it names none.
-fn blender_delta(delta: &[(String, f64)]) -> [Option<f64>; 4] {
+fn blender_delta(delta: &[(String, f64)]) -> [Option<f64>; 5] {
     BLENDER.map(|(key, _, _)| delta.iter().find(|(k, _)| k == key).map(|(_, v)| *v))
 }
 
 /// `camera` moved by offsets for position and angle, a factor for scale and, when given, offsets for the dolly, lens,
 /// swing and tilt (`blender`): the values to set.
-fn moved(camera: &Value, [dx, dy, da, ds]: [f64; 4], blender: [Option<f64>; 4]) -> Vec<(&'static str, f64)> {
+fn moved(camera: &Value, [dx, dy, da, ds]: [f64; 4], blender: [Option<f64>; 5]) -> Vec<(&'static str, f64)> {
     let mut out = vec![("x", field(camera, "x") + dx), ("y", field(camera, "y") + dy), ("angle_rad", field(camera, "angle_rad") + da), ("scale", field(camera, "scale") * ds)];
     for ((key, rest, _), d) in BLENDER.into_iter().zip(blender) {
         if let Some(d) = d {
@@ -153,7 +160,7 @@ fn with(camera: &Value, patch: &[(&str, f64)]) -> Value {
 
 /// StykNowdz: the dolly, lens, swing and tilt a camera stores, each with its value at rest and the channel property that
 /// keys it.
-const BLENDER: [(&str, f64, &str); 4] = [(DOLLY, 0.0, "dolly"), (LENS, styk_eval::parallax::DEFAULT_LENS, "lens"), (SWING, 0.0, "swing"), (TILT, 0.0, "tilt")];
+const BLENDER: [(&str, f64, &str); 5] = [(DOLLY, 0.0, "dolly"), (LENS, styk_eval::parallax::DEFAULT_LENS, "lens"), (SWING, 0.0, "swing"), (TILT, 0.0, "tilt"), (FOCUS, 0.0, "focus")];
 
 /// The channel property that keys a camera field.
 fn camera_property(key: &str) -> &str {

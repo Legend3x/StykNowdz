@@ -34,7 +34,9 @@ export function cameraIsIdentity(camera) {
     // A camera moved toward the stage or swung around it (StykNowdz, Blender's camera) is a camera too.
     Number(camera._stykDolly ?? 0) === 0 &&
     Number(camera._stykSwing ?? 0) === 0 &&
-    Number(camera._stykTilt ?? 0) === 0
+    Number(camera._stykTilt ?? 0) === 0 &&
+    // Nor is one looking at a point off the stage (the camera moved freely).
+    Number(camera._stykFocus ?? 0) === 0
   );
 }
 

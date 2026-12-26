@@ -389,6 +389,11 @@ fn check_frame(context: &Context, frame: &Value, total_objects: &mut usize) -> R
         if !missing(dolly) {
             float32(dolly)?;
         }
+        // StykNowdz, the camera moved freely: a finite depth of the point it looks at.
+        let focus = get(camera, crate::camera_commands::FOCUS);
+        if !missing(focus) {
+            float32(focus)?;
+        }
         let lens = get(camera, crate::camera_commands::LENS);
         let (low, high) = styk_eval::parallax::LENS_RANGE;
         if !missing(lens) && !num(lens).is_some_and(|l| l >= low && l <= high) {

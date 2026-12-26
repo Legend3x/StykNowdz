@@ -644,8 +644,8 @@ impl Stage {
     pub fn edit_camera(&self) -> Vec<f64> {
         let Some(frame) = self.edit.frame() else { return Vec::new() };
         match frame.camera {
-            Some(camera) => vec![if camera.is_default { 1.0 } else { 0.0 }, camera.x, camera.y, camera.scale, camera.angle, camera.dolly, camera.lens, camera.swing, camera.tilt],
-            None => vec![1.0, 0.0, 0.0, 1.0, 0.0, 0.0, styk_eval::parallax::DEFAULT_LENS, 0.0, 0.0],
+            Some(camera) => vec![if camera.is_default { 1.0 } else { 0.0 }, camera.x, camera.y, camera.scale, camera.angle, camera.dolly, camera.lens, camera.swing, camera.tilt, camera.focus],
+            None => vec![1.0, 0.0, 0.0, 1.0, 0.0, 0.0, styk_eval::parallax::DEFAULT_LENS, 0.0, 0.0, 0.0],
         }
     }
 

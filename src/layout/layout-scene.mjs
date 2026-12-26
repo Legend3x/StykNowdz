@@ -241,32 +241,15 @@ export function stagePointAt(view, w, h, x, y) {
 
 /**
  * The camera values that put the scene camera where Layout view's camera (`view`) is, looking the way it looks (Blender's
- * Camera to view): its Swing and Tilt from the view's angles, the centre of its view where the view's line of sight meets
- * the stage, and its Dolly from how far that is. `cam` is the scene camera now (sceneCamera): its Zoom, Lens and rotation
- * stay. Held to the camera panel's limits (`held` says when something was), rounded as typed values are: what
- * `setCameraValues` stores. Null when the view looks along the stage or away from it, or stands behind it.
+ * Camera to view): from the view's eye, at the point the view circles (cameraPlaced: its Swing and Tilt from the view's
+ * angles, the centre of its view and its depth, its Dolly). `cam` is the scene camera now (sceneCamera): its Zoom, Lens and
+ * rotation stay. Held to the camera panel's limits (`held` says when something was), rounded as typed values are: what
+ * `setCameraValues` stores. From anywhere, looking anywhere.
  */
-export function cameraFromView(view, cam, canvas, {swingLimit = SWING_LIMIT, tiltLimit = TILT_LIMIT, pushLimit = PUSH_MAX} = {}) {
+export function cameraFromView(view, cam, canvas, limits) {
   const back = [Math.sin(view.yaw) * Math.cos(view.pitch), Math.sin(view.pitch), Math.cos(view.yaw) * Math.cos(view.pitch)];
   const eye = view.target.map((v, i) => v + back[i] * view.dist);
-  // The line of sight runs along -back from the eye: it must meet the stage ahead of the eye, from in front of it or
-  // (the camera all the way round) from behind; a view along the stage meets it nowhere.
-  if (!(Math.abs(back[2]) > 1e-3) || !(Math.abs(eye[2]) > 1e-6)) return null;
-  const along = eye[2] / back[2], centre = eye.map((v, i) => v - back[i] * along);
-  if (!(along > 0)) return null;
-  let held = false;
-  const clamp = (v, limit) => { const out = Math.max(-limit, Math.min(limit, v)); if (Math.abs(out - v) > 1e-9) held = true; return out; };
-  const swing = clamp(wrapDegrees(view.yaw / DEGREE), swingLimit), tilt = clamp(view.pitch / DEGREE, tiltLimit);
-  const raw = 1 / along, push = Math.max(1 / pushLimit, Math.min(pushLimit, raw));
-  if (Math.abs(push - raw) > 1e-9) held = true;
-  const stage = stageDistance(cam.lens, canvas);
-  const values = {
-    x: round2(centre[0] * cam.unit - canvas[0] / 2),
-    y: round2(-centre[1] * cam.unit - canvas[1] / 2),
-    _stykSwing: round2(swing), _stykTilt: round2(tilt),
-    _stykDolly: round2(stage - stage / push),
-  };
-  return {values, held};
+  return cameraPlaced(cam, canvas, {eye, yaw: view.yaw, pitch: view.pitch, ahead: view.dist}, limits);
 }
 
 /** The camera values that slide the scene camera `cam` (sceneCamera) over the stage by the Layout-space stage points
@@ -280,24 +263,36 @@ export function cameraSlide(cam, canvas, from, to) {
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The scene camera moved anywhere and aimed anywhere (StykNowdz, docs/LAYOUT-VIEW.md, "Moving the camera freely"): Blender's
-// G and R on a camera. The camera still looks at a point on the stage, the centre of its view: any place and aim that
-// looks toward the stage (or, standing on it, along it) is a centre, a Swing and Tilt and a Dolly, so nothing new is stored.
+// G and R on a camera. The camera looks at a point in 3D, the centre of its view (`x`, `y` over the stage and `_stykFocus`
+// toward the viewer), which it circles by its Swing and Tilt, standing as far from it as its Dolly puts it from the stage
+// less the point's depth (styk_eval::parallax, `Swing::seen_about`). So any place and aim is a centre, a depth, a Swing and
+// Tilt and a Dolly.
 
 /** Where the camera looks from (`eye`, Layout space) and which way (`yaw`, `pitch`, radians, as placeCamera has them,
  * `angle` its own rotation): the camera values that put the scene camera `cam` (sceneCamera) there, its Zoom and Lens kept,
- * held to the camera panel's limits (`held` says when something was), rounded as typed values are; null when it would
- * look away from the stage. Its Swing stays within half a turn of `cam`'s, so a key next to it does not spin round. */
-export function cameraPlaced(cam, canvas, {eye, yaw, pitch, angle = cam.angle}, {swingLimit = SWING_LIMIT, tiltLimit = TILT_LIMIT, pushLimit = PUSH_MAX} = {}) {
+ * held to the camera panel's limits (`held` says when something was), rounded as typed values are. The point it looks at
+ * is as far ahead as `ahead` (Layout units: the camera's distance from it now when not given), moved along its line of
+ * sight as far as its Dolly needs to stay within ten times nearer or farther. Its Swing stays within half a turn of
+ * `cam`'s, so a key next to it does not spin round. */
+export function cameraPlaced(cam, canvas, {eye, yaw, pitch, angle = cam.angle, ahead}, {swingLimit = SWING_LIMIT, tiltLimit = TILT_LIMIT, pushLimit = PUSH_MAX} = {}) {
   const back = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
-  let along;
-  if (Math.abs(back[2]) > 1e-3) along = eye[2] / back[2];
-  // Looking along the stage, it meets it only standing on it: as far from the centre of its view as it stood.
-  else if (Math.abs(eye[2]) < 1e-6) along = placeCamera(cam, canvas).dist;
-  if (!(along > 1e-6)) return null;
   let held = false;
   const clamp = (v, lo, hi) => { const out = Math.max(lo, Math.min(hi, v)); if (Math.abs(out - v) > 1e-9) held = true; return out; };
-  const centre = eye.map((v, i) => v - back[i] * along);
-  const push = clamp(1 / along, 1 / pushLimit, pushLimit);
+  // The point it looks at is `r` ahead; its Dolly is how far that is plus the point's depth (1 / push in Layout units),
+  // `eye.z + r (1 - back.z)`. Where its line of sight meets the stage within the Dolly's range, that is the point (on the
+  // stage, as older versions and the camera panel's Swing take it); else one `ahead` (or as far as it looks now), moved
+  // along the line of sight as far as the Dolly's range needs.
+  const dollyOf = r => eye[2] + r * (1 - back[2]);
+  const [low, high] = [1 / pushLimit, pushLimit];
+  const onStage = Math.abs(back[2]) > 1e-3 ? eye[2] / back[2] : NaN;
+  let r = onStage > 1e-6 && dollyOf(onStage) >= low && dollyOf(onStage) <= high ? onStage : Math.max(1e-3, ahead ?? placeCamera(cam, canvas).dist);
+  if (!(dollyOf(r) >= low && dollyOf(r) <= high) && 1 - back[2] > 1e-9) {
+    const wanted = Math.max(low, Math.min(high, dollyOf(r)));
+    const moved = (wanted - eye[2]) / (1 - back[2]);
+    if (moved > 1e-3) r = moved;
+  }
+  const centre = eye.map((v, i) => v - back[i] * r);
+  const push = clamp(1 / Math.max(1e-9, dollyOf(r)), 1 / pushLimit, pushLimit);
   const swing = clamp(cam.swing + wrapDegrees(yaw / DEGREE - cam.swing), -swingLimit, swingLimit), tilt = clamp(pitch / DEGREE, -tiltLimit, tiltLimit);
   const stage = stageDistance(cam.lens, canvas);
   const values = {
@@ -305,6 +300,7 @@ export function cameraPlaced(cam, canvas, {eye, yaw, pitch, angle = cam.angle}, 
     y: round2(-centre[1] * cam.unit - canvas[1] / 2),
     _stykSwing: round2(swing), _stykTilt: round2(tilt),
     _stykDolly: round2(stage - stage / push),
+    _stykFocus: r === onStage ? 0 : round2(centre[2] * cam.unit),
   };
   if (Math.abs(angle - cam.angle) > 1e-9) values.angle_rad = Math.round(angle * 1e4) / 1e4;
   return {values, held};
@@ -320,7 +316,7 @@ export function cameraMovedBy(cam, canvas, by, limits) {
 export const AIM_PER_PIXEL = SWING_PER_PIXEL, ROLL_PER_PIXEL = .01;
 
 /** R on the camera: the scene camera `cam` turned where it stands by the pointer's travel `dx`, `dy` (pixels), looking
- * that much farther right and up, as a head turns; `axis` keeps to one way: 'z' (Blender's Z, up) only right and left,
+ * that much farther right and down, as a head turns; `axis` keeps to one way: 'z' (Blender's Z, up) only right and left,
  * 'x' only up and down, 'y' (along the view) only its own rotation. */
 export function cameraAimedBy(cam, canvas, dx, dy, axis = null, limits) {
   const placed = placeCamera(cam, canvas);

@@ -736,3 +736,25 @@ fn a_follow_keeps_a_3d_model_standing_off_the_stage_at_the_centre_however_the_ca
         assert!((seen[0] - c[0]).abs() < 1.0 && (seen[1] - c[1]).abs() < 1.0, "{swing} {tilt}: it shows at {seen:?}");
     }
 }
+
+/// StykNowdz, the camera moved freely (docs/LAYOUT-VIEW.md, "Moving the camera freely"): a camera key's `_stykFocus`, the
+/// depth of the point it looks at, is read and eases between keys as its other values do, and the camera then circles
+/// that point.
+#[test]
+fn a_camera_keys_the_depth_of_the_point_it_looks_at_and_eases_it() {
+    use styk_doc::json;
+    let mut tree = json(&folder().join("mesh-instances.json"));
+    let doc = tree.make_obj().unwrap();
+    for (keyframe, focus) in doc.get_mut("keyframes").unwrap().make_arr().unwrap().iter_mut().zip([0.0, 400.0]) {
+        let camera = json::parse(format!(r#"{{"is_default":false,"x":0,"y":0,"scale":1,"angle_rad":0,"_stykSwing":30,"_stykFocus":{focus}}}"#).as_bytes()).unwrap();
+        keyframe.make_obj().unwrap().set("camera", camera);
+    }
+    let prepared = styk_eval::prepare(styk_eval::from_value(&tree, "focus keys").unwrap());
+    let last = prepared.total_ticks as f64 - 1.0;
+    let at = |tick: f64| prepared.evaluate(tick).camera.expect("a camera").focus;
+    assert_eq!(at(0.0), 0.0);
+    let (middle, end) = (at(2.0), at(last));
+    assert!(middle > 0.0 && middle < 400.0, "eases between its keys: {middle}");
+    assert!((end - 400.0).abs() < 1e-9 || end > middle, "toward the next key's: {end}");
+    assert!(prepared.evaluate(2.0).parallax.is_some(), "seen through the camera circling it");
+}

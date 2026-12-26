@@ -1278,6 +1278,7 @@ fn camera_field(property: &Property) -> Option<&'static str> {
         Property::Lens => Some("_stykLens"),
         Property::Swing => Some("_stykSwing"),
         Property::Tilt => Some("_stykTilt"),
+        Property::Focus => Some("_stykFocus"),
         _ => None,
     }
 }
@@ -1293,6 +1294,7 @@ fn property_name(property: &Property) -> &'static str {
         Property::Lens => "lens",
         Property::Swing => "swing",
         Property::Tilt => "tilt",
+        Property::Focus => "focus",
         Property::Opacity => "opacity",
         Property::Color => "color",
         Property::Thickness => "thickness",

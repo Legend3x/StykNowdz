@@ -105,6 +105,10 @@ struct Sample {
     /// StykNowdz, a follow in 3D: how far toward the viewer the weighted centre stands, in the camera's distances from the
     /// stage (`1 - d` for a model at Distance `d`); 0 when only flat figures are followed.
     depth: f64,
+    /// A 3D Nowdz model is among those followed: the follow aims at a depth.
+    deep: bool,
+    /// How far toward the viewer the point the authored camera looks at stands (its own focus), in its distances.
+    focus: f64,
 }
 
 /// The spring and dead-zone state of a forward pass.
@@ -378,7 +382,8 @@ impl Clip {
         while path.frames.len() < goal {
             let i = path.frames.len();
             let target = self.target(path, (last + lead).min(i + lead), canvas);
-            let camera = self.sample(&mut path.samples, i, canvas).camera;
+            let here = self.sample(&mut path.samples, i, canvas);
+            let camera = here.camera;
             let (mut lx, mut ly, mut zoom, mut depth) = (0.0, 0.0, 0.0, 0.0);
             if let Some(target) = target {
                 // `d[camera + 7] || 1`: a zero or NaN scale is 1.
@@ -389,7 +394,8 @@ impl Clip {
                 let dy = target.center[1] - height / 2.0 - camera[1];
                 lx = (cos * dx + sin * dy) / scale - p.offset_x;
                 ly = (cos * dy - sin * dx) / scale - p.offset_y;
-                depth = target.depth;
+                // To the followed model's depth from the authored camera's own (flat figures leave it as it is).
+                depth = if target.deep { target.depth - here.focus } else { 0.0 };
                 if p.zoom_fit > 0.0 && (target.size[0] > 0.0 || target.size[1] > 0.0) {
                     let room = js_max(0.05, 1.0 - 2.0 * p.padding);
                     let fit = js_max(target.size[0] / (width * room), target.size[1] / (height * room)) / scale;
@@ -421,7 +427,7 @@ impl Clip {
 /// What the `targets` look like in `frame` of `doc`, whose `scene` was built by [`crate::geometry::build_measured`]. A 3D
 /// Nowdz model is measured where it stands in 3D (a follow in 3D, [`standing`]).
 fn measure_frame(doc: &Document, frame: &crate::eval::Frame, scene: &crate::geometry::Scene, targets: &[(u32, f64)], canvas: [f64; 2]) -> Sample {
-    let (mut cx, mut cy, mut cz, mut total) = (0.0, 0.0, 0.0, 0.0);
+    let (mut cx, mut cy, mut cz, mut total, mut deep) = (0.0, 0.0, 0.0, 0.0, false);
     let roots = if frame.objects.iter().any(|o| o.join.is_some()) { crate::parallax::join_roots(frame) } else { Default::default() };
     let mut union = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
     // In the order the editor builds objects: roots by slot, then joined children level by level.
@@ -431,7 +437,9 @@ fn measure_frame(doc: &Document, frame: &crate::eval::Frame, scene: &crate::geom
         let Some(own) = geometry.extent else { continue };
         if weight > 0.0 {
             let drawn = [(own[0] + own[2]) / 2.0, (own[1] + own[3]) / 2.0];
-            let ([x, y], z) = standing(doc, frame, &roots, slot, drawn, canvas).unwrap_or((drawn, 0.0));
+            let stood = standing(doc, frame, &roots, slot, drawn, canvas);
+            deep |= stood.is_some();
+            let ([x, y], z) = stood.unwrap_or((drawn, 0.0));
             cx += x * weight;
             cy += y * weight;
             cz += z * weight;
@@ -443,6 +451,8 @@ fn measure_frame(doc: &Document, frame: &crate::eval::Frame, scene: &crate::geom
         Some(c) if !c.is_default => [c.x, c.y, c.scale, c.angle],
         _ => [0.0, 0.0, 1.0, 0.0],
     };
+    let reach = frame.camera.map_or(0.0, |c| crate::parallax::stage_distance(c.lens, doc.canvas) * c.scale.abs());
+    let focus = frame.camera.filter(|c| !c.is_default && reach > 0.0).map_or(0.0, |c| c.focus / reach);
     let found = total > 0.0;
     Sample {
         found,
@@ -450,6 +460,8 @@ fn measure_frame(doc: &Document, frame: &crate::eval::Frame, scene: &crate::geom
         size: if found { [union[2] - union[0], union[3] - union[1]] } else { [0.0, 0.0] },
         camera,
         depth: if found { cz / total } else { 0.0 },
+        deep: found && deep,
+        focus,
     }
 }
 

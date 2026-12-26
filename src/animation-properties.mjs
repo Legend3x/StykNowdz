@@ -5,7 +5,7 @@ export const ANIMATION_PROPERTIES = Object.freeze({
   figure: Object.freeze(['x', 'y', 'scale', 'rotation', 'color', 'opacity', 'outlineColor', 'outlineWidth', 'outlineOpacity', 'zIndex', 'pose']),
   segment: Object.freeze(['color', 'opacity', 'thickness', 'gradientColor', 'gradientOpacity', 'paint', 'zIndex']),
   polygon: Object.freeze(['color', 'opacity', 'zIndex']),
-  camera: Object.freeze(['pose', 'x', 'y', 'scale', 'rotation', 'dolly', 'lens', 'swing', 'tilt']),
+  camera: Object.freeze(['pose', 'x', 'y', 'scale', 'rotation', 'dolly', 'lens', 'swing', 'tilt', 'focus']),
   scene: Object.freeze(['pose', 'backgroundId', 'color']),
   layer: Object.freeze(['pose']),
 });

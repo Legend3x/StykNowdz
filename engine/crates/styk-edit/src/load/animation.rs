@@ -60,7 +60,7 @@ fn kind_properties(kind: &str) -> Option<&'static [&'static str]> {
         "figure" => &["x", "y", "scale", "rotation", "color", "opacity", "outlineColor", "outlineWidth", "outlineOpacity", "zIndex", "pose"],
         "segment" => &["color", "opacity", "thickness", "gradientColor", "gradientOpacity", "paint", "zIndex"],
         "polygon" => &["color", "opacity", "zIndex"],
-        "camera" => &["pose", "x", "y", "scale", "rotation", "dolly", "lens", "swing", "tilt"],
+        "camera" => &["pose", "x", "y", "scale", "rotation", "dolly", "lens", "swing", "tilt", "focus"],
         "scene" => &["pose", "backgroundId", "color"],
         "layer" => &["pose"],
         _ => return None,

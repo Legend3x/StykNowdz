@@ -416,7 +416,7 @@ test('looking through the camera and Camera to view are each other\'s undoing, a
   }
 });
 
-test('Camera to view swings the camera all the way round, and refuses a view that does not look at the stage', () => {
+test('Camera to view swings the camera all the way round, and puts it wherever Layout view looks from, the stage in sight or not', () => {
   const cam = sceneCamera(null, CANVAS), view = viewThrough(cam, CANVAS, 16 / 9);
   const swung = cameraFromView({...view, yaw: 80 * Math.PI / 180}, cam, CANVAS);
   assert.equal(swung.held, false); near(swung.values._stykSwing, 80, .006);
@@ -424,14 +424,21 @@ test('Camera to view swings the camera all the way round, and refuses a view tha
   assert.ok(round && !round.held, 'from behind, it looks at the stage from the back');
   near(round.values._stykSwing, 160, .006);
   near(cameraFromView({...view, pitch: 89.9 * Math.PI / 180}, cam, CANVAS).values._stykTilt, 89.9, .006);
-  assert.equal(cameraFromView({...view, yaw: Math.PI / 2}, cam, CANVAS), null, 'a view along the stage meets it nowhere');
+  // A view along the stage looks at the point Layout view circles, off the stage (its depth, `_stykFocus`).
+  const along = cameraFromView({...view, yaw: Math.PI / 2, target: [0, 0, .5], dist: 1}, cam, CANVAS);
+  assert.equal(along.held, false); near(along.values._stykSwing, 90, .006);
+  near(along.values._stykFocus, .5 * cam.unit, .006);
+  const there = placeCamera(sceneCamera(along.values, CANVAS), CANVAS);
+  near(there.eye[0], 1, 1e-4); near(there.eye[2], .5, 1e-4);
   assert.equal(cameraFromView({...view, target: [0, 0, 3], dist: 1}, cam, CANVAS)?.held, false, 'a view beyond the stage still looks at it');
-  assert.equal(cameraFromView({...view, target: [0, 0, -3], dist: 1}, cam, CANVAS), null, 'one behind it does not');
+  // Behind the stage looking away from it, straight on, it cannot stand: its Dolly is how far in front of it it is.
+  assert.equal(cameraFromView({...view, target: [0, 0, -3], dist: 1}, cam, CANVAS).held, true, 'one behind it is held');
   const close = cameraFromView({...view, dist: .01}, cam, CANVAS);
   assert.equal(close.held, true);
   near(pushOf(close.values._stykDolly, 50, CANVAS), 10, .01);
   // A plain move keeps the Zoom, Lens and rotation: only what Camera to view sets is in its answer.
-  assert.deepEqual(Object.keys(cameraFromView(view, cam, CANVAS).values).sort(), ['_stykDolly', '_stykSwing', '_stykTilt', 'x', 'y']);
+  assert.deepEqual(Object.keys(cameraFromView(view, cam, CANVAS).values).sort(), ['_stykDolly', '_stykFocus', '_stykSwing', '_stykTilt', 'x', 'y']);
+  assert.equal(cameraFromView(view, cam, CANVAS).values._stykFocus, 0, 'looking at the stage, at a point on it');
 });
 
 test('dragging the camera\'s frame slides it over the stage by what the pointer crossed', () => {
@@ -499,9 +506,10 @@ test('Camera to view keys the camera where Layout view looks, then looks through
   session.setView('angle'); session.orbit(40 * Math.PI / 180, 0);
   assert.equal(session.cameraToView().held, false, 'swung 75°, within the swing');
   near(editor.calls.at(-1)._stykSwing, 75, .006);
-  // From the side there is nothing to look at; from behind, the stage's back.
+  // From the side it looks along the stage at the point Layout view circles; from behind, at the stage's back.
   session.setView('side');
-  assert.equal(session.cameraToView(), null);
+  assert.equal(session.cameraToView().held, false);
+  near(editor.calls.at(-1)._stykSwing, 90, .006);
   session.orbit(Math.PI / 2, 0);
   assert.equal(session.cameraToView().held, false);
   near(Math.abs(editor.calls.at(-1)._stykSwing), 180, .006);
@@ -936,7 +944,7 @@ test('G, R and S on a 3D figure in Layout view are each one undo step keyed at t
   session.leave();
 });
 
-test('the camera placed where it stands, looking where it looks, keeps its values; moved or aimed, it looks at a new stage point', () => {
+test('the camera placed where it stands, looking where it looks, keeps its values; moved or aimed anywhere, it stands and looks there', () => {
   const record = {x: 40, y: -30, scale: 1.2, angle_rad: .1, _stykSwing: 25, _stykTilt: 10, _stykDolly: 200};
   const cam = sceneCamera(record, CANVAS), placed = placeCamera(cam, CANVAS);
   const same = cameraPlaced(cam, CANVAS, {eye: placed.eye, yaw: placed.yaw, pitch: placed.pitch});
@@ -965,8 +973,13 @@ test('the camera placed where it stands, looking where it looks, keeps its value
   near(looked.values._stykSwing, 25, .01); assert.ok(looked.values._stykTilt < 10, 'it looks up');
   const rolled = cameraAimedBy(cam, CANVAS, 30, 0, 'y');
   near(rolled.values._stykSwing, 25, .01); near(rolled.values.angle_rad, .1 + .3, 1e-4);
-  // Looking away from the stage, it cannot be placed: the stage is what it looks at.
-  assert.equal(cameraPlaced(cam, CANVAS, {eye: placed.eye, yaw: placed.yaw + Math.PI, pitch: -placed.pitch}), null);
+  // Looking away from the stage, it looks at a point off it (`_stykFocus`), from where it stood.
+  const away = cameraPlaced(cam, CANVAS, {eye: placed.eye, yaw: placed.yaw + Math.PI, pitch: -placed.pitch});
+  assert.equal(away.held, false);
+  assert.notEqual(away.values._stykFocus, 0);
+  const turned = placeCamera(sceneCamera({...record, ...away.values}, CANVAS), CANVAS);
+  turned.eye.forEach((v, i) => near(v, placed.eye[i], 2e-3));
+  near(turned.yaw, placed.yaw + Math.PI - 2 * Math.PI, 1e-3);
   // A camera swung past a half turn stays near its Swing, so the key next to it does not spin back round.
   const round = sceneCamera({_stykSwing: 200}, CANVAS), roundPlaced = placeCamera(round, CANVAS);
   near(cameraPlaced(round, CANVAS, {eye: roundPlaced.eye, yaw: roundPlaced.yaw, pitch: roundPlaced.pitch}).values._stykSwing, 200, .01);

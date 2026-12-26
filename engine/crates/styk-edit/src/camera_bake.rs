@@ -131,8 +131,6 @@ impl Editor {
             let mut baked = camera.as_obj().cloned().unwrap_or_default();
             baked.set("is_default", Value::Bool(false));
             baked.set("_parallaxMotionOffset", Value::object(offset));
-            // StykNowdz: the depth a follow in 3D circles is the follow's own, never a key's.
-            baked.remove("_stykFocus");
             frames.push(Baked { tick, restore: tick == sample_end, camera: Value::object(baked) });
             tick += 1.0;
         }

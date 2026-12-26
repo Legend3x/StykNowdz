@@ -616,7 +616,7 @@ impl Editor {
             lens: num(c, crate::camera_commands::LENS).filter(|l| l.is_finite() && *l >= styk_eval::parallax::LENS_RANGE.0).unwrap_or(styk_eval::parallax::DEFAULT_LENS),
             swing: styk_eval::parallax::swing_angle(num(c, crate::camera_commands::SWING)),
             tilt: styk_eval::parallax::swing_angle(num(c, crate::camera_commands::TILT)),
-            focus: 0.0,
+            focus: num(c, crate::camera_commands::FOCUS).filter(|f| f.is_finite()).unwrap_or(0.0),
         });
         let travel = prepared.travel(base, tick);
         if travel == base {
@@ -629,9 +629,11 @@ impl Editor {
         out.set("y", Value::Num(travel.y));
         out.set("scale", Value::Num(travel.scale));
         out.set("angle_rad", Value::Num(travel.angle));
-        // StykNowdz, a follow in 3D: the depth of the point the camera circles, for the interface's views of the shot.
+        // StykNowdz, the camera moved freely or a follow in 3D: the depth of the point the camera looks at and circles.
         if travel.focus != 0.0 {
-            out.set("_stykFocus", Value::Num(travel.focus));
+            out.set(crate::camera_commands::FOCUS, Value::Num(travel.focus));
+        } else {
+            out.remove(crate::camera_commands::FOCUS);
         }
         Ok(Some(Value::object(out)))
     }
@@ -664,5 +666,5 @@ pub(crate) fn camera_is_identity(camera: Option<Value>) -> bool {
     };
     // A camera moved toward the stage or swung around it (StykNowdz, Blender's camera) is a camera too.
     zero(number("x", 0.0)) && zero(number("y", 0.0)) && number("angle_rad", 0.0).abs() <= 1e-12 && (number("scale", 1.0) - 1.0).abs() <= 1e-4f32 as f64
-        && [crate::camera_commands::DOLLY, crate::camera_commands::SWING, crate::camera_commands::TILT].into_iter().all(|key| number(key, 0.0) == 0.0)
+        && [crate::camera_commands::DOLLY, crate::camera_commands::SWING, crate::camera_commands::TILT, crate::camera_commands::FOCUS].into_iter().all(|key| number(key, 0.0) == 0.0)
 }

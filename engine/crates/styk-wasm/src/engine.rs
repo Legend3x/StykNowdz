@@ -142,6 +142,9 @@ impl EngineHandle {
                 if c.tilt != 0.0 {
                     blender.push_str(&format!(",\"_stykTilt\":{}", c.tilt));
                 }
+                if c.focus != 0.0 {
+                    blender.push_str(&format!(",\"_stykFocus\":{}", c.focus));
+                }
                 format!("{{\"x\":{},\"y\":{},\"scale\":{},\"angle_rad\":{},\"is_default\":{}{blender}}}", c.x, c.y, c.scale, c.angle, c.is_default)
             }
             None => "null".to_string(),

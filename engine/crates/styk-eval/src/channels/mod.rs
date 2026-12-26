@@ -77,6 +77,8 @@ pub enum Property {
     /// StykNowdz: the camera swung around the stage (`_stykSwing`) and over it (`_stykTilt`), in degrees.
     Swing,
     Tilt,
+    /// StykNowdz: the depth of the point the camera looks at and circles (`_stykFocus`, the camera moved freely).
+    Focus,
     Color,
     Opacity,
     OutlineColor,
@@ -108,6 +110,7 @@ impl Property {
             "lens" => Property::Lens,
             "swing" => Property::Swing,
             "tilt" => Property::Tilt,
+            "focus" => Property::Focus,
             "color" => Property::Color,
             "opacity" => Property::Opacity,
             "outlineColor" => Property::OutlineColor,
@@ -165,7 +168,7 @@ impl Property {
             }
             Target::Segment { .. } => matches!(self, Color | Opacity | Thickness | GradientColor | GradientOpacity | Paint | ZIndex | VfxStack | Vfx { .. }),
             Target::Polygon { .. } => matches!(self, Color | Opacity | ZIndex),
-            Target::Camera => matches!(self, Pose | X | Y | Scale | Rotation | Dolly | Lens | Swing | Tilt),
+            Target::Camera => matches!(self, Pose | X | Y | Scale | Rotation | Dolly | Lens | Swing | Tilt | Focus),
             Target::Scene => matches!(self, Pose | BackgroundId | Color | VfxStack | Vfx { .. }),
             Target::Layer { .. } => matches!(self, Pose),
         }

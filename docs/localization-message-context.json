@@ -12426,7 +12426,7 @@
   },
   "errors.background.cameraScaleExceedsTheNativeRenderingRange": {
     "locations": [
-      "src/pivot/background.mjs:65"
+      "src/pivot/background.mjs:67"
     ],
     "context": "throw messageError(new Error(''), \"errors.background.cameraScaleExceedsTheNativeRenderingRange\", {});"
   },

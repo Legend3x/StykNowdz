@@ -65,7 +65,7 @@ fn camera_features(report: &Value) -> bool {
     // StykNowdz: Pivot has no dolly, so a camera that moves toward the stage bakes every tick (`baked_camera`), as its
     // push-in eases between keys by the dolly, not by the scale it gives.
     // A camera swung around the stage bakes too: Pivot's camera only slides and zooms.
-    let blender = [crate::camera_commands::DOLLY, crate::camera_commands::SWING, crate::camera_commands::TILT];
+    let blender = [crate::camera_commands::DOLLY, crate::camera_commands::SWING, crate::camera_commands::TILT, crate::camera_commands::FOCUS];
     let dolly = items(report.get("keyframes")).iter().any(|frame| blender.into_iter().any(|key| frame.path(&["camera", key]).and_then(Value::as_f64).is_some_and(|value| value != 0.0)));
     clips || dolly || layers.is_some_and(|layers| items(layers.get("order")).iter().any(|id| id.as_str().is_some_and(|id| truthy(layers.path(&["byId", id, "parallax", "enabled"])))))
 }
@@ -87,6 +87,7 @@ fn baked_camera(camera: Value, report: &Value) -> Value {
     // The swing is in the layers' baked places and sizes (`Context::parallax`).
     out.remove(crate::camera_commands::SWING);
     out.remove(crate::camera_commands::TILT);
+    out.remove(crate::camera_commands::FOCUS);
     if push != 1.0 {
         if let Some(scale) = out.get("scale").and_then(Value::as_f64) {
             out.set("scale", Value::Num(scale / push));
