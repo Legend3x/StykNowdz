@@ -10,6 +10,11 @@
 //! (`sampleFollow`): where the camera is, which parallax layers respond to and
 //! camera-motion impulses shake.
 //!
+//! StykNowdz, a follow in 3D: a followed 3D Nowdz model is aimed at where it stands in 3D (its layer's Distance and its own
+//! depth, as the camera all the way round sees it, `crate::parallax`): the camera moves over the stage to the point
+//! there, and circles it ([`crate::doc::Camera::focus`]), so the model stays at the centre of the view however far it
+//! stands from the stage and however the camera swings. Other figures are followed as drawn, as before.
+//!
 //! The pass is sequential, so a clip's path is worked out once per prepared document,
 //! lazily: up to the frame asked for and a chunk beyond, and kept. Any thread may extend
 //! it; the work runs outside any lock, and the longest path published wins (the lock only
@@ -97,6 +102,9 @@ struct Sample {
     size: [f64; 2],
     /// The authored camera: x, y, scale, angle.
     camera: [f64; 4],
+    /// StykNowdz, a follow in 3D: how far toward the viewer the weighted centre stands, in the camera's distances from the
+    /// stage (`1 - d` for a model at Distance `d`); 0 when only flat figures are followed.
+    depth: f64,
 }
 
 /// The spring and dead-zone state of a forward pass.
@@ -110,6 +118,9 @@ struct State {
     yv: f64,
     z: f64,
     zv: f64,
+    /// The depth aimed at (a follow in 3D) and its spring's speed.
+    f: f64,
+    fv: f64,
     hx: f64,
     hy: f64,
     primed: bool,
@@ -120,8 +131,9 @@ struct State {
 /// A clip's shaped path through some frames, with what the pass needs to go on.
 #[derive(Clone, Debug, Default)]
 struct Path {
-    /// Offset x, offset y (output pixels) and log zoom per clip frame.
-    frames: Vec<[f32; 3]>,
+    /// Offset x, offset y (output pixels), log zoom and depth (a follow in 3D: camera distances toward the viewer) per
+    /// clip frame.
+    frames: Vec<[f32; 4]>,
     state: State,
     /// Samples by clip frame (`tick - start`), through the look-ahead past the clip's end.
     samples: Vec<Option<Sample>>,
@@ -163,20 +175,20 @@ impl Follow {
         Some(Follow { clips, canvas: [doc.canvas[0] as f64, doc.canvas[1] as f64] })
     }
 
-    /// `sampleFollow`: the offset (output pixels) and log zoom of the follow clips active
-    /// at `tick`. Overlapping clips share one frame: their weights blend toward each
-    /// target instead of adding up.
-    pub fn offset(&self, tick: f64) -> [f64; 3] {
+    /// `sampleFollow`: the offset (output pixels), log zoom and depth (camera distances toward the viewer: a follow in 3D)
+    /// of the follow clips active at `tick`. Overlapping clips share one frame: their weights blend toward each target
+    /// instead of adding up.
+    pub fn offset(&self, tick: f64) -> [f64; 4] {
         self.offset_with(tick, true).expect("blocking path is always prepared")
     }
 
     /// Reads only paths workers have already published; never shapes or samples a frame.
-    fn offset_ready(&self, tick: f64) -> Option<[f64; 3]> {
+    fn offset_ready(&self, tick: f64) -> Option<[f64; 4]> {
         self.offset_with(tick, false)
     }
 
-    fn offset_with(&self, tick: f64, prepare: bool) -> Option<[f64; 3]> {
-        let (mut x, mut y, mut zoom, mut total) = (0.0, 0.0, 0.0, 0.0);
+    fn offset_with(&self, tick: f64, prepare: bool) -> Option<[f64; 4]> {
+        let (mut x, mut y, mut zoom, mut depth, mut total) = (0.0, 0.0, 0.0, 0.0, 0.0);
         for clip in &self.clips {
             let age = tick - clip.start;
             if !clip.enabled || age < 0.0 || age >= clip.duration || clip.muted.iter().any(|r| tick >= r.0 && tick < r.1) {
@@ -194,30 +206,32 @@ impl Follow {
             x += weight * (a[0] + (b[0] - a[0]) * t);
             y += weight * (a[1] + (b[1] - a[1]) * t);
             zoom += weight * (a[2] + (b[2] - a[2]) * t);
+            depth += weight * (a[3] + (b[3] - a[3]) * t);
             total += weight;
         }
         if total > 1.0 {
             x /= total;
             y /= total;
             zoom /= total;
+            depth /= total;
         }
-        Some([x, y, zoom])
+        Some([x, y, zoom, depth])
     }
 
     /// `cameraTravelAt`: the authored camera `base` moved by the follow clips at `tick`.
     pub fn travel(&self, base: Option<Camera>, tick: f64) -> Option<Camera> {
-        moved(base, self.offset(tick))
+        moved(base, self.offset(tick), self.canvas)
     }
 
     /// `None` is cold; `Some(None)` is a ready path with no camera.
     pub fn travel_ready(&self, base: Option<Camera>, tick: f64) -> Option<Option<Camera>> {
-        Some(moved(base, self.offset_ready(tick)?))
+        Some(moved(base, self.offset_ready(tick)?, self.canvas))
     }
 }
 
-fn moved(base: Option<Camera>, [fx, fy, fz]: [f64; 3]) -> Option<Camera> {
+fn moved(base: Option<Camera>, [fx, fy, fz, depth]: [f64; 4], canvas: [f64; 2]) -> Option<Camera> {
     let none = |v: f64| v == 0.0 || v.is_nan();
-    if none(fx) && none(fy) && none(fz) {
+    if none(fx) && none(fy) && none(fz) && none(depth) {
         return base;
     }
     let c = match base {
@@ -236,6 +250,8 @@ fn moved(base: Option<Camera>, [fx, fy, fz]: [f64; 3]) -> Option<Camera> {
         lens: c.lens,
         swing: c.swing,
         tilt: c.tilt,
+        // The point it circles, as far toward the viewer as the followed model stands (in its distances from the stage).
+        focus: c.focus + if none(depth) { 0.0 } else { depth * crate::parallax::stage_distance(c.lens, [canvas[0] as u32, canvas[1] as u32]) * c.scale.abs() },
     })
 }
 
@@ -316,7 +332,7 @@ impl Clip {
     fn measure(&self, tick: f64, canvas: [f64; 2]) -> Sample {
         let frame = self.projection.evaluate_figures(tick);
         let scene = crate::geometry::build_measured(&self.projection.doc, &frame);
-        measure_frame(&frame, &scene, &self.targets, canvas)
+        measure_frame(&self.projection.doc, &frame, &scene, &self.targets, canvas)
     }
 
     /// `ShapedPath.target`: the sample aimed at for clip frame `frame` (the look-ahead
@@ -354,7 +370,7 @@ impl Clip {
             let i = path.frames.len();
             let target = self.target(path, (last + lead).min(i + lead), canvas);
             let camera = self.sample(&mut path.samples, i, canvas).camera;
-            let (mut lx, mut ly, mut zoom) = (0.0, 0.0, 0.0);
+            let (mut lx, mut ly, mut zoom, mut depth) = (0.0, 0.0, 0.0, 0.0);
             if let Some(target) = target {
                 // `d[camera + 7] || 1`: a zero or NaN scale is 1.
                 let scale = if camera[2] != 0.0 && !camera[2].is_nan() { camera[2] } else { 1.0 };
@@ -364,6 +380,7 @@ impl Clip {
                 let dy = target.center[1] - height / 2.0 - camera[1];
                 lx = (cos * dx + sin * dy) / scale - p.offset_x;
                 ly = (cos * dy - sin * dx) / scale - p.offset_y;
+                depth = target.depth;
                 if p.zoom_fit > 0.0 && (target.size[0] > 0.0 || target.size[1] > 0.0) {
                     let room = js_max(0.05, 1.0 - 2.0 * p.padding);
                     let fit = js_max(target.size[0] / (width * room), target.size[1] / (height * room)) / scale;
@@ -380,19 +397,23 @@ impl Clip {
                 s.x = s.hx;
                 s.y = s.hy;
                 s.z = zoom;
+                s.f = depth;
             }
             let (hx, hy) = (s.hx, s.hy);
             let x = spring(&mut s.x, &mut s.xv, hx, p.lag) * p.follow_x;
             let y = spring(&mut s.y, &mut s.yv, hy, p.lag) * p.follow_y;
             let z = spring(&mut s.z, &mut s.zv, zoom, p.lag);
-            path.frames.push([x as f32, y as f32, z as f32]);
+            let f = spring(&mut s.f, &mut s.fv, depth, p.lag);
+            path.frames.push([x as f32, y as f32, z as f32, f as f32]);
         }
     }
 }
 
-/// What the `targets` look like in `frame`, whose `scene` was built by [`crate::geometry::build_measured`].
-fn measure_frame(frame: &crate::eval::Frame, scene: &crate::geometry::Scene, targets: &[(u32, f64)], canvas: [f64; 2]) -> Sample {
-    let (mut cx, mut cy, mut total) = (0.0, 0.0, 0.0);
+/// What the `targets` look like in `frame` of `doc`, whose `scene` was built by [`crate::geometry::build_measured`]. A 3D
+/// Nowdz model is measured where it stands in 3D (a follow in 3D, [`standing`]).
+fn measure_frame(doc: &Document, frame: &crate::eval::Frame, scene: &crate::geometry::Scene, targets: &[(u32, f64)], canvas: [f64; 2]) -> Sample {
+    let (mut cx, mut cy, mut cz, mut total) = (0.0, 0.0, 0.0, 0.0);
+    let roots = if frame.objects.iter().any(|o| o.join.is_some()) { crate::parallax::join_roots(frame) } else { Default::default() };
     let mut union = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
     // In the order the editor builds objects: roots by slot, then joined children level by level.
     for slot in build_order(frame) {
@@ -400,8 +421,11 @@ fn measure_frame(frame: &crate::eval::Frame, scene: &crate::geometry::Scene, tar
         let Some(&(_, weight)) = targets.iter().find(|(uid, _)| *uid == geometry.uid) else { continue };
         let Some(own) = geometry.extent else { continue };
         if weight > 0.0 {
-            cx += (own[0] + own[2]) / 2.0 * weight;
-            cy += (own[1] + own[3]) / 2.0 * weight;
+            let drawn = [(own[0] + own[2]) / 2.0, (own[1] + own[3]) / 2.0];
+            let ([x, y], z) = standing(doc, frame, &roots, slot, drawn, canvas).unwrap_or((drawn, 0.0));
+            cx += x * weight;
+            cy += y * weight;
+            cz += z * weight;
             total += weight;
         }
         union = [js_min(union[0], own[0]), js_min(union[1], own[1]), js_max(union[2], own[2]), js_max(union[3], own[3])];
@@ -416,7 +440,31 @@ fn measure_frame(frame: &crate::eval::Frame, scene: &crate::geometry::Scene, tar
         center: if found { [cx / total, cy / total] } else { [canvas[0] / 2.0, canvas[1] / 2.0] },
         size: if found { [union[2] - union[0], union[3] - union[1]] } else { [0.0, 0.0] },
         camera,
+        depth: if found { cz / total } else { 0.0 },
     }
+}
+
+/// StykNowdz, a follow in 3D: where the point `drawn` of the 3D Nowdz model in `slot` stands in 3D, as the camera all the
+/// way round places it (`crate::parallax`, `orbited`): over the stage at `rest + d (drawn - rest)` and `1 - d` of the
+/// camera's distance toward the viewer, `d` the Distance of the layer of its join chain's root (and that root's own
+/// depth), `rest` the point the layer's camera at rest is centred on. `None` for a figure that is not a 3D Nowdz model.
+fn standing(doc: &Document, frame: &crate::eval::Frame, roots: &std::collections::HashMap<u32, u32>, slot: usize, drawn: [f64; 2], canvas: [f64; 2]) -> Option<([f64; 2], f64)> {
+    let object = frame.objects.get(slot)?;
+    let figure = object.figure_override.clone().or_else(|| doc.figure(object.figure).cloned())?;
+    if !crate::scene::is_member(&figure) {
+        return None;
+    }
+    let root = roots.get(&object.uid).copied().unwrap_or(object.uid);
+    let owner = frame.objects.iter().find(|o| o.uid == root).unwrap_or(object);
+    let layer = doc.layers.as_deref().and_then(|layers| layers.parallax.iter().find(|(id, _)| id == layers.layer_of(root)).map(|(_, p)| p));
+    let (response, reference) = layer.map_or((1.0, [0.0, 0.0]), |p| (p.x, p.reference));
+    let response = if owner.depth != 0.0 { crate::parallax::deepened(response, owner.depth) } else { response };
+    if !(response > 0.0 && response.is_finite()) {
+        return None;
+    }
+    let d = 1.0 / response;
+    let rest = [canvas[0] / 2.0 + reference[0], canvas[1] / 2.0 + reference[1]];
+    Some(([rest[0] + d * (drawn[0] - rest[0]), rest[1] + d * (drawn[1] - rest[1])], 1.0 - d))
 }
 
 /// `followFramingOffset`: the offset (output pixels, seen through the frame's own camera) that keeps `targets` where they
@@ -424,7 +472,7 @@ fn measure_frame(frame: &crate::eval::Frame, scene: &crate::geometry::Scene, tar
 pub fn framing_offset(doc: &Document, frame: &crate::eval::Frame, targets: &[(u32, f64)]) -> Option<[f64; 2]> {
     let scene = crate::geometry::build_measured(doc, frame);
     let canvas = [doc.canvas[0] as f64, doc.canvas[1] as f64];
-    let sample = measure_frame(frame, &scene, targets, canvas);
+    let sample = measure_frame(doc, frame, &scene, targets, canvas);
     if !sample.found {
         return None;
     }

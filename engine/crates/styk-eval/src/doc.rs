@@ -506,11 +506,16 @@ pub struct Camera {
     pub swing: f64,
     /// `_stykTilt` (StykNowdz): degrees the camera is swung up over the stage, looking down (negative: below, looking up).
     pub tilt: f64,
+    /// StykNowdz, a follow in 3D ([`crate::follow`]): how far toward the viewer the point the camera circles stands, in
+    /// world units, so it can circle a 3D character standing nearer or farther than the stage. Never stored or keyed:
+    /// only a follow clip sets it, for the frame it moves the camera in (0: the camera circles a point on the stage).
+    /// The camera keeps the distance it stood from the stage at rest, so a still camera sees the same shot.
+    pub focus: f64,
 }
 
 impl Default for Camera {
     fn default() -> Self {
-        Camera { x: 0.0, y: 0.0, scale: 1.0, angle: 0.0, is_default: true, motion_offset: None, dolly: 0.0, lens: crate::parallax::DEFAULT_LENS, swing: 0.0, tilt: 0.0 }
+        Camera { x: 0.0, y: 0.0, scale: 1.0, angle: 0.0, is_default: true, motion_offset: None, dolly: 0.0, lens: crate::parallax::DEFAULT_LENS, swing: 0.0, tilt: 0.0, focus: 0.0 }
     }
 }
 

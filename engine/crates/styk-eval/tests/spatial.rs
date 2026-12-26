@@ -686,3 +686,40 @@ fn a_billowing_cloth_hangs_and_churns() {
         assert!(hung.iter().zip(&churned).all(|(a, b)| (a - b).abs() <= 3.0 * 3f32.sqrt() * scale + 1e-3), "about where it hangs at tick {tick}");
     }
 }
+
+/// StykNowdz, a follow in 3D (`styk_eval::follow`, docs/camera-motion.md): a follow clip on a 3D Nowdz model that stands
+/// nearer than its layer (`_stykDepth`) moves the camera to where the model stands in 3D and circles it there
+/// (`Camera::focus`), so the model stays at the centre of the view however the camera swings and tilts.
+#[test]
+fn a_follow_keeps_a_3d_model_standing_off_the_stage_at_the_centre_however_the_camera_swings() {
+    use styk_doc::{json, Obj};
+    let source = json(&folder().join("mesh-instances.json"));
+    for (swing, tilt) in [(0.0, 0.0), (40.0, 10.0), (120.0, -20.0), (200.0, 30.0)] {
+        let mut tree = source.clone();
+        let doc = tree.make_obj().unwrap();
+        for figure in doc.get_mut("figure_types").unwrap().make_arr().unwrap() {
+            let mut model = Obj::new();
+            model.set("name", Value::Str("test".into()));
+            figure.make_obj().unwrap().get_mut("_styk").unwrap().make_obj().unwrap().set("modelSource", Value::object(model));
+        }
+        let camera = json::parse(format!(r#"{{"is_default":false,"x":-60,"y":20,"scale":1,"angle_rad":0,"_stykSwing":{swing},"_stykTilt":{tilt}}}"#).as_bytes()).unwrap();
+        for keyframe in doc.get_mut("keyframes").unwrap().make_arr().unwrap() {
+            let keyframe = keyframe.make_obj().unwrap();
+            keyframe.set("camera", camera.clone());
+            keyframe.get_mut("objects").unwrap().make_arr().unwrap()[0].make_obj().unwrap().set("_stykDepth", Value::Num(-0.4));
+        }
+        let motion = r#"{"version":1,"clips":[{"id":"motion-00000000-0000-4000-8000-000000000009","type":"follow","start":0,"duration":8,"enabled":true,"targets":[{"uid":1,"weight":1}],"params":{"strength":1,"followX":1,"followY":1,"offsetX":0,"offsetY":0,"lag":0,"deadZone":0,"lookAhead":0,"zoomFit":0,"padding":0.2,"maxZoom":3,"fadeIn":0,"fadeOut":0}}]}"#;
+        doc.get_mut("_styk").unwrap().make_obj().unwrap().set("cameraMotion", json::parse(motion.as_bytes()).unwrap());
+        let prepared = styk_eval::prepare(styk_eval::from_value(&tree, "follow in 3D").unwrap());
+        let frame = prepared.evaluate(2.0);
+        let camera = frame.camera.expect("the followed camera");
+        assert!(camera.focus > 0.0, "{swing} {tilt}: it circles a point nearer than the stage: {}", camera.focus);
+        let parallax = frame.parallax.as_deref().expect("seen through the camera's orbit");
+        let scene = styk_eval::geometry::build_measured(&prepared.doc, &frame);
+        let slot = frame.objects.iter().position(|o| o.uid == 1).unwrap();
+        let e = scene.objects[slot].extent.expect("drawn");
+        let (p, d, k, c) = ([(e[0] + e[2]) / 2.0, (e[1] + e[3]) / 2.0], parallax.slots[slot], parallax.push_scales.get(slot).copied().unwrap_or(1.0), parallax.push_centre);
+        let shown = [c[0] + (p[0] + d[0] - c[0]) * k, c[1] + (p[1] + d[1] - c[1]) * k];
+        assert!((shown[0] - c[0]).abs() < 8.0 && (shown[1] - c[1]).abs() < 8.0, "{swing} {tilt}: the followed model shows at {shown:?}, the view's centre is {c:?}");
+    }
+}

@@ -54,7 +54,7 @@ impl Editor {
         if clip.kind == "follow" {
             let follow = self.follow_of(&prepared, clip, args.get("clip"));
             for &tick in &ticks {
-                let [x, y, zoom] = follow.as_ref().map_or([0.0; 3], |follow| follow.offset(tick));
+                let [x, y, zoom, _] = follow.as_ref().map_or([0.0; 4], |follow| follow.offset(tick));
                 samples.extend([x, y, 0.0, styk_math::exp(-zoom)]);
             }
         } else {

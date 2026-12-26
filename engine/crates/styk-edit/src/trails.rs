@@ -73,7 +73,8 @@ enum Sampled {
     At { x: f64, y: f64, body: Option<[f64; 2]> },
     /// The camera's shot (`Target::Shot`): its record's `x`, `y`, `scale`, `angle_rad`, `_stykDolly`, `_stykLens`,
     /// `_stykSwing` and `_stykTilt`, each at its rest value when left out.
-    Shot([f64; 8]),
+    /// StykNowdz, a follow in 3D: then `_stykFocus` too, the depth of the point it circles.
+    Shot([f64; 9]),
 }
 
 struct Trail {
@@ -554,7 +555,7 @@ fn camera_point(record: &Value, canvas: [f64; 2]) -> Sampled {
 fn shot_point(record: &Value) -> Sampled {
     let camera = record.get("camera");
     let at = |key: &str, rest: f64| camera.and_then(|camera| num(camera, key)).filter(|v| v.is_finite()).unwrap_or(rest);
-    Sampled::Shot([at("x", 0.0), at("y", 0.0), at("scale", 1.0), at("angle_rad", 0.0), at("_stykDolly", 0.0), at("_stykLens", 50.0), at("_stykSwing", 0.0), at("_stykTilt", 0.0)])
+    Sampled::Shot([at("x", 0.0), at("y", 0.0), at("scale", 1.0), at("angle_rad", 0.0), at("_stykDolly", 0.0), at("_stykLens", 50.0), at("_stykSwing", 0.0), at("_stykTilt", 0.0), at("_stykFocus", 0.0)])
 }
 
 fn write_number(out: &mut Vec<u8>, value: f64) {
@@ -564,9 +565,10 @@ fn write_number(out: &mut Vec<u8>, value: f64) {
 /// A trail as the reader takes it (see [`Editor::interface_trails`]); without its ticks and points when it holds `held`.
 fn write_trail(out: &mut Vec<u8>, trail: &Trail, held: Option<u64>) {
     out.extend_from_slice(format!("{{\"key\":\"{}\",\"version\":{},\"complete\":{}", trail.key, trail.version, trail.waiting == 0).as_bytes());
-    // A shot's rows are `tick, x, y, flags, scale, angle, dolly, lens, swing, tilt`; every other trail's six numbers long.
+    // A shot's rows are `tick, x, y, flags, scale, angle, dolly, lens, swing, tilt, focus`; every other trail's six numbers
+    // long.
     if trail.target == Target::Shot {
-        out.extend_from_slice(b",\"stride\":10");
+        out.extend_from_slice(b",\"stride\":11");
     }
     if held != Some(trail.version) {
         out.extend_from_slice(b",\"ticks\":[");
@@ -589,7 +591,7 @@ fn write_trail(out: &mut Vec<u8>, trail: &Trail, held: Option<u64>) {
                     }
                     first = false;
                     let flags = u8::from(trail.is_key(tick));
-                    let row = [tick, shot[0], shot[1], flags as f64, shot[2], shot[3], shot[4], shot[5], shot[6], shot[7]];
+                    let row = [tick, shot[0], shot[1], flags as f64, shot[2], shot[3], shot[4], shot[5], shot[6], shot[7], shot[8]];
                     for (n, value) in row.into_iter().enumerate() {
                         if n > 0 {
                             out.push(b',');

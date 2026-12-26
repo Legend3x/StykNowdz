@@ -85,7 +85,7 @@ export class MotionTrails {
     const next = new Map();
     for (const wire of answer.entries) {
       let trail = this.held.get(wire.key);
-      if (wire.ticks) trail = {key: wire.key, ticks: wire.ticks, points: wire.stride === 10 ? shotsOf(wire.points) : pointsOf(wire.points), version: wire.version, complete: wire.complete};
+      if (wire.ticks) trail = {key: wire.key, ticks: wire.ticks, points: wire.stride >= 10 ? shotsOf(wire.points, wire.stride) : pointsOf(wire.points), version: wire.version, complete: wire.complete};
       else trail.complete = wire.complete;
       next.set(wire.key, trail);
     }
@@ -111,13 +111,15 @@ function pointsOf(flat) {
 }
 
 /** The points of a shot trail (StykNowdz, Layout view's camera path), from the flat `tick, x, y, flags, scale, angle,
- * dolly, lens, swing, tilt` rows the engine sends: each `{tick, key, camera}`, the camera as a frame's record holds it. */
-function shotsOf(flat) {
+ * dolly, lens, swing, tilt` rows the engine sends, and `focus` (a follow in 3D: the depth of the point the camera circles)
+ * in rows `stride` 11 long: each `{tick, key, camera}`, the camera as a frame's record holds it (`_stykFocus` only when
+ * there is one). */
+function shotsOf(flat, stride = 10) {
   const points = new Map();
-  for (let i = 0; i + 9 < flat.length; i += 10) {
-    const tick = flat[i];
+  for (let i = 0; i + stride - 1 < flat.length; i += stride) {
+    const tick = flat[i], focus = stride > 10 ? flat[i + 10] : 0;
     points.set(tick, {tick, key: (flat[i + 3] & 1) !== 0, camera: {x: flat[i + 1], y: flat[i + 2], scale: flat[i + 4], angle_rad: flat[i + 5],
-      _stykDolly: flat[i + 6], _stykLens: flat[i + 7], _stykSwing: flat[i + 8], _stykTilt: flat[i + 9]}});
+      _stykDolly: flat[i + 6], _stykLens: flat[i + 7], _stykSwing: flat[i + 8], _stykTilt: flat[i + 9], ...(focus ? {_stykFocus: focus} : {})}});
   }
   return points;
 }

@@ -616,6 +616,7 @@ impl Editor {
             lens: num(c, crate::camera_commands::LENS).filter(|l| l.is_finite() && *l >= styk_eval::parallax::LENS_RANGE.0).unwrap_or(styk_eval::parallax::DEFAULT_LENS),
             swing: styk_eval::parallax::swing_angle(num(c, crate::camera_commands::SWING)),
             tilt: styk_eval::parallax::swing_angle(num(c, crate::camera_commands::TILT)),
+            focus: 0.0,
         });
         let travel = prepared.travel(base, tick);
         if travel == base {
@@ -628,6 +629,10 @@ impl Editor {
         out.set("y", Value::Num(travel.y));
         out.set("scale", Value::Num(travel.scale));
         out.set("angle_rad", Value::Num(travel.angle));
+        // StykNowdz, a follow in 3D: the depth of the point the camera circles, for the interface's views of the shot.
+        if travel.focus != 0.0 {
+            out.set("_stykFocus", Value::Num(travel.focus));
+        }
         Ok(Some(Value::object(out)))
     }
 }

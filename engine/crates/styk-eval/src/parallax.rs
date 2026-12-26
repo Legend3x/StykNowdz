@@ -113,8 +113,10 @@ impl Parallax {
 /// camera is (`cameraTravelAt`). `None` when no object moves, or scales with a push-in.
 pub fn resolve(doc: &Document, frame: &Frame, travel: Option<&Camera>) -> Option<Arc<Parallax>> {
     let layers = doc.layers.as_deref()?;
-    // StykNowdz, the camera all the way round: a swung camera sees everything through its orbit, layers or none.
-    if let Some((camera, swing)) = travel.filter(|c| layers.camera_visible && !c.is_default).and_then(|c| Some((c, c.swung()?))) {
+    // StykNowdz, the camera all the way round: a swung camera sees everything through its orbit, layers or none, and so
+    // does one circling a point off the stage (a follow in 3D), swung or not.
+    let orbit = |c: &Camera| c.swung().or_else(|| (c.focus != 0.0).then(|| Swing::still(c)));
+    if let Some((camera, swing)) = travel.filter(|c| layers.camera_visible && !c.is_default).and_then(|c| Some((c, orbit(c)?))) {
         return Some(Arc::new(orbited(doc, frame, layers, camera, swing)));
     }
     let deep = frame.objects.iter().any(|object| object.depth != 0.0);
@@ -204,6 +206,8 @@ fn orbited(doc: &Document, frame: &Frame, layers: &crate::doc::Layers, camera: &
     let centre = [middle[0] + camera.x - impulse[0], middle[1] + camera.y - impulse[1]];
     let reach = stage_distance(camera.lens, doc.canvas) * camera.scale.abs();
     let distance = reach / camera.push(doc.canvas);
+    // The point it circles: on the stage, or (a follow in 3D) as far toward the viewer as its focus says.
+    let pivot = [centre[0], centre[1], camera.focus];
     let roots = join_roots(frame);
     let root_of = |uid: u32| roots.get(&uid).copied().unwrap_or(uid);
     let layer = |id: &str| layers.parallax.iter().find(|(layer, _)| layer == id).map(|(_, p)| p);
@@ -213,7 +217,7 @@ fn orbited(doc: &Document, frame: &Frame, layers: &crate::doc::Layers, camera: &
         let d = 1.0 / response.max(1.0 / FAR);
         let rest = [middle[0] + reference[0], middle[1] + reference[1]];
         let world = [rest[0] + (p[0] - rest[0]) * d, rest[1] + (p[1] - rest[1]) * d, -(d - 1.0) * reach];
-        match swing.seen(centre, distance, world) {
+        match swing.seen_about(pivot, distance, world) {
             Some((at, shows)) => {
                 let k = d * shows;
                 ([centre[0] + (at[0] - centre[0]) / k - p[0], centre[1] + (at[1] - centre[1]) / k - p[1]], k)
@@ -247,7 +251,7 @@ fn orbited(doc: &Document, frame: &Frame, layers: &crate::doc::Layers, camera: &
             figure.filter(|figure| figure.mesh.is_none()).map(|_| {
                 let (_, response, reference) = standing(object);
                 let d = 1.0 / response.max(1.0 / FAR);
-                swing.plane(centre, distance, [middle[0] + reference[0], middle[1] + reference[1]], d, -(d - 1.0) * reach)
+                swing.plane_about(pivot, distance, [middle[0] + reference[0], middle[1] + reference[1]], d, -(d - 1.0) * reach)
             })
         })
         .collect();
@@ -397,6 +401,12 @@ impl Swing {
         Some(Swing { yaw: both(camera.swing), pitch: both(camera.tilt), roll: [styk_math::sin(camera.angle), styk_math::cos(camera.angle)] })
     }
 
+    /// The camera's view unswung, turned only by its own rotation: what a camera circling a point off the stage (a follow
+    /// in 3D, [`crate::doc::Camera::focus`]) sees through before it is swung.
+    pub fn still(camera: &Camera) -> Swing {
+        Swing { yaw: [0.0, 1.0], pitch: [0.0, 1.0], roll: [styk_math::sin(camera.angle), styk_math::cos(camera.angle)] }
+    }
+
     /// How much of a layer's depth from the stage still lies along the view: `cos(yaw) × cos(pitch)`.
     pub fn depth_share(&self) -> f64 {
         self.yaw[1] * self.pitch[1]
@@ -431,31 +441,45 @@ impl Swing {
     /// it (the view takes the camera's place, size and turn), and how much bigger things there show than on the stage at
     /// `centre`. `None` once the camera has gone past it ([`PUSH_LIMIT`] times bigger, or behind it).
     pub fn seen(&self, centre: [f64; 2], distance: f64, point: [f64; 3]) -> Option<([f64; 2], f64)> {
-        let [u, v, z] = self.turn([point[0] - centre[0], point[1] - centre[1], point[2]]);
-        let ahead = distance - z;
+        self.seen_about([centre[0], centre[1], 0.0], distance, point)
+    }
+
+    /// [`Swing::seen`] by a camera circling `pivot`, a point `pivot[2]` toward the viewer from the stage (a follow in 3D,
+    /// [`crate::doc::Camera::focus`]): it stands `distance - pivot[2]` from it, as far from the stage as a camera circling
+    /// the stage below it, so what is on the stage at the centre shows as big as it does there.
+    pub fn seen_about(&self, pivot: [f64; 3], distance: f64, point: [f64; 3]) -> Option<([f64; 2], f64)> {
+        let [u, v, z] = self.turn([point[0] - pivot[0], point[1] - pivot[1], point[2] - pivot[2]]);
+        let ahead = distance - pivot[2] - z;
         if !(distance > 0.0 && ahead > distance / PUSH_LIMIT) {
             return None;
         }
         let shows = distance / ahead;
-        Some(([centre[0] + u * shows, centre[1] + v * shows], shows))
+        Some(([pivot[0] + u * shows, pivot[1] + v * shows], shows))
     }
 
     /// The projective map ([`styk_draw::LayerKind::Plane`]'s `to_world`) of flat artwork standing on a plane the camera
     /// sees as [`Swing::seen`] sees each of its points: a point `p` of it stands at `rest + d (p - rest)` on the stage,
     /// `depth` toward the viewer (a layer at Distance `d`: `-(d - 1)` times the camera's distance from the stage).
     pub fn plane(&self, centre: [f64; 2], distance: f64, rest: [f64; 2], d: f64, depth: f64) -> [f64; 9] {
+        self.plane_about([centre[0], centre[1], 0.0], distance, rest, d, depth)
+    }
+
+    /// [`Swing::plane`] by a camera circling `pivot` ([`Swing::seen_about`]).
+    pub fn plane_about(&self, pivot: [f64; 3], distance: f64, rest: [f64; 2], d: f64, depth: f64) -> [f64; 9] {
         let along = [self.turn([d, 0.0, 0.0]), self.turn([0.0, d, 0.0])];
-        let at = self.turn([rest[0] * (1.0 - d) - centre[0], rest[1] * (1.0 - d) - centre[1], depth]);
-        // x' = (c (distance - z) + distance u) / (distance - z), with u (or v) and z each linear in p.
+        let at = self.turn([rest[0] * (1.0 - d) - pivot[0], rest[1] * (1.0 - d) - pivot[1], depth - pivot[2]]);
+        // x' = (c (r - z) + distance u) / (r - z), r how far the camera stands from the pivot, with u (or v) and z each
+        // linear in p.
+        let r = distance - pivot[2];
         let row = |axis: usize, c: f64| {
             [
                 distance * along[0][axis] - c * along[0][2],
                 distance * along[1][axis] - c * along[1][2],
-                distance * at[axis] + c * (distance - at[2]),
+                distance * at[axis] + c * (r - at[2]),
             ]
         };
-        let (x, y) = (row(0, centre[0]), row(1, centre[1]));
-        [x[0], x[1], x[2], y[0], y[1], y[2], -along[0][2], -along[1][2], distance - at[2]]
+        let (x, y) = (row(0, pivot[0]), row(1, pivot[1]));
+        [x[0], x[1], x[2], y[0], y[1], y[2], -along[0][2], -along[1][2], r - at[2]]
     }
 
     /// The swing as bits, for what remembers a build made with it.
@@ -536,6 +560,30 @@ mod swing_tests {
         near(at[0], centre[0] + 200.0);
     }
 
+    /// A camera circling a point off the stage (`Swing::seen_about`, a follow in 3D).
+    #[test]
+    fn a_camera_circling_a_point_off_the_stage_keeps_it_at_the_centre_and_unswung_sees_as_before() {
+        let (centre, reach) = ([1010.0, 500.0], stage_distance(50.0, [1920, 1080]));
+        let pivot = [centre[0], centre[1], 0.4 * reach];
+        // The point it circles shows at the centre of the view, as big at any swing.
+        let (_, at_rest) = Swing::still(&camera(0.0, 0.0)).seen_about(pivot, reach, pivot).unwrap();
+        for (swing, tilt) in [(0.0, 0.0), (30.0, 10.0), (90.0, 0.0), (180.0, -45.0), (300.0, 80.0)] {
+            let s = Swing::of(&camera(swing, tilt)).unwrap_or_else(|| Swing::still(&camera(0.0, 0.0)));
+            let (at, shows) = s.seen_about(pivot, reach, pivot).unwrap();
+            near(at[0], centre[0]);
+            near(at[1], centre[1]);
+            near(shows, at_rest);
+        }
+        // Unswung, where it circles changes nothing: the camera stands where it stood.
+        for point in [[300.0, 200.0, 0.0], [1500.0, 900.0, -2.0 * reach], [800.0, 300.0, 0.3 * reach]] {
+            let (a, ka) = Swing::still(&camera(0.0, 0.0)).seen_about(pivot, reach, point).unwrap();
+            let (b, kb) = Swing::still(&camera(0.0, 0.0)).seen(centre, reach, point).unwrap();
+            near(a[0], b[0]);
+            near(a[1], b[1]);
+            near(ka, kb);
+        }
+    }
+
     /// A plane's projective map (`Swing::plane`) lays each point of its artwork where `Swing::seen` sees it.
     #[test]
     fn a_plane_is_seen_point_by_point_as_its_points_are() {
@@ -566,6 +614,21 @@ mod swing_tests {
             let column = |c: usize| (m[c] * m[c] + m[3 + c] * m[3 + c] + m[6 + c] * m[6 + c]).sqrt();
             det.abs() <= 1e-9 * column(0) * column(1) * column(2)
         };
+        // A camera circling a point off the stage (a follow in 3D) lays a plane as it sees each of its points too.
+        for (swing, tilt) in [(35.0, 12.0), (160.0, -40.0)] {
+            let s = Swing::of(&camera(swing, tilt)).unwrap();
+            let pivot = [900.0, 560.0, 0.3 * reach];
+            for (d, rest) in [(1.0, [960.0, 540.0]), (2.5, [900.0, 600.0])] {
+                let depth = -(d - 1.0) * reach;
+                let h = s.plane_about(pivot, reach, rest, d, depth);
+                for p in [[960.0, 540.0], [200.0, 100.0], [1700.0, 900.0]] {
+                    let world = [rest[0] + d * (p[0] - rest[0]), rest[1] + d * (p[1] - rest[1]), depth];
+                    if let (Some((seen, _)), Some(laid)) = (s.seen_about(pivot, reach, world), styk_draw::project(&h, p)) {
+                        assert!((seen[0] - laid[0]).abs() < 1e-6 * reach && (seen[1] - laid[1]).abs() < 1e-6 * reach, "about {pivot:?}: {seen:?} != {laid:?}");
+                    }
+                }
+            }
+        }
         let quarter = Swing::of(&camera(90.0, 0.0)).unwrap();
         let rest = [960.0, 540.0];
         assert!(flat(&quarter.plane(centre, reach, rest, 1.0, 0.0)), "the stage edge-on");

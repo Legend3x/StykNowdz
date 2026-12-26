@@ -40,6 +40,8 @@ export function sceneCamera(camera, canvas) {
     scale, lens, push, dolly,
     angle: num(c.angle_rad, 0),
     swing: num(c._stykSwing, 0), tilt: num(c._stykTilt, 0),
+    // A follow in 3D: how far toward the viewer the point it circles stands, in world units (styk_eval Camera::focus).
+    focus: num(c._stykFocus, 0),
   };
 }
 
@@ -70,14 +72,18 @@ export function layerDistance(parallax) {
  * stands (`dist`), its Swing and Tilt as a yaw and pitch, its own axes, its eye, and the corners of what it sees on the
  * stage (top left, top right, bottom right, bottom left). */
 export function placeCamera(cam, canvas) {
-  const target = [cam.centre[0] / cam.unit, -cam.centre[1] / cam.unit, 0];
-  const yaw = cam.swing * DEGREE, pitch = cam.tilt * DEGREE, dist = 1 / cam.push;
+  // A follow in 3D circles a point off the stage, standing as far from the stage as one circling the stage below it.
+  const focus = (cam.focus ?? 0) / cam.unit;
+  const target = [cam.centre[0] / cam.unit, -cam.centre[1] / cam.unit, focus];
+  const yaw = cam.swing * DEGREE, pitch = cam.tilt * DEGREE, dist = 1 / cam.push - focus;
   const back = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
   const right = [Math.cos(yaw), 0, -Math.sin(yaw)];
   const up = [back[1] * right[2] - back[2] * right[1], back[2] * right[0] - back[0] * right[2], back[0] * right[1] - back[1] * right[0]];
   const eye = target.map((v, i) => v + back[i] * dist);
   // What it sees on the stage: the canvas in its Zoom, narrowed by its Dolly, turned by its rotation (y down in the world).
-  const [w, h] = [canvas[0] * cam.scale / cam.push / cam.unit / 2, canvas[1] * cam.scale / cam.push / cam.unit / 2];
+  // (Circling a point off the stage, the frame is drawn where that point is, as much smaller as it is nearer.)
+  const near = dist * cam.push;
+  const [w, h] = [canvas[0] * cam.scale / cam.push / cam.unit / 2 * near, canvas[1] * cam.scale / cam.push / cam.unit / 2 * near];
   const [s, c] = [Math.sin(cam.angle), Math.cos(cam.angle)];
   const corner = (x, y) => { const [wx, wy] = [x * c - y * s, x * s + y * c]; return target.map((v, i) => v + right[i] * wx - up[i] * wy); };
   return {target, dist, yaw, pitch, back, right, up, eye, corners: [corner(-w, -h), corner(w, -h), corner(w, h), corner(-w, h)]};
