@@ -1251,6 +1251,8 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
     let casters = toon.zip(light).filter(|_| values.is_some()).and_then(|(toon, light)| crate::toon::Casters::with(toon, &plan.indices, &view, light, &foreign));
     // Whether a face needs more than the plain lit/shadow cut: further tones or cast shadows.
     let banded = toon.is_some_and(|toon| !toon.extra_tones().is_empty()) || casters.is_some();
+    // The lightness a face is in shadow below.
+    let darkest = toon.and_then(|toon| toon.levels().last().copied());
     // A face's colour when the near plane clips it: the tone of its corners' values, averaged.
     let material = |t: usize| -> u16 {
         let m = plan.materials[t];
@@ -1324,7 +1326,9 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
                 // The shadows other parts cast on this face; a part with Shadows off takes them too, evenly lit otherwise.
                 // An ink outline shell takes none (it is never shaded), so it costs no search.
                 let shell = toon.is_some_and(|toon| toon.shells.get(t).copied().unwrap_or(false));
-                let falling = if banded && !shell { casters.as_ref().map(|casters| casters.on(t, [a, b, c], &view)).unwrap_or_default() } else { Vec::new() };
+                // Nor does a face wholly turned from the light, in its own shadow whatever falls on it.
+                let dark = !flat_face && darkest.zip(values.as_ref()).is_some_and(|(level, values)| [a, b, c].iter().all(|&v| values.light[v] < level));
+                let falling = if banded && !shell && !dark { casters.as_ref().map(|casters| casters.on(t, [a, b, c], &view)).unwrap_or_default() } else { Vec::new() };
                 match (side.as_ref().filter(|_| !flat_face || !falling.is_empty()), banded) {
                     (None, _) => emit(&mut faces, &cut_from, &inside, [a as u32, b as u32, c as u32], m),
                     (Some(_), true) => {

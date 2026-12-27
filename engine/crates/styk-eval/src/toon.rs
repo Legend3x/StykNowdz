@@ -541,6 +541,11 @@ pub(crate) struct Casters {
     across: [[f64; 3]; 2],
     size: f64,
     cells: HashMap<(i64, i64), Vec<u32>>,
+    /// The first and last cells that hold a caster, and how far toward the light the nearest of them reaches: a face
+    /// beyond either is in no shadow, and one far bigger than the casters is looked up only where they are.
+    filled: ((i64, i64), (i64, i64)),
+    light: [f64; 3],
+    reach: f64,
     /// Each point's twin (`ToonPlan::twin`), or empty.
     twin: Vec<u32>,
 }
@@ -607,6 +612,8 @@ impl Casters {
         }
         let size = if span > 0.0 { span } else { 1.0 };
         let mut cells: HashMap<(i64, i64), Vec<u32>> = HashMap::new();
+        let mut filled = ((i64::MAX, i64::MAX), (i64::MIN, i64::MIN));
+        let mut reach = f64::NEG_INFINITY;
         for (i, &(key, corners, _)) in tris.iter().enumerate() {
             let p = if corners == NO_CORNERS { foreign[key - triangles] } else { corners.map(at) };
             let (lo, hi) = Self::extent(p, u, w, size);
@@ -614,13 +621,15 @@ impl Casters {
             if Self::cells_across(lo, hi) > MAX_CELLS {
                 continue;
             }
+            filled = ((filled.0.0.min(lo.0), filled.0.1.min(lo.1)), (filled.1.0.max(hi.0), filled.1.1.max(hi.1)));
+            reach = p.iter().fold(reach, |r, &q| r.max(dot(q, light)));
             for x in lo.0..=hi.0 {
                 for y in lo.1..=hi.1 {
                     cells.entry((x, y)).or_default().push(i as u32);
                 }
             }
         }
-        Some(Casters { tris, across: [u, w], size, cells, twin: toon.twin.clone() })
+        Some(Casters { tris, across: [u, w], size, cells, filled, light, reach, twin: toon.twin.clone() })
     }
 
     /// How many grid cells lie from `lo` to `hi` (saturating).
@@ -647,10 +656,19 @@ impl Casters {
     pub(crate) fn on(&self, t: usize, corners: [usize; 3], points: &[f64]) -> Vec<(usize, [[f64; 3]; 4])> {
         let at = |v: usize| [points[v * 3], points[v * 3 + 1], points[v * 3 + 2]];
         let p = corners.map(at);
+        // Nearer the light than every caster, or beside them all: none falls here.
+        if p.iter().all(|q| q[0] * self.light[0] + q[1] * self.light[1] + q[2] * self.light[2] > self.reach) {
+            return Vec::new();
+        }
         let (lo, hi) = Self::extent(p, self.across[0], self.across[1], self.size);
+        let (first, last) = self.filled;
+        let (lo, hi) = ((lo.0.max(first.0), lo.1.max(first.1)), (hi.0.min(last.0), hi.1.min(last.1)));
+        if lo.0 > hi.0 || lo.1 > hi.1 {
+            return Vec::new();
+        }
         let mut seen: Vec<u32> = Vec::new();
         if Self::cells_across(lo, hi) > MAX_CELLS {
-            // A face far bigger than the grid's cells: every caster, rather than walk the cells.
+            // A face over far more cells than that: every caster, rather than walk the cells.
             seen.extend(0..self.tris.len() as u32);
         } else {
             for x in lo.0..=hi.0 {
@@ -685,6 +703,49 @@ impl Casters {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_shadow_that_reaches_a_face_is_found_however_big_the_face_and_none_is_looked_for_beyond_them() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut random = move |size: f64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % 1_000_003) as f64 / 1_000_003.0 * 2.0 * size - size
+        };
+        // Sixty small casters about the origin, and faces from their size to a thousand times it, near and far.
+        let mut small = |size: f64| -> [[f64; 3]; 3] {
+            let at = [random(40.0), random(40.0), random(40.0)];
+            std::array::from_fn(|_| std::array::from_fn(|k| at[k] + random(size)))
+        };
+        let foreign: Vec<[[f64; 3]; 3]> = (0..60).map(|_| small(6.0)).collect();
+        let light = [0.36, 0.48, 0.8];
+        let mut shaded = 0;
+        for k in 0..400 {
+            let points = small([6.0, 60.0, 600.0, 6000.0][k % 4]).concat();
+            let casters = Casters::with(&ToonPlan::default(), &[0, 1, 2], &points, light, &foreign).expect("they cast");
+            let found = casters.on(0, [0, 1, 2], &points);
+            for i in 0..=12 {
+                for j in 0..=12 - i {
+                    let (u, v) = (f64::from(i) / 12.0, f64::from(j) / 12.0);
+                    let p: [f64; 3] = std::array::from_fn(|k| points[k] * (1.0 - u - v) + points[3 + k] * u + points[6 + k] * v);
+                    for (key, _, planes) in &casters.tris {
+                        if planes.iter().all(|(n, offset)| n[0] * p[0] + n[1] * p[1] + n[2] * p[2] - offset > 1e-6) {
+                            shaded += 1;
+                            assert!(found.iter().any(|(at, _)| at == key), "face {k}: the shadow of caster {key} falls on it");
+                        }
+                    }
+                }
+            }
+        }
+        assert!(shaded > 100, "the faces take shadows: {shaded}");
+        // A face beside them all, and one nearer the light than all of them.
+        for away in [[4000.0, -3000.0, 0.0], [360.0, 480.0, 800.0]] {
+            let points: Vec<f64> = [[0.0, 0.0, 0.0], [900.0, 0.0, 0.0], [0.0, 900.0, 0.0]].iter().flat_map(|p| [p[0] + away[0], p[1] + away[1], p[2] + away[2]]).collect();
+            let casters = Casters::with(&ToonPlan::default(), &[0, 1, 2], &points, light, &foreign).expect("they cast");
+            assert!(casters.on(0, [0, 1, 2], &points).is_empty());
+        }
+    }
 
     #[test]
     fn a_keyed_light_turns_with_its_control_bones_stretch() {
