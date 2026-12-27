@@ -385,7 +385,7 @@ test('a posed 3D figure’s joints in Layout view are where the stage shows them
 
 test('Layout view can be hidden: no Layout button in the stage header, and nothing opens', async () => {
   const {createLayoutView, LAYOUT_VIEW_READY} = await import('../src/layout/layout-view.mjs');
-  assert.equal(LAYOUT_VIEW_READY, true, 'offered again while its camera tools are built and tested (docs/LAYOUT-VIEW.md)');
+  assert.equal(LAYOUT_VIEW_READY, true, 'offered to everyone (docs/LAYOUT-VIEW.md)');
   let removed = 0;
   const button = {remove: () => removed++, addEventListener: () => assert.fail('the hidden view listens to nothing')};
   const view = createLayoutView({stage: null, button, editor: null, ready: false});

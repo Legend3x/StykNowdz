@@ -1003,7 +1003,8 @@ pub struct MeshContext<'a> {
     pub puffs: Option<&'a crate::puffs::Puffs>,
     /// StykNowdz: the cloth's ticks before this one ([`crate::cloth`]); without them the cloth is as its skin puts it.
     pub cloth: Option<&'a crate::cloth::ClothHistory>,
-    /// StykNowdz, Layout view: also keep each vertex as posed ([`MeshGeometry::points`], [`MeshGeometry::lightness`]).
+    /// StykNowdz, Layout view: each vertex as posed ([`MeshGeometry::points`], [`MeshGeometry::lightness`]) in place of the
+    /// faces, which it draws itself.
     pub keep_points: bool,
     /// StykNowdz, shadows across models ([`crate::scene`]): where a 3D Nowdz model stands in the world its layer's models
     /// share, and the triangles the others cast that may fall on it. `None` for a mesh that shares no shadows.
@@ -1248,11 +1249,13 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
     // StykNowdz, shadows across models: the triangles the layer's other models cast that may fall here, in this mesh's
     // view space, cast along its own light as its own shadows are.
     let foreign: Vec<[[f64; 3]; 3]> = shadows.as_ref().map(|s| s.falling.iter().map(|t| t.map(|p| s.space.view(p))).collect()).unwrap_or_default();
-    let casters = toon.zip(light).filter(|_| values.is_some()).and_then(|(toon, light)| crate::toon::Casters::with(toon, &plan.indices, &view, light, &foreign));
+    let casters = toon.zip(light).filter(|_| values.is_some() && !keep_points).and_then(|(toon, light)| crate::toon::Casters::with(toon, &plan.indices, &view, light, &foreign));
     // Whether a face needs more than the plain lit/shadow cut: further tones or cast shadows.
     let banded = toon.is_some_and(|toon| !toon.extra_tones().is_empty()) || casters.is_some();
     // The lightness a face is in shadow below.
     let darkest = toon.and_then(|toon| toon.levels().last().copied());
+    // Each point's tone on a face that is not shiny, found once for the faces round it.
+    let point_tones: Vec<crate::toon::Tone> = toon.zip(values.as_ref()).filter(|_| banded).map(|(toon, values)| (0..n).map(|v| crate::toon::Lightness::tone(toon, values.light[v], values.rim.as_ref().map(|r| r[v]), None, false)).collect()).unwrap_or_default();
     // A clean shadow edge: each point's distance past the cut-off; faces that straddle it are cut along the exact line,
     // at points shared by neighbouring faces so nothing cracks.
     let side: Option<Vec<f64>> = toon.zip(values.as_ref()).map(|(toon, values)| values.light.iter().map(|l| l - toon.threshold).collect());
@@ -1275,8 +1278,8 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
     let mut used = vec![false; n];
     // Which triangles show (ink lines draw beside them).
     let mut shown = vec![false; if plan.ink.is_empty() { 0 } else { plan.triangles }];
-    // A parity of zero (a flattened reference) or NaN hides every face.
-    if parity == 1.0 || parity == -1.0 {
+    // A parity of zero (a flattened reference) or NaN hides every face. Asked for the points alone, none is made.
+    if (parity == 1.0 || parity == -1.0) && !keep_points {
         for t in 0..plan.triangles {
             let (a, b, c) = (plan.indices[t * 3] as usize, plan.indices[t * 3 + 1] as usize, plan.indices[t * 3 + 2] as usize);
             // A point's texture coordinates within face `t`: a corner's own, or blended along the edge a shadow cut is on.
@@ -1334,14 +1337,10 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
                     (Some(_), true) => {
                         // Toon tones (StykNowdz, crate::toon): the face cut along every line where its tone changes.
                         let (toon, values, tones) = (toon.unwrap(), values.as_ref().unwrap(), tones.as_ref().unwrap());
-                        let quick = falling.is_empty() && {
-                            let tone = |v: usize| crate::toon::Lightness::tone(toon, values.light[v], values.rim.as_ref().map(|r| r[v]), values.shine.as_ref().map(|s| s[v]), shiny);
-                            let first = tone(a);
-                            first == tone(b) && first == tone(c)
-                        };
-                        if quick {
-                            let tone = crate::toon::Lightness::tone(toon, values.light[a], values.rim.as_ref().map(|r| r[a]), values.shine.as_ref().map(|s| s[a]), shiny);
-                            emit(&mut faces, &cut_from, &inside, [a as u32, b as u32, c as u32], tones.of(tone, m));
+                        let tone = |v: usize| if shiny { crate::toon::Lightness::tone(toon, values.light[v], values.rim.as_ref().map(|r| r[v]), values.shine.as_ref().map(|s| s[v]), true) } else { point_tones[v] };
+                        let first = tone(a);
+                        if falling.is_empty() && first == tone(b) && first == tone(c) {
+                            emit(&mut faces, &cut_from, &inside, [a as u32, b as u32, c as u32], tones.of(first, m));
                         } else {
                             let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut band_cuts, corners: [a, b, c], place };
                             let parts = cutter.tones(crate::cast::whole(), toon, values, shiny, flat_face, &falling);

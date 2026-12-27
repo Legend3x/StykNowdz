@@ -432,6 +432,6 @@ export const FEATURES = Object.freeze({
   text: {version: 1, apply: text, measure: spec => ({labels: spec.figures, glyphsPerFrame: spec.figures * 7})},
   shapes: {version: 1, apply: shapes, measure: spec => ({fillsPerFrame: spec.figures * (Math.ceil(spec.segments / spec.chain) + 1)})},
   models: {version: 1, apply: models, measure: spec => ({models: spec.models, textures: spec.models * spec.textures, texturePixels: spec.models * spec.textures * spec.textureSize ** 2})},
-  world: {version: 1, apply: world, measure: spec => ({models: spec.models + 1, rocks: spec.rocks, trees: spec.trees})},
+  world: {version: 1, apply: world, measure: spec => ({models: spec.models + 1, rocks: spec.rocks, trees: spec.trees, triangles: 147280})},
 });
 

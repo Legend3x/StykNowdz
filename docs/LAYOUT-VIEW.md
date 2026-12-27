@@ -4,7 +4,7 @@ Layout view shows the scene in 3D: the camera, each layer as a card at its Dista
 
 ## Shown or hidden
 
-`LAYOUT_VIEW_READY` in `src/layout/layout-view.mjs` says whether Layout view is offered. It was `false` for 1.7.3 (the Layout button left the stage header and the view never opened, `hiddenLayoutView`); it is `true` again while its camera tools and the 3D scene roadmap are built and tested in test builds. Before a release, the owner decides whether it ships: if not, set it to `false` and update the test in `tests/layout-view.test.mjs` that states it, and keep its CHANGELOG note in Unreleased.
+`LAYOUT_VIEW_READY` in `src/layout/layout-view.mjs` says whether Layout view is offered. It was `false` for 1.7.3 (the Layout button left the stage header and the view never opened, `hiddenLayoutView`); it is `true` from the release after it, the 3D scene roadmap done. To hide it again, set it to `false`, update the test in `tests/layout-view.test.mjs` that states it, and take its CHANGELOG notes out of the release.
 
 The **Layout** toggle in the stage header (Animate) switches the stage to Layout view; **Back to stage**, the toggle again, or Escape switch back. Leaving the Animate workspace (Draw, Rig, Home) closes it.
 

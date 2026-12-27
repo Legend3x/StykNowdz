@@ -136,9 +136,9 @@ The anime look from Blender tutorials, built in:
   a Blender specular step on hair or eyes); **Shine size** (`shineSize`, shown
   once a part shines) sets how big it is (`toonShineCut`). **Casts shadows**
   (part panel, Look) makes a part throw its shadow along the light onto the rest
-  of the model, as bangs shadow a forehead (Blender's shadow-casting lamp; each
-  casting triangle's prism of shadow cuts the faces behind it, never its own
-  neighbours). Takes shadows has no say in it, as in Blender, where an object's
+  of the model, as bangs shadow a forehead (Blender's shadow-casting lamp; the faces
+  behind are cut along the shadow's outline, and a casting triangle never shades
+  its own neighbours). Takes shadows has no say in it, as in Blender, where an object's
   shading and its shadow are separate: a part with Takes shadows off casts, and
   takes the shadows cast on it while staying evenly lit everywhere else, so a
   flat drawn face still gets the bangs' shadow (`flat` in `BandCuts::tones` and

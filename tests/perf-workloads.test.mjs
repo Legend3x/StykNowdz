@@ -169,6 +169,7 @@ test('world: a landscape of about 83,000 triangles and four characters that cast
   const document = built.get('world'), facts = measure(workload('world')), models = document.figure_types.filter(type => type._styk?.modelSource);
   assert.equal(models.length, facts.models);
   const [set, ...characters] = models.map(type => type._styk.spatialMesh);
+  assert.equal([set, ...characters].reduce((all, mesh) => all + mesh.indices.length / 3, 0), facts.triangles);
   assert.ok(set.indices.length / 3 > 80000 && set.indices.length / 3 < 90000, `${set.indices.length / 3} triangles`);
   assert.ok(!set.toon.casts?.length && characters.every(mesh => mesh.toon.casts.length > 0), 'the characters cast, the landscape does not');
   assert.deepEqual([...new Set(Object.values(document._styk.layers.assignments))], ['layer-1']);

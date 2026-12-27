@@ -75,8 +75,8 @@ decided by a tolerance of 2e-7 relative to the face, so the last bits matter.
    same way. `styk-wasm` `verify_skinned_mesh` skins a mesh for given frames, so
    the JavaScript tests compare the stage with 3D Nowdz's Pose preview), placed by the figure's rotation, scale and reflection, projected; faces
    are kept by the reference parity and clipped at the near plane. Asked to (`MeshContext::keep_points`, a build with
-   `Measure::Points`, `geometry::posed_mesh`), it also keeps every vertex as posed before any perspective, its toon
-   lightness and the parity (`MeshGeometry::points`, `lightness`, `parity`): Layout view draws the figure in 3D from
+   `Measure::Points`, `geometry::posed_mesh`), it gives every vertex as posed before any perspective, its toon
+   lightness and the parity (`MeshGeometry::points`, `lightness`, `parity`) and makes no faces: Layout view draws the figure in 3D from
    them (`layout::posed_mesh`, docs/LAYOUT-VIEW.md). The stage never asks, so it pays nothing for them. A toon mesh
    (StykNowdz `toon`, `ToonPlan`) adds each colour's shadow twin (`shadow_color`:
    from the strength, or the colour multiplied by the shadow colour picked, `shade`)
@@ -103,10 +103,14 @@ decided by a tolerance of 2e-7 relative to the face, so the last bits matter.
    groups) glints where the normal turns toward halfway between the light and the
    viewer; a soft edge (`soft`) cuts four lines either side of the cut-off; a keyed
    light (`lightControl`) turns by its control bone's stretch (`light_now`).
-   `Casters` gives each casting triangle (`casts` groups) a prism of shadow along the
-   light (three side planes and its face's) and a grid across the light, so a face is
-   cut by the prisms over it (never its own or a neighbour sharing a corner, a back
-   point counting as its twin, `twins`) before its lightness lines. Ink outline shells
+   `Casters` holds the casting triangles (`casts` groups) in a grid across the light, so a face looks only at those
+   over it (never its own or a neighbour sharing a corner, a back point counting as its twin, `twins`). Each leaves a
+   print on the face's plane where the light carries it, what is behind the plane left out (`cast.rs`, `Ground::print`);
+   an edge two prints share from either side is dropped, and the face is cut along what is left, the shadow's outline
+   (`cast::shaded`: a tree of cuts, each part lit or dark by how often the outline goes round it, parts that turn out
+   alike put back together), before its lightness lines. A head of thousands of triangles so cuts a floor some fifty
+   times. Every cut is placed where the point stands through the camera, not halfway on screen, and a face the near
+   plane clips takes its tones and shadows as a whole one does. Ink outline shells
    (`shells`) are never shaded and take no cast shadow, so they cost no search. A part with Takes shadows off (`flat`) casts too, and of its own tones
    keeps only Lit and the Shadow cast on it. Ink lines (`ink`, `InkLine`) are a band of two triangles along each
    marked edge beside a face that shows, as wide as their half width at that depth, a

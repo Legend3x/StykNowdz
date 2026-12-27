@@ -118,7 +118,7 @@ export const playback = {
   metrics: {fps: {title: 'Frames prepared a second on one thread', unit: 'fps', better: 'higher', digits: 1, floor: .1}, perFrame: ms('Per frame'),
     frames: count('Frames prepared'), frameMB: {...mb('Frame cache per prepared frame'), digits: 2}},
   headline: ['fps', 'perFrame', 'frames', 'frameMB'],
-  setup(context) { return {count: Math.max(1, Math.min(48, context.measured.frames, Math.max(4, Math.round(PLAYBACK_SEGMENTS / context.measured.segmentsPerFrame))))}; },
+  setup(context) { return {count: Math.max(1, Math.min(48, context.measured.frames, Math.max(4, Math.round(PLAYBACK_SEGMENTS / (context.measured.segmentsPerFrame + (context.measured.triangles ?? 0))))))}; },
   // A new publication: nothing is prepared, so every requested tick is work.
   prepare(context) { context.publish(); },
   run(context, state) {
