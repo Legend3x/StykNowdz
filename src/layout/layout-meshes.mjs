@@ -63,19 +63,27 @@ export function meshDefinition(figure) {
   return out;
 }
 
+/** The matrix (column by column, as every matrix here) that applies `b`, then `a`. */
+export function multiply(a, b) {
+  const out = new Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) out[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3];
+  return out;
+}
+
+/** An affine map of points (`at([x, y, z])`) as a matrix. */
+export function affine(at) {
+  const o = at([0, 0, 0]), columns = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(axis => at(axis).map((v, i) => v - o[i]));
+  return [...columns.flatMap(c => [...c, 0]), ...o, 1];
+}
+
 /**
- * Each vertex of a posed mesh in Layout space (three numbers a vertex), as layout-scene.mjs places its figure's layer:
+ * What takes the vertices of a posed mesh (readPosedMesh) into Layout space, as layout-scene.mjs places its figure's layer:
  * at Distance `distance`, its artwork's view at rest centred on `anchor`, for the scene camera `cam` (sceneCamera). A
  * point's depth stands it in front of its layer's plane, scaled as the layer's card is.
  */
-export function placePoints(points, {distance, anchor, cam}) {
-  const out = new Float32Array(points.length), [cx, cy] = cam.centre, u = cam.unit, d = distance;
-  for (let i = 0; i < points.length; i += 3) {
-    out[i] = (cx + d * (points[i] - anchor[0])) / u;
-    out[i + 1] = -(cy + d * (points[i + 1] - anchor[1])) / u;
-    out[i + 2] = 1 - d + d * points[i + 2] / u;
-  }
-  return out;
+export function placeMatrix({distance: d, anchor, cam}) {
+  const [cx, cy] = cam.centre, u = cam.unit;
+  return [d / u, 0, 0, 0, 0, -d / u, 0, 0, 0, 0, d / u, 0, (cx - d * anchor[0]) / u, -(cy - d * anchor[1]) / u, 1 - d, 1];
 }
 
 /** The pieces of triangle `[a, b, c]` lit (`true`) and in shadow (`false`) by its corners' lightness `l` (lit at 0 or
@@ -97,71 +105,56 @@ export function toonPieces([la, lb, lc]) {
   ];
 }
 
+const batches = new WeakMap();
 /**
- * The triangles of a 3D figure for the depth pass, seen through `frame` (cameraFrame) `width` × `height` pixels wide:
+ * The triangles of a 3D figure for the depth pass, in the space its pose is in (placeMatrix takes them into Layout view):
  * `{plain, textured}`, `plain` the faces in their colours as one vertex batch and `textured` `{texture, batch}` with a
  * batch for each texture its faces show (texture: an index of `definition.textures`), from its definition
- * (meshDefinition), its pose (readPosedMesh) and `world` (placePoints). `makeBatch` is depth-pass.mjs vertexBatch. As on
- * the stage, only the faces turned toward the eye show (the inside of an open part is a face of its own, and an ink
- * outline's shell shows only where it is seen from inside); a face with a corner behind Layout view's eye is left out. An overlay texture's faces are drawn in their colour, and its
- * picture on them where it is opaque.
+ * (meshDefinition) and its pose (readPosedMesh). They are the same from every angle, so they are made once a pose, and the
+ * graphics card, which keeps them, shows the ones turned toward the eye (the inside of an open part is a face of its own,
+ * and an ink outline's shell shows only where it is seen from inside). `makeBatch` is depth-pass.mjs vertexBatch. An overlay
+ * texture's faces are drawn in their colour, and its picture on them where it is opaque.
  */
-export function meshTriangles({definition, posed, world, frame, width, height, makeBatch}) {
-  const {indices, materials, uvs, textureIndex, textures} = definition;
-  const n = posed.count, projected = new Float32Array(n * 4), seen = new Uint8Array(n);
-  for (let v = 0; v < n; v++) {
-    const p = frame.project([world[v * 3], world[v * 3 + 1], world[v * 3 + 2]]);
-    if (!p.ok) continue;
-    seen[v] = 1;
-    projected[v * 4] = p.x; projected[v * 4 + 1] = p.y; projected[v * 4 + 2] = p.d; projected[v * 4 + 3] = p.w;
-  }
-  const plain = makeBatch(), batches = new Map();
-  const colorOf = m => [posed.colors[m * 3] ?? 0, posed.colors[m * 3 + 1] ?? 0, posed.colors[m * 3 + 2] ?? 0];
-  const shadowTint = posed.shadowTint.map(c => Math.round(c * 255)), white = [255, 255, 255];
-  // A piece's corner in clip space: a corner of the face as projected, or a point of a shadow cut, found by projecting
-  // the blended 3D point (the cut is a straight line on the face in 3D, so it is exact seen from any angle).
-  const corner = (tri, w) => {
-    let p;
-    if (w[0] === 1 || w[1] === 1 || w[2] === 1) {
-      const v = tri[w.indexOf(1)];
-      p = {x: projected[v * 4], y: projected[v * 4 + 1], d: projected[v * 4 + 2], w: projected[v * 4 + 3]};
-    } else {
-      p = frame.project([0, 1, 2].map(k => w[0] * world[tri[0] * 3 + k] + w[1] * world[tri[1] * 3 + k] + w[2] * world[tri[2] * 3 + k]));
-    }
-    return [p.x / width * 2 - 1, 1 - p.y / height * 2, p.d, p.w];
-  };
+export function meshTriangles({definition, posed, makeBatch}) {
+  const made = batches.get(posed);
+  if (made?.definition === definition) return made.triangles;
+  const {indices, materials, uvs, textureIndex, textures} = definition, {points, lightness} = posed;
+  const plain = makeBatch(), pictures = new Map(), white = [255, 255, 255], shadowTint = posed.shadowTint.map(c => Math.round(c * 255));
+  const colors = Array.from({length: posed.colors.length / 3}, (_, m) => [...posed.colors.subarray(m * 3, m * 3 + 3)]), black = [0, 0, 0];
   const whole = [{lit: true, corners: [[1, 0, 0], [0, 1, 0], [0, 0, 1]]}];
-  // Turned toward the eye: its corners go round on screen (y down) the way the pose's faces turned toward the viewer do,
-  // past what a face seen edge on is (styk-eval spatial.rs evaluate_mesh).
-  const facing = ([a, b, c]) => {
-    const [ax, ay] = [projected[a * 4], projected[a * 4 + 1]];
-    const [ux, uy, vx, vy] = [projected[b * 4] - ax, projected[b * 4 + 1] - ay, projected[c * 4] - ax, projected[c * 4 + 1] - ay];
-    return (ux * vy - uy * vx) * posed.parity > Math.max(ux * ux + uy * uy, vx * vx + vy * vy) * 2e-7;
-  };
-  for (let t = 0; t < indices.length / 3; t++) {
-    const tri = [indices[t * 3], indices[t * 3 + 1], indices[t * 3 + 2]];
-    if (!seen[tri[0]] || !seen[tri[1]] || !seen[tri[2]] || !facing(tri)) continue;
+  // A pose with no way round (a flattened figure) shows none.
+  for (let t = 0; t < (posed.parity ? indices.length / 3 : 0); t++) {
+    const a = indices[t * 3], b = indices[t * 3 + 1], c = indices[t * 3 + 2];
     const m = materials[t] ?? 0, slot = textureIndex ? textureIndex[t] : -1, texture = slot >= 0 ? textures[slot] : null;
-    const pieces = posed.lightness && !definition.flat?.[t] ? toonPieces(tri.map(v => posed.lightness[v])) : whole;
+    const pieces = lightness && !definition.flat?.[t] ? toonPieces([lightness[a], lightness[b], lightness[c]]) : whole;
     for (const {lit, corners} of pieces) {
-      const points = corners.map(w => corner(tri, w));
-      if (!texture || texture.overlay) {
-        const color = colorOf(lit ? m : m + posed.shadowAt);
-        for (const [x, y, d, q] of points) plain.push(x, y, d, color, 255, 0, 0, q);
-      }
-      if (texture) {
-        // A picture shows as it is lit: as it is where lit, times the shadow's tint in shadow.
-        let batch = batches.get(slot);
-        if (!batch) batches.set(slot, batch = makeBatch({textured: true}));
-        corners.forEach((w, i) => {
-          const [x, y, d, q] = points[i];
+      const color = colors[lit ? m : m + posed.shadowAt] ?? black;
+      // A picture shows as it is lit: as it is where lit, times the shadow's tint in shadow.
+      let batch = null;
+      if (texture && !(batch = pictures.get(slot))) pictures.set(slot, batch = makeBatch({textured: true}));
+      for (const w of corners) {
+        // A corner of the face, or a point of a shadow cut (the cut is a straight line on the face in 3D).
+        const at = k => w[0] * points[a * 3 + k] + w[1] * points[b * 3 + k] + w[2] * points[c * 3 + k];
+        const x = at(0), y = at(1), z = at(2);
+        if (!texture || texture.overlay) plain.push(x, y, z, color);
+        if (batch) {
           const uv = k => w[0] * uvs[t * 6 + k] + w[1] * uvs[t * 6 + 2 + k] + w[2] * uvs[t * 6 + 4 + k];
-          batch.push(x, y, d, lit ? white : shadowTint, 255, uv(0), uv(1), q);
-        });
+          batch.push(x, y, z, lit ? white : shadowTint, 255, uv(0), uv(1));
+        }
       }
     }
   }
-  return {plain: plain.done(), textured: [...batches].sort((a, b) => a[0] - b[0]).map(([texture, batch]) => ({texture, batch: batch.done()}))};
+  const triangles = {plain: plain.done(), textured: [...pictures].sort((p, q) => p[0] - q[0]).map(([texture, batch]) => ({texture, batch: batch.done()}))};
+  batches.set(posed, {definition, triangles});
+  return triangles;
+}
+
+/** Whether two poses (readPosedMesh) of a figure show the same: one that keeps still from frame to frame keeps the
+ * triangles made for it. */
+export function samePose(a, b) {
+  const same = (p, q) => p === q || (p !== null && q !== null && p.length === q.length && p.every((v, i) => v === q[i]));
+  return a.count === b.count && a.parity === b.parity && a.shadowAt === b.shadowAt && same(a.shadowTint, b.shadowTint) && same(a.colors, b.colors)
+    && same(a.points, b.points) && same(a.lightness, b.lightness);
 }
 
 /** How near Layout view's eye a picture's quad is cut off (its camera draws nothing nearer than .02, viewport.mjs). */
@@ -199,16 +192,25 @@ export function pictureQuad({tl, tr, bl}, frame, width, height, opacity, makeBat
   return out.done();
 }
 
-/** Where on screen a figure's mesh shows, for picking: the bounding box of its vertices seen through `frame`, as four
- * corners, or null when none is in front of Layout view's eye. */
-export function meshBox(world, frame) {
+/** Where on screen a figure's mesh shows, for picking: the bounding box of its vertices (`points`, three numbers each)
+ * placed by `matrix` (into clip space) in a view `width` × `height` pixels wide, as four corners, or null when none is in
+ * front of Layout view's eye. */
+export function meshBox(points, matrix, width, height) {
+  const m = matrix;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (let i = 0; i < world.length; i += 3) {
-    const p = frame.project([world[i], world[i + 1], world[i + 2]]);
-    if (!p.ok) continue;
-    x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
+  for (let i = 0; i < points.length; i += 3) {
+    const x = points[i], y = points[i + 1], z = points[i + 2], w = m[3] * x + m[7] * y + m[11] * z + m[15];
+    // In front of the eye: not cut off by the near plane.
+    if (m[2] * x + m[6] * y + m[10] * z + m[14] < -w || !(w > 0)) continue;
+    const u = (m[0] * x + m[4] * y + m[8] * z + m[12]) / w, v = (m[1] * x + m[5] * y + m[9] * z + m[13]) / w;
+    if (u < x0) x0 = u;
+    if (u > x1) x1 = u;
+    if (v < y0) y0 = v;
+    if (v > y1) y1 = v;
   }
-  return x0 <= x1 ? [{x: x0, y: y0}, {x: x1, y: y0}, {x: x1, y: y1}, {x: x0, y: y1}] : null;
+  if (!(x0 <= x1)) return null;
+  const [left, right] = [x0, x1].map(u => (u + 1) / 2 * width), [top, bottom] = [y1, y0].map(v => (1 - v) / 2 * height);
+  return [{x: left, y: top}, {x: right, y: top}, {x: right, y: bottom}, {x: left, y: bottom}];
 }
 
 /** A texture's picture from its data URL, decoded as an image: the app's content policy lets images load data URLs, not

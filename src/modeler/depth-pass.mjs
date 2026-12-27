@@ -26,15 +26,22 @@
 // it (its layers' cards): runs marked `blend` come after the rest, in their
 // order (back to front), each texel blended by its alpha, behind whatever
 // nearer surface was already drawn and hiding nothing.
+//
+// Its 3D figures are runs with a `matrix`: a batch in the figure's own space, kept on the GPU as long as it is drawn (it
+// changes only with the pose), and the matrix that places it in the view, so looking round a scene of a hundred thousand
+// faces sends sixteen numbers a figure. The GPU leaves out the faces turned away (`parity`: which way round the ones turned
+// toward the viewer go, as styk-eval has it) and cuts off what passes behind the eye.
 
 const VERTEX = `
+uniform mat4 place;
+uniform float placed;
 attribute vec3 position;
 attribute vec4 color;
 attribute vec4 surface;
 varying vec4 tint;
 varying vec2 uv;
 varying float lift;
-void main() { tint = color; uv = surface.xy; lift = surface.w; gl_Position = vec4(position.xy, position.z * 2.0 - 1.0, 1.0) * surface.z; }`;
+void main() { tint = color; uv = surface.xy; lift = surface.w; gl_Position = placed > 0.5 ? place * vec4(position, 1.0) : vec4(position.xy, position.z * 2.0 - 1.0, 1.0) * surface.z; }`;
 const FRAGMENT = `
 precision mediump float;
 uniform sampler2D image;
@@ -54,7 +61,8 @@ void main() {
 
 export function createDepthPass(makeCanvas = () => (typeof document === 'undefined' ? null : document.createElement('canvas'))) {
   // `images`: each picture drawn last time to its GL texture and the textureVersion it was uploaded at.
-  let canvas = null, gl = null, program = null, buffers = null, broken = false, white = null, images = new Map();
+  // `models`: each batch drawn with a matrix last time to its own buffers.
+  let canvas = null, gl = null, program = null, buffers = null, broken = false, white = null, images = new Map(), models = new Map();
 
   function setup() {
     canvas = makeCanvas();
@@ -70,7 +78,7 @@ export function createDepthPass(makeCanvas = () => (typeof document === 'undefin
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) { broken = true; return false; }
     buffers = {position: gl.createBuffer(), color: gl.createBuffer(), surface: gl.createBuffer()};
     white = texture(new Uint8Array([255, 255, 255, 255]));
-    images = new Map();
+    images = new Map(); models = new Map();
     return true;
   }
   // A GL texture for a 1×1 pixel array or an image.
@@ -104,16 +112,29 @@ export function createDepthPass(makeCanvas = () => (typeof document === 'undefin
       if (entry.drawn) { entry.drawn = false; continue; }
       gl.deleteTexture(entry.texture); images.delete(img);
     }
+    for (const [batch, entry] of models) {
+      if (entry.drawn) { entry.drawn = false; continue; }
+      for (const buffer of [entry.position, entry.color, entry.surface]) if (buffer) gl.deleteBuffer(buffer);
+      models.delete(batch);
+    }
   }
 
-  function upload(batch) {
+  // Binds `batch`'s vertices: from the shared buffers, filled anew, or (`kept`) from buffers of its own, filled once.
+  function upload(batch, kept = false) {
     const at = gl.getAttribLocation(program, 'position'), tint = gl.getAttribLocation(program, 'color'), surface = gl.getAttribLocation(program, 'surface');
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffers.position); gl.bufferData(gl.ARRAY_BUFFER, batch.positions, gl.STREAM_DRAW);
+    let into = buffers, fresh = true;
+    if (kept) {
+      into = models.get(batch); fresh = !into;
+      if (fresh) models.set(batch, into = {position: gl.createBuffer(), color: gl.createBuffer(), surface: batch.surface ? gl.createBuffer() : null});
+      into.drawn = true;
+    }
+    const bind = (buffer, data) => { gl.bindBuffer(gl.ARRAY_BUFFER, buffer); if (fresh) gl.bufferData(gl.ARRAY_BUFFER, data, kept ? gl.STATIC_DRAW : gl.STREAM_DRAW); };
+    bind(into.position, batch.positions);
     gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 3, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffers.color); gl.bufferData(gl.ARRAY_BUFFER, batch.colors, gl.STREAM_DRAW);
+    bind(into.color, batch.colors);
     gl.enableVertexAttribArray(tint); gl.vertexAttribPointer(tint, 4, gl.UNSIGNED_BYTE, true, 0, 0);
     if (batch.surface) {
-      gl.bindBuffer(gl.ARRAY_BUFFER, buffers.surface); gl.bufferData(gl.ARRAY_BUFFER, batch.surface, gl.STREAM_DRAW);
+      bind(into.surface, batch.surface);
       gl.enableVertexAttribArray(surface); gl.vertexAttribPointer(surface, 4, gl.FLOAT, false, 0, 0);
     } else { gl.disableVertexAttribArray(surface); gl.vertexAttrib4f(surface, 0, 0, 1, 0); }
   }
@@ -127,7 +148,9 @@ export function createDepthPass(makeCanvas = () => (typeof document === 'undefin
      * u, v, w per vertex; image null for plain colour; `first` and `count` draw
      * a run of a batch shared by several entries, uploaded once; `blend`: a
      * see-through picture, drawn after every other run, blended by its texels'
-     * alpha behind nearer surfaces and hiding nothing). With `xray` there is no
+     * alpha behind nearer surfaces and hiding nothing; `matrix` and `parity`: a
+     * batch in a space of its own, kept on the GPU while it is drawn, placed by
+     * the matrix, only its faces turned toward the viewer). With `xray` there is no
      * depth: the runs are blended in their order (already back to front), as
      * see-through faces. Returns the canvas to lay over the view, or null. */
     draw(width, height, triangles, lines = null, textured = [], {xray = false} = {}) {
@@ -141,18 +164,26 @@ export function createDepthPass(makeCanvas = () => (typeof document === 'undefin
       // Fills sit a hair behind their own wire lines.
       gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1);
       gl.activeTexture(gl.TEXTURE0); gl.uniform1i(gl.getUniformLocation(program, 'image'), 0);
+      const placed = gl.getUniformLocation(program, 'placed'), place = gl.getUniformLocation(program, 'place');
+      gl.uniform1f(placed, 0);
       gl.bindTexture(gl.TEXTURE_2D, white);
       if (triangles.positions.length) { upload(triangles); gl.drawArrays(gl.TRIANGLES, 0, triangles.positions.length / 3); }
       let uploaded = null;
       const blending = gl.getUniformLocation(program, 'blend');
       gl.uniform1f(blending, 0);
       const runs = textured.some(run => run.blend) ? [...textured.filter(run => !run.blend), ...textured.filter(run => run.blend)] : textured;
-      for (const {image, batch, first = 0, count = batch.positions.length / 3, blend = false} of runs) {
+      for (const {image, batch, first = 0, count = batch.positions.length / 3, blend = false, matrix = null, parity = 0} of runs) {
         const t = image ? imageTexture(image) : white;
         if (!count) continue;
         if (blend && !xray) { gl.uniform1f(blending, 1); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
-        if (batch !== uploaded) { upload(batch); uploaded = batch; }
+        if (batch !== uploaded) { upload(batch, Boolean(matrix)); uploaded = batch; }
+        if (matrix) {
+          gl.uniform1f(placed, 1); gl.uniformMatrix4fv(place, false, new Float32Array(matrix));
+          // Screen y goes down where clip y goes up, so a face that goes round one way there goes the other way here.
+          if (parity) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.frontFace(parity > 0 ? gl.CW : gl.CCW); }
+        }
         gl.bindTexture(gl.TEXTURE_2D, t); gl.drawArrays(gl.TRIANGLES, first, count);
+        if (matrix) { gl.uniform1f(placed, 0); gl.disable(gl.CULL_FACE); }
       }
       gl.uniform1f(blending, 0);
       if (!xray) { gl.disable(gl.BLEND); gl.depthMask(true); }
@@ -173,7 +204,7 @@ export function createDepthPass(makeCanvas = () => (typeof document === 'undefin
         for (const {texture: t} of images.values()) gl.deleteTexture(t);
         gl.getExtension('WEBGL_lose_context')?.loseContext();
       }
-      images = new Map(); canvas = null; gl = null; program = null; buffers = null; white = null; broken = false;
+      images = new Map(); models = new Map(); canvas = null; gl = null; program = null; buffers = null; white = null; broken = false;
     },
   };
 }

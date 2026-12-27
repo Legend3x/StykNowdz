@@ -40,6 +40,12 @@ pub struct Camera {
     pub root: [f64; 2],
     pub k: f64,
     pub scale: f64,
+    /// StykNowdz: added to every depth before perspective, for a 3D Nowdz model whose root the scene camera has gone past
+    /// ([`crate::parallax::Parallax::lifts`]); 0 for any other pose.
+    pub lift: f64,
+    /// The nearest a perspective divisor gets: [`NEAR`], or less for a model seen through the scene camera, so what is
+    /// near that camera shows however far off the model's root is ([`crate::scene::SceneView::camera`]).
+    pub nearest: f64,
 }
 
 impl Camera {
@@ -50,12 +56,17 @@ impl Camera {
         if falsy(c.strength) || falsy(object.scale) {
             return None;
         }
-        Some(Camera { root: [c.center[0].unwrap_or(root[0]), c.center[1].unwrap_or(root[1])], k: c.strength / (c.distance * object.scale.abs()), scale: object.scale.abs() })
+        Some(Camera { root: [c.center[0].unwrap_or(root[0]), c.center[1].unwrap_or(root[1])], k: c.strength / (c.distance * object.scale.abs()), scale: object.scale.abs(), lift: 0.0, nearest: NEAR })
     }
 
     /// The divisor of a point at depth `z`.
-    fn divisor(&self, z: f64) -> f64 {
-        js_max(NEAR, 1.0 - self.k * z)
+    pub fn divisor(&self, z: f64) -> f64 {
+        js_max(self.nearest, 1.0 - self.k * (z + self.lift))
+    }
+
+    /// The perspective depth of a point at depth `z`, its divisor `q`.
+    fn depth(&self, z: f64, q: f64) -> f64 {
+        (z + self.lift) / q
     }
 
     /// `unprojectSpatial(p, depth, object, root)` with this camera: the scene point at
@@ -73,7 +84,7 @@ impl Camera {
 
     /// The depth beyond which a point is behind the near plane.
     fn near(&self) -> f64 {
-        (1.0 - NEAR) / self.k
+        (1.0 - self.nearest) / self.k - self.lift
     }
 }
 
@@ -173,7 +184,7 @@ pub fn project_face(points: &[[f64; 2]], raws: &[Option<[f64; 3]>], camera: Opti
     let raw: Vec<[f64; 3]> = raws.iter().map(|r| r.unwrap()).collect();
     let near = camera.near();
     if !raw.iter().any(|p| p[2] > near) {
-        return Some(Ok(raw.iter().map(|p| p[2] / (1.0 - camera.k * p[2]) / camera.scale).collect()));
+        return Some(Ok(raw.iter().map(|p| camera.depth(p[2], 1.0 - camera.k * (p[2] + camera.lift)) / camera.scale).collect()));
     }
     let mut clipped: Vec<[f64; 3]> = Vec::with_capacity(raw.len() + 1);
     for i in 0..raw.len() {
@@ -188,7 +199,7 @@ pub fn project_face(points: &[[f64; 2]], raws: &[Option<[f64; 3]>], camera: Opti
         }
     }
     let projected = clipped.iter().map(|p| camera.project(*p)).collect();
-    let depths = clipped.iter().map(|p| p[2] / camera.divisor(p[2]) / camera.scale).collect();
+    let depths = clipped.iter().map(|p| camera.depth(p[2], camera.divisor(p[2])) / camera.scale).collect();
     Some(Err((projected, depths)))
 }
 
@@ -1125,7 +1136,7 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
                 }
                 sx = camera.root[0] + (x - camera.root[0]) / q;
                 sy = camera.root[1] + (y - camera.root[1]) / q;
-                d = base + rz / q / camera.scale;
+                d = base + camera.depth(rz, q) / camera.scale;
                 raw[v * 3] = x;
                 raw[v * 3 + 1] = y;
                 raw[v * 3 + 2] = rz;
@@ -1202,6 +1213,13 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
     let mut colors = colors;
     // The light now (a keyed light turns with its control bone), and every tone's colours after the palette's.
     let light = toon.map(|toon| toon.light_now(|i| frame(i).map(|f| f.stretch)));
+    // StykNowdz, shadows across models: what this one brings to its layer's; alone when no more is asked for.
+    let shares = shadows.as_ref().zip(toon).zip(light).filter(|_| parity == 1.0 || parity == -1.0).map(|((s, toon), light)| Arc::new(crate::scene::ShadowShare::of(s.space, toon, &plan.indices, &view, light)));
+    if shadows.as_ref().is_some_and(|s| s.only) {
+        let mut share = Faces::new(Vec::new(), Vec::new(), 0).finish(Vec::new());
+        share.shares = shares;
+        return Some(share);
+    }
     let tones = toon.map(|toon| crate::toon::Tones::build(toon, &mut colors));
     let shadow_at = tones.as_ref().map_or(colors.len() as u16, |tones| tones.palette);
     let normals: Option<Vec<f64>> = toon.filter(|_| parity == 1.0 || parity == -1.0).map(|_| {
@@ -1231,7 +1249,6 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
     // view space, cast along its own light as its own shadows are.
     let foreign: Vec<[[f64; 3]; 3]> = shadows.as_ref().map(|s| s.falling.iter().map(|t| t.map(|p| s.space.view(p))).collect()).unwrap_or_default();
     let casters = toon.zip(light).filter(|_| values.is_some()).and_then(|(toon, light)| crate::toon::Casters::with(toon, &plan.indices, &view, light, &foreign));
-    let shares = shadows.as_ref().zip(toon).zip(light).filter(|_| values.is_some()).map(|((s, toon), light)| Arc::new(crate::scene::ShadowShare::of(s.space, toon, &plan.indices, &view, light)));
     // Whether a face needs more than the plain lit/shadow cut: further tones or cast shadows.
     let banded = toon.is_some_and(|toon| !toon.extra_tones().is_empty()) || casters.is_some();
     // A face's colour when the near plane clips it: the tone of its corners' values, averaged.
@@ -1378,7 +1395,7 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
                 .iter()
                 .map(|&[x, y, z]| {
                     let d = camera.divisor(z);
-                    [camera.root[0] + (x - camera.root[0]) / d, camera.root[1] + (y - camera.root[1]) / d, base + z / d / camera.scale]
+                    [camera.root[0] + (x - camera.root[0]) / d, camera.root[1] + (y - camera.root[1]) / d, base + camera.depth(z, d) / camera.scale]
                 })
                 .collect();
             let p0 = projected[0];
@@ -1681,7 +1698,7 @@ pub(crate) fn evaluate_clip_mesh_cancellable(mesh: &ClipMesh, pose: ClipPose<'_>
                 let d = camera.divisor(z);
                 positions[i * 2] = (camera.root[0] + (x - camera.root[0]) / d) as f32;
                 positions[i * 2 + 1] = (camera.root[1] + (y - camera.root[1]) / d) as f32;
-                depth[i] = (z / (d * camera.scale)) as f32;
+                depth[i] = ((z + camera.lift) / (d * camera.scale)) as f32;
             }
             None => {
                 positions[i * 2] = x as f32;
@@ -1718,7 +1735,7 @@ pub(crate) fn evaluate_clip_mesh_cancellable(mesh: &ClipMesh, pose: ClipPose<'_>
             .iter()
             .map(|&[x, y, z]| {
                 let d = camera.divisor(z);
-                [camera.root[0] + (x - camera.root[0]) / d, camera.root[1] + (y - camera.root[1]) / d, z / d / camera.scale]
+                [camera.root[0] + (x - camera.root[0]) / d, camera.root[1] + (y - camera.root[1]) / d, camera.depth(z, d) / camera.scale]
             })
             .collect();
         let (p0, p1, p2) = (projected[0], projected[1], projected[2]);
@@ -2367,7 +2384,7 @@ mod tests {
 
     #[test]
     fn a_face_behind_the_near_plane_is_clipped_to_a_quad() {
-        let camera = Camera { root: [0.0, 0.0], k: 0.01, scale: 1.0 };
+        let camera = Camera { root: [0.0, 0.0], k: 0.01, scale: 1.0, lift: 0.0, nearest: NEAR };
         let near = camera.near();
         let raw = [0.0, 0.0, 0.0, 10.0, 0.0, 0.0, 0.0, 10.0, near + 50.0];
         let clipped = clip_near(&raw, [0, 1, 2], near);

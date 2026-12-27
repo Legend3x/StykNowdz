@@ -16,7 +16,7 @@ import {distanceAtDepth, jointPlaces, jointPoints, turnVector, unturnVector, sta
 import {MotionTrails} from '../motion-path.mjs';
 import {createLayoutPictures, TURN_STEP} from './layout-pictures.mjs';
 import {createDepthPass, vertexBatch} from '../modeler/depth-pass.mjs';
-import {meshDefinition, placePoints, meshTriangles, pictureQuad, meshBox, createTextureCache} from './layout-meshes.mjs';
+import {meshDefinition, placeMatrix, multiply, affine, meshTriangles, pictureQuad, meshBox, createTextureCache} from './layout-meshes.mjs';
 import {previewPoint, turnAngle} from './layout-transform.mjs';
 import {createSpatialGizmo, drawRotationGizmo, startRotationGizmo, rotateGizmo} from '../spatial-gizmo.mjs';
 import {spatialControlMode} from '../spatial-controls.mjs';
@@ -143,15 +143,6 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     if ((mesh.revision ?? Infinity) >= settling.revision || editor._documentToken !== settling.document) { settling = null; return null; }
     return {transform: settling.transform, figure: settling.figure};
   }
-  /** Layout-space points (three numbers each) moved as a transform shows them. */
-  function moved(world, transform) {
-    const out = new Float32Array(world.length);
-    for (let i = 0; i < world.length; i += 3) {
-      const p = previewPoint(transform, [world[i], world[i + 1], world[i + 2]]);
-      out[i] = p[0]; out[i + 1] = p[1]; out[i + 2] = p[2];
-    }
-    return out;
-  }
 
   /** Draws Layout view; answers what is under the pointer, front first, for picking. */
   function paint() {
@@ -179,7 +170,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     const shown = new Set(), picked = [], srcs = new Set();
     // With WebGL, pictures and meshes go to the depth pass (`runs`), and what is drawn over them waits until they are
     // laid on (`over`); without it, each is drawn in its turn, back to front.
-    const gl = !depth.unavailable, runs = [], over = [], posed = new Map();
+    const clip = frame.clip(), gl = !depth.unavailable, runs = [], over = [], posed = new Map();
     const then = draw => gl ? over.push(draw) : draw();
     const lay = (bitmap, corners, opacity) => {
       if (!gl) { drawImagePlane(ctx, frame, bitmap, corners, opacity); return; }
@@ -206,17 +197,19 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
         const mesh = definition ? pictures.mesh(meshName, figure.uid) : null;
         if (mesh && mesh.count === definition.count) {
           const shift = shownTransform(figure, mesh), placed = shift?.figure ?? figure;
-          let world = placePoints(mesh.points, {distance: placed.distance, anchor: placed.anchor, cam: scene.cam});
-          if (shift) world = moved(world, shift.transform);
-          const {plain, textured} = meshTriangles({definition, posed: mesh, world, frame, width: w, height: h, makeBatch: vertexBatch});
-          runs.push({image: null, batch: plain});
+          // The triangles are the same however the view, the camera and the layers move: only where they are placed changes.
+          let place = placeMatrix({distance: placed.distance, anchor: placed.anchor, cam: scene.cam});
+          if (shift) place = multiply(affine(p => previewPoint(shift.transform, p)), place);
+          const matrix = multiply(clip, place), {parity} = mesh;
+          const {plain, textured} = meshTriangles({definition, posed: mesh, makeBatch: vertexBatch});
+          runs.push({image: null, batch: plain, matrix, parity});
           for (const run of textured) {
             const {src} = definition.textures[run.texture];
             srcs.add(src);
-            runs.push({image: textures.get(src), batch: run.batch});
+            runs.push({image: textures.get(src), batch: run.batch, matrix, parity});
           }
           posed.set(figure.uid, true);
-          const box = meshBox(world, frame);
+          const box = meshBox(mesh.points, matrix, w, h);
           if (box) picked.push({kind: 'figure', uid: figure.uid, layer: figure.layer, points: box, depth: item.depth});
           if (box && editor.selectedUid === figure.uid) then(() => strokePolygon(box.map(p => ({x: p.x, y: p.y})), COLORS.selected, 1.5, [5, 4]));
           continue;

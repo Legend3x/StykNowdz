@@ -21,6 +21,8 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 ### Fixed
 
+- In Layout view, the camera now stands exactly where you put it, deep inside a big 3D world too, and shows what it sees from there; it used to be pushed back in front of the canvas. Between two keys it glides straight from one place to the other.
+- A big 3D set or world no longer vanishes from the stage when the camera goes past its middle.
 - Weight painting a mirrored part in 3D Nowdz now paints only the bone's own side for bones named like Thigh_L, LeftHand or mixamorig:RightArm; for a bone in the middle, the Weight painting panel says it paints both halves and offers Apply mirror.
 - A trapezoid's Start and End thickness and its rounded ends now change only the frame you're on, or the frames you choose, so they can be animated; widths ease smoothly between keys.
 - You can now pick a shadow colour in 3D Nowdz's Toon look; its colour swatch was hidden, so it stayed on Auto.
@@ -31,6 +33,7 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 ### Performance
 
+- Layout view moves smoothly round big 3D worlds, and scenes with several 3D models that cast shadows play faster on the stage.
 - X-ray in 3D Nowdz stays smooth on a model with textures.
 - Smoother playback for 3D characters with parts that cast shadows and ink outlines.
 

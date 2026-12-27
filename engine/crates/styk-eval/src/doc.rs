@@ -506,10 +506,10 @@ pub struct Camera {
     pub swing: f64,
     /// `_stykTilt` (StykNowdz): degrees the camera is swung up over the stage, looking down (negative: below, looking up).
     pub tilt: f64,
-    /// StykNowdz, a follow in 3D ([`crate::follow`]): how far toward the viewer the point the camera circles stands, in
-    /// world units, so it can circle a 3D character standing nearer or farther than the stage. Never stored or keyed:
-    /// only a follow clip sets it, for the frame it moves the camera in (0: the camera circles a point on the stage).
-    /// The camera keeps the distance it stood from the stage at rest, so a still camera sees the same shot.
+    /// `_stykFocus` (StykNowdz): how far toward the viewer the point the camera circles stands, in world units (0: on the
+    /// stage). Stored and keyed for a camera moved freely in Layout view; a follow in 3D ([`crate::follow`]) adds what
+    /// the character it follows needs. The camera keeps the distance its dolly leaves it from the stage at rest, so
+    /// changing this alone keeps a still camera's shot ([`Camera::stands`]).
     pub focus: f64,
 }
 
@@ -528,6 +528,14 @@ impl Camera {
     /// would, and the layers at a distance then grow by their own amounts within it.
     pub fn view_scale(&self, canvas: [u32; 2]) -> f64 {
         self.scale / self.push(canvas)
+    }
+    /// How far the camera stands from the point it circles ([`Camera::focus`]) on a `canvas` of that size, in the world:
+    /// what its dolly leaves of the way to the stage, less how far that point is off it. A camera circling a point on the
+    /// stage is held to the push-in's limits ([`crate::parallax::PUSH_MAX`]); one circling a point off it stands anywhere,
+    /// past the stage too (the view's push-in, still held, cancels out of what it sees).
+    pub fn stands(&self, canvas: [u32; 2]) -> f64 {
+        let (stage, scale) = (crate::parallax::stage_distance(self.lens, canvas), self.scale.abs());
+        if self.focus == 0.0 { stage * scale / self.push(canvas) } else { (stage - self.dolly) * scale - self.focus }
     }
     /// The camera's swing around the stage, `None` when it is not swung ([`crate::parallax::Swing::of`]).
     pub fn swung(&self) -> Option<crate::parallax::Swing> {

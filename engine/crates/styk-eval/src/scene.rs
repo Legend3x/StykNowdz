@@ -66,7 +66,7 @@ impl SceneSpace {
     /// The space of a model seen through `camera`, its depths compared as `depth` says, standing at `root` at `scale`.
     pub fn of(camera: &Camera, depth: &SceneDepth, root: [f64; 2], scale: f64) -> Option<SceneSpace> {
         let r = depth.response;
-        let space = SceneSpace { layer: depth.layer, origin: [(root[0] - camera.root[0]) / r, (root[1] - camera.root[1]) / r, -1.0 / (camera.k * r)], scale: scale / r };
+        let space = SceneSpace { layer: depth.layer, origin: [(root[0] - camera.root[0]) / r, (root[1] - camera.root[1]) / r, (camera.lift - 1.0 / camera.k) / r], scale: scale / r };
         (space.origin.iter().all(|v| v.is_finite()) && space.scale.is_finite() && space.scale != 0.0).then_some(space)
     }
 
@@ -104,6 +104,8 @@ pub fn is_member(figure: &Figure) -> bool {
 pub struct Shadows<'a> {
     pub space: SceneSpace,
     pub falling: &'a [[[f64; 3]; 3]],
+    /// Only what the model brings to the shadows is wanted ([`ShadowShare`]), none of its faces.
+    pub only: bool,
 }
 
 /// What a 3D Nowdz model brings to its layer's shadows, in the world they share: its triangles whose parts cast shadows
@@ -192,6 +194,9 @@ pub fn shadows_key(falling: &[[[f64; 3]; 3]]) -> u64 {
     hash.max(1)
 }
 
+/// How near the scene camera a 3D Nowdz model still shows, over the camera's distance from the stage.
+const NEAREST_SHOWN: f64 = 0.01;
+
 /// What the stage's camera is to a frame's 3D Nowdz models: where its centre is in the world, how far it stands from
 /// the stage there and how much it has pushed in, with the frame's parallax.
 #[derive(Clone, Debug)]
@@ -228,7 +233,7 @@ impl SceneView {
 
     /// The camera the model in `slot` is seen through, in its own space before its layer's parallax moves it: `None`
     /// when the camera has passed its layer (it is not drawn) or it has no size.
-    pub fn camera(&self, frame: &Frame, slot: usize) -> Option<Camera> {
+    pub fn camera(&self, doc: &Document, frame: &Frame, slot: usize) -> Option<Camera> {
         let object = frame.objects.get(slot)?;
         let scale = object.scale.abs();
         let parallax = frame.parallax.as_deref();
@@ -238,12 +243,17 @@ impl SceneView {
         if !(scale > 0.0 && shows > 0.0 && self.distance > 0.0 && shows.is_finite()) {
             return None;
         }
-        Some(Camera { root: [self.centre[0] - offset[0], self.centre[1] - offset[1]], k: shows / self.distance, scale })
+        let k = shows / self.distance;
+        // The nearest it shows is a hundredth of the stage's distance from the camera (in the world, as its divisor there),
+        // so what is by the camera shows however far off the model's root is.
+        let (_, response) = self.layer(doc, frame, slot)?;
+        let nearest = if response > 0.0 { (self.distance * NEAREST_SHOWN * k * response).clamp(1e-5, crate::spatial::NEAR) } else { crate::spatial::NEAR };
+        let lift = parallax.and_then(|p| p.lifts.get(slot)).copied().unwrap_or(0.0);
+        Some(Camera { root: [self.centre[0] - offset[0], self.centre[1] - offset[1]], k, scale, lift, nearest })
     }
 
-    /// How the depths of the model in `slot`, seen through `camera` with its mesh's base depth `base`, compare with the
-    /// other models on its layer: `None` for a model on a layer as far as the sky, which nothing is behind.
-    pub fn depth(&self, doc: &Document, frame: &Frame, slot: usize, camera: &Camera, base: f64) -> Option<SceneDepth> {
+    /// The layer the model in `slot` is on (its place in the layer order) and its response there, with its own depth.
+    fn layer(&self, doc: &Document, frame: &Frame, slot: usize) -> Option<(u32, f64)> {
         let object = frame.objects.get(slot)?;
         let root = self.roots.get(&object.uid).copied().unwrap_or(object.uid);
         let root_depth = frame.objects.iter().find(|o| o.uid == root).map_or(object.depth, |o| o.depth);
@@ -255,7 +265,13 @@ impl SceneView {
             }
             None => (0, 1.0),
         };
-        let response = if root_depth != 0.0 { deepened(response, root_depth) } else { response };
+        Some((layer, if root_depth != 0.0 { deepened(response, root_depth) } else { response }))
+    }
+
+    /// How the depths of the model in `slot`, seen through `camera` with its mesh's base depth `base`, compare with the
+    /// other models on its layer: `None` for a model on a layer as far as the sky, which nothing is behind.
+    pub fn depth(&self, doc: &Document, frame: &Frame, slot: usize, camera: &Camera, base: f64) -> Option<SceneDepth> {
+        let (layer, response) = self.layer(doc, frame, slot)?;
         if !(response > 0.0 && response.is_finite() && camera.k > 0.0) {
             return None;
         }

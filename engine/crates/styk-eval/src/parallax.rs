@@ -47,6 +47,10 @@ pub struct Parallax {
     /// projective map into the world the view draws, [`Swing::plane`]); `None` for a 3D figure, which turns and stands
     /// where its root is seen instead. Empty unless swung.
     pub planes: Vec<Option<[f64; 9]>>,
+    /// StykNowdz: by slot, how much nearer than its root's own place a 3D Nowdz model is taken to stand (in its own space,
+    /// [`crate::spatial::Camera::lift`]): not 0 for one whose root the camera has gone past, whose other parts may still be
+    /// ahead (a world the camera flies through). Its root then shows as from the camera's distance. Empty when none is.
+    pub lifts: Vec<f64>,
 }
 
 /// The most an object's depth from its layer may be, either way (in Distance, as the Distance slider's farthest).
@@ -116,6 +120,16 @@ pub fn resolve(doc: &Document, frame: &Frame, travel: Option<&Camera>) -> Option
     // StykNowdz, the camera all the way round: a swung camera sees everything through its orbit, layers or none, and so
     // does one circling a point off the stage (a follow in 3D), swung or not.
     let orbit = |c: &Camera| c.swung().or_else(|| (c.focus != 0.0).then(|| Swing::still(c)));
+    // And one that has gone past the root of a 3D Nowdz model, whose other parts may still be ahead of it.
+    let past = |c: &Camera| {
+        let push = c.push(doc.canvas);
+        push > 1.0 && frame.objects.iter().any(|object| {
+            let response = layers.parallax.iter().find(|(id, _)| id == layers.layer_of(object.uid)).map_or(1.0, |(_, p)| p.x);
+            let response = if object.depth != 0.0 { deepened(response, object.depth) } else { response };
+            push_magnification(response, push).is_none() && member(doc, object)
+        })
+    };
+    let orbit = |c: &Camera| orbit(c).or_else(|| past(c).then(|| Swing::still(c)));
     if let Some((camera, swing)) = travel.filter(|c| layers.camera_visible && !c.is_default).and_then(|c| Some((c, orbit(c)?))) {
         return Some(Arc::new(orbited(doc, frame, layers, camera, swing)));
     }
@@ -191,7 +205,15 @@ pub fn resolve(doc: &Document, frame: &Frame, travel: Option<&Camera>) -> Option
     let push_centre = [doc.canvas[0] as f64 / 2.0 + x - impulse[0], doc.canvas[1] as f64 / 2.0 + y - impulse[1]];
     let layers = offsets.into_iter().map(|(id, d)| (id.to_string(), d)).collect();
     let layer_scales = scales.into_iter().filter(|&(_, k)| k != 1.0).map(|(id, k)| (id.to_string(), k)).collect();
-    Some(Arc::new(Parallax { slots, layers, roots, push_scales, push_centre, layer_scales, own, planes: Vec::new() }))
+    Some(Arc::new(Parallax { slots, layers, roots, push_scales, push_centre, layer_scales, own, planes: Vec::new(), lifts: Vec::new() }))
+}
+
+/// Whether `object` shows a 3D Nowdz model, seen through the scene camera ([`crate::scene`]).
+fn member(doc: &Document, object: &crate::doc::Object) -> bool {
+    match &object.figure_override {
+        Some(figure) => crate::scene::is_member(figure),
+        None => doc.figure(object.figure).is_some_and(|figure| crate::scene::is_member(figure)),
+    }
 }
 
 /// StykNowdz, the camera all the way round ([`resolve`] of a swung `camera`): each object moved and scaled where the camera,
@@ -199,7 +221,8 @@ pub fn resolve(doc: &Document, frame: &Frame, travel: Option<&Camera>) -> Option
 /// response's reciprocal, an object's own depth added) stands `(d - 1)` times the camera's distance behind the stage, its
 /// artwork `d` times as big about the point the camera's centre is at rest (the layer's reference), so that seen from
 /// there it is as drawn: the same offsets and push-in scales an unswung camera gives, and the true ones swung. An object
-/// the camera has gone past is not drawn (scale 0).
+/// the camera has gone past is not drawn (scale 0), but for a 3D Nowdz model, whose other parts may still be ahead: it is
+/// taken to stand at the camera's distance, its points as much farther back ([`Parallax::lifts`]).
 fn orbited(doc: &Document, frame: &Frame, layers: &crate::doc::Layers, camera: &Camera, swing: Swing) -> Parallax {
     let middle = [f64::from(doc.canvas[0]) / 2.0, f64::from(doc.canvas[1]) / 2.0];
     let impulse = camera.motion_offset.unwrap_or([0.0, 0.0]);
@@ -208,22 +231,35 @@ fn orbited(doc: &Document, frame: &Frame, layers: &crate::doc::Layers, camera: &
     let distance = reach / camera.push(doc.canvas);
     // The point it circles: on the stage, or (a follow in 3D) as far toward the viewer as its focus says.
     let pivot = [centre[0], centre[1], camera.focus];
+    let stands = camera.stands(doc.canvas);
     let roots = join_roots(frame);
     let root_of = |uid: u32| roots.get(&uid).copied().unwrap_or(uid);
     let layer = |id: &str| layers.parallax.iter().find(|(layer, _)| layer == id).map(|(_, p)| p);
     // How a point `p` of the artwork of a layer at response `response` with reference `reference` is moved and scaled to
     // show where the camera sees it: the draw list moves an object by its offset, then scales it about the centre.
-    let seen = |p: [f64; 2], response: f64, reference: [f64; 2]| -> ([f64; 2], f64) {
+    let place = |p: [f64; 2], response: f64, reference: [f64; 2]| -> (f64, [f64; 3]) {
         let d = 1.0 / response.max(1.0 / FAR);
         let rest = [middle[0] + reference[0], middle[1] + reference[1]];
-        let world = [rest[0] + (p[0] - rest[0]) * d, rest[1] + (p[1] - rest[1]) * d, -(d - 1.0) * reach];
-        match swing.seen_about(pivot, distance, world) {
-            Some((at, shows)) => {
-                let k = d * shows;
-                ([centre[0] + (at[0] - centre[0]) / k - p[0], centre[1] + (at[1] - centre[1]) / k - p[1]], k)
-            }
+        (d, [rest[0] + (p[0] - rest[0]) * d, rest[1] + (p[1] - rest[1]) * d, -(d - 1.0) * reach])
+    };
+    let shown = |p: [f64; 2], d: f64, at: [f64; 2], shows: f64| -> ([f64; 2], f64) {
+        let k = d * shows;
+        ([centre[0] + (at[0] - centre[0]) / k - p[0], centre[1] + (at[1] - centre[1]) / k - p[1]], k)
+    };
+    let seen = |p: [f64; 2], response: f64, reference: [f64; 2]| -> ([f64; 2], f64) {
+        let (d, world) = place(p, response, reference);
+        match swing.seen_from(pivot, distance, stands, world) {
+            Some((at, shows)) => shown(p, d, at, shows),
             None => ([0.0, 0.0], 0.0),
         }
+    };
+    // A 3D Nowdz model whose root the camera has gone past: as if its root stood `distance` ahead, straight along the
+    // view, its points lifted back to where they are.
+    let lifted = |p: [f64; 2], response: f64, reference: [f64; 2]| -> ([f64; 2], f64, f64) {
+        let (d, world) = place(p, response, reference);
+        let [u, v, z] = swing.turn([world[0] - pivot[0], world[1] - pivot[1], world[2] - pivot[2]]);
+        let (offset, k) = shown(p, d, [pivot[0] + u, pivot[1] + v], 1.0);
+        (offset, k, (distance - (stands - z)) / d)
     };
     let of_layer = |id: &str| layer(id).map_or((1.0, [0.0, 0.0]), |p| (p.x, p.reference));
     // Each object by its chain's root: where it stands, its layer and its own depth.
@@ -234,12 +270,21 @@ fn orbited(doc: &Document, frame: &Frame, layers: &crate::doc::Layers, camera: &
         let response = if owner.depth != 0.0 { deepened(response, owner.depth) } else { response };
         (owner.root, response, reference)
     };
+    let mut lifts = Vec::new();
     let placed: Vec<([f64; 2], f64)> = frame
         .objects
         .iter()
-        .map(|object| {
+        .enumerate()
+        .map(|(slot, object)| {
             let (root, response, reference) = standing(object);
-            seen(root, response, reference)
+            let at = seen(root, response, reference);
+            if at.1 != 0.0 || !member(doc, object) {
+                return at;
+            }
+            let (offset, scale, lift) = lifted(root, response, reference);
+            lifts.resize(frame.objects.len(), 0.0);
+            lifts[slot] = lift;
+            (offset, scale)
         })
         .collect();
     // A flat object (a figure without a 3D mesh) stands on its layer's plane, which the camera sees at an angle.
@@ -251,7 +296,7 @@ fn orbited(doc: &Document, frame: &Frame, layers: &crate::doc::Layers, camera: &
             figure.filter(|figure| figure.mesh.is_none()).map(|_| {
                 let (_, response, reference) = standing(object);
                 let d = 1.0 / response.max(1.0 / FAR);
-                swing.plane_about(pivot, distance, [middle[0] + reference[0], middle[1] + reference[1]], d, -(d - 1.0) * reach)
+                swing.plane_from(pivot, distance, stands, [middle[0] + reference[0], middle[1] + reference[1]], d, -(d - 1.0) * reach)
             })
         })
         .collect();
@@ -271,7 +316,7 @@ fn orbited(doc: &Document, frame: &Frame, layers: &crate::doc::Layers, camera: &
         .filter(|(object, _)| object.depth != 0.0 && root_of(object.uid) == object.uid)
         .map(|(object, &(offset, scale))| (object.uid, offset, scale))
         .collect();
-    Parallax { slots, layers: layer_offsets, roots, push_scales, push_centre: centre, layer_scales, own, planes }
+    Parallax { slots, layers: layer_offsets, roots, push_scales, push_centre: centre, layer_scales, own, planes, lifts }
 }
 
 /// The Distance a layer as far as the sky stands at, seen through a swung camera: far enough that it shows at the edge of
@@ -448,8 +493,14 @@ impl Swing {
     /// [`crate::doc::Camera::focus`]): it stands `distance - pivot[2]` from it, as far from the stage as a camera circling
     /// the stage below it, so what is on the stage at the centre shows as big as it does there.
     pub fn seen_about(&self, pivot: [f64; 3], distance: f64, point: [f64; 3]) -> Option<([f64; 2], f64)> {
+        self.seen_from(pivot, distance, distance - pivot[2], point)
+    }
+
+    /// [`Swing::seen_about`] by a camera standing `stands` from `pivot` ([`crate::doc::Camera::stands`]), with what is
+    /// `distance` ahead showing as big as the stage does.
+    pub fn seen_from(&self, pivot: [f64; 3], distance: f64, stands: f64, point: [f64; 3]) -> Option<([f64; 2], f64)> {
         let [u, v, z] = self.turn([point[0] - pivot[0], point[1] - pivot[1], point[2] - pivot[2]]);
-        let ahead = distance - pivot[2] - z;
+        let ahead = stands - z;
         if !(distance > 0.0 && ahead > distance / PUSH_LIMIT) {
             return None;
         }
@@ -466,11 +517,16 @@ impl Swing {
 
     /// [`Swing::plane`] by a camera circling `pivot` ([`Swing::seen_about`]).
     pub fn plane_about(&self, pivot: [f64; 3], distance: f64, rest: [f64; 2], d: f64, depth: f64) -> [f64; 9] {
+        self.plane_from(pivot, distance, distance - pivot[2], rest, d, depth)
+    }
+
+    /// [`Swing::plane_about`] by a camera standing `stands` from `pivot` ([`Swing::seen_from`]).
+    pub fn plane_from(&self, pivot: [f64; 3], distance: f64, stands: f64, rest: [f64; 2], d: f64, depth: f64) -> [f64; 9] {
         let along = [self.turn([d, 0.0, 0.0]), self.turn([0.0, d, 0.0])];
         let at = self.turn([rest[0] * (1.0 - d) - pivot[0], rest[1] * (1.0 - d) - pivot[1], depth - pivot[2]]);
         // x' = (c (r - z) + distance u) / (r - z), r how far the camera stands from the pivot, with u (or v) and z each
         // linear in p.
-        let r = distance - pivot[2];
+        let r = stands;
         let row = |axis: usize, c: f64| {
             [
                 distance * along[0][axis] - c * along[0][2],

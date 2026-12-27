@@ -7,7 +7,7 @@ import {layoutScene, sceneCamera, placeCamera, layerDistance, distanceAtDepth, c
 import {cameraFrame} from '../src/modeler/viewport.mjs';
 import {createLayoutSession, spatialFigures, figureJoints, LAYOUT_VIEWS} from '../src/layout/layout-session.mjs';
 import {createLayoutPictures, pictureKey, pictureMatrix, TURN_STEP} from '../src/layout/layout-pictures.mjs';
-import {readPosedMesh, meshDefinition, placePoints, toonPieces, meshTriangles, pictureQuad, meshBox, createTextureCache} from '../src/layout/layout-meshes.mjs';
+import {readPosedMesh, meshDefinition, placeMatrix, multiply, affine, samePose, toonPieces, meshTriangles, pictureQuad, meshBox, createTextureCache} from '../src/layout/layout-meshes.mjs';
 import {vertexBatch} from '../src/modeler/depth-pass.mjs';
 import {beginTransform, updateTransform, toggleAxis, unchanged, placement, previewPoint, turnAngle, turnAbout, turnedPose, AXES, DEPTH_LIMIT} from '../src/layout/layout-transform.mjs';
 import {quatMultiply, quatRotate, betweenVectors, quaternionPose, spatialQuaternion} from '../src/rig-spatial.mjs';
@@ -431,11 +431,12 @@ test('Camera to view swings the camera all the way round, and puts it wherever L
   const there = placeCamera(sceneCamera(along.values, CANVAS), CANVAS);
   near(there.eye[0], 1, 1e-4); near(there.eye[2], .5, 1e-4);
   assert.equal(cameraFromView({...view, target: [0, 0, 3], dist: 1}, cam, CANVAS)?.held, false, 'a view beyond the stage still looks at it');
-  // Behind the stage looking away from it, straight on, it cannot stand: its Dolly is how far in front of it it is.
-  assert.equal(cameraFromView({...view, target: [0, 0, -3], dist: 1}, cam, CANVAS).held, true, 'one behind it is held');
-  const close = cameraFromView({...view, dist: .01}, cam, CANVAS);
-  assert.equal(close.held, true);
-  near(pushOf(close.values._stykDolly, 50, CANVAS), 10, .01);
+  // Past the stage looking the way the stage is seen from, right up to it, and far off: it stands where the view does.
+  for (const [target, dist] of [[[0, 0, -3], 1], [[...view.target.slice(0, 2), 0], .01], [[2, 1, -8], .3], [[0, 0, 0], 40]]) {
+    const {values, held} = cameraFromView({...view, target, dist}, cam, CANVAS), {eye} = placeCamera(sceneCamera(values, CANVAS), CANVAS);
+    assert.equal(held, false);
+    [target[0], target[1], target[2] + dist].forEach((v, i) => near(eye[i], v, 1e-4));
+  }
   // A plain move keeps the Zoom, Lens and rotation: only what Camera to view sets is in its answer.
   assert.deepEqual(Object.keys(cameraFromView(view, cam, CANVAS).values).sort(), ['_stykDolly', '_stykFocus', '_stykSwing', '_stykTilt', 'x', 'y']);
   assert.equal(cameraFromView(view, cam, CANVAS).values._stykFocus, 0, 'looking at the stage, at a point on it');
@@ -651,6 +652,10 @@ test('the engine\'s posed 3D figure is read whole, or not at all', () => {
   assert.equal(readPosedMesh([3, 0, 0, 0, 1, 1, 1, 1]), null, 'not numbers from the engine');
 });
 
+/** Points (three numbers each) placed by a matrix (column by column). */
+const through = (m, points) => { const out = []; for (let i = 0; i < points.length; i += 3) for (let k = 0; k < 3; k++) out.push(m[k] * points[i] + m[4 + k] * points[i + 1] + m[8 + k] * points[i + 2] + m[12 + k]); return out; };
+const placePoints = (points, at) => through(placeMatrix(at), points);
+
 test('a posed mesh stands where its figure stands in Layout view, its depth scaled as its layer\'s card is', () => {
   const layers = [layer('far', distant(responseOf(2))), layer('stage')];
   const figures = [{uid: 1, layer: 'far', root: [300, 200], reach: 50}, {uid: 2, layer: 'stage', root: [500, 260], reach: 50}];
@@ -702,37 +707,57 @@ test('a 3D figure\'s triangles go to the depth pass in their colours, lit or in 
   assert.equal(meshDefinition(figure), definition, 'read once');
   assert.equal(meshDefinition({}), null);
   assert.deepEqual(definition.textures, [{src: 'data:a', overlay: false}, {src: 'data:b', overlay: true}]);
-  const world = Float32Array.from([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0]);
-  const frame = {project: ([x, y, z]) => ({x: 50 + x * 10, y: 50 - y * 10, d: .5 - z / 10, w: 1, ok: true})};
-  const posed = readPosedMesh(packed({points: [...world], lightness: [1, 1, 1, 1], colors: [255, 0, 0, 0, 255, 0, 100, 0, 0, 0, 100, 0], shadowAt: 2, tint: [.5, .5, .5], parity: -1}));
-  const lit = meshTriangles({definition, posed, world, frame, width: 100, height: 100, makeBatch: vertexBatch});
+  const points = [0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0];
+  const pose = given => readPosedMesh(packed({points, lightness: [1, 1, 1, 1], colors: [255, 0, 0, 0, 255, 0, 100, 0, 0, 0, 100, 0], shadowAt: 2, tint: [.5, .5, .5], parity: -1, ...given}));
+  const posed = pose(), lit = meshTriangles({definition, posed, makeBatch: vertexBatch});
+  assert.equal(meshTriangles({definition, posed, makeBatch: vertexBatch}), lit, 'made once a pose, the same from every angle');
   assert.equal(lit.plain.positions.length / 3, 6, 'the plain face and the overlay\'s faces in their colours');
   assert.deepEqual([...lit.plain.colors.subarray(0, 4)], [255, 0, 0, 255]);
   assert.deepEqual([...lit.plain.colors.subarray(12, 16)], [0, 255, 0, 255], 'the overlay face\'s own colour under its picture');
   assert.deepEqual(lit.textured.map(run => [run.texture, run.batch.positions.length / 3]), [[0, 3], [1, 3]]);
   assert.deepEqual([...lit.textured[0].batch.colors.subarray(0, 4)], [255, 255, 255, 255], 'a picture lit as it is');
   assert.deepEqual([...lit.textured[0].batch.surface.subarray(0, 4)], [0, 0, 1, 0], 'with its texture coordinates');
-  // Clip space: x and y from -1 to 1 (y up), the depth as projected.
-  assert.deepEqual([...lit.plain.positions.subarray(0, 6)].map(v => Math.round(v * 100) / 100), [0, 0, .5, .2, 0, .5]);
+  assert.deepEqual([...lit.plain.positions.subarray(0, 9)], [0, 0, 0, 1, 0, 0, 1, 1, 0], 'where the pose has them');
   // In shadow: the shadow colours, and the shadow's tint on pictures.
-  const dark = meshTriangles({definition, posed: {...posed, lightness: Float32Array.of(-1, -1, -1, -1)}, world, frame, width: 100, height: 100, makeBatch: vertexBatch});
+  const dark = meshTriangles({definition, posed: pose({lightness: [-1, -1, -1, -1]}), makeBatch: vertexBatch});
   assert.deepEqual([...dark.plain.colors.subarray(0, 4)], [100, 0, 0, 255]);
   assert.deepEqual([...dark.textured[0].batch.colors.subarray(0, 3)], [128, 128, 128]);
   // Half lit: the first face is cut in three.
-  const half = meshTriangles({definition: {...definition, indices: definition.indices.subarray(0, 3), materials: definition.materials.subarray(0, 1)}, posed: {...posed, lightness: Float32Array.of(1, -1, -1, 1)}, world, frame, width: 100, height: 100, makeBatch: vertexBatch});
+  const half = meshTriangles({definition: {...definition, indices: definition.indices.subarray(0, 3), materials: definition.materials.subarray(0, 1)}, posed: pose({lightness: [1, -1, -1, 1]}), makeBatch: vertexBatch});
   assert.equal(half.plain.positions.length / 3, 9);
-  // A corner behind the eye leaves its faces out.
-  const behind = meshTriangles({definition, posed, world, frame: {project: p => p[0] === 0 && p[1] === 0 ? {ok: false} : frame.project(p)}, width: 100, height: 100, makeBatch: vertexBatch});
-  assert.equal(behind.plain.positions.length / 3, 3, 'only the face without corner 0');
-  assert.deepEqual(behind.textured.map(run => run.texture), [1]);
-  // Only faces turned toward the eye show, as on the stage: these go round the other way on screen.
-  const away = meshTriangles({definition, posed: {...posed, parity: 1}, world, frame, width: 100, height: 100, makeBatch: vertexBatch});
-  assert.deepEqual([away.plain.positions.length, away.textured.length], [0, 0]);
+  const none = meshTriangles({definition, posed: pose({parity: 0}), makeBatch: vertexBatch});
+  assert.deepEqual([none.plain.positions.length, none.textured.length], [0, 0], 'a pose with no way round shows nothing');
   // A toon group that is never shaded keeps its colour in shadow.
-  const flat = meshTriangles({definition: {...definition, flat: Uint8Array.of(1, 0, 0)}, posed: {...posed, lightness: Float32Array.of(-1, -1, -1, -1)}, world, frame, width: 100, height: 100, makeBatch: vertexBatch});
+  const flat = meshTriangles({definition: {...definition, flat: Uint8Array.of(1, 0, 0)}, posed: pose({lightness: [-1, -1, -1, -1]}), makeBatch: vertexBatch});
   assert.deepEqual([...flat.plain.colors.subarray(0, 4)], [255, 0, 0, 255]);
   assert.deepEqual(meshDefinition({_styk: {spatialMesh: {positions: [], indices: [0, 1, 2, 0, 1, 2, 0, 1, 2], groups: [{name: 'a', start: 0, count: 1}, {name: 'b', start: 1, count: 2}], toon: {flat: [1]}}}}).flat, Uint8Array.of(0, 1, 1));
-  assert.deepEqual(meshBox(world, frame), [{x: 50, y: 40}, {x: 60, y: 40}, {x: 60, y: 50}, {x: 50, y: 50}]);
+  assert.ok(samePose(posed, pose()), 'a figure that kept still');
+  for (const given of [{points: [...points.slice(0, 11), .5]}, {lightness: [1, 1, 1, .5]}, {lightness: null}, {parity: 1}]) assert.ok(!samePose(posed, pose(given)), JSON.stringify(given));
+});
+
+test('the graphics card places a figure where Layout view\'s own projection does, and cuts off only what is behind the eye', () => {
+  const view = {yaw: .6, pitch: -.3, dist: 1.4, target: [.2, -.1, .3], fov: .7}, w = 800, h = 500;
+  const at = {distance: 1.3, anchor: [400, 250], cam: sceneCamera({x: 30, y: 12}, CANVAS)};
+  const turn = affine(([x, y, z]) => [2 - y, x + 1, z * .5]);
+  const points = Array.from({length: 600}, (_, i) => ((i * 7919) % 6001) - 3000);
+  for (const frame of [cameraFrame(view, w, h), cameraFrame({...view, ortho: true}, w, h)]) {
+    const matrix = multiply(frame.clip(), multiply(turn, placeMatrix(at))), world = through(multiply(turn, placeMatrix(at)), points);
+    let [seen, behind] = [0, 0], box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < points.length; i += 3) {
+      const [x, y, z] = points.slice(i, i + 3), clip = [0, 1, 2, 3].map(r => matrix[r] * x + matrix[4 + r] * y + matrix[8 + r] * z + matrix[12 + r]);
+      const p = frame.project(world.slice(i, i + 3)), cut = clip[2] < -clip[3];
+      assert.equal(p.ok, frame.ortho || !cut);
+      if (!p.ok) { behind++; continue; }
+      seen++;
+      near((clip[0] / clip[3] + 1) / 2 * w, p.x, 1e-6 * (1 + Math.abs(p.x))); near((1 - clip[1] / clip[3]) / 2 * h, p.y, 1e-6 * (1 + Math.abs(p.y)));
+      if (p.d > 0 && p.d < 1) near((clip[2] / clip[3] + 1) / 2, p.d, 1e-9);
+      if (!cut) box = [Math.min(box[0], p.x), Math.min(box[1], p.y), Math.max(box[2], p.x), Math.max(box[3], p.y)];
+    }
+    assert.ok(seen > 40 && (frame.ortho || behind > 20), `${seen} seen, ${behind} behind`);
+    const [a, , c] = meshBox(points, matrix, w, h);
+    [a.x, a.y, c.x, c.y].forEach((v, i) => near(v, box[i], 1e-6 * (1 + Math.abs(box[i]))));
+  }
+  assert.equal(meshBox([0, 0, 0], multiply(cameraFrame(view, w, h).clip(), affine(() => [0, 0, 900])), w, h) === null, true, 'nothing in front of the eye');
 });
 
 test('a card goes to the depth pass as a picture on its quad, see-through, with its whole picture on it', () => {
@@ -950,19 +975,21 @@ test('the camera placed where it stands, looking where it looks, keeps its value
   const same = cameraPlaced(cam, CANVAS, {eye: placed.eye, yaw: placed.yaw, pitch: placed.pitch});
   near(same.values.x, 40, .01); near(same.values.y, -30, .01); near(same.values._stykSwing, 25, .01); near(same.values._stykTilt, 10, .01); near(same.values._stykDolly, 200, .02);
   assert.equal(same.values.angle_rad, undefined, 'its own rotation untouched');
-  // Moved sideways along its own right: the same aim, from a new place, so the centre of its view moves with it (and,
-  // the stage lying at a slant to its view, so does how far it is).
+  const stands = values => placeCamera(sceneCamera({...record, ...values}, CANVAS), CANVAS).eye;
+  // Moved sideways along its own right: the same aim, from a new place, so the centre of its view moves with it.
   const right = cameraMovedBy(cam, CANVAS, placed.right.map(v => v * .2));
   near(right.values._stykSwing, 25, .01); near(right.values._stykTilt, 10, .01);
   assert.ok(Math.hypot(right.values.x - 40, right.values.y + 30) > 50, 'its view centred elsewhere');
-  // Moved along its view toward the stage: the same centre, nearer (a Dolly in).
-  const nearer = cameraMovedBy(cam, CANVAS, placed.back.map(v => -v * .2));
-  near(nearer.values.x, 40, .02); near(nearer.values.y, -30, .02);
-  assert.ok(nearer.values._stykDolly > 200);
+  // Moved along its view, as far as past the stage: the same aim, from there.
+  for (const by of [.2, 3]) {
+    const nearer = cameraMovedBy(cam, CANVAS, placed.back.map(v => -v * by));
+    near(nearer.values._stykSwing, 25, .01); near(nearer.values._stykTilt, 10, .01);
+    stands(nearer.values).forEach((v, i) => near(v, placed.eye[i] - placed.back[i] * by, 1e-4));
+  }
   // Moved up (Blender's Z) and so looking down on more of the stage below: a new place, the same Swing and Tilt.
   const up = cameraMovedBy(cam, CANVAS, [0, .3, 0]);
   near(up.values._stykTilt, 10, .01);
-  assert.ok(up.values.y < -30, 'its view centred higher up the stage (y down)');
+  assert.ok(up.values.y < -30, 'its view centred higher up (y down)');
   // Aimed right where it stands: its Swing goes down (it looks to the right), its eye stays.
   const aimed = cameraAimedBy(cam, CANVAS, 40, 0);
   assert.ok(aimed.values._stykSwing < 25);
@@ -983,6 +1010,24 @@ test('the camera placed where it stands, looking where it looks, keeps its value
   // A camera swung past a half turn stays near its Swing, so the key next to it does not spin back round.
   const round = sceneCamera({_stykSwing: 200}, CANVAS), roundPlaced = placeCamera(round, CANVAS);
   near(cameraPlaced(round, CANVAS, {eye: roundPlaced.eye, yaw: roundPlaced.yaw, pitch: roundPlaced.pitch}).values._stykSwing, 200, .01);
+});
+
+test('a camera keyed at two places glides straight from one to the other, and round what it circles when it stays the same', () => {
+  const cam = sceneCamera(null, CANVAS), at = (eye, yaw, ahead) => cameraPlaced(cam, CANVAS, {eye, yaw, pitch: 0, ahead}).values;
+  const between = (a, b, t) => placeCamera(sceneCamera(Object.fromEntries(Object.keys(a).map(k => [k, a[k] + (b[k] - a[k]) * t])), CANVAS), CANVAS);
+  // From before the stage to past it, looking the same way.
+  const from = [-1, 0, 1], to = [1, .5, -2], [a, b] = [at(from, .2, 1), at(to, .2, 1)];
+  for (const t of [0, .25, .5, .75, 1]) between(a, b, t).eye.forEach((v, i) => near(v, from[i] + (to[i] - from[i]) * t, 1e-4));
+  // A quarter of the way round a character standing past the stage: as far from it all the way.
+  const middle = [.5, 0, -1.5], round = yaw => at([middle[0] + Math.sin(yaw) * .8, 0, middle[2] + Math.cos(yaw) * .8], yaw, .8);
+  for (const t of [0, .3, .5, 1]) {
+    const {eye} = between(round(0), round(Math.PI / 2), t);
+    near(Math.hypot(eye[0] - middle[0], eye[2] - middle[2]), .8, 1e-3);
+  }
+  // Moved nearer by its Dolly, it keeps looking at that point.
+  const start = sceneCamera(round(.4), CANVAS), closer = placeCamera(sceneCamera({...round(.4), ...cameraDrag(start, 0, -240, true, CANVAS)}, CANVAS), CANVAS);
+  near(closer.dist, .8 / Math.E, 1e-3);
+  closer.target.forEach((v, i) => near(v, middle[i], 1e-3));
 });
 
 test('the camera clicked in Layout view moves with G and aims with R, keyed in one step at the end; S leaves it be', () => {

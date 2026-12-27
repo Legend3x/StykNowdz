@@ -12,7 +12,7 @@
  */
 import {enginePreviews} from '../engine/engine-previews.mjs';
 import {pictureSize} from './layout-scene.mjs';
-import {readPosedMesh} from './layout-meshes.mjs';
+import {readPosedMesh, samePose} from './layout-meshes.mjs';
 
 /** Layout view turns a figure in steps of this many degrees: a picture per step, not per pixel of an orbit. */
 export const TURN_STEP = 5;
@@ -92,8 +92,12 @@ export function createLayoutPictures({document, engine, current, onReady = () =>
         // A figure the engine does not pose in 3D is not asked for again at this frame.
         if (bitmap === NOT_3D) { slot.key = wish.key; continue; }
         if (bitmap) {
-          slot.bitmap?.close?.();
-          slot.bitmap = bitmap;
+          // A figure that kept still keeps the pose it had, and with it the triangles made of it.
+          if (wish.kind === 'mesh' && slot.bitmap?.points && samePose(slot.bitmap, bitmap)) slot.bitmap.revision = bitmap.revision;
+          else {
+            slot.bitmap?.close?.();
+            slot.bitmap = bitmap;
+          }
           slot.key = wish.key;
           onReady();
         }

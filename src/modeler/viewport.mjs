@@ -35,11 +35,21 @@ export function cameraFrame(camera, w, h) {
     if (depth < NEAR) return {x: NaN, y: NaN, z: c[2], ok: false};
     return {x: w / 2 + c[0] * focal / depth, y: h / 2 - c[1] * focal / depth, z: c[2], d: 1 - NEAR / depth, w: depth, ok: true};
   };
+  /** The view as a matrix (column by column) from the world to clip space, for what the graphics card places itself
+   * (depth-pass.mjs `matrix`): the same places and depths `project` gives. */
+  const clip = () => {
+    const shift = [right, up, back].map(axis => -dot(axis, target)), m = new Array(16).fill(0);
+    const row = (at, axis, by, add = 0) => { axis.forEach((v, i) => { m[i * 4 + at] = v * by; }); m[12 + at] = shift[axis === right ? 0 : axis === up ? 1 : 2] * by + add; };
+    const across = camera.ortho ? orthoScale : focal;
+    row(0, right, 2 * across / w); row(1, up, 2 * across / h);
+    if (camera.ortho) { row(2, back, -1 / (2 * dist + 100)); m[15] = 1; } else { row(2, back, -1, dist - 2 * NEAR); row(3, back, -1, dist); }
+    return m;
+  };
   /** World units per screen pixel at the depth of point p. */
   const unitsPerPixel = p => camera.ortho ? 1 / orthoScale : Math.max(.02, dist - toCamera(p)[2]) / focal;
   /** The direction from p toward the eye (for facing tests). */
   const toEye = p => camera.ortho ? back : normalize(sub(eye, p));
-  return {right, up, back, eye, project, toCamera, unitsPerPixel, toEye, w, h, ortho: Boolean(camera.ortho)};
+  return {right, up, back, eye, project, clip, toCamera, unitsPerPixel, toEye, w, h, ortho: Boolean(camera.ortho)};
 }
 
 /** Named views: front looks at the model's front (+Z), right from +X, top from above. */

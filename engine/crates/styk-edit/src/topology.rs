@@ -2389,7 +2389,7 @@ impl Editor {
                         // Seen in perspective, the new origin stands `z` nearer, so all round it the model shows 1 / (1 - k z)
                         // as big about the camera's centre: the root goes where the new origin is drawn, and the model is that
                         // much bigger, so it shows as it did.
-                        if let Some(camera) = cameras.get(&slot).filter(|_| z != 0.0) {
+                        if let Some(camera) = cameras.get(&slot).filter(|camera| z != 0.0 && camera.lift == 0.0) {
                             let q = (1.0 - camera.k * z).max(styk_eval::spatial::NEAR);
                             root_x = camera.root[0] + (root_x - camera.root[0]) / q;
                             root_y = camera.root[1] + (root_y - camera.root[1]) / q;
@@ -2734,7 +2734,7 @@ impl Editor {
         for (slot, object) in frame.objects.iter().enumerate() {
             let figure = object.figure_override.clone().or_else(|| doc.figure(object.figure).cloned());
             if figure.is_some_and(|figure| styk_eval::scene::is_member(&figure)) && styk_eval::spatial::Camera::of(object, object.root).is_none() {
-                if let Some(camera) = view.camera(&frame, slot) {
+                if let Some(camera) = view.camera(doc, &frame, slot) {
                     cameras.insert(slot, camera);
                 }
             }

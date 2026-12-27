@@ -115,3 +115,24 @@ test('X-ray goes through the GPU too: see-through faces blended back to front, n
   assert.deepEqual(batches.map(r => r.image), [picture]);
   assert.equal(batches[0].batch.colors[3], 255);
 });
+
+test('a batch placed by a matrix is sent to the GPU once, however the view moves, and freed once it is no longer drawn', () => {
+  const sent = [], made = new Set(), places = [];
+  const gl = new Proxy({
+    createBuffer: () => { const b = {id: made.size}; made.add(b); return b; }, deleteBuffer: b => made.delete(b),
+    bufferData: (_, data) => { sent.push(data); }, uniformMatrix4fv: (_at, _turned, m) => { places.push([...m]); },
+    getShaderParameter: () => true, getProgramParameter: () => true, getExtension: () => null,
+  }, {get: (target, key) => (key in target ? target[key] : typeof key === 'string' && /^[A-Z_0-9]+$/.test(key) ? 1 : () => ({}))});
+  const pass = createDepthPass(() => ({width: 0, height: 0, getContext: () => gl, addEventListener() {}}));
+  const model = () => { const b = vertexBatch(); for (let k = 0; k < 3; k++) b.push(k, 0, 0, [255, 0, 0]); return b.done(); };
+  const world = model(), other = model(), draw = (batch, matrix) => pass.draw(10, 10, vertexBatch().done(), null, [{image: null, batch, matrix, parity: 1}]);
+  draw(world, new Array(16).fill(1));
+  const [first, buffers] = [sent.length, made.size];
+  assert.equal(first, 2, 'its places and its colours');
+  draw(world, new Array(16).fill(2)); draw(world, new Array(16).fill(3));
+  assert.equal(sent.length, first, 'only where it stands changes');
+  assert.deepEqual(places.map(m => m[0]), [1, 2, 3]);
+  draw(other, new Array(16).fill(4));
+  assert.equal(sent.length, first * 2, 'a new pose is sent');
+  assert.equal(made.size, buffers, 'and the one before it freed');
+});

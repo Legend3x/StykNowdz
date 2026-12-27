@@ -814,3 +814,77 @@ fn a_camera_keys_the_depth_of_the_point_it_looks_at_and_eases_it() {
     assert!((end - 400.0).abs() < 1e-9 || end > middle, "toward the next key's: {end}");
     assert!(prepared.evaluate(2.0).parallax.is_some(), "seen through the camera circling it");
 }
+
+/// StykNowdz, the camera moved freely (docs/LAYOUT-VIEW.md, "Moving the camera freely"): from anywhere, past the stage and
+/// past a 3D Nowdz model's own root too, each point of the model ahead of the camera shows where a pinhole camera standing
+/// there shows it. A model whose root the camera has gone past was not drawn at all, so a world the camera flew through
+/// disappeared; and the camera could not go past the stage looking the way the stage is seen from.
+#[test]
+fn the_camera_stands_anywhere_and_shows_what_is_ahead_of_it_of_a_model_whose_root_it_has_passed() {
+    use styk_doc::{json, Obj};
+    use styk_eval::parallax::{stage_distance, Swing};
+    let source = json(&folder().join("mesh-instances.json"));
+    let reach = stage_distance(50.0, [960, 540]);
+    // Where the camera stands (y down, z toward the viewer from the stage), its Swing and Tilt, how far ahead the point it
+    // circles is, the model's depth from its layer, and whether the camera has passed the model's root.
+    let on_stage = |dolly: f64| ([480.0, 270.0, reach - dolly], 0.0, 0.0, reach - dolly);
+    let shots = [
+        (([700.0, 200.0, 1200.0], 20.0, -5.0, 900.0), 0.0, false),
+        (([480.0, 270.0, -1000.0], 0.0, 0.0, 300.0), 0.0, true),
+        (([900.0, 100.0, -600.0], 40.0, -10.0, 5.0), -0.4, true),
+        (([-3000.0, 500.0, 200.0], -75.0, 12.0, 2500.0), 0.3, false),
+        (([480.0, 270.0, -9000.0], 180.0, 0.0, 400.0), 0.0, false),
+        (on_stage(reach * 0.9), -0.3, true),
+    ];
+    for ((eye, swing, tilt, away), depth, passed) in shots {
+        let (yaw, pitch) = (f64::to_radians(swing), f64::to_radians(tilt));
+        let back = [yaw.sin() * pitch.cos(), -pitch.sin(), yaw.cos() * pitch.cos()];
+        let pivot: [f64; 3] = std::array::from_fn(|k| eye[k] - back[k] * away);
+        let mut tree = source.clone();
+        let doc = tree.make_obj().unwrap();
+        for figure in doc.get_mut("figure_types").unwrap().make_arr().unwrap() {
+            let mut model = Obj::new();
+            model.set("name", Value::Str("test".into()));
+            figure.make_obj().unwrap().get_mut("_styk").unwrap().make_obj().unwrap().set("modelSource", Value::object(model));
+        }
+        let camera = format!(
+            r#"{{"is_default":false,"x":{},"y":{},"scale":1,"angle_rad":0,"_stykSwing":{swing},"_stykTilt":{tilt},"_stykDolly":{},"_stykFocus":{}}}"#,
+            pivot[0] - 480.0, pivot[1] - 270.0, reach - pivot[2] - away, pivot[2]
+        );
+        for keyframe in doc.get_mut("keyframes").unwrap().make_arr().unwrap() {
+            let keyframe = keyframe.make_obj().unwrap();
+            keyframe.set("camera", json::parse(camera.as_bytes()).unwrap());
+            keyframe.get_mut("objects").unwrap().make_arr().unwrap()[0].make_obj().unwrap().set("_stykDepth", Value::Num(depth));
+        }
+        let prepared = styk_eval::prepare(styk_eval::from_value(&tree, "free camera").unwrap());
+        let frame = prepared.evaluate(0.0);
+        let camera = frame.camera.expect("a camera");
+        assert!((camera.stands(prepared.doc.canvas) - away).abs() < 1e-6, "{eye:?}: it stands where it was put");
+        let parallax = frame.parallax.as_deref().expect("seen through the camera's orbit");
+        let slot = 0;
+        assert_eq!(parallax.lifts.get(slot).is_some_and(|&lift| lift != 0.0), passed, "{eye:?}: past the model's root");
+        let seen = styk_eval::scene::SceneView::of(&prepared.doc, &frame).camera(&prepared.doc, &frame, slot).expect("the model is seen");
+        let turn = camera.swung().unwrap_or_else(|| Swing::still(&camera));
+        let (root, d) = (frame.objects[slot].root, 1.0 + depth);
+        let place = [480.0 + (root[0] - 480.0) * d, 270.0 + (root[1] - 270.0) * d, -(d - 1.0) * reach];
+        let mut ahead_of_it = 0;
+        for i in 0..400u32 {
+            // Points all round the root, thousands of units off, as a world's are.
+            let q: [f64; 3] = std::array::from_fn(|k| f64::from((i * [7919, 6151, 4483][k]) % 9001) - 4500.0);
+            let [u, v, z] = turn.turn(std::array::from_fn(|k| place[k] + d * q[k] - eye[k]));
+            if -z < 0.02 * reach {
+                continue;
+            }
+            ahead_of_it += 1;
+            let want = [u * reach / -z, v * reach / -z];
+            let turned = turn.turn(q);
+            assert!(seen.divisor(turned[2]) > seen.nearest, "{eye:?}: a point {} ahead is not cut off", -z);
+            let at = seen.project([root[0] + turned[0], root[1] + turned[1], turned[2]]);
+            let k = parallax.push_scales[slot] / camera.view_scale(prepared.doc.canvas);
+            let shown = [0, 1].map(|c| (at[c] + parallax.slots[slot][c] - parallax.push_centre[c]) * k);
+            let off = (shown[0] - want[0]).hypot(shown[1] - want[1]);
+            assert!(off < 1e-6 * (1.0 + want[0].hypot(want[1])), "{eye:?} {swing} {tilt}: a point shows at {shown:?}, not {want:?}");
+        }
+        assert!(ahead_of_it > 50, "{eye:?}: {ahead_of_it} points are ahead of the camera");
+    }
+}

@@ -179,6 +179,9 @@ enum Measure {
     /// StykNowdz, Layout view: drawn as [`Measure::Off`] builds it, each 3D mesh also keeping its vertices as posed
     /// ([`crate::spatial::MeshGeometry::points`]).
     Points,
+    /// StykNowdz, shadows across models: only what each 3D Nowdz model brings to its layer's
+    /// ([`crate::spatial::MeshGeometry::shares`]), before the models are built with the shadows falling on them.
+    Shares,
 }
 
 /// `figureBounds`, accumulated point by point.
@@ -596,7 +599,7 @@ struct Kept {
     root: [u64; 2],
     /// StykNowdz: the camera swing the figure's mesh was turned by ([`crate::parallax::Swing::bits`]), all 0 unswung, then
     /// the scene camera a 3D Nowdz model was seen through ([`view_key`]).
-    swing: [u64; 9],
+    swing: [u64; 10],
     ik: Option<crate::ik::Solution>,
     built: Arc<Built>,
     /// The build that made it ([`BuildMemory::serial`]).
@@ -604,7 +607,7 @@ struct Kept {
 }
 
 impl Kept {
-    fn new(object: &Arc<Object>, figure: &Arc<Figure>, table: u32, root: [f64; 2], swing: [u64; 9], ik: Option<crate::ik::Solution>, built: Arc<Built>) -> Kept {
+    fn new(object: &Arc<Object>, figure: &Arc<Figure>, table: u32, root: [f64; 2], swing: [u64; 10], ik: Option<crate::ik::Solution>, built: Arc<Built>) -> Kept {
         Kept { object: Arc::downgrade(object), figure: Arc::downgrade(figure), table, root: root.map(f64::to_bits), swing, ik, built, serial: 0 }
     }
 }
@@ -613,12 +616,12 @@ impl Kept {
 /// (the same node of the typed frame), its figure, the root it hangs from and the pose inverse kinematics gave it.
 /// What a kept build was made with that the camera decides: the swing's bits, then the centre and strength of the scene
 /// camera a 3D Nowdz model is seen through ([`crate::scene`]; all 0 for any other figure).
-fn view_key(swing: [u64; 6], scene: Option<&(crate::spatial::Camera, Option<crate::scene::SceneDepth>)>) -> [u64; 9] {
-    let camera = scene.map_or([0; 3], |(c, _)| [c.root[0].to_bits(), c.root[1].to_bits(), c.k.to_bits()]);
-    [swing[0], swing[1], swing[2], swing[3], swing[4], swing[5], camera[0], camera[1], camera[2]]
+fn view_key(swing: [u64; 6], scene: Option<&(crate::spatial::Camera, Option<crate::scene::SceneDepth>)>) -> [u64; 10] {
+    let camera = scene.map_or([0; 4], |(c, _)| [c.root[0].to_bits(), c.root[1].to_bits(), c.k.to_bits(), c.lift.to_bits()]);
+    [swing[0], swing[1], swing[2], swing[3], swing[4], swing[5], camera[0], camera[1], camera[2], camera[3]]
 }
 
-fn reuse(previous: Option<&[Option<Kept>]>, slot: usize, object: &Arc<Object>, figure: &Arc<Figure>, table: u32, root: [f64; 2], swing: [u64; 9], ik: Option<&crate::ik::Solution>) -> Option<Arc<Built>> {
+fn reuse(previous: Option<&[Option<Kept>]>, slot: usize, object: &Arc<Object>, figure: &Arc<Figure>, table: u32, root: [f64; 2], swing: [u64; 10], ik: Option<&crate::ik::Solution>) -> Option<Arc<Built>> {
     let kept = previous?.get(slot)?.as_ref()?;
     (kept.object.as_ptr() == Arc::as_ptr(object) && kept.figure.as_ptr() == Arc::as_ptr(figure) && kept.table == table && kept.root == root.map(f64::to_bits) && kept.swing == swing && kept.ik.as_ref() == ik).then(|| kept.built.clone())
 }
@@ -860,6 +863,8 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
     // measured from the scene camera, so the nearer hides the farther.
     let own_camera = if has_spatial { crate::spatial::Camera::of(obj, root) } else { None };
     let scene = scene.filter(|_| has_spatial);
+    // One whose root the scene camera has gone past has no place its own perspective could show it from.
+    let own_camera = own_camera.filter(|_| scene.is_none_or(|(camera, _)| camera.lift == 0.0));
     let camera = own_camera.or(scene.map(|(camera, _)| camera));
     let shape = obj.spatial.as_ref().and_then(|s| s.shape.as_ref());
     let squash = obj.squash.filter(|_| has_spatial).map(|q| crate::squash::SquashMap::new(&q, root, crate::squash::figure_box(fig), figure_angle, scale, obj.image_text_flags));
@@ -1233,7 +1238,7 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
             cloth: obj.cloth.as_deref(),
             keep_points: measure == Measure::Points,
             // Shadows across models: where it stands in the world its layer's models share, seen through the scene camera.
-            shadows: falling.zip(scene).and_then(|(falling, (camera, depth))| Some(crate::scene::Shadows { space: crate::scene::SceneSpace::of(&camera, depth.as_ref()?, root, scale)?, falling })),
+            shadows: falling.zip(scene).and_then(|(falling, (camera, depth))| Some(crate::scene::Shadows { space: crate::scene::SceneSpace::of(&camera, depth.as_ref()?, root, scale)?, falling, only: measure == Measure::Shares })),
         };
         // Swaying hair that stays out of the body (StykNowdz, [`crate::hair`]): its bones as swung, kept from going
         // into the body deeper than in the pose as keyed (the same pose built without its sway, bones only).
@@ -1320,7 +1325,7 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
         match measure {
             Measure::Shapes if in_painter_order(&items, by_depth) => measured_is_items = true,
             Measure::Shapes | Measure::Bounds => measured.extend(order.iter().map(|&i| items[i as usize])),
-            Measure::Off | Measure::Follow | Measure::Bones | Measure::Points => {}
+            Measure::Off | Measure::Follow | Measure::Bones | Measure::Points | Measure::Shares => {}
         }
     } else {
         if measure == Measure::Bounds {
@@ -1559,7 +1564,7 @@ fn rotated_drawing(clip: &Movieclip, obj: &Object, parent: &JoinedParent<'_>) ->
     let frame = *clip.drawing_sets.get(drawing_group(clip, obj))?.get(view)?;
     let camera = spatial.camera;
     let depth_scale = match (camera, spatial.start_raws.get(index).copied().flatten()) {
-        (Some(camera), Some(raw)) => 1.0 / (1.0 - camera.k * raw[2]).max(0.05),
+        (Some(camera), Some(raw)) => 1.0 / camera.divisor(raw[2]),
         _ => 1.0,
     };
     let inherited = if parent.object.image_text_flags { -1.0 } else { 1.0 };
@@ -2112,7 +2117,7 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
     let view = (turn.is_none() && measure != Measure::Points && doc.figures.iter().any(|f| crate::scene::is_member(f))).then(|| crate::scene::SceneView::of(doc, frame));
     let scene_of = |i: usize, fig: &Figure| -> Option<(crate::spatial::Camera, Option<crate::scene::SceneDepth>)> {
         let view = view.as_ref().filter(|_| crate::scene::is_member(fig))?;
-        let camera = view.camera(frame, i)?;
+        let camera = view.camera(doc, frame, i)?;
         let base = fig.mesh.as_ref().map_or(0.0, |mesh| mesh.base);
         Some((camera, view.depth(doc, frame, i, &camera, base)))
     };
@@ -2123,6 +2128,43 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
     let sharing = view.is_some() && matches!(measure, Measure::Off | Measure::Shapes) && {
         let members: Vec<&Arc<Figure>> = (0..count).filter_map(|i| scene.figures.get(*fig_of.get(i)? as usize)).filter(|fig| crate::scene::is_member(fig)).collect();
         members.len() >= 2 && members.iter().any(|fig| casts(fig))
+    };
+    // Where no model of the scene is joined to anything, what each brings to the shadows is found first (its points posed,
+    // none of its faces), so each is built once, with the shadows falling on it. A joined one stands where its parent's
+    // build puts it, so then every model is built, and those a shadow falls on built again.
+    let ahead = sharing && (0..count).all(|i| frame.objects[i].join.is_none() || !fig_of.get(i).and_then(|&at| scene.figures.get(at as usize)).is_some_and(|fig| crate::scene::is_member(fig)));
+    let falling_ahead: std::collections::HashMap<usize, (Vec<[[f64; 3]; 3]>, u64)> = if ahead {
+        let share = |&i: &usize| -> Option<(usize, Option<Arc<crate::scene::ShadowShare>>)> {
+            if cancelled() { return None; }
+            let fig = scene.figures.get(*fig_of.get(i)? as usize).filter(|fig| crate::scene::is_member(fig))?;
+            let root = frame.objects[i].root;
+            let local;
+            let ik = match joined_ik.get(&i) {
+                Some(solution) => Some(solution),
+                None => {
+                    local = crate::ik::solve_local(fig, &frame.objects[i], root);
+                    local.as_ref()
+                }
+            };
+            let seen = scene_of(i, fig);
+            let brought = |built: &Built| built.meshes.iter().find_map(|m| m.shares.clone());
+            if let Some(shares) = reuse(previous, i, &frame.objects[i], fig, fig_of[i], root, view_key(swing, seen.as_ref()), ik).and_then(|kept| brought(&kept)) {
+                return Some((i, Some(shares)));
+            }
+            let made = build_object(doc, doc.version, frame, i, fig_of[i], fig, root, ik, Measure::Shares, render_output, cancelled, None, swung, seen, Some(&[]));
+            Some((i, brought(&made)))
+        };
+        let slots: Vec<usize> = (0..count).collect();
+        let shares: Vec<(usize, Option<Arc<crate::scene::ShadowShare>>)> = crate::par::map(&slots, 1, share).into_iter().flatten().collect();
+        if cancelled() { return None; }
+        let all: Vec<&crate::scene::ShadowShare> = shares.iter().filter_map(|(_, share)| share.as_deref()).collect();
+        shares.iter().map(|(i, share)| {
+            let falling = share.as_deref().map(|share| crate::scene::falling_on(share, &all)).unwrap_or_default();
+            let key = crate::scene::shadows_key(&falling);
+            (*i, (falling, key))
+        }).collect()
+    } else {
+        std::collections::HashMap::new()
     };
     // Builds object `i` over the objects of the levels before its own (`built`), in the buffers of `spare` where it has one, with
     // the shadows of other models falling on it (`falling`, with their key) where it has some.
@@ -2178,7 +2220,7 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
         let built = Arc::new(made);
         Some((i, built.clone(), previous.map(|_| Kept::new(&frame.objects[i], fig, fig_of[i], root, key, ik.cloned(), built))))
     };
-    let make_with = |i: usize, built: &[Option<Arc<Built>>], figures: &[Arc<Figure>], spare: Option<Built>| make_falling(i, built, figures, spare, None);
+    let make_with = |i: usize, built: &[Option<Arc<Built>>], figures: &[Arc<Figure>], spare: Option<Built>| make_falling(i, built, figures, spare, falling_ahead.get(&i).map(|(falling, key)| (falling.as_slice(), *key)));
     // A frame without joins built for no memory and not in parallel is built and spliced one object at a time, in draw order: each object
     // is built in the buffers the one before it was built in, once its parts are in the scene.
     let streamed = stream && memory.is_none() && needed.is_none() && order.len() <= 1 && !sharing;
@@ -2204,7 +2246,7 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
                 }
             }
         }
-        if sharing {
+        if sharing && !ahead {
             // Every model's share of its layer's shadows, then each one built again with those falling on it (or without,
             // where a kept build had some and none fall now).
             let shares: Vec<Option<Arc<crate::scene::ShadowShare>>> = built.iter().map(|b| b.as_ref().and_then(|b| b.meshes.iter().find_map(|m| m.shares.clone()))).collect();
