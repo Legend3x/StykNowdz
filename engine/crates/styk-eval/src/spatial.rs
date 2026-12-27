@@ -1253,19 +1253,6 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
     let banded = toon.is_some_and(|toon| !toon.extra_tones().is_empty()) || casters.is_some();
     // The lightness a face is in shadow below.
     let darkest = toon.and_then(|toon| toon.levels().last().copied());
-    // A face's colour when the near plane clips it: the tone of its corners' values, averaged.
-    let material = |t: usize| -> u16 {
-        let m = plan.materials[t];
-        let (Some(toon), Some(values), Some(tones)) = (toon, values.as_ref(), tones.as_ref()) else { return m };
-        if toon.flat[t] {
-            return m;
-        }
-        let corners = [0, 1, 2].map(|k| plan.indices[t * 3 + k] as usize);
-        let mean = |v: &Vec<f64>| corners.iter().map(|&c| v[c]).sum::<f64>() / 3.0;
-        let shiny = toon.shiny.get(t).copied().unwrap_or(false);
-        let tone = crate::toon::Lightness::tone(toon, mean(&values.light), values.rim.as_ref().map(mean), values.shine.as_ref().map(mean), shiny);
-        tones.of(tone, m)
-    };
     // A clean shadow edge: each point's distance past the cut-off; faces that straddle it are cut along the exact line,
     // at points shared by neighbouring faces so nothing cracks.
     let side: Option<Vec<f64>> = toon.zip(values.as_ref()).map(|(toon, values)| values.light.iter().map(|l| l - toon.threshold).collect());
@@ -1280,6 +1267,11 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
         let slot = if textured { plan.texture_slots[t] } else { -1 };
         if slot < 0 { NO_IMAGE } else { plan.texture_images.get(slot as usize).copied().unwrap_or(NO_IMAGE) }
     };
+    // Where a point of a mesh stands through the camera: x, y, its depth and its divisor.
+    let through = |camera: &Camera, [x, y, z]: [f64; 3]| -> [f64; 4] {
+        let q = camera.divisor(z);
+        [camera.root[0] + (x - camera.root[0]) / q, camera.root[1] + (y - camera.root[1]) / q, base + camera.depth(z, q) / camera.scale, q]
+    };
     let mut used = vec![false; n];
     // Which triangles show (ink lines draw beside them).
     let mut shown = vec![false; if plan.ink.is_empty() { 0 } else { plan.triangles }];
@@ -1287,6 +1279,44 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
     if parity == 1.0 || parity == -1.0 {
         for t in 0..plan.triangles {
             let (a, b, c) = (plan.indices[t * 3] as usize, plan.indices[t * 3 + 1] as usize, plan.indices[t * 3 + 2] as usize);
+            // A point's texture coordinates within face `t`: a corner's own, or blended along the edge a shadow cut is on.
+            let corner = |v: usize, k: usize| -> f64 {
+                let at = if plan.indices[t * 3] as usize == v { 0 } else if plan.indices[t * 3 + 1] as usize == v { 1 } else { 2 };
+                corner_uvs(t)[at * 2 + k] as f64
+            };
+            let uv_of = |v: u32, k: usize, cut_from: &std::collections::HashMap<u32, (usize, usize, f64)>, inside: &std::collections::HashMap<u32, [f64; 3]>| -> f32 {
+                if (v as usize) < n {
+                    return corner(v as usize, k) as f32;
+                }
+                if let Some(w) = inside.get(&v) {
+                    let at = |i: usize| corner(plan.indices[t * 3 + i] as usize, k);
+                    return (w[0] * at(0) + w[1] * at(1) + w[2] * at(2)) as f32;
+                }
+                cut_from.get(&v).map_or(0.0, |&(lo, hi, s)| (corner(lo, k) + (corner(hi, k) - corner(lo, k)) * s) as f32)
+            };
+            let emit = |faces: &mut Faces, cut_from: &std::collections::HashMap<u32, (usize, usize, f64)>, inside: &std::collections::HashMap<u32, [f64; 3]>, [p, q, r]: [u32; 3], m: u16| {
+                let z = (faces.depth[p as usize] as f64 + faces.depth[q as usize] as f64 + faces.depth[r as usize] as f64) / 3.0;
+                faces.push(p, q, r, m, z);
+                if textured {
+                    let uv = |v: u32, k: usize| uv_of(v, k, cut_from, inside);
+                    faces.texture([uv(p, 0), uv(p, 1), uv(q, 0), uv(q, 1), uv(r, 0), uv(r, 1)], image_of(t));
+                }
+            };
+            let m = plan.materials[t];
+            let flat_face = toon.is_some_and(|toon| toon.flat[t]);
+            // The shadows other parts cast on this face; a part with Shadows off takes them too, evenly lit otherwise.
+            // An ink outline shell takes none (it is never shaded), so it costs no search.
+            let shell = toon.is_some_and(|toon| toon.shells.get(t).copied().unwrap_or(false));
+            // Nor does a face wholly turned from the light, in its own shadow whatever falls on it.
+            let dark = !flat_face && darkest.zip(values.as_ref()).is_some_and(|(level, values)| [a, b, c].iter().all(|&v| values.light[v] < level));
+            let falling = || if banded && !shell && !dark { casters.as_ref().map(|casters| casters.on(t, [a, b, c], &view)).unwrap_or_default() } else { Vec::new() };
+            // Where a point of the face with these weights on its corners shows.
+            let place = camera.as_ref().map(|camera| {
+                let raw = &raw;
+                move |w: [f64; 3]| through(camera, std::array::from_fn(|k| w[0] * raw[a * 3 + k] + w[1] * raw[b * 3 + k] + w[2] * raw[c * 3 + k]))
+            });
+            let place = place.as_ref().map(|place| place as &dyn Fn([f64; 3]) -> [f64; 4]);
+            let shiny = toon.is_some_and(|toon| toon.shiny.get(t).copied().unwrap_or(false));
             let whole = camera.is_none() || (raw[a * 3 + 2] <= near && raw[b * 3 + 2] <= near && raw[c * 3 + 2] <= near);
             if whole {
                 let p = &faces.positions;
@@ -1298,44 +1328,12 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
                 if let Some(s) = shown.get_mut(t) {
                     *s = true;
                 }
-                // A point's texture coordinates within face `t`: a corner's own, or blended along the edge a shadow cut is on.
-                let corner = |v: usize, k: usize| -> f64 {
-                    let at = if plan.indices[t * 3] as usize == v { 0 } else if plan.indices[t * 3 + 1] as usize == v { 1 } else { 2 };
-                    corner_uvs(t)[at * 2 + k] as f64
-                };
-                let uv_of = |v: u32, k: usize, cut_from: &std::collections::HashMap<u32, (usize, usize, f64)>, inside: &std::collections::HashMap<u32, [f64; 3]>| -> f32 {
-                    if (v as usize) < n {
-                        return corner(v as usize, k) as f32;
-                    }
-                    if let Some(w) = inside.get(&v) {
-                        let at = |i: usize| corner(plan.indices[t * 3 + i] as usize, k);
-                        return (w[0] * at(0) + w[1] * at(1) + w[2] * at(2)) as f32;
-                    }
-                    cut_from.get(&v).map_or(0.0, |&(lo, hi, s)| (corner(lo, k) + (corner(hi, k) - corner(lo, k)) * s) as f32)
-                };
-                let emit = |faces: &mut Faces, cut_from: &std::collections::HashMap<u32, (usize, usize, f64)>, inside: &std::collections::HashMap<u32, [f64; 3]>, [p, q, r]: [u32; 3], m: u16| {
-                    let z = (faces.depth[p as usize] as f64 + faces.depth[q as usize] as f64 + faces.depth[r as usize] as f64) / 3.0;
-                    faces.push(p, q, r, m, z);
-                    if textured {
-                        let uv = |v: u32, k: usize| uv_of(v, k, cut_from, inside);
-                        faces.texture([uv(p, 0), uv(p, 1), uv(q, 0), uv(q, 1), uv(r, 0), uv(r, 1)], image_of(t));
-                    }
-                };
-                let m = plan.materials[t];
-                let flat_face = toon.is_some_and(|toon| toon.flat[t]);
-                // The shadows other parts cast on this face; a part with Shadows off takes them too, evenly lit otherwise.
-                // An ink outline shell takes none (it is never shaded), so it costs no search.
-                let shell = toon.is_some_and(|toon| toon.shells.get(t).copied().unwrap_or(false));
-                // Nor does a face wholly turned from the light, in its own shadow whatever falls on it.
-                let dark = !flat_face && darkest.zip(values.as_ref()).is_some_and(|(level, values)| [a, b, c].iter().all(|&v| values.light[v] < level));
-                let falling = if banded && !shell && !dark { casters.as_ref().map(|casters| casters.on(t, [a, b, c], &view)).unwrap_or_default() } else { Vec::new() };
+                let falling = falling();
                 match (side.as_ref().filter(|_| !flat_face || !falling.is_empty()), banded) {
                     (None, _) => emit(&mut faces, &cut_from, &inside, [a as u32, b as u32, c as u32], m),
                     (Some(_), true) => {
                         // Toon tones (StykNowdz, crate::toon): the face cut along every line where its tone changes.
                         let (toon, values, tones) = (toon.unwrap(), values.as_ref().unwrap(), tones.as_ref().unwrap());
-                        let shiny = toon.shiny.get(t).copied().unwrap_or(false);
-                        let corners = [a, b, c];
                         let quick = falling.is_empty() && {
                             let tone = |v: usize| crate::toon::Lightness::tone(toon, values.light[v], values.rim.as_ref().map(|r| r[v]), values.shine.as_ref().map(|s| s[v]), shiny);
                             let first = tone(a);
@@ -1345,8 +1343,8 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
                             let tone = crate::toon::Lightness::tone(toon, values.light[a], values.rim.as_ref().map(|r| r[a]), values.shine.as_ref().map(|s| s[a]), shiny);
                             emit(&mut faces, &cut_from, &inside, [a as u32, b as u32, c as u32], tones.of(tone, m));
                         } else {
-                            let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut band_cuts, corners };
-                            let parts = cutter.tones(toon, values, shiny, flat_face, &falling);
+                            let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut band_cuts, corners: [a, b, c], place };
+                            let parts = cutter.tones(crate::cast::whole(), toon, values, shiny, flat_face, &falling);
                             for (polygon, tone) in parts {
                                 for i in 1..polygon.len().saturating_sub(1) {
                                     emit(&mut faces, &cut_from, &inside, [polygon[0].0, polygon[i].0, polygon[i + 1].0], tones.of(tone, m));
@@ -1367,11 +1365,15 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
                                     return at;
                                 }
                                 let s = side[lo] / (side[lo] - side[hi]);
-                                let lerp = |from: f32, to: f32| from as f64 + (to as f64 - from as f64) * s;
-                                let (x, y) = (lerp(faces.positions[lo * 2], faces.positions[hi * 2]), lerp(faces.positions[lo * 2 + 1], faces.positions[hi * 2 + 1]));
-                                let d = lerp(faces.depth[lo], faces.depth[hi]);
-                                let (wl, wh) = (faces.divisor(lo), faces.divisor(hi));
-                                let at = faces.vertex(x, y, d, wl + (wh - wl) * s);
+                                let [x, y, d, q] = match camera.as_ref() {
+                                    // Halfway along an edge is not halfway on screen in perspective.
+                                    Some(camera) => through(camera, std::array::from_fn(|k| raw[lo * 3 + k] + (raw[hi * 3 + k] - raw[lo * 3 + k]) * s)),
+                                    None => {
+                                        let lerp = |from: f32, to: f32| from as f64 + (to as f64 - from as f64) * s;
+                                        [lerp(faces.positions[lo * 2], faces.positions[hi * 2]), lerp(faces.positions[lo * 2 + 1], faces.positions[hi * 2 + 1]), lerp(faces.depth[lo], faces.depth[hi]), 1.0]
+                                    }
+                                };
+                                let at = faces.vertex(x, y, d, q);
                                 cuts.insert((lo, hi), at);
                                 cut_from.insert(at, (lo, hi, s));
                                 at
@@ -1395,13 +1397,7 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
             if clipped.len() < 3 {
                 continue;
             }
-            let projected: Vec<[f64; 3]> = clipped
-                .iter()
-                .map(|&[x, y, z]| {
-                    let d = camera.divisor(z);
-                    [camera.root[0] + (x - camera.root[0]) / d, camera.root[1] + (y - camera.root[1]) / d, base + camera.depth(z, d) / camera.scale]
-                })
-                .collect();
+            let projected: Vec<[f64; 3]> = clipped.iter().map(|&p| through(camera, p)).map(|[x, y, d, _]| [x, y, d]).collect();
             let p0 = projected[0];
             let (mut area, mut extent) = (0.0f64, 0.0f64);
             for i in 1..projected.len() {
@@ -1417,6 +1413,23 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
             if let Some(s) = shown.get_mut(t) {
                 *s = true;
             }
+            // What is left of a shaded face takes its tones and the shadows on it as a whole one does.
+            if let (Some(toon), Some(values), Some(tones)) = (toon, values.as_ref(), tones.as_ref()) {
+                let falling = falling();
+                if !flat_face || !falling.is_empty() {
+                    let (left, _) = crate::cast::split(&crate::cast::whole(), [a, b, c].map(|v| near - raw[v * 3 + 2]), crate::toon::KEY_NEAR);
+                    let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut band_cuts, corners: [a, b, c], place };
+                    for (polygon, tone) in cutter.tones(left, toon, values, shiny, flat_face, &falling) {
+                        for i in 1..polygon.len() - 1 {
+                            emit(&mut faces, &cut_from, &inside, [polygon[0].0, polygon[i].0, polygon[i + 1].0], tones.of(tone, m));
+                        }
+                    }
+                    for v in [a, b, c] {
+                        used[v] |= raw[v * 3 + 2] <= near;
+                    }
+                    continue;
+                }
+            }
             let ids: Vec<u32> = projected.iter().zip(&clipped).map(|(&[x, y, d], corner)| faces.vertex(x, y, d, camera.divisor(corner[2]))).collect();
             let value = projected.iter().fold(0.0, |s, p| s + p[2]) / projected.len() as f64;
             // The clipped corners' texture coordinates, blended along the edges the near plane cuts.
@@ -1426,9 +1439,8 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
             } else {
                 Vec::new()
             };
-            let shade = material(t);
             for i in 1..ids.len() - 1 {
-                faces.push(ids[0], ids[i], ids[i + 1], shade, value);
+                faces.push(ids[0], ids[i], ids[i + 1], m, value);
                 if textured {
                     let at = |k: usize| uv[k].map(|v| v as f32);
                     let (p, q, r) = (at(0), at(i), at(i + 1));
@@ -1987,7 +1999,7 @@ mod tests {
     fn a_cut_inside_a_face_lies_where_its_weights_say() {
         let mut faces = Faces::new(vec![0.0, 0.0, 10.0, 0.0, 0.0, 10.0], vec![0.1, 0.2, 0.3], 1);
         let (mut cut_from, mut inside, mut shared) = Default::default();
-        let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut shared, corners: [0, 1, 2] };
+        let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut shared, corners: [0, 1, 2], place: None };
         let whole = vec![(0, [1.0, 0.0, 0.0]), (1, [0.0, 1.0, 0.0]), (2, [0.0, 0.0, 1.0])];
         // Corner 2 is in shadow; the rim line runs from the middle of one shadow cut to the other.
         let (lit, dark) = cutter.split(&whole, [1.0, 1.0, -1.0], 0);
@@ -2103,13 +2115,14 @@ mod tests {
 
     #[test]
     fn a_face_casts_no_shadow_on_its_own_back() {
-        // An open part's face (0, 1, 2) and its back (3, 5, 4): the same place, turned round, on points of their own.
-        let points = vec![0.0, 0.0, 0.0, 10.0, 0.0, 0.0, 0.0, 10.0, 0.0, 0.0, 0.0, 0.0, 10.0, 0.0, 0.0, 0.0, 10.0, 0.0];
+        // An open part's face (0, 1, 2) and its back (3, 5, 4): the same place, turned round, on points of their own, which a
+        // pose may put a hair behind it.
+        let points = vec![0.0, 0.0, 0.0, 10.0, 0.0, 0.0, 0.0, 10.0, 0.0, 0.0, 0.0, 1e-9, 10.0, 0.0, 1e-9, 0.0, 10.0, 1e-9];
         let indices = [0, 1, 2, 3, 5, 4];
         let plain = ToonPlan { threshold: 0.0, flat: vec![false; 2], casts: vec![true, false], ..Default::default() };
         let light = [0.3, 0.2, -1.0];
         let without = crate::toon::Casters::of(&plain, &indices, &points, light).expect("the face casts");
-        assert_eq!(without.on(1, [3, 5, 4], &points).len(), 1, "without twins the face lies on its back's plane and shades it");
+        assert_eq!(without.on(1, [3, 5, 4], &points).len(), 1, "without twins the face shades its back");
         // With the back's points twinned to the face's, they count as the same corners: no shadow.
         let twinned = ToonPlan { twin: vec![0, 1, 2, 0, 1, 2], ..plain };
         let with = crate::toon::Casters::of(&twinned, &indices, &points, light).expect("the face casts");
@@ -2129,9 +2142,9 @@ mod tests {
         let positions: Vec<f32> = points.chunks(3).flat_map(|p| [p[0] as f32, p[1] as f32]).collect();
         let mut faces = Faces::new(positions, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2);
         let (mut cut_from, mut inside, mut shared) = Default::default();
-        let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut shared, corners: [0, 1, 2] };
+        let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut shared, corners: [0, 1, 2], place: None };
         let values = crate::toon::Lightness { light: vec![1.0; 6], rim: None, shine: None };
-        let parts = cutter.tones(&toon, &values, false, false, &falling);
+        let parts = cutter.tones(crate::cast::whole(), &toon, &values, false, false, &falling);
         let place = |v: u32| [faces.positions[v as usize * 2] as f64, faces.positions[v as usize * 2 + 1] as f64];
         let area = |polygon: &[crate::toon::BandPoint]| (0..polygon.len()).map(|i| {
             let (p, q) = (place(polygon[i].0), place(polygon[(i + 1) % polygon.len()].0));
@@ -2146,8 +2159,8 @@ mod tests {
         let falling = behind.on(0, [0, 1, 2], &points);
         let mut faces = Faces::new(points.chunks(3).flat_map(|p| [p[0] as f32, p[1] as f32]).collect(), vec![0.0; 6], 2);
         let (mut cut_from, mut inside, mut shared) = Default::default();
-        let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut shared, corners: [0, 1, 2] };
-        assert!(cutter.tones(&toon, &values, false, false, &falling).iter().all(|(_, tone)| *tone == crate::toon::Tone::Lit));
+        let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut shared, corners: [0, 1, 2], place: None };
+        assert!(cutter.tones(crate::cast::whole(), &toon, &values, false, false, &falling).iter().all(|(_, tone)| *tone == crate::toon::Tone::Lit));
         // Shadows off on both (a face picture, a bang of flat paint): the caster still casts, and the receiver takes
         // its shadow, evenly lit everywhere else, even where it turns from the light.
         let flat = ToonPlan { flat: vec![true; 2], ..toon.clone() };
@@ -2155,9 +2168,9 @@ mod tests {
         let falling = casters.on(0, [0, 1, 2], &points);
         let mut faces = Faces::new(points.chunks(3).flat_map(|p| [p[0] as f32, p[1] as f32]).collect(), vec![0.0; 6], 2);
         let (mut cut_from, mut inside, mut shared) = Default::default();
-        let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut shared, corners: [0, 1, 2] };
+        let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut shared, corners: [0, 1, 2], place: None };
         let turned = crate::toon::Lightness { light: vec![-1.0; 6], rim: Some(vec![1.0; 6]), shine: None };
-        let parts = cutter.tones(&flat, &turned, false, true, &falling);
+        let parts = cutter.tones(crate::cast::whole(), &flat, &turned, false, true, &falling);
         let place = |v: u32| [faces.positions[v as usize * 2] as f64, faces.positions[v as usize * 2 + 1] as f64];
         let area = |polygon: &[crate::toon::BandPoint]| (0..polygon.len()).map(|i| {
             let (p, q) = (place(polygon[i].0), place(polygon[(i + 1) % polygon.len()].0));
