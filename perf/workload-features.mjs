@@ -12,7 +12,7 @@
 import {deflateSync, crc32} from 'node:zlib';
 import {movieclipFigure} from '../src/movieclips.mjs';
 import {emptyModel, addPart} from '../src/modeler/model.mjs';
-import {baseCharacter} from '../src/modeler/primitives.mjs';
+import {baseCharacter, cylinder, plane, uvSphere} from '../src/modeler/primitives.mjs';
 import {baseCharacterSkeleton} from '../src/modeler/armature.mjs';
 import {addTexture} from '../src/modeler/uv.mjs';
 import {modelToFigure} from '../src/modeler/export-figure.mjs';
@@ -352,6 +352,73 @@ function models(document, spec) {
   });
 }
 
+// --- A 3D world ------------------------------------------------------------------------------------------------------
+
+/** A flat grid `size` wide of `cells` × `cells` faces with low rises, z up as models are, as a floor's mesh. */
+function terrain(size, cells, color) {
+  const verts = [], faces = [], step = size / cells;
+  for (let j = 0; j <= cells; j++) for (let i = 0; i <= cells; i++) {
+    const x = i * step - size / 2, y = j * step - size / 2;
+    verts.push([fixed(x), fixed(Math.sin(x * .31) * Math.cos(y * .23) * .8), fixed(y)]);
+  }
+  for (let j = 0; j < cells; j++) for (let i = 0; i < cells; i++) {
+    const a = j * (cells + 1) + i;
+    faces.push({v: [a, a + cells + 1, a + cells + 2, a + 1], c: color});
+  }
+  return {...plane(1, color), verts, faces};
+}
+
+/**
+ * `world`: a set the size of a landscape made in 3D Nowdz (a floor, rocks and trees, each with its ink outline, toon shaded:
+ * `spec.rocks` and `spec.trees` of them, about 83,000 triangles), placed large and near on one layer with `spec.models`
+ * characters whose heads cast shadows, and a camera that flies through it (Swing, Tilt, Dolly and a look point off the
+ * stage keyed on every keyframe). What a 3D scene costs: every face of the world is placed, shaded and sorted anew on every
+ * frame the camera moves. A user's canyon with a character is this.
+ */
+function world(document, spec, next) {
+  const [width, height] = spec.canvas, first = Math.max(...document.figure_types.map(type => type.figure_type_id)) + 1;
+  const outline = {on: true, thickness: .02, color: 9}, toon = {shadows: true};
+  const set = emptyModel();
+  set.name = 'World'; set.toon = toon;
+  addPart(set, {name: 'Ground', mesh: terrain(60, spec.ground, 1)});
+  const place = () => [fixed((next() - .5) * 56), 0, fixed((next() - .5) * 56)];
+  for (let k = 0; k < spec.rocks; k++) addPart(set, {name: `Rock ${k + 1}`, mesh: uvSphere(.5, 24, 12, 2 + k % 3), position: place(), scale: [1 + next() * 3, .6 + next() * 3, 1 + next() * 3].map(fixed)});
+  for (let k = 0; k < spec.trees; k++) {
+    const [x, , z] = place();
+    addPart(set, {name: `Trunk ${k + 1}`, mesh: cylinder(.15, 3, 12, 5, {rings: 4}), position: [x, 1.5, z]});
+    addPart(set, {name: `Crown ${k + 1}`, mesh: uvSphere(1, 20, 10, 4), position: [x, 3.4, z]});
+  }
+  for (const part of set.parts) if (part.name !== 'Ground') part.outline = {...outline};
+  const characters = Array.from({length: spec.models}, (_, index) => {
+    const model = emptyModel();
+    model.name = `Character ${index + 1}`; model.toon = toon;
+    for (const part of baseCharacter()) addPart(model, part);
+    baseCharacterSkeleton(model);
+    for (const part of model.parts) { part.outline = {...outline}; if (/head|hair/i.test(part.name)) part.castShadows = true; }
+    return model;
+  });
+  const figures = [set, ...characters].map((model, index) => modelToFigure(model, {figureTypeId: first + index}).figure);
+  document.figure_types.push(...figures);
+  const arms = figures.map(figure => figure.segments.map((segment, index) => (/^UpperArm\./.test(segment.name) ? index : -1)).filter(index => index >= 0));
+  document.keyframes.forEach((frame, index) => {
+    const turn = index / Math.max(1, document.keyframes.length - 1) * 2 * Math.PI;
+    figures.forEach((figure, m) => {
+      const uid = Math.max(...frame.objects.map(object => object.unique_id)) + 1;
+      const object = createObject(figure, uid, fixed(m ? (m + .5) * width / (spec.models + 1) : width / 2), fixed(height * .8));
+      if (!m) { object.scale = 8; object._stykDepth = -.5; }
+      for (const at of arms[m]) object.angles[at] = fixed(object.angles[at] + Math.sin(turn + m) * .6);
+      object.object_slot = frame.objects.length;
+      frame.objects.push(object);
+    });
+    frame.object_draw_order = frame.objects.map((_, slot) => slot);
+    frame.object_draw_order_unique_ids = frame.objects.map(object => object.unique_id);
+    frame.camera = {is_default: false, x: fixed(Math.cos(turn) * 200), y: 0, scale: 1, angle_rad: 0, _stykSwing: fixed(Math.sin(turn) * 40), _stykTilt: 8, _stykDolly: fixed(200 + Math.cos(turn) * 300), _stykFocus: 150};
+  });
+  const uids = document.keyframes[0].objects.map(object => object.unique_id);
+  document._styk.layers = {version: 1, nextId: 2, order: ['layer-1'], byId: {'layer-1': {name: 'Layer 1', visible: true, locked: false}},
+    assignments: Object.fromEntries(uids.map(uid => [uid, 'layer-1'])), defaultLayerId: 'layer-1', activeId: 'layer-1', fixed: {scene: {visible: true, locked: false}, camera: {visible: true, locked: false}}};
+}
+
 export const FEATURES = Object.freeze({
   sprites: {version: 1, apply: sprites,
     measure: spec => ({pictures: spec.pictures, picturePixels: spec.pictures * spec.pictureSize ** 2, picturesPerFrame: spec.figures * 2 * Math.ceil(spec.segments / spec.chain)})},
@@ -365,5 +432,6 @@ export const FEATURES = Object.freeze({
   text: {version: 1, apply: text, measure: spec => ({labels: spec.figures, glyphsPerFrame: spec.figures * 7})},
   shapes: {version: 1, apply: shapes, measure: spec => ({fillsPerFrame: spec.figures * (Math.ceil(spec.segments / spec.chain) + 1)})},
   models: {version: 1, apply: models, measure: spec => ({models: spec.models, textures: spec.models * spec.textures, texturePixels: spec.models * spec.textures * spec.textureSize ** 2})},
+  world: {version: 1, apply: world, measure: spec => ({models: spec.models + 1, rocks: spec.rocks, trees: spec.trees})},
 });
 

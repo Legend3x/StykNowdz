@@ -286,6 +286,8 @@ run on their own (`--workload effects-heavy`, `--workload particles`) and are no
 `models` is the small scene with four characters made in 3D Nowdz, each with twelve painted textures of 1024² pixels and
 the model kept for editing (about 1.9 MB a figure, as a real textured character): what 3D figures cost to open, draw,
 save and update, the last measured by the engine tier's `edit.model` (pressing Done five times). It too runs on its own.
+`world` is a landscape made in 3D Nowdz (about 83,000 triangles with its ink outlines) with four characters whose heads cast
+shadows, and a camera that flies through it on every frame: what a 3D scene costs. It runs on its own as well.
 The Tests workflow measures the engine tier on a GitHub runner when run by hand with workloads in its `speed` input
 (the **Engine speed** job, `.github/workflows/ci.yml`), printing the summary on the run's page.
 `npm run perf -- list` describes each.

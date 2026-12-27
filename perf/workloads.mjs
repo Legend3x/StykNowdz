@@ -48,6 +48,8 @@ export const WORKLOADS = Object.freeze({
     figures: 80, segments: 40, chain: 8, keyframes: 17, hold: 8, canvas: [1920, 1080], feature: 'shapes'},
   models: {id: 'models', title: 'Scene with 3D models', description: 'The small scene with four characters made in 3D Nowdz, each with twelve textures of 1024² pixels: what textured 3D figures and their editing cost.',
     figures: 12, segments: 20, chain: 5, keyframes: 25, hold: 5, canvas: [1280, 720], feature: 'models', models: 4, textures: 12, textureSize: 1024},
+  world: {id: 'world', title: 'Flying through a 3D world', description: 'A landscape made in 3D Nowdz of about 83,000 triangles with four characters that cast shadows, and a camera that flies through it on every frame: what a 3D scene costs.',
+    figures: 1, segments: 10, chain: 5, keyframes: 7, hold: 10, canvas: [960, 540], feature: 'world', models: 4, ground: 60, rocks: 45, trees: 30},
   long: {id: 'long', title: 'Long animation', description: '12 figures of 20 segments over 4,001 frames (2 min 47 s at 24 fps, 401 keyframes): what the timeline costs when it is long.',
     figures: 12, segments: 20, chain: 5, keyframes: 401, hold: 10, canvas: [1280, 720]},
 });

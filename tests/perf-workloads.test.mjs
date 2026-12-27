@@ -12,7 +12,7 @@ import {validateMovieclipGraph, validatePlayback} from '../src/movieclips.mjs';
 import {VFX_REGISTRY} from '../src/vfx-registry.mjs';
 import {nodeEngine} from './support/engine-node.mjs';
 
-const FEATURES = ['sprites', 'effects', 'effects-heavy', 'particles', 'movieclips', 'camera', 'text', 'shapes', 'long', 'models'];
+const FEATURES = ['sprites', 'effects', 'effects-heavy', 'particles', 'movieclips', 'camera', 'text', 'shapes', 'long', 'models', 'world'];
 const ticksOf = document => document.keyframes.reduce((ticks, frame) => ticks + frame.duration_raw, 0);
 const segments = (document, kind) => document.figure_types.flatMap(type => type.segments.filter(segment => segment.segment_kind === kind).map(segment => ({type, segment})));
 
@@ -36,7 +36,7 @@ test('a feature workload has the figures, segments and frames it reports, and a 
     assert.ok(spec.title && spec.description.length > 40, `${id} says what it is`);
     assert.equal(ticksOf(document), facts.frames, `${id}: frames`);
     // Movieclips nest their figures; the 3D models stand beside the plain figures, counted apart (`models`).
-    if (id !== 'movieclips' && id !== 'models') assert.equal(document.keyframes[0].objects.length * document.figure_types[0].segments.length, facts.segmentsPerFrame, `${id}: segments a frame`);
+    if (id !== 'movieclips' && id !== 'models' && id !== 'world') assert.equal(document.keyframes[0].objects.length * document.figure_types[0].segments.length, facts.segmentsPerFrame, `${id}: segments a frame`);
     if (spec.feature) assert.equal(facts.feature, spec.feature);
   }
   assert.equal(measure(workload('long')).frames, 4001);
@@ -163,6 +163,16 @@ test('models: four 3D Nowdz characters with their textures and the model kept fo
   }
   assert.ok(document.keyframes.every(frame => frame.objects.length === spec.figures + spec.models));
   assert.equal(facts.textures, spec.models * spec.textures);
+});
+
+test('world: a landscape of about 83,000 triangles and four characters that cast shadows on one layer, and a camera that moves on every keyframe', () => {
+  const document = built.get('world'), facts = measure(workload('world')), models = document.figure_types.filter(type => type._styk?.modelSource);
+  assert.equal(models.length, facts.models);
+  const [set, ...characters] = models.map(type => type._styk.spatialMesh);
+  assert.ok(set.indices.length / 3 > 80000 && set.indices.length / 3 < 90000, `${set.indices.length / 3} triangles`);
+  assert.ok(!set.toon.casts?.length && characters.every(mesh => mesh.toon.casts.length > 0), 'the characters cast, the landscape does not');
+  assert.deepEqual([...new Set(Object.values(document._styk.layers.assignments))], ['layer-1']);
+  assert.ok(document.keyframes.every((frame, at) => !at || frame.camera._stykSwing !== document.keyframes[at - 1].camera._stykSwing || frame.camera._stykDolly !== document.keyframes[at - 1].camera._stykDolly));
 });
 
 test('the plain workloads are unchanged by the features, and every feature workload is listed', () => {
