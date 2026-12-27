@@ -34,12 +34,56 @@ pub struct SceneDepth {
     pub layer: u32,
     pub a: f64,
     pub b: f64,
+    /// How much the model's layer (and its own depth) follows the camera: one over its distance from the camera over
+    /// the stage's ([`SceneSpace`]).
+    pub response: f64,
 }
 
 impl SceneDepth {
     /// A depth of the model in the common measure of its layer.
     pub fn of(&self, depth: f32) -> f64 {
         self.a + self.b * f64::from(depth)
+    }
+}
+
+/// StykNowdz, shadows across models (docs/LAYOUT-VIEW.md, "Shadows across models"): a 3D Nowdz model's view space, where
+/// its toon shading and its own cast shadows are worked out (x and y as on the stage, z toward the viewer, in its units
+/// before its scale, turned with the figure and the camera's swing), placed in the world the models of its layer share.
+/// That world looks along the camera from it, one unit a unit of the stage at the stage's distance: a point `p` of the
+/// object's own space (`root + scale · v` across, `scale · v_z` toward the viewer) seen through its camera stands
+/// `(p - c) / r` from the camera, `c` the camera in the object's space (its centre, `1 / k` before the stage) and `r` its
+/// layer's response, so every model's view space is that world moved and scaled, its axes the same.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SceneSpace {
+    /// The layer the model is on (models share a world on one layer, as they share depth).
+    pub layer: u32,
+    /// Where the model's view-space origin stands in the world, and how big one of its units is there.
+    pub origin: [f64; 3],
+    pub scale: f64,
+}
+
+impl SceneSpace {
+    /// The space of a model seen through `camera`, its depths compared as `depth` says, standing at `root` at `scale`.
+    pub fn of(camera: &Camera, depth: &SceneDepth, root: [f64; 2], scale: f64) -> Option<SceneSpace> {
+        let r = depth.response;
+        let space = SceneSpace { layer: depth.layer, origin: [(root[0] - camera.root[0]) / r, (root[1] - camera.root[1]) / r, -1.0 / (camera.k * r)], scale: scale / r };
+        (space.origin.iter().all(|v| v.is_finite()) && space.scale.is_finite() && space.scale != 0.0).then_some(space)
+    }
+
+    /// A view-space point of the model in the world.
+    pub fn world(&self, v: [f64; 3]) -> [f64; 3] {
+        std::array::from_fn(|k| self.origin[k] + self.scale * v[k])
+    }
+
+    /// A point of the world in the model's view space.
+    pub fn view(&self, w: [f64; 3]) -> [f64; 3] {
+        std::array::from_fn(|k| (w[k] - self.origin[k]) / self.scale)
+    }
+
+    /// A view-space direction (a light) in the world: the same, turned round when the model is mirrored by its scale.
+    pub fn direction(&self, d: [f64; 3]) -> [f64; 3] {
+        let sign = self.scale.signum();
+        d.map(|x| x * sign)
     }
 }
 
@@ -52,6 +96,100 @@ pub fn made_in_3d_nowdz(styk: &styk_doc::Value) -> bool {
 /// Whether the figure is a model 3D Nowdz made, which the scene camera sees and which shares depth on its layer.
 pub fn is_member(figure: &Figure) -> bool {
     figure.mesh.as_ref().is_some_and(|mesh| mesh.scene)
+}
+
+/// What a 3D Nowdz model is given of the shadows its layer's models cast on each other ([`crate::spatial::MeshContext`]):
+/// where it stands in their world, and the triangles of the others that may cast a shadow on it there ([`falling_on`]).
+#[derive(Clone, Copy, Debug)]
+pub struct Shadows<'a> {
+    pub space: SceneSpace,
+    pub falling: &'a [[[f64; 3]; 3]],
+}
+
+/// What a 3D Nowdz model brings to its layer's shadows, in the world they share: its triangles whose parts cast shadows
+/// (3D Nowdz's Cast shadows), its light now, as its toon shading has it, and the box it fills.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ShadowShare {
+    pub layer: u32,
+    pub casting: Vec<[[f64; 3]; 3]>,
+    pub light: [f64; 3],
+    pub bounds: [[f64; 3]; 2],
+}
+
+impl ShadowShare {
+    /// From the mesh's view-space points (`view`, three per point), its triangles and its light now.
+    pub(crate) fn of(space: SceneSpace, toon: &crate::toon::ToonPlan, indices: &[u32], view: &[f64], light: [f64; 3]) -> ShadowShare {
+        let at = |v: u32| space.world([view[v as usize * 3], view[v as usize * 3 + 1], view[v as usize * 3 + 2]]);
+        let casting = (0..toon.casts.len()).filter(|&t| toon.casts[t]).map(|t| [at(indices[t * 3]), at(indices[t * 3 + 1]), at(indices[t * 3 + 2])]).collect();
+        let mut bounds = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
+        for v in 0..view.len() / 3 {
+            let p = at(v as u32);
+            for k in 0..3 {
+                bounds[0][k] = bounds[0][k].min(p[k]);
+                bounds[1][k] = bounds[1][k].max(p[k]);
+            }
+        }
+        ShadowShare { layer: space.layer, casting, light: space.direction(light), bounds }
+    }
+}
+
+/// The triangles of the other models on `receiver`'s layer (`others`) whose shadow, cast along the receiver's light,
+/// may fall on it: those over its box seen along that light, and nearer the light than some of it. The rest cannot
+/// shade it, so a model far from a character is not cut by its every triangle.
+pub fn falling_on(receiver: &ShadowShare, others: &[&ShadowShare]) -> Vec<[[f64; 3]; 3]> {
+    let light = receiver.light;
+    let length = styk_math::norm(&light);
+    if length.is_nan() || length <= 0.0 || receiver.bounds[0][0] > receiver.bounds[1][0] {
+        return Vec::new();
+    }
+    let light = light.map(|x| x / length);
+    let cross = |p: [f64; 3], q: [f64; 3]| [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+    let dot = |p: [f64; 3], q: [f64; 3]| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+    let helper = if light[1].abs() < 0.9 { [0.0, 1.0, 0.0] } else { [1.0, 0.0, 0.0] };
+    let u = {
+        let u = cross(light, helper);
+        let l = styk_math::norm(&u);
+        u.map(|x| x / l)
+    };
+    let w = cross(light, u);
+    // The receiver's box seen along the light, and how far toward the light its farthest corner reaches.
+    let [lo, hi] = receiver.bounds;
+    let (mut box_u, mut box_w, mut back) = ([f64::INFINITY, f64::NEG_INFINITY], [f64::INFINITY, f64::NEG_INFINITY], f64::INFINITY);
+    for corner in 0..8 {
+        let p = [if corner & 1 == 0 { lo[0] } else { hi[0] }, if corner & 2 == 0 { lo[1] } else { hi[1] }, if corner & 4 == 0 { lo[2] } else { hi[2] }];
+        let (a, b) = (dot(p, u), dot(p, w));
+        box_u = [box_u[0].min(a), box_u[1].max(a)];
+        box_w = [box_w[0].min(b), box_w[1].max(b)];
+        back = back.min(dot(p, light));
+    }
+    let mut out = Vec::new();
+    for other in others.iter().filter(|o| o.layer == receiver.layer && !std::ptr::eq(**o, receiver)) {
+        for t in &other.casting {
+            let (a, b, l) = (t.map(|p| dot(p, u)), t.map(|p| dot(p, w)), t.map(|p| dot(p, light)));
+            let span = |v: [f64; 3]| [v[0].min(v[1]).min(v[2]), v[0].max(v[1]).max(v[2])];
+            let (su, sw) = (span(a), span(b));
+            if su[1] < box_u[0] || su[0] > box_u[1] || sw[1] < box_w[0] || sw[0] > box_w[1] || span(l)[1] <= back {
+                continue;
+            }
+            out.push(*t);
+        }
+    }
+    out
+}
+
+/// A number that changes whenever the triangles do (FNV-1a over their bits), for a kept build to tell whether the
+/// shadows that fell on it are the ones falling now; 0 for none.
+pub fn shadows_key(falling: &[[[f64; 3]; 3]]) -> u64 {
+    if falling.is_empty() {
+        return 0;
+    }
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    for v in falling.iter().flatten().flatten() {
+        for byte in v.to_bits().to_le_bytes() {
+            hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    hash.max(1)
 }
 
 /// What the stage's camera is to a frame's 3D Nowdz models: where its centre is in the world, how far it stands from
@@ -123,7 +261,7 @@ impl SceneView {
         }
         // One over the world distance of a depth `u = (d - base) · scale` on the stage: (1 + k u) · k · response.
         let (k, scale) = (camera.k, camera.scale);
-        Some(SceneDepth { layer, a: k * response * (1.0 - k * base * scale), b: k * k * scale * response })
+        Some(SceneDepth { layer, a: k * response * (1.0 - k * base * scale), b: k * k * scale * response, response })
     }
 }
 
@@ -142,13 +280,13 @@ mod tests {
         // A layer at twice the stage's distance (response 0.5), the camera 1,000 from the stage: a point 100 toward
         // the viewer is 900 from the camera in the object's own space, 1,800 in the world.
         let (k, response) = (1.0 / 1000.0, 0.5);
-        let depth = SceneDepth { layer: 0, a: k * response, b: k * k * response };
+        let depth = SceneDepth { layer: 0, a: k * response, b: k * k * response, response };
         let at = |z: f64| depth.of(stage_depth(z, k));
         assert!((at(100.0) - 1.0 / 1800.0).abs() < 1e-9, "{}", at(100.0));
         assert!((at(-500.0) - 1.0 / 3000.0).abs() < 1e-9, "{}", at(-500.0));
         assert!(at(100.0) > at(0.0) && at(0.0) > at(-500.0), "nearer is larger");
         // The stage's layer: the root plane is the camera's distance away.
-        let stage = SceneDepth { layer: 0, a: k, b: k * k };
+        let stage = SceneDepth { layer: 0, a: k, b: k * k, response: 1.0 };
         assert!((stage.of(stage_depth(0.0, k)) - 1.0 / 1000.0).abs() < 1e-12);
         // A point on the far layer's root plane (2,000 away) is behind one 1,500 away on the stage's layer.
         assert!(depth.of(stage_depth(0.0, k)) < stage.of(stage_depth(-500.0, k)));

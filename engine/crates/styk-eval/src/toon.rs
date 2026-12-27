@@ -527,10 +527,15 @@ impl BandCuts<'_> {
     }
 }
 
+/// The corners of a casting triangle of another model, which shares none with the mesh's faces.
+const NO_CORNERS: [usize; 3] = [usize::MAX; 3];
+
 /// The shadows cast by a mesh's casting triangles this frame: each one's prism of shadow away from the light (three
 /// side planes and its face's), and a grid of where they fall, looking along the light.
 pub(crate) struct Casters {
-    /// The casting triangle, its corners, and its planes (normal and offset: a point's value is `normal · p - offset`).
+    /// The casting triangle (its key: the mesh's own triangle, or past them another model's, [`Casters::with`]), its
+    /// corners ([`NO_CORNERS`] for another model's), and its planes (normal and offset: a point's value is
+    /// `normal · p - offset`).
     tris: Vec<(usize, [usize; 3], [([f64; 3], f64); 4])>,
     /// Across the light: two unit directions, and the grid's cells (`size` wide) holding the casters over them.
     across: [[f64; 3]; 2],
@@ -543,7 +548,13 @@ pub(crate) struct Casters {
 impl Casters {
     /// From each point's view-space position (`points`, three per point) and the light now; none when nothing casts.
     pub(crate) fn of(toon: &ToonPlan, indices: &[u32], points: &[f64], light: [f64; 3]) -> Option<Casters> {
-        if toon.casts.is_empty() {
+        Self::with(toon, indices, points, light, &[])
+    }
+
+    /// As [`Casters::of`], with the casting triangles of other models on the mesh's layer too (StykNowdz, shadows across
+    /// models: `foreign`, in this mesh's view space), which fall on every face of it.
+    pub(crate) fn with(toon: &ToonPlan, indices: &[u32], points: &[f64], light: [f64; 3], foreign: &[[[f64; 3]; 3]]) -> Option<Casters> {
+        if toon.casts.is_empty() && foreign.is_empty() {
             return None;
         }
         let at = |v: usize| [points[v * 3], points[v * 3 + 1], points[v * 3 + 2]];
@@ -560,12 +571,13 @@ impl Casters {
         let w = cross(light, u);
         let mut tris = Vec::new();
         let mut span = 0.0f64;
-        for t in 0..toon.casts.len() {
-            if !toon.casts[t] {
-                continue;
-            }
+        let own = (0..toon.casts.len()).filter(|&t| toon.casts[t]).map(|t| {
             let corners = [indices[t * 3] as usize, indices[t * 3 + 1] as usize, indices[t * 3 + 2] as usize];
-            let p = corners.map(at);
+            (t, corners, corners.map(at))
+        });
+        let triangles = indices.len() / 3;
+        let others = foreign.iter().enumerate().map(|(i, p)| (triangles + i, NO_CORNERS, *p));
+        for (key, corners, p) in own.chain(others) {
             let mut normal = cross(sub(p[1], p[0]), sub(p[2], p[0]));
             let len = styk_math::norm(&normal);
             // Edge-on to the light it casts no area.
@@ -585,7 +597,7 @@ impl Casters {
                 }
                 (m, dot(m, from))
             };
-            tris.push((t, corners, [side(0), side(1), side(2), face]));
+            tris.push((key, corners, [side(0), side(1), side(2), face]));
             for k in 0..3 {
                 span = span.max(styk_math::norm(&sub(p[k], p[(k + 1) % 3])));
             }
@@ -595,8 +607,9 @@ impl Casters {
         }
         let size = if span > 0.0 { span } else { 1.0 };
         let mut cells: HashMap<(i64, i64), Vec<u32>> = HashMap::new();
-        for (i, (_, corners, _)) in tris.iter().enumerate() {
-            let (lo, hi) = Self::extent(corners.map(at), u, w, size);
+        for (i, &(key, corners, _)) in tris.iter().enumerate() {
+            let p = if corners == NO_CORNERS { foreign[key - triangles] } else { corners.map(at) };
+            let (lo, hi) = Self::extent(p, u, w, size);
             // The grid's cells are as wide as the longest caster's side, so a caster covers a few of them at most.
             if Self::cells_across(lo, hi) > MAX_CELLS {
                 continue;
@@ -655,7 +668,7 @@ impl Casters {
         let own = corners.map(same);
         for i in seen {
             let (caster, cast_corners, planes) = &self.tris[i as usize];
-            if *caster == t || cast_corners.iter().any(|&c| own.contains(&same(c))) {
+            if *caster == t || (*cast_corners != NO_CORNERS && cast_corners.iter().any(|&c| own.contains(&same(c)))) {
                 continue;
             }
             let values: [[f64; 3]; 4] = planes.map(|(normal, offset)| p.map(|q| normal[0] * q[0] + normal[1] * q[1] + normal[2] * q[2] - offset));

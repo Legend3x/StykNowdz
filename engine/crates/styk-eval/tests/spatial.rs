@@ -527,6 +527,57 @@ fn models_on_one_layer_share_one_depth_run_and_the_nearer_hides_the_farther() {
     assert_eq!((resets(&alone), faces(&alone).len()), (1, count(0)));
 }
 
+/// StykNowdz, shadows across models (`styk_eval::scene::falling_on`, docs/LAYOUT-VIEW.md): a 3D Nowdz model whose parts
+/// cast shadows casts them on the models of its layer that its shadow reaches, along the light of the model it falls on:
+/// lit from the front, the nearer model shades the one behind it, and moved aside it no longer does; lit from behind, the
+/// farther one shades the nearer one. Neither the near model's own shading nor a model out of reach changes.
+#[test]
+fn a_model_casts_its_shadow_on_the_models_of_its_layer_along_the_light_of_the_one_it_falls_on() {
+    let lit = |light: [f64; 3]| {
+        styk_eval::prepare(with_figures(open("mesh-instances"), &|figure| {
+            if let Some(mesh) = figure.mesh.as_mut() {
+                let mesh = Arc::make_mut(mesh);
+                mesh.scene = true;
+                // Every face lit by its own light (the cut-off below any lightness), every part casting.
+                let triangles = mesh.triangles;
+                mesh.toon = Some(styk_eval::toon::ToonPlan { light, threshold: -2.0, strength: 0.35, flat: vec![false; triangles], casts: vec![true; triangles], ..Default::default() });
+            }
+        }))
+    };
+    // The second instance stands where the first does (moved across by `aside`), two Distances farther.
+    let frame_of = |prepared: &styk_eval::eval::Prepared, aside: f64| {
+        let mut frame = prepared.evaluate(0.0);
+        let root = frame.objects[0].root;
+        let second = Arc::make_mut(&mut frame.objects[1]);
+        (second.root, second.depth, second.scale) = ([root[0] + aside, root[1]], 2.0, 1.0);
+        frame
+    };
+    // How many of a model's faces are in shadow.
+    let shaded = |scene: &styk_eval::geometry::Scene, slot: u32| -> usize {
+        let item = scene.items.iter().find(|it| it.slot == slot && it.kind == ItemKind::Mesh).expect("the model draws");
+        let mesh = scene.mesh_of(item).expect("its mesh");
+        let (from, _) = mesh.shadow.expect("toon shaded");
+        assert!(mesh.shares.is_some(), "it shares its layer's shadows");
+        mesh.materials.iter().filter(|&&m| m >= from).count()
+    };
+    let front = lit([0.0, 0.0, 1.0]);
+    let (together, apart) = (build(&front.doc, &frame_of(&front, 0.0)), build(&front.doc, &frame_of(&front, 100_000.0)));
+    assert!(shaded(&together, 1) > shaded(&apart, 1), "the near model's shadow falls on the one behind it: {} over {}", shaded(&together, 1), shaded(&apart, 1));
+    assert_eq!(shaded(&together, 0), shaded(&apart, 0), "nothing behind it shades the near one");
+    let back = lit([0.0, 0.0, -1.0]);
+    let (together, apart) = (build(&back.doc, &frame_of(&back, 0.0)), build(&back.doc, &frame_of(&back, 100_000.0)));
+    assert!(shaded(&together, 0) > shaded(&apart, 0), "lit from behind, the far model shades the near one");
+    assert_eq!(shaded(&together, 1), shaded(&apart, 1));
+    // The same document built again, kept from before, gives the same shadows; moved apart, the kept shadow goes.
+    let mut memory = styk_eval::geometry::BuildMemory::default();
+    let first = styk_eval::geometry::build_remembering(&back.doc, &frame_of(&back, 0.0), &mut memory);
+    let again = styk_eval::geometry::build_remembering(&back.doc, &frame_of(&back, 0.0), &mut memory);
+    assert_eq!(shaded(&first, 0), shaded(&together, 0));
+    assert_eq!(shaded(&again, 0), shaded(&together, 0));
+    let moved = styk_eval::geometry::build_remembering(&back.doc, &frame_of(&back, 100_000.0), &mut memory);
+    assert_eq!(shaded(&moved, 0), shaded(&apart, 0));
+}
+
 /// Sway (StykNowdz, `sway.rs`) on a 3D bone: the lower arm of the skinned mesh swings behind the upper arm as it lifts and
 /// turns (its bend, turn and tilt), its skin goes with it, and every other joint is posed as keyed.
 #[test]

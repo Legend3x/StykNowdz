@@ -315,6 +315,9 @@ pub struct MeshGeometry {
     /// StykNowdz: a 3D Nowdz model's depths in the measure it shares with the other models on its layer
     /// ([`crate::scene`]); `None` for a mesh drawn in a depth run of its own.
     pub scene: Option<crate::scene::SceneDepth>,
+    /// StykNowdz, shadows across models: what this model brings to the shadows its layer's models cast on each other, in
+    /// their shared world ([`MeshContext::shadows`]). `None` for a mesh that shares no shadows.
+    pub shares: Option<Arc<crate::scene::ShadowShare>>,
 }
 
 /// [`MeshGeometry::images`] of a face drawn in its colour.
@@ -550,6 +553,7 @@ impl Faces {
             lightness: Vec::new(),
             parity: 0.0,
             scene: None,
+            shares: None,
             bounds: visible.then_some(self.bounds),
             z_min: self.range[0],
             z_max: self.range[1],
@@ -990,6 +994,9 @@ pub struct MeshContext<'a> {
     pub cloth: Option<&'a crate::cloth::ClothHistory>,
     /// StykNowdz, Layout view: also keep each vertex as posed ([`MeshGeometry::points`], [`MeshGeometry::lightness`]).
     pub keep_points: bool,
+    /// StykNowdz, shadows across models ([`crate::scene`]): where a 3D Nowdz model stands in the world its layer's models
+    /// share, and the triangles the others cast that may fall on it. `None` for a mesh that shares no shadows.
+    pub shadows: Option<crate::scene::Shadows<'a>>,
 }
 
 /// `evaluateSpatialMeshSteps(plan, frames, context)`: skins and projects the
@@ -997,7 +1004,7 @@ pub struct MeshContext<'a> {
 /// near plane. `frame(i)` is the spatial frame of segment `i`. `None` when a
 /// bone was not evaluated.
 pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, context: MeshContext<'_>) -> Option<MeshGeometry> {
-    let MeshContext { root, scale, figure_angle, mirror, camera, joint, colors, face, squash, swing, time, puffs, cloth, keep_points } = context;
+    let MeshContext { root, scale, figure_angle, mirror, camera, joint, colors, face, squash, swing, time, puffs, cloth, keep_points, shadows } = context;
     let bones: Vec<Bone> = plan.bones.iter().map(|&i| frame(i as usize).map(|f| Bone::of(&f, plan.views))).collect::<Option<_>>()?;
     let (o, bx, by) = (joint(plan.basis[0]), joint(plan.basis[1]), joint(plan.basis[2]));
     let n = plan.vertices;
@@ -1220,7 +1227,11 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
     });
     // Each point's lightness (and rim and shine distances) this frame, and the shadows cast onto the mesh.
     let values = toon.zip(normals.as_ref()).zip(light).map(|((toon, normals), light)| crate::toon::Lightness::of(toon, normals, light));
-    let casters = toon.zip(light).filter(|_| values.is_some()).and_then(|(toon, light)| crate::toon::Casters::of(toon, &plan.indices, &view, light));
+    // StykNowdz, shadows across models: the triangles the layer's other models cast that may fall here, in this mesh's
+    // view space, cast along its own light as its own shadows are.
+    let foreign: Vec<[[f64; 3]; 3]> = shadows.as_ref().map(|s| s.falling.iter().map(|t| t.map(|p| s.space.view(p))).collect()).unwrap_or_default();
+    let casters = toon.zip(light).filter(|_| values.is_some()).and_then(|(toon, light)| crate::toon::Casters::with(toon, &plan.indices, &view, light, &foreign));
+    let shares = shadows.as_ref().zip(toon).zip(light).filter(|_| values.is_some()).map(|((s, toon), light)| Arc::new(crate::scene::ShadowShare::of(s.space, toon, &plan.indices, &view, light)));
     // Whether a face needs more than the plain lit/shadow cut: further tones or cast shadows.
     let banded = toon.is_some_and(|toon| !toon.extra_tones().is_empty()) || casters.is_some();
     // A face's colour when the near plane clips it: the tone of its corners' values, averaged.
@@ -1482,6 +1493,7 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
     });
     // Glowing marks: as much as the control bone is stretched past its rest length.
     geometry.cloth = cloth_tick;
+    geometry.shares = shares;
     geometry.glow = plan.glow.as_ref().and_then(|glow| {
         let strength = crate::glow::strength(frame(glow.control).map_or(1.0, |f| f.stretch));
         crate::glow::draw(glow, &plan.texture_images, strength).map(Arc::new)
@@ -1812,7 +1824,7 @@ mod tests {
         };
         let identity = frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0);
         let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
-        evaluate_mesh(&plan, &|_| Some(identity), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing, time: 0.0, puffs: None, cloth: None, keep_points: false }).unwrap()
+        evaluate_mesh(&plan, &|_| Some(identity), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing, time: 0.0, puffs: None, cloth: None, keep_points: false, shadows: None }).unwrap()
     }
 
     #[test]
@@ -2264,7 +2276,7 @@ mod tests {
         let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
         let glow = |stretch: f64| {
             let (still, control) = (frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0), frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], stretch));
-            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing: None, time: 0.0, puffs: None, cloth: None, keep_points: false };
+            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing: None, time: 0.0, puffs: None, cloth: None, keep_points: false, shadows: None };
             evaluate_mesh(&plan, &|i| Some(if i == 1 { control } else { still }), context).unwrap().glow
         };
         assert!(glow(1.0).is_none(), "at rest length nothing glows");
@@ -2301,7 +2313,7 @@ mod tests {
         let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
         let still = frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0);
         let place = |puffs: Option<&crate::puffs::Puffs>| {
-            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing: None, time: 0.0, puffs, cloth: None, keep_points: false };
+            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing: None, time: 0.0, puffs, cloth: None, keep_points: false, shadows: None };
             evaluate_mesh(&plan, &|_| Some(still), context).unwrap().positions
         };
         let points = |p: &[f32]| (3..9).map(|v| [p[v * 2], p[v * 2 + 1]]).collect::<Vec<_>>();

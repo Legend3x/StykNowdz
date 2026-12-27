@@ -575,6 +575,9 @@ struct Built {
     depths: Vec<f64>,
     /// Colour transitions (local indices).
     transitions: Vec<ColorTransition>,
+    /// StykNowdz, shadows across models: which shadows of other models fell on this build ([`crate::scene::shadows_key`];
+    /// 0 none).
+    shadows: u64,
     /// [`Scene::measured`] of this object.
     measured: Vec<Item>,
     /// The object's measured primitives are its items, in their order: `measured` is empty and the splice reads `items` for both.
@@ -732,7 +735,7 @@ impl BuildMemory {
 
 impl Built {
     fn new(geometry: ObjectGeometry) -> Built {
-        Built { geometry, items: Vec::new(), points: Vec::new(), figures: Vec::new(), owners: Vec::new(), owner_scales: Vec::new(), chains: Vec::new(), clip_vfx: Vec::new(), meshes: Vec::new(), depths: Vec::new(), transitions: Vec::new(), measured: Vec::new(), measured_is_items: false }
+        Built { geometry, items: Vec::new(), points: Vec::new(), figures: Vec::new(), owners: Vec::new(), owner_scales: Vec::new(), chains: Vec::new(), clip_vfx: Vec::new(), meshes: Vec::new(), depths: Vec::new(), transitions: Vec::new(), shadows: 0, measured: Vec::new(), measured_is_items: false }
     }
 
     /// The object's measured primitives, as [`Scene::measured`] holds them.
@@ -796,7 +799,7 @@ pub fn cloth_input(doc: &Document, frame: &Frame, slot: usize) -> Option<Arc<cra
     fig.mesh.as_ref()?.cloth.as_ref()?;
     let ik = crate::ik::solve_local(&fig, obj, obj.root);
     // Drawn, not measured: only a drawn build evaluates the mesh.
-    let built = build_object(doc, doc.version, frame, slot, 0, &fig, obj.root, ik.as_ref(), Measure::Off, true, &|| false, None, None, None);
+    let built = build_object(doc, doc.version, frame, slot, 0, &fig, obj.root, ik.as_ref(), Measure::Off, true, &|| false, None, None, None, None);
     built.meshes.iter().find_map(|mesh| mesh.cloth.clone())
 }
 
@@ -811,12 +814,12 @@ pub fn posed_mesh(doc: &Document, frame: &Frame, slot: usize) -> Option<crate::s
     };
     fig.mesh.as_ref()?;
     let ik = crate::ik::solve_local(&fig, obj, obj.root);
-    let built = build_object(doc, doc.version, frame, slot, 0, &fig, obj.root, ik.as_ref(), Measure::Points, true, &|| false, None, None, None);
+    let built = build_object(doc, doc.version, frame, slot, 0, &fig, obj.root, ik.as_ref(), Measure::Points, true, &|| false, None, None, None, None);
     built.meshes.into_iter().next()
 }
 
 #[allow(clippy::too_many_arguments)]
-fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure_slot: u32, fig: &Figure, root: [f64; 2], ik: Option<&crate::ik::Solution>, measure: Measure, render_output: bool, cancelled: &(dyn Fn() -> bool + Sync), spare: Option<Built>, swing: Option<crate::parallax::Swing>, scene: Option<(crate::spatial::Camera, Option<crate::scene::SceneDepth>)>) -> Built {
+fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure_slot: u32, fig: &Figure, root: [f64; 2], ik: Option<&crate::ik::Solution>, measure: Measure, render_output: bool, cancelled: &(dyn Fn() -> bool + Sync), spare: Option<Built>, swing: Option<crate::parallax::Swing>, scene: Option<(crate::spatial::Camera, Option<crate::scene::SceneDepth>)>, falling: Option<&[[[f64; 3]; 3]]>) -> Built {
     let obj = &frame.objects[slot];
     let n = fig.segments.len();
     let scale = obj.scale;
@@ -1229,6 +1232,8 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
             puffs: obj.puffs.as_deref(),
             cloth: obj.cloth.as_deref(),
             keep_points: measure == Measure::Points,
+            // Shadows across models: where it stands in the world its layer's models share, seen through the scene camera.
+            shadows: falling.zip(scene).and_then(|(falling, (camera, depth))| Some(crate::scene::Shadows { space: crate::scene::SceneSpace::of(&camera, depth.as_ref()?, root, scale)?, falling })),
         };
         // Swaying hair that stays out of the body (StykNowdz, [`crate::hair`]): its bones as swung, kept from going
         // into the body deeper than in the pose as keyed (the same pose built without its sway, bones only).
@@ -1238,7 +1243,7 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
                 let o = Arc::make_mut(&mut posed.objects[slot]);
                 o.angles = keyed.clone();
                 o.unswayed = None;
-                let rest = build_object(doc, version, &posed, slot, figure_slot, fig, root, ik, Measure::Bones, false, cancelled, None, swing, scene);
+                let rest = build_object(doc, version, &posed, slot, figure_slot, fig, root, ik, Measure::Bones, false, cancelled, None, swing, scene, None);
                 rest.geometry.spatial.as_ref().map(|rest| {
                     let mut swung = frames.clone();
                     crate::hair::collide(hair, &mut swung, &rest.frames);
@@ -2111,8 +2116,17 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
         let base = fig.mesh.as_ref().map_or(0.0, |mesh| mesh.base);
         Some((camera, view.depth(doc, frame, i, &camera, base)))
     };
-    // Builds object `i` over the objects of the levels before its own (`built`), in the buffers of `spare` where it has one.
-    let make_with = |i: usize, built: &[Option<Arc<Built>>], figures: &[Arc<Figure>], spare: Option<Built>| -> Option<(usize, Arc<Built>, Option<Kept>)> {
+    // StykNowdz, shadows across models ([`crate::scene::falling_on`]): with two 3D Nowdz models or more and one whose parts
+    // cast shadows, each model brings its casting triangles and its light to its layer's world, and a model a shadow falls
+    // on is built again with it, after every object is built once.
+    let casts = |fig: &Figure| fig.mesh.as_ref().and_then(|m| m.toon.as_ref()).is_some_and(|toon| toon.casts.iter().any(|&c| c));
+    let sharing = view.is_some() && matches!(measure, Measure::Off | Measure::Shapes) && {
+        let members: Vec<&Arc<Figure>> = (0..count).filter_map(|i| scene.figures.get(*fig_of.get(i)? as usize)).filter(|fig| crate::scene::is_member(fig)).collect();
+        members.len() >= 2 && members.iter().any(|fig| casts(fig))
+    };
+    // Builds object `i` over the objects of the levels before its own (`built`), in the buffers of `spare` where it has one, with
+    // the shadows of other models falling on it (`falling`, with their key) where it has some.
+    let make_falling = |i: usize, built: &[Option<Arc<Built>>], figures: &[Arc<Figure>], spare: Option<Built>, falling: Option<(&[[[f64; 3]; 3]], u64)>| -> Option<(usize, Arc<Built>, Option<Kept>)> {
         if cancelled() { return None; }
         let fig = &figures[*fig_of.get(i)? as usize];
         let root = resolve_root(i, built).unwrap_or(frame.objects[i].root);
@@ -2149,15 +2163,25 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
         };
         let scene = scene_of(i, fig);
         let key = view_key(swing, scene.as_ref());
-        if let Some(kept) = reuse(previous, i, &frame.objects[i], fig, fig_of[i], root, key, ik) {
+        // A build again for the shadows falling on it is a build of its own; the first build of a model may be one kept
+        // with the shadows that fell on it then (its casting triangles are the same), which the second build checks.
+        let shadowed = falling.map(|(_, key)| key);
+        let shares = (sharing && crate::scene::is_member(fig)).then_some(&[][..]);
+        // A model that shares its layer's shadows needs a build that brought its share (one kept from before it did may not).
+        let toon = shares.is_some() && fig.mesh.as_ref().is_some_and(|m| m.toon.is_some());
+        let fits = |kept: &Arc<Built>| shadowed.is_none_or(|want| kept.shadows == want) && (!toon || kept.meshes.iter().any(|m| m.shares.is_some()));
+        if let Some(kept) = reuse(previous, i, &frame.objects[i], fig, fig_of[i], root, key, ik).filter(fits) {
             return Some((i, kept, None));
         }
-        let built = Arc::new(build_object(doc, doc.version, frame, i, fig_of[i], fig, root, ik, measure, render_output, cancelled, spare, swung, scene));
+        let mut made = build_object(doc, doc.version, frame, i, fig_of[i], fig, root, ik, measure, render_output, cancelled, spare, swung, scene, falling.map(|(f, _)| f).or(shares));
+        made.shadows = shadowed.unwrap_or(0);
+        let built = Arc::new(made);
         Some((i, built.clone(), previous.map(|_| Kept::new(&frame.objects[i], fig, fig_of[i], root, key, ik.cloned(), built))))
     };
+    let make_with = |i: usize, built: &[Option<Arc<Built>>], figures: &[Arc<Figure>], spare: Option<Built>| make_falling(i, built, figures, spare, None);
     // A frame without joins built for no memory and not in parallel is built and spliced one object at a time, in draw order: each object
     // is built in the buffers the one before it was built in, once its parts are in the scene.
-    let streamed = stream && memory.is_none() && needed.is_none() && order.len() <= 1;
+    let streamed = stream && memory.is_none() && needed.is_none() && order.len() <= 1 && !sharing;
     if !streamed {
         // Publication still follows draw order.
         for slots in order.iter().map(Vec::as_slice) {
@@ -2176,6 +2200,27 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
             for (i, b, fresh) in results {
                 built[i] = Some(b);
                 if let Some(fresh) = fresh {
+                    anew.push((i, fresh));
+                }
+            }
+        }
+        if sharing {
+            // Every model's share of its layer's shadows, then each one built again with those falling on it (or without,
+            // where a kept build had some and none fall now).
+            let shares: Vec<Option<Arc<crate::scene::ShadowShare>>> = built.iter().map(|b| b.as_ref().and_then(|b| b.meshes.iter().find_map(|m| m.shares.clone()))).collect();
+            let all: Vec<&crate::scene::ShadowShare> = shares.iter().flatten().map(Arc::as_ref).collect();
+            let again: Vec<(usize, Vec<[[f64; 3]; 3]>, u64)> = (0..count).filter_map(|i| {
+                let had = built[i].as_ref()?.shadows;
+                let falling = shares[i].as_ref().map(|share| crate::scene::falling_on(share, &all)).unwrap_or_default();
+                let key = crate::scene::shadows_key(&falling);
+                (key != had).then_some((i, falling, key))
+            }).collect();
+            let rebuilt: Vec<(usize, Arc<Built>, Option<Kept>)> = crate::par::map(&again, 1, |(i, falling, key)| make_falling(*i, &built, &scene.figures, None, Some((falling.as_slice(), *key)))).into_iter().flatten().collect();
+            if cancelled() { return None; }
+            for (i, b, fresh) in rebuilt {
+                built[i] = Some(b);
+                if let Some(fresh) = fresh {
+                    anew.retain(|(slot, _)| *slot != i);
                     anew.push((i, fresh));
                 }
             }

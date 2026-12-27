@@ -128,7 +128,8 @@ fn spatial(value: &ObjectSpatial) -> usize {
 }
 
 fn mesh(value: &MeshGeometry) -> usize {
-    [arc::<MeshGeometry>(), buffer(&value.positions), buffer(&value.depth), buffer(&value.triangles), buffer(&value.materials), buffer(&value.z), buffer(&value.colors)]
+    let shares = value.shares.as_ref().map_or(0, |share| arc::<crate::scene::ShadowShare>().saturating_add(buffer(&share.casting)));
+    [arc::<MeshGeometry>(), buffer(&value.positions), buffer(&value.depth), buffer(&value.triangles), buffer(&value.materials), buffer(&value.z), buffer(&value.colors), shares]
         .into_iter().fold(0usize, usize::saturating_add)
 }
 
