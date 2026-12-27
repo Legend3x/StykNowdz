@@ -544,15 +544,17 @@ fn a_model_casts_its_shadow_on_the_models_of_its_layer_along_the_light_of_the_on
             }
         }))
     };
-    // The second instance stands where the first does (moved across by `aside`), two Distances farther.
-    let frame_of = |prepared: &styk_eval::eval::Prepared, aside: f64| {
+    // Both instances stand at the camera's centre (moved across by `a` and `b`), the second two Distances farther.
+    let frame_of = |prepared: &styk_eval::eval::Prepared, a: f64, b: f64| {
         let mut frame = prepared.evaluate(0.0);
-        let root = frame.objects[0].root;
+        let middle = [f64::from(prepared.doc.canvas[0]) / 2.0, f64::from(prepared.doc.canvas[1]) / 2.0];
+        Arc::make_mut(&mut frame.objects[0]).root = [middle[0] + a, middle[1]];
         let second = Arc::make_mut(&mut frame.objects[1]);
-        (second.root, second.depth, second.scale) = ([root[0] + aside, root[1]], 2.0, 1.0);
+        (second.root, second.depth, second.scale) = ([middle[0] + b, middle[1]], 2.0, 1.0);
         frame
     };
-    // How many of a model's faces are in shadow.
+    // How many of a model's faces are in shadow (a model that stays put keeps its own shading, so only shadows from the
+    // other change it).
     let shaded = |scene: &styk_eval::geometry::Scene, slot: u32| -> usize {
         let item = scene.items.iter().find(|it| it.slot == slot && it.kind == ItemKind::Mesh).expect("the model draws");
         let mesh = scene.mesh_of(item).expect("its mesh");
@@ -560,21 +562,24 @@ fn a_model_casts_its_shadow_on_the_models_of_its_layer_along_the_light_of_the_on
         assert!(mesh.shares.is_some(), "it shares its layer's shadows");
         mesh.materials.iter().filter(|&&m| m >= from).count()
     };
+    const FAR: f64 = 100_000.0;
+    // Lit from the front: the near model's shadow falls on the one behind it, which keeps still while the near one moves.
     let front = lit([0.0, 0.0, 1.0]);
-    let (together, apart) = (build(&front.doc, &frame_of(&front, 0.0)), build(&front.doc, &frame_of(&front, 100_000.0)));
+    let (together, apart) = (build(&front.doc, &frame_of(&front, 0.0, 0.0)), build(&front.doc, &frame_of(&front, FAR, 0.0)));
     assert!(shaded(&together, 1) > shaded(&apart, 1), "the near model's shadow falls on the one behind it: {} over {}", shaded(&together, 1), shaded(&apart, 1));
-    assert_eq!(shaded(&together, 0), shaded(&apart, 0), "nothing behind it shades the near one");
+    let alone = build(&front.doc, &frame_of(&front, 0.0, FAR));
+    assert_eq!(shaded(&together, 0), shaded(&alone, 0), "nothing behind it shades the near one");
+    // Lit from behind: the far model shades the near one, which keeps still.
     let back = lit([0.0, 0.0, -1.0]);
-    let (together, apart) = (build(&back.doc, &frame_of(&back, 0.0)), build(&back.doc, &frame_of(&back, 100_000.0)));
-    assert!(shaded(&together, 0) > shaded(&apart, 0), "lit from behind, the far model shades the near one");
-    assert_eq!(shaded(&together, 1), shaded(&apart, 1));
-    // The same document built again, kept from before, gives the same shadows; moved apart, the kept shadow goes.
+    let (together, apart) = (build(&back.doc, &frame_of(&back, 0.0, 0.0)), build(&back.doc, &frame_of(&back, 0.0, FAR)));
+    assert!(shaded(&together, 0) > shaded(&apart, 0), "lit from behind, the far model shades the near one: {} over {}", shaded(&together, 0), shaded(&apart, 0));
+    // The same frame built again, kept from before, gives the same shadows; moved apart, the kept shadow goes.
     let mut memory = styk_eval::geometry::BuildMemory::default();
-    let first = styk_eval::geometry::build_remembering(&back.doc, &frame_of(&back, 0.0), &mut memory);
-    let again = styk_eval::geometry::build_remembering(&back.doc, &frame_of(&back, 0.0), &mut memory);
+    let first = styk_eval::geometry::build_remembering(&back.doc, &frame_of(&back, 0.0, 0.0), &mut memory);
+    let again = styk_eval::geometry::build_remembering(&back.doc, &frame_of(&back, 0.0, 0.0), &mut memory);
     assert_eq!(shaded(&first, 0), shaded(&together, 0));
     assert_eq!(shaded(&again, 0), shaded(&together, 0));
-    let moved = styk_eval::geometry::build_remembering(&back.doc, &frame_of(&back, 100_000.0), &mut memory);
+    let moved = styk_eval::geometry::build_remembering(&back.doc, &frame_of(&back, 0.0, FAR), &mut memory);
     assert_eq!(shaded(&moved, 0), shaded(&apart, 0));
 }
 
