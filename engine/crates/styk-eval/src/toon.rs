@@ -568,6 +568,8 @@ pub(crate) struct Casters {
     /// The casting triangle (its key: the mesh's own triangle, or past them another model's, [`Casters::with`]), its
     /// corners ([`NO_CORNERS`] for another model's), and where they are.
     tris: Vec<(usize, [usize; 3], [[f64; 3]; 3])>,
+    /// The least and greatest of each across the light (two directions), and how far toward the light it reaches.
+    boxes: Vec<[f64; 5]>,
     /// Across the light: two unit directions, and the grid's cells (`size` wide) holding the casters over them.
     across: [[f64; 3]; 2],
     size: f64,
@@ -632,6 +634,7 @@ impl Casters {
         let mut cells: HashMap<(i64, i64), Vec<u32>> = HashMap::new();
         let mut filled = ((i64::MAX, i64::MAX), (i64::MIN, i64::MIN));
         let mut reach = f64::NEG_INFINITY;
+        let boxes: Vec<[f64; 5]> = tris.iter().map(|&(_, _, p)| Self::reach_of(p, [u, w], light).0).collect();
         for (i, &(_, _, p)) in tris.iter().enumerate() {
             let (lo, hi) = Self::extent(p, u, w, size);
             // The grid's cells are as wide as the longest caster's side, so a caster covers a few of them at most.
@@ -646,7 +649,17 @@ impl Casters {
                 }
             }
         }
-        Some(Casters { tris, across: [u, w], size, cells, filled, light, reach, twin: toon.twin.clone() })
+        Some(Casters { tris, boxes, across: [u, w], size, cells, filled, light, reach, twin: toon.twin.clone() })
+    }
+
+    /// A triangle's box across the light with how far toward it it reaches, and how far it reaches at least.
+    fn reach_of(p: [[f64; 3]; 3], [u, w]: [[f64; 3]; 2], light: [f64; 3]) -> ([f64; 5], f64) {
+        let along = |d: [f64; 3]| {
+            let v = p.map(|q| q[0] * d[0] + q[1] * d[1] + q[2] * d[2]);
+            [v[0].min(v[1]).min(v[2]), v[0].max(v[1]).max(v[2])]
+        };
+        let (x, y, z) = (along(u), along(w), along(light));
+        ([x[0], x[1], y[0], y[1], z[1]], z[0])
     }
 
     /// How many grid cells lie from `lo` to `hi` (saturating).
@@ -672,8 +685,9 @@ impl Casters {
     pub(crate) fn on(&self, t: usize, corners: [usize; 3], points: &[f64]) -> Vec<Print> {
         let at = |v: usize| [points[v * 3], points[v * 3 + 1], points[v * 3 + 2]];
         let p = corners.map(at);
+        let ([left, right, low, high, _], least) = Self::reach_of(p, self.across, self.light);
         // Nearer the light than every caster, or beside them all: none falls here.
-        if p.iter().all(|q| q[0] * self.light[0] + q[1] * self.light[1] + q[2] * self.light[2] > self.reach) {
+        if least > self.reach {
             return Vec::new();
         }
         let (lo, hi) = Self::extent(p, self.across[0], self.across[1], self.size);
@@ -696,12 +710,19 @@ impl Casters {
                 }
             }
         }
-        seen.sort_unstable();
-        seen.dedup();
+        if (lo, hi) != (lo, lo) {
+            seen.sort_unstable();
+            seen.dedup();
+        }
         let mut out = Vec::new();
         let same = |v: usize| self.twin.get(v).map_or(v, |&w| w as usize);
         let own = corners.map(same);
         for i in seen {
+            // Beside the face, or farther from the light than all of it.
+            let near = self.boxes[i as usize];
+            if near[1] < left || near[0] > right || near[3] < low || near[2] > high || near[4] < least {
+                continue;
+            }
             let (caster, cast_corners, triangle) = &self.tris[i as usize];
             if *caster == t || (*cast_corners != NO_CORNERS && cast_corners.iter().any(|&c| own.contains(&same(c)))) {
                 continue;
