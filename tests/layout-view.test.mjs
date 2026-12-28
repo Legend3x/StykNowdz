@@ -1092,6 +1092,8 @@ test('while the camera rides a path, Layout view shows it there and it is not mo
   assert.equal(session.scene().cam.centre[0], CANVAS[0] / 2 + 300, 'on the path');
   session.scene(); session.scene();
   assert.equal(reads, 1, 'asked of the engine once a frame');
+  editor.tick = 12; session.scene();
+  assert.equal(reads, 2, 'and again at another');
   session.selectCamera();
   assert.equal(session.refused, 'riding');
   assert.deepEqual([session.beginCamera(), session.beginSlide(), session.beginCameraTransform('move', [0, 0]), session.setLocked(true), session.cameraToView()], [false, false, 'riding', false, {riding: true}]);

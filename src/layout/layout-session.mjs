@@ -114,7 +114,7 @@ export function createLayoutSession({editor, onChange = () => {}}) {
   function seenCamera() {
     const ride = path.ride, frame = editor.evaluatedFrame;
     if (!ride || !editor._shown?.shot) return cameraRecord();
-    if (shot.frame !== frame || shot.ride !== ride || shot.revision !== editor.revision) shot = {frame, ride, revision: editor.revision, camera: editor._shown.shot()};
+    if (shot.frame !== frame || shot.tick !== editor.tick || shot.ride !== ride || shot.revision !== editor.revision) shot = {frame, tick: editor.tick, ride, revision: editor.revision, camera: editor._shown.shot()};
     return shot.camera ?? cameraRecord();
   }
   /** Why the camera is not moved by hand: 'locked' (its layer is) or 'riding' (it is on a path); null when it is. */
