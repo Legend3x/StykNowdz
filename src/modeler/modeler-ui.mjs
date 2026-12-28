@@ -13,7 +13,7 @@ import {createUVEditor} from './uv-editor.mjs';
 import * as M from './mesh.mjs';
 import {PRIMITIVES, PRIMITIVE_SETTINGS, primitiveDefaults, primitiveSettings, baseCharacter, DEFAULT_PALETTE} from './primitives.mjs';
 import {emptyModel, addPart, evaluatePart, evaluateModel, readModel, SMOOTH_MAX, BILLOWS, PUFFS, CLOTHS} from './model.mjs';
-import {sideResolver, addBone, boneOrder, deleteBones, symmetrizeBones, humanoidSkeleton, baseCharacterSkeleton, partWeights, sideOf, otherSide, faceSkeleton, setFace, faceOf, FACE_CUTS, pullOf, setPull, STRENGTH_MAX, SWAYS, swayOf, setSway, swayCollides, setSwayCollide, boneState, isMerged, skinningMethod, groupWeights, completeSkin, headBone} from './armature.mjs';
+import {sideResolver, addBone, boneOrder, deleteBones, symmetrizeBones, humanoidSkeleton, baseCharacterSkeleton, partWeights, sideOf, otherSide, faceSkeleton, setFace, faceOf, FACE_CUTS, pullOf, setPull, STRENGTH_MAX, SWAYS, swayOf, bendyOf, setBendy, bendyLinks, setSway, swayCollides, setSwayCollide, boneState, isMerged, skinningMethod, groupWeights, completeSkin, headBone} from './armature.mjs';
 import {addFolder, folderOf, foldersWithin, partsIn, moveToFolder, nestFolder, ungroupFolder, deleteFolder, dropEmptyFolders, bonesBelow, groupBone, looseBone, mergeBone, unmergeBone,
   originOf, setOrigin, connections, tracedLines, lineOf, otherEnd, swapChoiceOf, hiddenBySwap, showChoice, swapSetProblem, makeSwapSet, plainFolder, choiceKey, choicesOf} from './layers.mjs';
 import {starterFace, stickToFace, faceFrame, facePart} from './face-sets.mjs';
@@ -38,6 +38,7 @@ import {hasGlow} from './glow.mjs';
 import {createTexturePainting, layersOf} from './texture-paint-ui.mjs';
 import {createImagePool} from './history-images.mjs';
 import {autoNormalizeOn, isGroupLocked, setGroupLock, vertexGroups, groupOf, groupName, addGroup, renameGroup, removeGroup} from './vertex-groups.mjs';
+import {BENDY_MAX, BENDY_EASE_MAX} from '../bendy-bones.mjs';
 import {poseFrames, posedBy, posedMesh, posedPoint, turnBone, axisAngle, isPosed} from './pose.mjs';
 import {defaultCamera, cameraFrame, VIEWS, paint, pickPolygon, insidePolygon, segmentPixelDistance, VIEW_COLORS, openOf, referenceCorners} from './viewport.mjs';
 import {createDepthPass} from './depth-pass.mjs';
@@ -709,6 +710,19 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     ...['X', 'Y', 'Z'].map((axis, k) => field(axis, values[k], v => onchange(k, v), options))]);
   const section = (title, children) => el('section', {class: 'modeler-section'}, [el('h3', {text: title}), ...children]);
   const actions = list => el('div', {class: 'modeler-actions'}, list.map(([label, fn, title]) => button(label, fn, {title})));
+
+  /** Bendy bones (bendy-bones.mjs) for the picked bones: how many segments each has, and once it bends how far the curve
+   * reaches in from its ends. They show the first bone's. */
+  function bendyFields(bones) {
+    if (!bones.length || bones.some(b => b.face)) return [];
+    const now = bendyOf(bones[0]), set = patch => bones.forEach(b => setBendy(b, patch)), links = now ? bendyLinks(model) : null;
+    const joined = links && bones.some(b => links.get(b.id)?.previous || links.get(b.id)?.next);
+    const segments = field(t("modeler.bendy"), now?.segments ?? 1, v => commit(() => set({segments: Math.max(1, Math.min(BENDY_MAX, Math.round(v)))})), {step: 1, min: 1, max: BENDY_MAX});
+    segments.title = t("modeler.bendyHint"); segments.classList.add('modeler-wide'); segments.dataset.bendy = '';
+    const ease = (label, key) => liveSlider(t(label), now[key], 0, BENDY_EASE_MAX, .05, {preview: v => { set({[key]: v}); shownFrames = null; }, title: t("modeler.bendyEaseHint")});
+    return [segments, ...(now ? [ease("modeler.bendyEaseIn", 'easeIn'), ease("modeler.bendyEaseOut", 'easeOut')] : []),
+      now && !joined ? el('p', {class: 'modeler-hint', 'data-bendy-alone': '', text: t("modeler.bendyAlone")}) : null].filter(Boolean);
+  }
 
   // ---------- toon look ----------
   const slider = (label, value, min, max, step, onchange, title) => el('label', {class: 'modeler-field modeler-wide', title}, [el('span', {text: label}),
@@ -1655,6 +1669,7 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
         // A swaying bone stays out of the body (styk-eval hair.rs) unless this is turned off.
         bone.face || !swayOf(bone) ? null : el('label', {class: 'modeler-check', title: t("modeler.swayCollideHint")}, [el('input', {type: 'checkbox', 'data-bone-sway-collide': '', checked: swayCollides(bone),
           onchange: e => commit(() => { setSwayCollide(bone, e.target.checked); })}), el('span', {text: t("modeler.swayCollide")})]),
+        ...bendyFields([bone]),
         merged ? null : vector(t("modeler.head"), bone.head, (k, v) => commit(() => { bone.head[k] = v; })), merged ? null : vector(t("modeler.tail"), bone.tail, (k, v) => commit(() => { bone.tail[k] = v; })),
         merged ? null : actions([[t("modeler.boneToSelection"), boneToSelection, t("modeler.boneToSelectionHint")]]),
         // Its vertex group's lock (Blender's lock icon in Vertex Groups): painting can't change its weights.
@@ -1670,6 +1685,8 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
         bone.face && !merged ? el('label', {class: 'modeler-field modeler-wide', title: t("modeler.faceCutHint")}, [el('span', {text: t("modeler.faceCut")}), el('select', {onchange: e => commit(() => { setFace(bone, {...faceOf(bone), cut: e.target.value}); S.cache.clear(); })},
           ['', ...FACE_CUTS].map(c => el('option', {value: c, text: t(c ? `modeler.faceCut.${c}` : "modeler.faceCut.none"), selected: (bone.cut ?? '') === c})))]) : null,
         el('p', {class: 'modeler-hint', text: t("modeler.sideNamesHint")})]));
+      const several = S.bones.size > 1 ? model.bones.filter(b => S.bones.has(b.id) && !b.face) : [];
+      if (several.length > 1) blocks.push(section(t("modeler.bonesPicked", {count: several.length}), bendyFields(several)));
       const multi = !bone && brush().multi && S.bones.size > 1 ? model.bones.find(b => S.bones.has(b.id)) : null;
       const plain = !bone && !multi && activeGroup() !== null ? {id: S.group, name: nameOfGroup(S.group)} : null;
       if (bone || multi || plain) blocks.push(section(t("modeler.weightPaint"), weightPaintTools(bone ?? multi ?? plain)));
@@ -2532,6 +2549,14 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
   const poseNow = () => posingNow() ? (shownFrames ??= poseFrames(model, S.pose)) : null;
   /** A bone's start and end as shown: posed in Pose mode, else at rest. */
   const boneEnds = b => { const f = poseNow(); return f ? [f.get(b.id).at, posedBy(f, b.id, b.tail)] : [b.head, b.tail]; };
+  /** The line a bone is drawn and picked along, as places in the view: bent as its curve when it is bendy, with its
+   * segments' ends on it; null when one lies behind the view. */
+  function boneLine(b) {
+    const bendy = bendyOf(b), [head, tail] = boneEnds(b);
+    const points = poseNow()?.get(b.id)?.bend?.points ?? (bendy ? Array.from({length: bendy.segments + 1}, (_, i) => M.lerp(head, tail, i / bendy.segments)) : [head, tail]);
+    const line = points.map(q => frame.project(q));
+    return line.every(q => q.ok) ? line : null;
+  }
   /** A part's weights for its shown shape (cached with the weight colours, cleared by painting). */
   function skinOf(p, mesh) {
     const key = `w${p.id}:skin`;
@@ -2557,10 +2582,13 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
 
   function drawBones(ctx) {
     for (const b of model.bones) {
-      const [head, tail] = boneEnds(b), a = frame.project(head), c = frame.project(tail); if (!a.ok || !c.ok) continue;
-      const on = S.bones.has(b.id);
+      const line = boneLine(b); if (!line) continue;
+      const a = line[0], c = line.at(-1), on = S.bones.has(b.id);
       ctx.strokeStyle = on ? VIEW_COLORS.boneSelected : VIEW_COLORS.bone; ctx.lineWidth = on ? 5 : 4; ctx.lineCap = 'round'; ctx.globalAlpha = S.mode === 'bones' ? 1 : .7;
-      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(c.x, c.y); ctx.stroke();
+      ctx.beginPath(); line.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.lineJoin = 'round'; ctx.stroke();
+      // A bendy bone's segments.
+      ctx.fillStyle = VIEW_COLORS.boneHead;
+      for (const q of line.slice(1, -1)) { ctx.beginPath(); ctx.arc(q.x, q.y, 1.6, 0, Math.PI * 2); ctx.fill(); }
       for (const [q, end] of [[a, 'head'], [c, 'tail']]) {
         ctx.fillStyle = on && (S.boneEnd === end || !S.boneEnd) ? VIEW_COLORS.boneSelected : VIEW_COLORS.boneHead;
         ctx.beginPath(); ctx.arc(q.x, q.y, end === 'head' ? 4.5 : 3.5, 0, Math.PI * 2); ctx.fill();
@@ -2652,9 +2680,10 @@ export function openModeler({host = document.body, top = 0, model: initial = nul
     if (S.mode === 'bones') {
       let best = null;
       for (const b of model.bones) {
-        const [head, tail] = boneEnds(b), a = frame.project(head), c = frame.project(tail); if (!a.ok || !c.ok) continue;
+        const line = boneLine(b); if (!line) continue;
+        const a = line[0], c = line.at(-1);
         for (const [q, end] of [[a, 'head'], [c, 'tail']]) { const d = Math.hypot(q.x - x, q.y - y); if (d < 9 && (!best || d < best.d)) best = {bone: b.id, end, d}; }
-        const d = segmentPixelDistance({x, y}, a, c); if (d < 7 && (!best || d + 3 < best.d)) best = {bone: b.id, end: null, d: d + 3};
+        const d = Math.min(...line.slice(1).map((q, i) => segmentPixelDistance({x, y}, line[i], q))); if (d < 7 && (!best || d + 3 < best.d)) best = {bone: b.id, end: null, d: d + 3};
       }
       return best;
     }

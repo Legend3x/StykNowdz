@@ -8,6 +8,7 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 ### Added
 
+- Bendy bones in 3D Nowdz: set Bendy segments on bones in a row and tails, hair, tentacles, spines and hose arms curve smoothly instead of folding at each joint, in the Pose preview, on the stage and in exports.
 - 3D Nowdz now imports and exports FBX, with bones, skin weights, colours and textures, so characters from Mixamo, Unity and Unreal stores, Prisma3D or Maya come in ready to animate. Find it in the File menu.
 - Import and export STL in 3D Nowdz, for 3D printing and printable models from the web.
 - Build characters faster from ones you've made: Append from model file in 3D Nowdz's File menu brings in the parts you tick, with their textures, colors, settings and bones, without replacing your model.
@@ -32,6 +33,7 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 - Bangs and other parts with Casts shadows now cast onto parts with Takes shadows off, such as a drawn face.
 - Extruding a lone plane or circle in 3D Nowdz now makes a closed shape instead of one with a missing side.
 - The UV editor shows the texture of the part you're working on, and lists each texture with the parts that use it.
+- Saving a skeleton in 3D Nowdz now keeps each bone's Sway settings.
 
 ### Performance
 

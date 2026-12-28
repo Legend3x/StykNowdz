@@ -9,6 +9,7 @@ import {readFace} from '../face-rig.mjs';
 import {readLayerFace} from './face-layers.mjs';
 import {readStoredWeights} from './weight-manager.mjs';
 import {readModelGlow} from './glow.mjs';
+import {storedBendy} from '../bendy-bones.mjs';
 import {readGroups, syncGroups} from './vertex-groups.mjs';
 
 export const MODEL_VERSION = 1;
@@ -129,6 +130,8 @@ export function readModel(value, {repaired = []} = {}) {
     if (!['soft', 'medium', 'stiff'].includes(b.sway)) delete b.sway;
     // Whether it stays out of the body (armature.mjs swayCollides): only "off" is stored.
     if (b.swayCollide !== false || !b.sway) delete b.swayCollide;
+    // Bendy bones (armature.mjs bendyOf): segments and ease; a straight bone stores nothing.
+    if (b.bendy !== undefined) { const bendy = storedBendy(b.bendy); if (bendy) b.bendy = bendy; else delete b.bendy; }
   }
   // Vertex groups: one per bone (same id), any without a bone, locks; and the weight paint options.
   syncGroups(model);

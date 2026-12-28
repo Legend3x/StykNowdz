@@ -17,6 +17,7 @@ pub mod follow;
 pub mod geometry;
 pub mod glow;
 pub mod sway;
+pub mod bendy;
 pub mod billow;
 pub mod puffs;
 pub mod cloth;

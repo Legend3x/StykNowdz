@@ -15,11 +15,11 @@ the old module is deleted; **stays** not engine logic. Shares are of the engine 
 | `styk-drawing` | 36 | 169 KiB | 9 | 7 | 8 | 0 | 12 | 27 % | 23 % | 4 % |
 | `styk-edit` | 96 | 611 KiB | 22 | 14 | 1 | 4 | 55 | 66 % | 10 % | 62 % |
 | `styk-engine` | 24 | 31 KiB | 6 | 0 | 0 | 0 | 18 | 56 % | 0 % | 56 % |
-| `styk-eval` | 83 | 362 KiB | 13 | 32 | 2 | 2 | 34 | 29 % | 54 % | 16 % |
+| `styk-eval` | 84 | 369 KiB | 14 | 32 | 2 | 2 | 34 | 28 % | 53 % | 15 % |
 | `styk-export` | 16 | 80 KiB | 10 | 2 | 0 | 0 | 4 | 0 % | 6 % | 0 % |
 | `styk-formats` | 56 | 727 KiB | 21 | 7 | 1 | 22 | 5 | 66 % | 8 % | 7 % |
 | `styk-render` | 52 | 82 KiB | 5 | 1 | 0 | 0 | 46 | 32 % | 27 % | 32 % |
-| **Total** | 365 | 2081 KiB | 87 | 64 | 12 | 28 | 174 | 52 % | 19 % | 26 % |
+| **Total** | 366 | 2088 KiB | 88 | 64 | 12 | 28 | 174 | 52 % | 19 % | 26 % |
 
 ## Engine modules
 
@@ -188,6 +188,7 @@ Engine logic: ported to Rust.
 | `src/animation-origin-validation.mjs` | `styk-eval` | partial | Rust: typed origin compiler validates retained support indices, numbers, bindings and capacity against 68 editor refusals; cooperative import/object validation still JS |
 | `src/animation-pose.mjs` | `styk-eval` | removed | Deleted: pose composition and sampling are the engine's (styk_eval::channels::pose); the stored-frame lookup moved to src/pivot/read-view.mjs (16302 bytes) |
 | `src/animation-property-state.mjs` | `styk-eval` | removed | deleted: nothing read the inspector provenance of a native timeline property key any more |
+| `src/bendy-bones.mjs` | `styk-eval` | js | StykNowdz: bendy bones, curved between their joints; 3D Nowdz uses it, the stage has its copy in styk-eval bendy.rs |
 | `src/color-palette.mjs` | `styk-eval` | js |  |
 | `src/connected-timeline.mjs` | `styk-eval` | removed | moved to tests/helpers/legacy-connected-timeline.mjs: only the legacy timeline projection of the tests used it (4378 bytes) |
 | `src/face-compose.mjs` | `styk-eval` | js | StykNowdz: a 2D face drawn on the stage; Rust port milestone 6 (docs/RUST-PORT.md) |

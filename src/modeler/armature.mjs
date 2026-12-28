@@ -6,6 +6,7 @@ import {sub, dot, add, scale, length, bounds, transformMesh, objectMatrix} from 
 import {evaluatePart} from './model.mjs';
 import {limitTotal, normalizedWeights} from './weight-manager.mjs';
 import {groupIds, autoNormalizeOn} from './vertex-groups.mjs';
+import {readBendy, storedBendy, bendyNeighbours} from '../bendy-bones.mjs';
 
 /** A side's letter or word as the other side writes it, in the same case. */
 const FLIP_LETTER = {L: 'R', R: 'L', l: 'r', r: 'l'};
@@ -110,6 +111,18 @@ export function setSwayCollide(bone, on) {
   return bone;
 }
 
+/** Bendy bones (docs/BLENDER-LITE.md "Bendy bones"): into how many segments a bone is cut so it curves with the bendy
+ * bone before and after it, and how far the curve reaches in from each end: {segments, easeIn, easeOut}, or null for a
+ * straight bone. One segment and an ease of 1 are not stored; a face bone is never bendy. */
+export const bendyOf = bone => bone && !bone.face ? readBendy(bone.bendy) : null;
+export function setBendy(bone, patch) {
+  const now = patch ? storedBendy({...readBendy(bone.bendy), ...patch}) : undefined;
+  if (now) bone.bendy = now; else delete bone.bendy;
+  return bone;
+}
+/** Each bendy bone's {previous, next} (bone ids or null): the bendy bones it shares its bend with. */
+export const bendyLinks = model => bendyNeighbours(boneOrder(model).filter(bendyOf).map(b => ({key: b.id, parent: b.parent, head: b.head, tail: b.tail})));
+
 /** Remove bones; children move up to the removed bone's parent. */
 export function deleteBones(model, ids) {
   const byId = new Map(model.bones.map(b => [b.id, b]));
@@ -127,10 +140,10 @@ export function symmetrizeBones(model) {
     const name = otherSide(bone.name), parent = byId.get(bone.parent), parentName = parent ? (sideOf(parent.name) === 'L' ? otherSide(parent.name) : parent.name) : null;
     const mirror = p => [-p[0], p[1], p[2]], target = byName.get(name);
     const parentId = parentName ? byName.get(parentName)?.id ?? 0 : 0;
-    const face = bone.face ? faceOf(bone) : null, {strength, range} = pullOf(bone), sway = swayOf(bone), collide = bone.swayCollide !== false;
+    const face = bone.face ? faceOf(bone) : null, {strength, range} = pullOf(bone), sway = swayOf(bone), collide = bone.swayCollide !== false, bendy = bendyOf(bone);
     // A merged bone is locked in place: mirroring leaves it alone.
-    if (target) { if (isMerged(target)) continue; target.head = mirror(bone.head); target.tail = mirror(bone.tail); target.parent = parentId; setFace(target, face); setPull(target, {strength, range}); setSway(target, sway); setSwayCollide(target, collide); }
-    else { const created = addBone(model, {name, head: mirror(bone.head), tail: mirror(bone.tail), parent: parentId, face, strength, range}); if (isLoose(bone)) created.state = 'loose'; setSway(created, sway); setSwayCollide(created, collide); byName.set(name, created); byId.set(created.id, created); }
+    if (target) { if (isMerged(target)) continue; target.head = mirror(bone.head); target.tail = mirror(bone.tail); target.parent = parentId; setFace(target, face); setPull(target, {strength, range}); setSway(target, sway); setSwayCollide(target, collide); setBendy(target, bendy); }
+    else { const created = addBone(model, {name, head: mirror(bone.head), tail: mirror(bone.tail), parent: parentId, face, strength, range}); if (isLoose(bone)) created.state = 'loose'; setSway(created, sway); setSwayCollide(created, collide); setBendy(created, bendy); byName.set(name, created); byId.set(created.id, created); }
   }
 }
 

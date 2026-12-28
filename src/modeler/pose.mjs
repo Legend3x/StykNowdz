@@ -9,8 +9,11 @@
  * poseFrames(model, pose) works out where every bone has gone; posedPoint and
  * posedMesh move points by their skin weights with the stage's own skinning
  * (src/skinning.mjs): dual quaternion with Preserve Volume on (the default),
- * linear with it off, so the preview bends exactly as the animation will. */
+ * linear with it off, so the preview bends exactly as the animation will. Bendy bones curve
+ * between their joints as they do there (src/bendy-bones.mjs). */
 import {skinPoint, DEFAULT_SKINNING} from '../skinning.mjs';
+import {bendyCurve, bendyMotion} from '../bendy-bones.mjs';
+import {bendyOf, bendyLinks} from './armature.mjs';
 
 const qmul = (a, b) => [
   a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
@@ -28,8 +31,9 @@ export function rotate(q, v) {
   return [ix * w + iw * -x + iy * -z - iz * -y, iy * w + iw * -y + iz * -x - ix * -z, iz * w + iw * -z + ix * -y - iy * -x];
 }
 
-/** Where each bone has gone: {turn: total rotation, head: rest start, at: posed start}.
- * A point p carried by bone b goes to at + rotate(turn, p − head). */
+/** Where each bone has gone: {turn: total rotation, head: rest start, at: posed start, bend}.
+ * A point p carried by bone b goes to at + rotate(turn, p − head); on a bendy bone that is bent
+ * (`bend`, its curve) the skin between its ends goes with the curve instead. */
 export function poseFrames(model, pose) {
   const byId = new Map(model.bones.map(b => [b.id, b])), frames = new Map();
   const frameOf = (b, seen = new Set()) => {
@@ -44,6 +48,14 @@ export function poseFrames(model, pose) {
     return frame;
   };
   for (const b of model.bones) frameOf(b);
+  if (model.bones.some(bendyOf)) {
+    const turnOf = id => id === null ? null : frames.get(id).turn;
+    for (const [id, {previous, next}] of bendyLinks(model)) {
+      const b = byId.get(id), f = frames.get(id), along = b.tail.map((v, k) => v - b.head[k]), length = Math.hypot(...along);
+      if (length > 1e-9) f.bend = bendyCurve({turn: f.turn, previous: turnOf(previous), next: turnOf(next), head: f.at, tail: carry(f, b.tail),
+        origin: b.head, axis: along.map(v => v / length), length, ...bendyOf(b)});
+    }
+  }
   return frames;
 }
 const carry = (frame, p) => { const r = rotate(frame.turn, [p[0] - frame.head[0], p[1] - frame.head[1], p[2] - frame.head[2]]); return [frame.at[0] + r[0], frame.at[1] + r[1], frame.at[2] + r[2]]; };
@@ -54,7 +66,7 @@ export const posedBy = (frames, bone, p) => frames.has(bone) ? carry(frames.get(
 /** Each bone's pose as the stage keeps it: rotate by q, then move by t (skinning.mjs). */
 const motions = new WeakMap();
 export function motionsOf(frames) {
-  if (!motions.has(frames)) motions.set(frames, new Map([...frames].map(([id, f]) => { const r = rotate(f.turn, f.head); return [id, {q: f.turn, t: [f.at[0] - r[0], f.at[1] - r[1], f.at[2] - r[2]]}]; })));
+  if (!motions.has(frames)) motions.set(frames, new Map([...frames].map(([id, f]) => { const r = rotate(f.turn, f.head); return [id, {q: f.turn, t: [f.at[0] - r[0], f.at[1] - r[1], f.at[2] - r[2]], bend: f.bend}]; })));
   return motions.get(frames);
 }
 
@@ -65,7 +77,7 @@ export function posedPoint(frames, skin, v, p, method = DEFAULT_SKINNING) {
   const by = motionsOf(frames), moving = [], weights = [];
   for (let k = 0; k < 4; k++) {
     const b = skin.bones[v * 4 + k], w = skin.weights[v * 4 + k];
-    if (b && w > 0 && by.has(b)) { moving.push(by.get(b)); weights.push(w); }
+    if (b && w > 0 && by.has(b)) { const m = by.get(b); moving.push(m.bend ? bendyMotion(m.bend, p) : m); weights.push(w); }
   }
   return skinPoint(moving, weights, p, method);
 }

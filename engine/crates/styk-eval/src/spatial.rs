@@ -678,6 +678,8 @@ pub struct MeshPlan {
     pub cloth: Option<Arc<crate::cloth::ClothPlan>>,
     /// StykNowdz: swaying bones that stay out of the body ([`crate::hair`]).
     pub hair: Option<Arc<crate::hair::HairPlan>>,
+    /// Bendy bones (StykNowdz segment `_stykBendy`; [`crate::bendy`]), set where the document is loaded.
+    pub bendy: Vec<crate::bendy::BendyBone>,
     /// StykNowdz: a model 3D Nowdz made (its figure keeps its source, `_styk.modelSource`, or is a prop let go of one,
     /// `_styk.looseProp`; [`crate::scene::made_in_3d_nowdz`]), seen through the scene
     /// camera on the stage and sharing depth with the other models on its layer ([`crate::scene`]). Set where the
@@ -786,6 +788,7 @@ impl MeshPlan {
             glow: None,
             cloth: None,
             hair: mesh.get("hair").and_then(|hair| crate::hair::HairPlan::compile(hair, index_of)),
+            bendy: Vec::new(),
             scene: false,
             puffs: mesh.get("puffs").and_then(Value::numbers).map(|p| crate::puffs::PuffPlan::compile(&p, vertices)).unwrap_or_default(),
             billow: mesh.get("billow").and_then(Value::numbers).filter(|b| b.len() == vertices * 3 && b.iter().any(|&a| a > 0.0)).map(|b| b.into_iter().map(|v| v as f32).collect()),
@@ -818,7 +821,7 @@ impl MeshPlan {
 }
 
 /// Per-pose values of one bone, as `boneValues` lays them out.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Bone {
     q: [f64; 4],
     t: [f64; 3],
@@ -834,6 +837,8 @@ struct Bone {
     stretched: bool,
     /// `spatialViewInterpolation` for the mesh's view count.
     view: (usize, usize, f64, f64, f64, f64),
+    /// The curve of a bendy bone that is bent now ([`crate::bendy`]).
+    bend: Option<Box<crate::bendy::Bend>>,
 }
 
 impl Bone {
@@ -851,11 +856,32 @@ impl Bone {
             dual: f.dual,
             stretched: (f.stretch - 1.0).abs() > EPS,
             view: if views != 0 { view_interpolation(f, views) } else { (0, 0, 0.0, 1.0, 0.0, 0.0) },
+            bend: None,
         }
+    }
+
+    /// The mesh's bones in a pose, the bendy ones curved. None when one was not evaluated.
+    fn all(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>) -> Option<Vec<Bone>> {
+        let mut bones: Vec<Bone> = plan.bones.iter().map(|&i| frame(i as usize).map(|f| Bone::of(&f, plan.views))).collect::<Option<_>>()?;
+        for bendy in &plan.bendy {
+            let (Some(at), Some(own)) = (plan.bones.iter().position(|&i| i == bendy.bone), frame(bendy.bone as usize)) else { continue };
+            bones[at].bend = crate::bendy::bend(bendy, &own, |i| frame(i as usize).map(|f| f.q), |p| bones[at].bind(p)).map(Box::new);
+        }
+        Some(bones)
+    }
+
+    /// How the bone moves a point at `p` at rest: its turn and the turn's dual part (one for the whole bone unless it is
+    /// curved).
+    fn motion(&self, p: [f64; 3]) -> ([f64; 4], [f64; 4]) {
+        self.bend.as_ref().map_or((self.q, self.dual), |bend| bend.motion(p))
     }
 
     /// `framePoint`: `spatialPoint(frame, [x, y, z])` from the cached values, in the same order.
     fn point(&self, p: [f64; 3]) -> [f64; 3] {
+        if let Some(bend) = &self.bend {
+            let (q, dual) = bend.motion(p);
+            return move_by_dual(q, dual, self.bind(p));
+        }
         let [x, y, z] = self.bind(p);
         let [qx, qy, qz, qw] = self.q;
         let (tx, ty, tz) = (2.0 * (qy * z - qz * y), 2.0 * (qz * x - qx * z), 2.0 * (qx * y - qy * x));
@@ -922,22 +948,23 @@ fn blended(plan: &MeshPlan, bones: &[Bone], v: usize, [px, py, pz]: [f64; 3]) ->
         }
         return [sx / total, sy / total, sz / total];
     }
-    let first = &bones[plan.slots[base] as usize];
+    let first = bones[plan.slots[base] as usize].motion([px, py, pz]).0;
     let (mut x, mut y, mut z, mut w, mut dx, mut dy, mut dz, mut dw) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
     let (mut ox, mut oy, mut oz) = (0.0, 0.0, 0.0);
     for k in 0..count {
         let b = &bones[plan.slots[base + k] as usize];
+        let (q, dual) = b.motion([px, py, pz]);
         let own = plan.weights[base + k];
-        let facing = b.q[0] * first.q[0] + b.q[1] * first.q[1] + b.q[2] * first.q[2] + b.q[3] * first.q[3];
+        let facing = q[0] * first[0] + q[1] * first[1] + q[2] * first[2] + q[3] * first[3];
         let weight = own * if facing < 0.0 { -1.0 } else { 1.0 };
-        x += b.q[0] * weight;
-        y += b.q[1] * weight;
-        z += b.q[2] * weight;
-        w += b.q[3] * weight;
-        dx += b.dual[0] * weight;
-        dy += b.dual[1] * weight;
-        dz += b.dual[2] * weight;
-        dw += b.dual[3] * weight;
+        x += q[0] * weight;
+        y += q[1] * weight;
+        z += q[2] * weight;
+        w += q[3] * weight;
+        dx += dual[0] * weight;
+        dy += dual[1] * weight;
+        dz += dual[2] * weight;
+        dw += dual[3] * weight;
         if b.deforms() {
             let [bx, by, bz] = b.bind([px, py, pz]);
             ox += (bx - px) * own;
@@ -950,16 +977,17 @@ fn blended(plan: &MeshPlan, bones: &[Bone], v: usize, [px, py, pz]: [f64; 3]) ->
 
 /// The blended rotation of a vertex bound to several bones (`blendedVertex`'s `rotation`): the weighted quaternions,
 /// each turned to agree with the first, normalised. Custom normals turn by it.
-fn blended_rotation(plan: &MeshPlan, bones: &[Bone], v: usize) -> [f64; 4] {
+fn blended_rotation(plan: &MeshPlan, bones: &[Bone], v: usize, p: [f64; 3]) -> [f64; 4] {
     let base = v * 4;
-    let first = bones[plan.slots[base] as usize].q;
+    let first = bones[plan.slots[base] as usize].motion(p).0;
     let mut q = [0.0; 4];
     for k in 0..plan.counts[v] as usize {
         let b = &bones[plan.slots[base + k] as usize];
-        let facing = b.q[0] * first[0] + b.q[1] * first[1] + b.q[2] * first[2] + b.q[3] * first[3];
+        let (turn, _) = b.motion(p);
+        let facing = turn[0] * first[0] + turn[1] * first[1] + turn[2] * first[2] + turn[3] * first[3];
         let weight = plan.weights[base + k] * if facing < 0.0 { -1.0 } else { 1.0 };
         for i in 0..4 {
-            q[i] += b.q[i] * weight;
+            q[i] += turn[i] * weight;
         }
     }
     let norm = styk_math::norm(&q);
@@ -1017,7 +1045,7 @@ pub struct MeshContext<'a> {
 /// bone was not evaluated.
 pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, context: MeshContext<'_>) -> Option<MeshGeometry> {
     let MeshContext { root, scale, figure_angle, mirror, camera, joint, colors, face, squash, swing, time, puffs, cloth, keep_points, shadows } = context;
-    let bones: Vec<Bone> = plan.bones.iter().map(|&i| frame(i as usize).map(|f| Bone::of(&f, plan.views))).collect::<Option<_>>()?;
+    let bones = Bone::all(plan, frame)?;
     let (o, bx, by) = (joint(plan.basis[0]), joint(plan.basis[1]), joint(plan.basis[2]));
     let n = plan.vertices;
     let (cs, sn) = (cos(figure_angle), sin(figure_angle));
@@ -1110,7 +1138,7 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
             view[v * 3 + 2] = turned[2];
         }
         if let Some((normals, _)) = custom.filter(|(_, has)| has[v]) {
-            let q = if plan.counts[v] == 1 { bones[plan.slots[v * 4] as usize].q } else { blended_rotation(plan, &bones, v) };
+            let q = if plan.counts[v] == 1 { bones[plan.slots[v * 4] as usize].motion([px, py, pz]).0 } else { blended_rotation(plan, &bones, v, [px, py, pz]) };
             let [nx, ny, nz] = crate::rig::quat_rotate(q, [normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2]]);
             let normal = [nx * cs - ny * sign * sn, nx * sn + ny * sign * cs, nz];
             let normal = swing.map_or(normal, |s| s.turn(normal));

@@ -27,6 +27,7 @@ fn frame(value: &Value) -> Option<SpatialFrame> {
         axis: triple(value.get("axis"))?,
         stretch: value.get("stretch").and_then(Value::as_f64).unwrap_or(1.0),
         rest_length: value.get("restLength").and_then(Value::as_f64).unwrap_or(1.0),
+        length: value.get("restLength").and_then(Value::as_f64).unwrap_or(0.0),
         choice_scale: value.get("choiceScale").and_then(Value::as_f64),
         ..Default::default()
     })
@@ -34,13 +35,18 @@ fn frame(value: &Value) -> Option<SpatialFrame> {
 
 /// A mesh skinned and drawn for given frames: its plan and what the stage draws. `joints_json` places the mesh's three
 /// reference joints on the stage (`{"<joint id>": [x, y]}`), which tell its front faces; without them none shows.
-fn skinned(mesh_json: &str, segment_ids: &[f64], frames_json: &str, joints_json: &str) -> Result<(MeshPlan, styk_eval::spatial::MeshGeometry), JsError> {
+/// `segments_json`: the figure's segments, for its bendy bones.
+fn skinned(mesh_json: &str, segment_ids: &[f64], frames_json: &str, joints_json: &str, segments_json: Option<&str>) -> Result<(MeshPlan, styk_eval::spatial::MeshGeometry), JsError> {
     let mesh = styk_doc::json::parse(mesh_json.as_bytes()).map_err(|_| JsError::new("the mesh is not JSON"))?;
     let frames = styk_doc::json::parse(frames_json.as_bytes()).map_err(|_| JsError::new("the frames are not JSON"))?;
     let frames: Vec<Value> = frames.elements().ok_or_else(|| JsError::new("the frames are not a list"))?.into_iter().collect();
     let joints = styk_doc::json::parse(joints_json.as_bytes()).map_err(|_| JsError::new("the joints are not JSON"))?;
     let frames: Vec<SpatialFrame> = frames.iter().map(frame).collect::<Option<_>>().ok_or_else(|| JsError::new("a frame is incomplete"))?;
-    let plan = MeshPlan::compile(&mesh, &|id| segment_ids.iter().position(|&s| s == id as f64).map(|i| i as u32)).map_err(|reason| JsError::new(&reason))?;
+    let mut plan = MeshPlan::compile(&mesh, &|id| segment_ids.iter().position(|&s| s == id as f64).map(|i| i as u32)).map_err(|reason| JsError::new(&reason))?;
+    if let Some(segments) = segments_json {
+        let segments = styk_doc::json::parse(segments.as_bytes()).map_err(|_| JsError::new("the segments are not JSON"))?;
+        plan.bendy = styk_eval::bendy::compile(&segments.elements().ok_or_else(|| JsError::new("the segments are not a list"))?.into_iter().collect::<Vec<_>>());
+    }
     let joint = |id: u32| -> Option<[f64; 2]> {
         let p = joints.get(&id.to_string())?.numbers()?;
         (p.len() == 2).then(|| [p[0], p[1]])
@@ -53,10 +59,10 @@ fn skinned(mesh_json: &str, segment_ids: &[f64], frames_json: &str, joints_json:
 
 /// The stage's posed mesh: `[x, y]` per vertex in figure space (no camera, turn or scale), as the engine skins it.
 /// `mesh_json` is a figure's `_styk.spatialMesh`, `segment_ids[i]` the segment id of segment `i`, and `frames_json` one
-/// frame per segment.
+/// frame per segment. `segments_json`, when given, is the figure's segments, for its bendy bones.
 #[wasm_bindgen]
-pub fn verify_skinned_mesh(mesh_json: &str, segment_ids: &[f64], frames_json: &str, joints_json: &str) -> Result<Box<[f32]>, JsError> {
-    let (plan, geometry) = skinned(mesh_json, segment_ids, frames_json, joints_json)?;
+pub fn verify_skinned_mesh(mesh_json: &str, segment_ids: &[f64], frames_json: &str, joints_json: &str, segments_json: Option<String>) -> Result<Box<[f32]>, JsError> {
+    let (plan, geometry) = skinned(mesh_json, segment_ids, frames_json, joints_json, segments_json.as_deref())?;
     Ok(geometry.positions[..plan.vertices * 2].into())
 }
 
@@ -66,7 +72,7 @@ pub fn verify_skinned_mesh(mesh_json: &str, segment_ids: &[f64], frames_json: &s
 /// edge's three steps' from `softAt` on, as many as the palette's each; null without).
 #[wasm_bindgen]
 pub fn verify_mesh_faces(mesh_json: &str, segment_ids: &[f64], frames_json: &str, joints_json: &str) -> Result<String, JsError> {
-    let (_, geometry) = skinned(mesh_json, segment_ids, frames_json, joints_json)?;
+    let (_, geometry) = skinned(mesh_json, segment_ids, frames_json, joints_json, None)?;
     let list = |items: Vec<String>| format!("[{}]", items.join(","));
     let materials = list(geometry.materials.iter().map(|m| m.to_string()).collect());
     let colors = list(geometry.colors.iter().map(|c| format!("[{},{},{}]", c[0], c[1], c[2])).collect());

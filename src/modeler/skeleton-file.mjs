@@ -5,9 +5,9 @@ import {remapStoredWeights} from './weight-manager.mjs';
 import {syncGroups} from './vertex-groups.mjs';
 
 export const SKELETON_FILE_FORMAT = 'stykNowdz.skeleton';
-const BONE_KEYS = ['id', 'name', 'head', 'tail', 'parent', 'state', 'face', 'reach', 'cut', 'strength', 'range'];
+const BONE_KEYS = ['id', 'name', 'head', 'tail', 'parent', 'state', 'face', 'reach', 'cut', 'strength', 'range', 'sway', 'swayCollide', 'bendy'];
 
-/** The file for a model's skeleton: every bone (with its layer state, Strength and Reach) and the origin. */
+/** The file for a model's skeleton: every bone (with its layer state, Strength, Reach, Sway and Bendy segments) and the origin. */
 export function skeletonFile(model) {
   const bones = model.bones.map(b => Object.fromEntries(BONE_KEYS.filter(k => b[k] !== undefined).map(k => [k, structuredClone(b[k])])));
   return {format: SKELETON_FILE_FORMAT, version: 1, bones, ...(model.origin ? {origin: model.origin.slice()} : {})};

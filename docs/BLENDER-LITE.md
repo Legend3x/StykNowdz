@@ -1579,7 +1579,7 @@ group, any number of groups per point, each weight 0–1, and a lock per group.
 File > **Save skeleton…** writes the bones alone as a `.nowdzskel` file
 (`src/modeler/skeleton-file.mjs`, format `stykNowdz.skeleton` v1: each bone's
 id, name, head, tail, parent, layer state, face settings, Strength and Reach,
-plus the origin). Painted weights stay with the model: they belong to its
+Sway and Bendy segments, plus the origin). Painted weights stay with the model: they belong to its
 points. **Load skeleton…** puts a file's bones in place of the model's (asking
 first when it has bones; one undo step), as saved, without fitting: a bone
 named like one the model has takes that bone's id, so weights painted for it
@@ -1892,6 +1892,38 @@ bake out again without undoing anything done since: the baked poses keep the
 angles the swing changed (`_stykSwayBaked.before`), so the swaying bones go back
 to them (changes made to those bones since the bake go too) and swing live. Other
 figures on the same layer get keys at the new frames too, posed as they were.
+
+### Bendy bones
+
+A bone can bend like Blender's bendy bones (B-Bones), for tails, hair,
+tentacles, spines and hose arms: **Bendy segments** in Bones cuts it into 2 to
+32 pieces that curve between its two ends (1 is a straight bone, and is not
+stored; `bone.bendy = {segments, easeIn?, easeOut?}`, armature.mjs `bendyOf`,
+`setBendy`; Symmetrize copies it, skeleton files keep it, face bones have none).
+With several bones picked (Shift+click) the panel sets them all at once.
+
+A bendy bone curves together with the bendy bone it touches: its child that
+starts where it ends, and its parent when it starts where that one ends
+(`src/bendy-bones.mjs` `bendyNeighbours`; where several children start there,
+the one that goes on straightest). At their joint both are turned halfway
+between them, so the skin runs through it in one curve. A joint with a bone that
+is not bendy stays sharp, so a bendy arm does not bend at a shoulder that is
+not (Blender's automatic handles curve toward any connected bone). **Ease in**
+and **Ease out** say how far the curve reaches into the bone from its start and
+its end: 1 is a round bend, 0 keeps that end straight, 2 reaches furthest.
+
+Nothing about posing changes: the joints, keys, IK and Sway stay as they are,
+and only the skin between a bone's two joints follows the curve (a cubic Bézier;
+each segment's end has a turn and a place, and a point moves by the two it lies
+between, blended as skinning blends bones, so a tube keeps its thickness). 3D
+Nowdz draws a bendy bone as its curve, with a dot at each segment's end. More
+segments need a mesh with enough edge loops along the bone to show.
+
+On the stage (export-figure.mjs) the bone's segment carries `_stykBendy`, and
+the engine (styk-eval bendy.rs) curves the skin the same way as the Pose
+preview (tests/bendy-bones.test.mjs compares them). An older StykNowdz leaves
+the setting alone and shows the bone straight. The curve can't be keyed by
+itself, and .blend, FBX and glTF files get straight bones.
 
 ### Glowing marks
 

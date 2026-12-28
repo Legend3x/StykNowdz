@@ -71,7 +71,8 @@ decided by a tolerance of 2e-7 relative to the face, so the last bits matter.
    proportions, pose-choice scale and stretch applied in bind space and blended by
    weight, then dual quaternions move the point, so stretched, twisted limbs keep
    their thickness; a mesh with `skinning: 'linear'` (Preserve Volume off) averages
-   where each bone puts it instead. Skinned joints (`rig::skin_point`) blend the
+   where each bone puts it instead; a bendy bone (`_stykBendy`, `crate::bendy`) moves
+   a point by its curve there, not by one turn for the whole bone. Skinned joints (`rig::skin_point`) blend the
    same way. `styk-wasm` `verify_skinned_mesh` skins a mesh for given frames, so
    the JavaScript tests compare the stage with 3D Nowdz's Pose preview), placed by the figure's rotation, scale and reflection, projected; faces
    are kept by the reference parity and clipped at the near plane. Asked to (`MeshContext::keep_points`, a build with

@@ -100,6 +100,7 @@ src/audio-timeline.mjs	ui	-	stays
 src/audio-worker.mjs	platform	styk-export::audio	js	Web Audio preview
 src/background-dialog.mjs	ui	-	stays	
 src/base64.mjs	engine	styk-formats::container	ported	Rust: styk-doc JSON base64
+src/bendy-bones.mjs	engine	styk-eval	js	StykNowdz: bendy bones, curved between their joints; 3D Nowdz uses it, the stage has its copy in styk-eval bendy.rs
 src/browser-recovery.mjs	platform	-	stays	file, storage and network services
 src/bug-report.mjs	app	-	stays	support, updates
 src/builder-aids.mjs	ui	-	stays	

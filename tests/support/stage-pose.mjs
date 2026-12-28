@@ -56,7 +56,7 @@ export function referenceJoints({figure, mesh}) {
 export async function evaluateOnStage(stage, pose) {
   const {verify_skinned_mesh} = await (await import('./engine-node.mjs')).engineBindings();
   const ids = Float64Array.from(stage.figure.segments.map(s => s.segment_id));
-  return {positions: verify_skinned_mesh(JSON.stringify(stage.mesh), ids, JSON.stringify(stageFrames(stage, pose)), referenceJoints(stage))};
+  return {positions: verify_skinned_mesh(JSON.stringify(stage.mesh), ids, JSON.stringify(stageFrames(stage, pose)), referenceJoints(stage), JSON.stringify(stage.figure.segments))};
 }
 
 /** The faces the stage draws for a pose (`turn`: the whole figure turned about its vertical axis): `{materials, colors,
