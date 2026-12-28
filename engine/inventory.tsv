@@ -125,6 +125,7 @@ src/camera-motion-timeline.mjs	ui	-	stays
 src/camera-motion-ui.mjs	ui	-	stays	
 src/camera-motion.mjs	engine	styk-eval::camera	partial	Rust: presets, travel and the shot incl. edit frames and follow clips (styk_eval::camera, follow; the interface reads the shot); creation and validation still JS
 src/camera-overlay.mjs	engine	styk-eval::picking	js	handles, picking, snapping geometry (drawn by the JS overlay)
+src/camera-path.mjs	engine	styk-eval	js	StykNowdz: the curve of a camera path as Layout view draws it, and a drawn stroke made into its points; the engine rides its copy (styk_eval::camera_path)
 src/canvas-artwork-pick.mjs	engine	styk-render	removed	Deleted: nothing in the app draws with the JavaScript painter any more; a click on artwork asks the engine (styk_export::pick), the stage and exports draw with the engine.
 src/canvas-color-sample.mjs	engine	styk-render	js	
 src/canvas-context-menu.mjs	ui	-	stays	
@@ -369,6 +370,7 @@ src/layer-sheet.mjs	engine	styk-eval	partial	Rust: sampling and editing the shee
 src/layer-timeline.mjs	ui	-	stays	
 src/layers.mjs	engine	styk-eval	partial	Rust: layer order and membership (applyLayerOrder); layer commands and validation still JS
 src/layout/layout-meshes.mjs	ui	-	stays	StykNowdz: Layout view's 3D figures in 3D, their posed meshes drawn with a depth buffer (docs/LAYOUT-VIEW.md)
+src/layout/layout-path.mjs	ui	-	stays	StykNowdz: drawing and changing the camera's path in Layout view (no DOM)
 src/layout/layout-pictures.mjs	ui	-	stays	StykNowdz: Layout view's pictures of each layer and 3D figure, and 3D figures' poses, brought by the engine's preview worker (docs/LAYOUT-VIEW.md)
 src/layout/layout-scene.mjs	ui	-	stays	StykNowdz: Layout view's scene, the camera, layers and 3D figures placed in 3D (docs/LAYOUT-VIEW.md)
 src/layout/layout-session.mjs	ui	-	stays	StykNowdz: Layout view's switching, orbiting and its edits (docs/LAYOUT-VIEW.md)

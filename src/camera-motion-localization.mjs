@@ -1,6 +1,6 @@
 /** Display metadata for canonical camera motion IDs; saved values remain in camera-motion.mjs. */
 export const motionTypeMessages=Object.freeze({
- follow:'cameraMotionUi.presetFollow',shake:'cameraMotionUi.presetShake',handheld:'cameraMotionUi.presetHandheld',
+ follow:'cameraMotionUi.presetFollow',path:'cameraMotionUi.presetPath',shake:'cameraMotionUi.presetShake',handheld:'cameraMotionUi.presetHandheld',
  wobble:'cameraMotionUi.presetWobble',impact:'cameraMotionUi.presetImpact',pulse:'cameraMotionUi.presetPulse',
 });
 export const motionParameterMessages=Object.freeze({
@@ -10,9 +10,10 @@ export const motionParameterMessages=Object.freeze({
  seed:'vfxCatalog.parameter.particles.seed.label',followX:'cameraMotionUi.horizontal',followY:'cameraMotionUi.vertical',
  offsetX:'cameraMotionUi.offsetX',offsetY:'cameraMotionUi.offsetY',lag:'cameraMotionUi.smoothness',deadZone:'cameraMotionUi.deadZone',
  lookAhead:'cameraMotionUi.lookAhead',zoomFit:'cameraMotionUi.autoZoom',padding:'cameraMotionUi.margin',maxZoom:'cameraMotionUi.zoomLimit',
+ ease:'cameraMotionUi.smoothStartAndStop',
 });
 export const motionDescriptionMessages=Object.freeze({
- follow:'cameraMotionUi.keepsTheSelectedFiguresInFrame',shake:'cameraMotionUi.aSuddenJitteryRattle',
+ follow:'cameraMotionUi.keepsTheSelectedFiguresInFrame',path:'cameraMotionUi.ridesAPathYouDraw',shake:'cameraMotionUi.aSuddenJitteryRattle',
  handheld:'cameraMotionUi.aGentleLivingDrift',wobble:'cameraMotionUi.aSteadyRhythmicSway',
  impact:'cameraMotionUi.oneHardHitThatSettles',pulse:'cameraMotionUi.aQuickPunchInAndOut',
 });

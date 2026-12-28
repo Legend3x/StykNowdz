@@ -13,7 +13,9 @@ const PRESETS = {
 
 /** The clip, checked as a document would be: a follow clip needs followed figures, a type must be a preset. */
 export function createCameraMotion(type, id, start = 0, duration = 24, {targets} = {}) {
-  const clip = type === 'follow'
+  const clip = type === 'path'
+    ? {id, type, start, duration, enabled: true, points: [[0, 0, 0], [100, 0, 0]], params: {ease: 1, lag: 8, fadeIn: 0, fadeOut: 0}}
+    : type === 'follow'
     ? {id, type, start, duration, enabled: true, targets: targets.map(t => ({uid: t.uid, weight: t.weight})), params: {...FOLLOW_DEFAULTS}}
     : {id, type, start, duration, enabled: true, params: {...DEFAULTS, ...PRESETS[type]}};
   validateCameraMotion({version: 1, clips: [clip]});

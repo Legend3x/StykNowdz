@@ -764,8 +764,10 @@ pub struct CameraMotionClip {
     pub enabled: bool,
     pub muted: Vec<(f64, f64)>,
     pub params: HashMap<String, f64>,
-    /// A follow clip's figures and their weights ([`crate::follow`]).
+    /// A follow clip's figures and their weights ([`crate::follow`]), or those a path clip looks at.
     pub targets: Vec<(u32, f64)>,
+    /// StykNowdz, a path clip's points ([`crate::camera_path`]): x, y over the stage and z toward the viewer.
+    pub points: Vec<[f64; 3]>,
 }
 
 impl Document {

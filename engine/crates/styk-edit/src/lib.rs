@@ -31,6 +31,7 @@ mod scene_wind;
 mod camera_commands;
 mod camera_motion;
 mod camera_orbit;
+mod camera_paths;
 mod combine;
 mod camera_views;
 mod clipboards;

@@ -1066,3 +1066,76 @@ test('the camera clicked in Layout view moves with G and aims with R, keyed in o
   session.selectFigure(7);
   assert.equal(session.cameraSelected, false);
 });
+
+test('a layer with only 3D figures shows no empty card; one with artwork, or nothing yet, keeps its card', () => {
+  const spatial = {figure_type_id: 1, _styk: {spatialMesh: {positions: [0, 0, 0, 100, 0, 0]}}}, editor = cameraEditor();
+  editor.report.figure_types = [spatial, {figure_type_id: 2}];
+  editor.getLayers = () => ['world', 'both', 'flat', 'empty'].map(id => ({...layer(id), kind: 'layer'}));
+  const on = {1: 'world', 2: 'both', 3: 'both', 4: 'flat'};
+  editor.layerForUid = uid => on[uid];
+  const object = (uid, type) => ({unique_id: uid, figure_type_id: type, root_x: 0, root_y: 0, scale: 1});
+  editor.evaluatedFrame.objects = [object(1, 1), object(2, 1), object(3, 2), object(4, 2)];
+  const session = createLayoutSession({editor});
+  session.enter();
+  const scene = session.scene();
+  assert.deepEqual(scene.cards.map(card => [card.id, card.bare]), [['world', true], ['both', false], ['flat', false], ['empty', false]]);
+  assert.deepEqual(scene.figures.map(f => f.uid), [1, 2], 'the 3D figures are all there');
+});
+
+test('while the camera rides a path, Layout view shows it there and it is not moved by hand', () => {
+  const editor = cameraEditor({x: 0, y: 0}), clip = {id: 'a', type: 'path', start: 5, duration: 10, enabled: true, points: [[0, 0, 0], [100, 0, 0]], params: {}};
+  editor.getCameraMotions = () => [clip];
+  let reads = 0;
+  editor._shown = {shot: () => { reads++; return {x: 300, y: 0, _stykFocus: 200}; }};
+  const session = createLayoutSession({editor});
+  session.enter();
+  assert.equal(session.scene().cam.centre[0], CANVAS[0] / 2 + 300, 'on the path');
+  session.scene(); session.scene();
+  assert.equal(reads, 1, 'asked of the engine once a frame');
+  session.selectCamera();
+  assert.equal(session.refused, 'riding');
+  assert.deepEqual([session.beginCamera(), session.beginSlide(), session.beginCameraTransform('move', [0, 0]), session.setLocked(true), session.cameraToView()], [false, false, 'riding', false, {riding: true}]);
+  editor.tick = 20;
+  assert.equal(session.scene().cam.centre[0], CANVAS[0] / 2, 'past the path\'s end its keys have it');
+  assert.equal(session.refused, null); assert.equal(session.beginCamera(), true);
+  assert.equal(editor.calls.length, 0);
+});
+
+test('a path drawn in Layout view is what the engine rides the camera along, looking ahead or at a figure, and a file keeps it', {skip: !engineBuilt}, () => {
+  const {e, uid} = hero(), session = createLayoutSession({editor: e});
+  session.enter(); e.seek(0);
+  session.path.setDrawing(true);
+  const from = [-.4, .3, 1.2], to = [.6, .3, .4];
+  for (let i = 0; i <= 30; i++) session.path.draw(from.map((v, k) => v + (to[k] - v) * i / 30));
+  const undo = e._undo.length, id = session.path.finishStroke(), clip = () => e.getCameraMotions().find(c => c.id === id);
+  assert.equal(e._undo.length, undo + 1, 'one step');
+  const last = clip().start + clip().duration - 1;
+  assert.ok(e.totalTicks > last);
+  const eye = () => session.scene().camera.eye, at = (tick, place, within = 2e-3) => { e.seek(tick); near(Math.hypot(...eye().map((v, k) => v - place[k])), 0, within); };
+  at(0, from); at(last, to);
+  // Ahead: along the way it goes.
+  const way = to.map((v, k) => v - from[k]), length = Math.hypot(...way);
+  e.seek(8);
+  session.scene().camera.back.forEach((v, k) => near(v, -way[k] / length, 2e-3));
+  // At the figure: its middle, from wherever on the path; the camera is in the same places.
+  e.setCameraMotion(id, {targets: [{uid, weight: 1}], params: {lag: 0}});
+  const [figure] = session.scene().figures;
+  for (const tick of [0, 8, last]) {
+    e.seek(tick);
+    const {back, eye: stands} = session.scene().camera, toFigure = figure.at.map((v, k) => v - stands[k]), far = Math.hypot(...toFigure);
+    const facing = -back.reduce((s, v, k) => s + v * toFigure[k] / far, 0);
+    assert.ok(facing > .9, `frame ${tick} faces it: ${facing}`);
+  }
+  at(0, from); at(last, to);
+  // The camera's path in Layout view goes along it.
+  // Ahead again: the key goes, not left as null.
+  e.setCameraMotion(id, {targets: null});
+  assert.equal('targets' in clip(), false);
+  // Baked, the keys hold it all.
+  e.seek(8);
+  const before = session.scene().camera;
+  e.bakeCameraMotion({});
+  assert.equal(session.path.ride, null, 'the path is silent there now');
+  const {camera} = session.scene();
+  camera.eye.forEach((v, k) => near(v, before.eye[k], 1e-4)); camera.back.forEach((v, k) => near(v, before.back[k], 1e-4));
+});

@@ -15,11 +15,11 @@ the old module is deleted; **stays** not engine logic. Shares are of the engine 
 | `styk-drawing` | 36 | 169 KiB | 9 | 7 | 8 | 0 | 12 | 27 % | 23 % | 4 % |
 | `styk-edit` | 96 | 611 KiB | 22 | 14 | 1 | 4 | 55 | 66 % | 10 % | 62 % |
 | `styk-engine` | 24 | 31 KiB | 6 | 0 | 0 | 0 | 18 | 56 % | 0 % | 56 % |
-| `styk-eval` | 84 | 369 KiB | 14 | 32 | 2 | 2 | 34 | 28 % | 53 % | 15 % |
+| `styk-eval` | 85 | 375 KiB | 15 | 32 | 2 | 2 | 34 | 28 % | 52 % | 15 % |
 | `styk-export` | 16 | 80 KiB | 10 | 2 | 0 | 0 | 4 | 0 % | 6 % | 0 % |
 | `styk-formats` | 56 | 727 KiB | 21 | 7 | 1 | 22 | 5 | 66 % | 8 % | 7 % |
 | `styk-render` | 52 | 82 KiB | 5 | 1 | 0 | 0 | 46 | 32 % | 27 % | 32 % |
-| **Total** | 366 | 2088 KiB | 88 | 64 | 12 | 28 | 174 | 52 % | 19 % | 26 % |
+| **Total** | 367 | 2094 KiB | 89 | 64 | 12 | 28 | 174 | 51 % | 19 % | 25 % |
 
 ## Engine modules
 
@@ -189,6 +189,7 @@ Engine logic: ported to Rust.
 | `src/animation-pose.mjs` | `styk-eval` | removed | Deleted: pose composition and sampling are the engine's (styk_eval::channels::pose); the stored-frame lookup moved to src/pivot/read-view.mjs (16302 bytes) |
 | `src/animation-property-state.mjs` | `styk-eval` | removed | deleted: nothing read the inspector provenance of a native timeline property key any more |
 | `src/bendy-bones.mjs` | `styk-eval` | js | StykNowdz: bendy bones, curved between their joints; 3D Nowdz uses it, the stage has its copy in styk-eval bendy.rs |
+| `src/camera-path.mjs` | `styk-eval` | js | StykNowdz: the curve of a camera path as Layout view draws it, and a drawn stroke made into its points; the engine rides its copy (styk_eval::camera_path) |
 | `src/color-palette.mjs` | `styk-eval` | js |  |
 | `src/connected-timeline.mjs` | `styk-eval` | removed | moved to tests/helpers/legacy-connected-timeline.mjs: only the legacy timeline projection of the tests used it (4378 bytes) |
 | `src/face-compose.mjs` | `styk-eval` | js | StykNowdz: a 2D face drawn on the stage; Rust port milestone 6 (docs/RUST-PORT.md) |
@@ -561,6 +562,7 @@ Interface: stays in JS.
 | `src/layer-distance.mjs` |  | stays | Distance from camera as a parallax response (StykNowdz) |
 | `src/layer-timeline.mjs` |  | stays |  |
 | `src/layout/layout-meshes.mjs` |  | stays | StykNowdz: Layout view's 3D figures in 3D, their posed meshes drawn with a depth buffer (docs/LAYOUT-VIEW.md) |
+| `src/layout/layout-path.mjs` |  | stays | StykNowdz: drawing and changing the camera's path in Layout view (no DOM) |
 | `src/layout/layout-pictures.mjs` |  | stays | StykNowdz: Layout view's pictures of each layer and 3D figure, and 3D figures' poses, brought by the engine's preview worker (docs/LAYOUT-VIEW.md) |
 | `src/layout/layout-scene.mjs` |  | stays | StykNowdz: Layout view's scene, the camera, layers and 3D figures placed in 3D (docs/LAYOUT-VIEW.md) |
 | `src/layout/layout-session.mjs` |  | stays | StykNowdz: Layout view's switching, orbiting and its edits (docs/LAYOUT-VIEW.md) |

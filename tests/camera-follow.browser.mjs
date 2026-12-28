@@ -72,7 +72,7 @@ try {
 
   // Adding from the gallery once moves exist.
   await page.locator('[data-motion-action="toggle-add"]').click(); await settle();
-  check('Add opens the gallery with descriptions', await page.locator('.motion-gallery .motion-tile').count() === 6 && /rattle/.test(await page.locator('[data-motion-add="shake"]').textContent()));
+  check('Add opens the gallery with descriptions', await page.locator('.motion-gallery .motion-tile').count() === 7 && /rattle/.test(await page.locator('[data-motion-add="shake"]').textContent()));
   await page.locator('[data-motion-add="shake"]').click(); await settle();
   check('A gallery tile adds that move and selects it', await page.locator('.motion-card[data-kind="shake"]').isVisible() && await page.locator('.motion-gallery').count() === 0);
   await page.screenshot({path: `${out}/shake-card.png`});

@@ -35,6 +35,8 @@ The mouse works as in 3D Nowdz: the right or middle button, or Alt with the left
 | Select the camera | Click it | What G and R act on, until a figure or joint is clicked; the camera shows bolder |
 | Move the camera anywhere | G, then the pointer; X, Y or Z keeps to an axis (Y: nearer and farther); click or Enter keys it, right-click or Escape puts it back | Where its view is centred, its Swing, Tilt and Dolly, keyed at the playhead |
 | Aim the camera | R, then the pointer (it turns where it stands: across turns it right and left, up and down tilts it); Z keeps to right and left, X to up and down, Y rolls it | The same, and its rotation with Y |
+| Draw a path for the camera | **Draw path**, then drag over the scene (from the Side view it can rise and drop) | A Path move from the playhead on, or the way of the one the camera is on there |
+| Change the path | Drag a point, or click it and press G; Ctrl+click the line adds a point; Delete removes the clicked point, or the whole path when its line is clicked | The path's points |
 | Make a layer active | Click its card or a 3D figure on it | The active layer, as the Layers panel does |
 | Select a 3D figure | Click it (it is picked before the cards behind it) | The selection, as a click on the stage makes it; an orange box shows it |
 | Move a 3D figure | G, then the pointer; X, Y or Z keeps to an axis (Y: nearer and farther); click or Enter places it, right-click or Escape puts it back | Its place, size and depth from its layer, keyed at the playhead |
@@ -63,6 +65,18 @@ After Blender's 3D viewport (`ED_view3d_from_object`, `ED_view3d_to_object`, `ED
 - **Lock camera to view** (a toggle) looks through the camera, and an orbit, a pan or a zoom then moves the camera with it: one drag of the camera (`beginNavigate`), shown live, keyed when the pointer lets go (a zoom with the wheel once the wheel has been still for 350 ms); Escape drops it. The view stays on the camera, so past a limit it stops there. Another view turns the lock off; a locked Camera layer refuses it.
 - **Sliding the frame**: a drag that starts on the edge of the camera's frame moves the centre of its view over the stage by the stage points under the pointer (`stagePointAt`, `cameraSlide`), seen from where Layout view's camera was when the drag began, so looking through the camera the frame stays put and the stage slides under it.
 - **The camera path**: a dotted line through where the camera's eye is at each tick, with a diamond on each of its keys. The engine samples the camera's whole shot per tick as a trail (`styk-edit` `trails.rs`, target `{kind: 'shot'}`: rows of tick, x, y, flags, Zoom, rotation, Dolly, Lens, Swing, Tilt and the depth of the point a follow in 3D circles, `_stykFocus`), a few milliseconds a frame until it is whole, at most 600 ticks (`MotionTrails` in `src/motion-path.mjs`), so a follow shows on it.
+
+## A path for the camera
+
+After Blender's Follow Path (`src/layout/layout-path.mjs`, no DOM; `src/camera-path.mjs`, the curve; tested in `tests/camera-path.test.mjs` and `tests/layout-view.test.mjs`). What a path stores and how the engine rides it is in docs/camera-motion.md, "Path".
+
+- **Draw path** (the toolbar, or Path in Camera → Motion) makes the next drag a path. It is drawn on the plane level with the camera's eye (`pathPlane`), as a dolly's track lies; with Layout view's camera within 10° of level, from the side, on the plane facing the view, so it can rise and drop. The stroke is evened out and kept as the few points it bends at (`drawnPath`, at most 24). It runs from the playhead to the end of the animation; drawn while the camera is on a path, it gives that one the new way and keeps its timing and what it looks at.
+- The path shows in green with its points, the first ringed; the camera's own dotted path runs along it. A point dragged stays on the plane it is on; **G** moves it anywhere, X, Y or Z along an axis. Each change is one undo step.
+- **On a path the camera's keys do nothing**, so Layout view shows the camera where the engine has it (the shot, `seenCamera`), refuses to move it by hand (`refused`: 'riding') and says why, and leaves its keys off its dotted path there.
+
+## Cards
+
+A layer's card is its artwork at its Distance, with a border you can pick and drag. A layer that holds only 3D figures has no artwork for one (`bare`): its border would be an empty frame that follows the camera's view, so it is not drawn. Its Distance is in the Distance panel, and G then Y moves a figure nearer or farther. A layer with nothing on it yet keeps its border.
 
 ## Moving the camera freely
 

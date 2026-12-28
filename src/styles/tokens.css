@@ -723,6 +723,7 @@
     /* Camera motions by type (the Motion row's pills, the collapsed Camera ribbon, the Motion tab's icons); gold stays
      * the camera's own colour. The pills tint the surface with 20% of these, so they serve light and dark alike. */
     --sheet-motion-follow: var(--purple-500);
+    --sheet-motion-path: #4fb865;
     --sheet-motion-shake: var(--orange-500);
     --sheet-motion-impact: var(--rose-500);
     --sheet-motion-handheld: var(--teal-500);
@@ -925,7 +926,7 @@
       --canvas-selection: Highlight;
       --canvas-label-bg: CanvasText; --canvas-label-text: Canvas; --canvas-muted: GrayText;
       --sheet-camera-accent: CanvasText; --sheet-camera-tint: Canvas; --sheet-scene-accent: CanvasText; --sheet-scene-tint: Canvas;
-      --sheet-motion-follow: CanvasText; --sheet-motion-shake: CanvasText; --sheet-motion-impact: CanvasText; --sheet-motion-handheld: CanvasText; --sheet-motion-wobble: CanvasText; --sheet-motion-pulse: CanvasText;
+      --sheet-motion-follow: CanvasText; --sheet-motion-path: CanvasText; --sheet-motion-shake: CanvasText; --sheet-motion-impact: CanvasText; --sheet-motion-handheld: CanvasText; --sheet-motion-wobble: CanvasText; --sheet-motion-pulse: CanvasText;
       --sheet-easing: Highlight; --sheet-easing-soft: Canvas; --sheet-fx: CanvasText; --sheet-fx-tint: Canvas;
       --sheet-draw: CanvasText; --sheet-draw-tint: Canvas;
       --sheet-camera-line: CanvasText; --sheet-scene-line: CanvasText; --sheet-fx-line: CanvasText; --sheet-draw-line: CanvasText;

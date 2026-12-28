@@ -6002,7 +6002,7 @@ async function init() {
   });
   installShellCommands(actions, { shell, keyboard: shellKeyboard, layout: layoutPopover });
   timelineHost.attach(shell);
-  cameraMotionControls = new CameraMotionControls($('inspector'),editor,{onError:fail,onRender:()=>{queueUI();requestRender();},beforeEdit:()=>{pause();interruptRecovery();propertyControls?.commit();},onPreview:clip=>{pause();editor.seek(clip.start);state.motionPreviewRange={start:clip.start,end:Math.min(editor.totalTicks,clip.start+clip.duration)};play();},posePicture:(pose,options)=>posePictures.picture(pose,options)});
+  cameraMotionControls = new CameraMotionControls($('inspector'),editor,{onError:fail,onRender:()=>{queueUI();requestRender();},beforeEdit:()=>{pause();interruptRecovery();propertyControls?.commit();},onPreview:clip=>{pause();editor.seek(clip.start);state.motionPreviewRange={start:clip.start,end:Math.min(editor.totalTicks,clip.start+clip.duration)};play();},posePicture:(pose,options)=>posePictures.picture(pose,options),onDrawPath:id=>window.styk.layout.drawPath(id)});
   /** A Stick Nodes shape field's value for the selected part (src/sticknodes/geometry.mjs), or undefined. */
   const shapeField = (key) => SHAPE_FIELDS[key] ? shapeFieldValue(editor.figure?.segments[editor.selectedJoint], key, editor.object) : undefined;
   propertyControls = new PropertyControls($("inspector"), {
@@ -6150,7 +6150,7 @@ async function init() {
     fingerDrawing:()=>{const mode=state.settings.fingerDraw;return mode==='auto'&&!touchMode?.active?'never':mode;}});
   window.styk.drawing=drawingController;
   // Layout view (StykNowdz, docs/LAYOUT-VIEW.md): the scene in 3D over the stage until Back to stage; it edits only at the end of a drag.
-  window.styk.layout=createLayoutView({stage:viewport,button:$('layout-button'),editor,toast,isPlaying:()=>Boolean(state.playing),pause:()=>pause(),onEdit:()=>{requestRender();queueUI();},onLayer:()=>queueUI(),
+  window.styk.layout=createLayoutView({stage:viewport,button:$('layout-button'),editor,toast,isPlaying:()=>Boolean(state.playing),pause:()=>pause(),onEdit:()=>{requestRender();queueUI();},onLayer:()=>queueUI(),onPath:id=>{Object.assign(editor,{_selectedCameraMotion:id,_cameraInspectorTab:'motion',_cameraMotionAdding:false});Object.assign(state,{selectedTrackId:'camera',inspectorContext:'camera',inspectorTab:'design'});queueUI();},
     allowed:()=>!state.home&&!drawingController?.active&&!builderMode?.active,pictureSource:{document:(report,revision,check)=>engineDocument({stage:state.renderer,report,revision,check}),engine:()=>state.renderer?.engineSide?.engine,current:()=>({report:editor.report,revision:editor.revision,tick:editor.tick,document:editor._documentToken})}});
   // Draw's quick bar is the stage header's tool options until Draw declares option descriptors (M7b): the same
   // element, re-parented once out of #viewport with its handlers and sliders.

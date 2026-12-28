@@ -4,6 +4,7 @@
 
 pub mod assets;
 pub mod camera;
+pub mod camera_path;
 mod cast;
 pub mod channels;
 pub mod doc;

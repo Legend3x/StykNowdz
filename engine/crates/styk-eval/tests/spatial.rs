@@ -888,3 +888,98 @@ fn the_camera_stands_anywhere_and_shows_what_is_ahead_of_it_of_a_model_whose_roo
         assert!(ahead_of_it > 50, "{eye:?}: {ahead_of_it} points are ahead of the camera");
     }
 }
+
+/// StykNowdz, a camera that rides a path (docs/camera-motion.md, "Path"): its eye is at the path's first point as the clip
+/// starts and at its last as it ends, it looks where the path goes or at the model it is told to look at (where that
+/// stands, off its layer), and models show from there. What it looks at is cold until a worker has worked it out.
+#[test]
+fn a_camera_rides_its_path_looking_ahead_or_at_a_model() {
+    use styk_doc::{json, Obj};
+    use styk_eval::doc::Camera;
+    use styk_eval::parallax::{stage_distance, Swing};
+    let source = json(&folder().join("mesh-instances.json"));
+    let points = [[100.0, 200.0, 1500.0], [500.0, 150.0, 1200.0], [1200.0, 260.0, 900.0]];
+    let document = |targets: &str, fades: &str| {
+        let mut tree = source.clone();
+        let doc = tree.make_obj().unwrap();
+        for figure in doc.get_mut("figure_types").unwrap().make_arr().unwrap() {
+            let mut model = Obj::new();
+            model.set("name", Value::Str("test".into()));
+            figure.make_obj().unwrap().get_mut("_styk").unwrap().make_obj().unwrap().set("modelSource", Value::object(model));
+        }
+        for keyframe in doc.get_mut("keyframes").unwrap().make_arr().unwrap() {
+            let keyframe = keyframe.make_obj().unwrap();
+            keyframe.set("camera", json::parse(br#"{"is_default":false,"x":-60,"y":20,"scale":1,"angle_rad":0,"_stykSwing":30}"#).unwrap());
+            keyframe.get_mut("objects").unwrap().make_arr().unwrap()[0].make_obj().unwrap().set("_stykDepth", Value::Num(-0.4));
+        }
+        let motion = format!(r#"{{"version":1,"clips":[{{"id":"motion-1","type":"path","start":0,"duration":8,"enabled":true,{targets}"points":[[100,200,1500],[500,150,1200],[1200,260,900]],"params":{{"ease":1,"lag":0,{fades}}}}}]}}"#);
+        doc.get_mut("_styk").unwrap().make_obj().unwrap().set("cameraMotion", json::parse(motion.as_bytes()).unwrap());
+        styk_eval::prepare(styk_eval::from_value(&tree, "a path").unwrap())
+    };
+    let canvas = document("", r#""fadeIn":0,"fadeOut":0"#).doc.canvas;
+    let middle = [f64::from(canvas[0]) / 2.0, f64::from(canvas[1]) / 2.0];
+    // Where a camera's eye is (world units, y down) and which way it looks, from what it circles.
+    let stance = |c: &Camera| {
+        let (yaw, pitch) = (c.swing.to_radians(), c.tilt.to_radians());
+        let back = [yaw.sin() * pitch.cos(), -pitch.sin(), yaw.cos() * pitch.cos()];
+        let pivot = [middle[0] + c.x, middle[1] + c.y, c.focus];
+        let stands = c.stands(canvas);
+        ([0, 1, 2].map(|i| pivot[i] + back[i] * stands), back.map(|v| -v))
+    };
+    let apart = |a: [f64; 3], b: [f64; 3]| (0..3).map(|i| (a[i] - b[i]).powi(2)).sum::<f64>().sqrt();
+
+    let ahead = document("", r#""fadeIn":0,"fadeOut":0"#);
+    for (tick, place) in [(0.0, points[0]), (7.0, points[2])] {
+        let (eye, _) = stance(&ahead.evaluate(tick).camera.unwrap());
+        assert!(apart(eye, place) < 0.01, "at frame {tick} it stands at {eye:?}");
+    }
+    let mut last = points[0];
+    for tick in 1..8 {
+        let frame = ahead.evaluate(f64::from(tick));
+        let (eye, look) = stance(&frame.camera.unwrap());
+        let went = [0, 1, 2].map(|i| eye[i] - last[i]);
+        let along = (0..3).map(|i| look[i] * went[i]).sum::<f64>() / apart(eye, last);
+        assert!(along > 0.97, "frame {tick}: it looks the way it goes: {along}");
+        assert!(frame.parallax.is_some(), "and the scene is seen from there");
+        last = eye;
+    }
+
+    let looking = document(r#""targets":[{"uid":1,"weight":1}],"#, r#""fadeIn":0,"fadeOut":0"#);
+    // The outer None: a worker has yet to work out where the model is.
+    let authored = looking.evaluate(0.0).camera.map(|_| Camera { is_default: false, x: -60.0, y: 20.0, swing: 30.0, ..Default::default() });
+    let cold = document(r#""targets":[{"uid":1,"weight":1}],"#, r#""fadeIn":0,"fadeOut":0"#);
+    assert!(cold.travel_ready(authored, 3.0).is_none(), "cold");
+    let worked = cold.travel(authored, 3.0);
+    assert_eq!(cold.travel_ready(authored, 3.0), Some(worked));
+    for tick in 0..8 {
+        let mut frame = looking.evaluate(f64::from(tick));
+        let camera = frame.camera.unwrap();
+        let (eye, look) = stance(&camera);
+        // The model's middle, at its Distance (0.6) and in its own depth.
+        frame.camera = None;
+        frame.parallax = None;
+        let mesh = styk_eval::layout::posed_mesh(&looking.doc, &frame, 1).expect("a model");
+        let side = |i: usize| {
+            let values = mesh.points.iter().skip(i).step_by(3).map(|&v| f64::from(v));
+            (values.clone().fold(f64::INFINITY, f64::min) + values.fold(f64::NEG_INFINITY, f64::max)) / 2.0
+        };
+        let (d, reach) = (0.6, stage_distance(camera.lens, canvas) * camera.scale);
+        let at = [middle[0] + d * (side(0) - middle[0]), middle[1] + d * (side(1) - middle[1]), (1.0 - d) * reach + d * side(2)];
+        let far = apart(at, eye);
+        let off = apart([0, 1, 2].map(|i| (at[i] - eye[i]) / far), look);
+        assert!(off < 1e-6, "frame {tick}: it looks at the model: {off}");
+        // It shows at the centre of the view.
+        let pivot = [middle[0] + camera.x, middle[1] + camera.y, camera.focus];
+        let (seen, _) = Swing::of(&camera).unwrap().seen_from(pivot, reach / camera.push(canvas), camera.stands(canvas), at).expect("it is ahead");
+        assert!((seen[0] - pivot[0]).abs() < 0.01 && (seen[1] - pivot[1]).abs() < 0.01, "frame {tick}: {seen:?} for {pivot:?}");
+    }
+
+    // Gliding on, it starts from the camera its keys give and gets to the path.
+    let gliding = document("", r#""fadeIn":4,"fadeOut":0"#);
+    let camera = |tick: f64| gliding.evaluate(tick).camera.unwrap();
+    assert_eq!((camera(0.0).x, camera(0.0).swing), (-60.0, 30.0));
+    let (half, on) = (stance(&camera(2.0)).0, stance(&camera(5.0)).0);
+    let there = stance(&ahead.evaluate(2.0).camera.unwrap()).0;
+    assert!(apart(half, there) > 1.0 && apart(half, there) < apart(stance(&camera(0.0)).0, there), "on its way at frame 2");
+    assert!(apart(on, stance(&ahead.evaluate(5.0).camera.unwrap()).0) < 1e-6, "on the path once it has");
+}

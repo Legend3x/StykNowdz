@@ -8,6 +8,7 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 ### Added
 
+- The camera can ride a path: press Draw path in Layout view, or pick Path in Camera → Motion, and draw where it goes. It looks ahead or at a character you choose, and you can drag, add and remove the path's points at any time.
 - Bendy bones in 3D Nowdz: set Bendy segments on bones in a row and tails, hair, tentacles, spines and hose arms curve smoothly instead of folding at each joint, in the Pose preview, on the stage and in exports.
 - 3D Nowdz now imports and exports FBX, with bones, skin weights, colours and textures, so characters from Mixamo, Unity and Unreal stores, Prisma3D or Maya come in ready to animate. Find it in the File menu.
 - Import and export STL in 3D Nowdz, for 3D printing and printable models from the web.
@@ -22,6 +23,7 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 ### Changed
 
+- Layout view no longer draws an empty border for a layer that holds only 3D models.
 - A 3D Nowdz model can now hold 64 textures instead of 32.
 
 ### Fixed

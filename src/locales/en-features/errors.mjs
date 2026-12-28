@@ -155,6 +155,8 @@ export default Object.freeze({
   "errors.cameraMotion.invalidCameraMotionClip": "Invalid camera motion clip.",
   "errors.cameraMotion.invalidBakedCameraRange": "Invalid baked camera range.",
   "errors.cameraMotion.aFollowClipCanLastUpToFrames": "A follow clip can last up to {value} frames.",
+  "errors.cameraMotion.aPathNeedsPoints": "A camera path needs 2 to 256 points.",
+  "errors.editorCameraMotion.drawThePathFirst": "Draw the camera’s path in Layout view first.",
   "errors.cameraMotion.onlyFollowClipsHaveFollowedFigures": "Only follow clips have followed figures.",
   "errors.cameraMotion.invalidCameraMotionParameters": "Invalid camera motion parameters.",
   "errors.cameraMotion.mustBeBetweenAnd": "{label} must be between {min} and {max}.",

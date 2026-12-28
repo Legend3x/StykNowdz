@@ -43,7 +43,7 @@ pub fn impulse(clips: &[CameraMotionClip], tick: f64, fps: f64) -> Option<Impuls
     let (mut x, mut y, mut rotation, mut log_zoom) = (0.0, 0.0, 0.0, 0.0);
     for clip in clips {
         let age = tick - clip.start;
-        if clip.kind == "follow" || !clip.enabled || age < 0.0 || age >= clip.duration || clip.muted.iter().any(|r| tick >= r.0 && tick < r.1) {
+        if clip.kind == "follow" || clip.kind == "path" || !clip.enabled || age < 0.0 || age >= clip.duration || clip.muted.iter().any(|r| tick >= r.0 && tick < r.1) {
             continue;
         }
         let p = |k: &str, d: f64| clip.params.get(k).copied().unwrap_or(d);

@@ -635,6 +635,18 @@ impl Editor {
         } else {
             out.remove(crate::camera_commands::FOCUS);
         }
+        // And on a path, how it is turned and how far it stands from that point.
+        for (key, value, was) in [
+            (crate::camera_commands::DOLLY, travel.dolly, base.map_or(0.0, |c| c.dolly)),
+            (crate::camera_commands::SWING, travel.swing, base.map_or(0.0, |c| c.swing)),
+            (crate::camera_commands::TILT, travel.tilt, base.map_or(0.0, |c| c.tilt)),
+        ] {
+            if value == 0.0 {
+                out.remove(key);
+            } else if value != was {
+                out.set(key, Value::Num(value));
+            }
+        }
         Ok(Some(Value::object(out)))
     }
 }

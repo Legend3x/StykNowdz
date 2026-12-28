@@ -37,6 +37,8 @@ const CHUNK: usize = 256;
 pub struct Follow {
     clips: Vec<Clip>,
     canvas: [f64; 2],
+    /// StykNowdz: the paths the camera rides, over whatever it follows ([`crate::camera_path`]).
+    rides: Vec<crate::camera_path::Ride>,
 }
 
 /// `FOLLOW_DEFAULTS`, the parameters a follow clip stores.
@@ -144,10 +146,11 @@ struct Path {
 }
 
 impl Follow {
-    /// The follow clips of `doc` (`None` when it has none).
+    /// The follow and path clips of `doc` (`None` when it has neither).
     pub fn new(doc: &Document) -> Option<Follow> {
         let follows: Vec<&CameraMotionClip> = doc.camera_motion.iter().filter(|c| c.kind == "follow" && !c.targets.is_empty()).collect();
-        if follows.is_empty() {
+        let rides = crate::camera_path::Ride::all(doc);
+        if follows.is_empty() && rides.is_empty() {
             return None;
         }
         // One projection per set of targets (`followSamplingReport`).
@@ -176,7 +179,7 @@ impl Follow {
                 }
             })
             .collect();
-        Some(Follow { clips, canvas: [doc.canvas[0] as f64, doc.canvas[1] as f64] })
+        Some(Follow { clips, canvas: [doc.canvas[0] as f64, doc.canvas[1] as f64], rides })
     }
 
     /// `sampleFollow`: the offset (output pixels), log zoom and depth (camera distances toward the viewer: a follow in 3D)
@@ -222,14 +225,20 @@ impl Follow {
         Some([x, y, zoom, depth])
     }
 
-    /// `cameraTravelAt`: the authored camera `base` moved by the follow clips at `tick`.
+    /// `cameraTravelAt`: the authored camera `base` moved by the follow clips at `tick`, then put on the path it rides.
     pub fn travel(&self, base: Option<Camera>, tick: f64) -> Option<Camera> {
-        moved(base, self.offset(tick), self.canvas)
+        self.ridden(moved(base, self.offset(tick), self.canvas), tick, true).expect("blocking path is always prepared")
     }
 
     /// `None` is cold; `Some(None)` is a ready path with no camera.
     pub fn travel_ready(&self, base: Option<Camera>, tick: f64) -> Option<Option<Camera>> {
-        Some(moved(base, self.offset_ready(tick)?, self.canvas))
+        self.ridden(moved(base, self.offset_ready(tick)?, self.canvas), tick, false)
+    }
+
+    /// `camera` on the paths playing at `tick`, a later one over an earlier; `None` when what one looks at is cold.
+    fn ridden(&self, camera: Option<Camera>, tick: f64, prepare: bool) -> Option<Option<Camera>> {
+        let canvas = self.canvas.map(|side| side as u32);
+        self.rides.iter().try_fold(camera, |camera, ride| ride.over(camera, tick, canvas, prepare))
     }
 }
 
@@ -475,6 +484,14 @@ fn standing(doc: &Document, frame: &crate::eval::Frame, roots: &std::collections
     if !crate::scene::is_member(&figure) {
         return None;
     }
+    let (rest, d) = distance_of(doc, frame, roots, slot, canvas)?;
+    Some(([rest[0] + d * (drawn[0] - rest[0]), rest[1] + d * (drawn[1] - rest[1])], 1.0 - d))
+}
+
+/// The Distance the object in `slot` stands at (its join chain's root's layer's, and that root's own depth) and the point
+/// its layer's camera at rest is centred on; `None` on the sky.
+pub(crate) fn distance_of(doc: &Document, frame: &crate::eval::Frame, roots: &std::collections::HashMap<u32, u32>, slot: usize, canvas: [f64; 2]) -> Option<([f64; 2], f64)> {
+    let object = frame.objects.get(slot)?;
     let root = roots.get(&object.uid).copied().unwrap_or(object.uid);
     let owner = frame.objects.iter().find(|o| o.uid == root).unwrap_or(object);
     let layer = doc.layers.as_deref().and_then(|layers| layers.parallax.iter().find(|(id, _)| id == layers.layer_of(root)).map(|(_, p)| p));
@@ -483,9 +500,7 @@ fn standing(doc: &Document, frame: &crate::eval::Frame, roots: &std::collections
     if !(response > 0.0 && response.is_finite()) {
         return None;
     }
-    let d = 1.0 / response;
-    let rest = [canvas[0] / 2.0 + reference[0], canvas[1] / 2.0 + reference[1]];
-    Some(([rest[0] + d * (drawn[0] - rest[0]), rest[1] + d * (drawn[1] - rest[1])], 1.0 - d))
+    Some(([canvas[0] / 2.0 + reference[0], canvas[1] / 2.0 + reference[1]], 1.0 / response))
 }
 
 /// `followFramingOffset`: the offset (output pixels, seen through the frame's own camera) that keeps `targets` where they
@@ -531,7 +546,7 @@ fn build_order(frame: &crate::eval::Frame) -> Vec<usize> {
 
 /// `followSamplingReport`: the document with only the followed figures and the joins
 /// they hang from in every pose, and without camera motion or effect clips.
-fn projected(doc: &Document, keep: &HashSet<u32>) -> Document {
+pub(crate) fn projected(doc: &Document, keep: &HashSet<u32>) -> Document {
     let mut out = doc.clone();
     out.camera_motion.clear();
     out.vfx_clips = None;
@@ -610,7 +625,7 @@ fn project_frame(frame: &Arc<Keyframe>, keep: &HashSet<u32>) -> Arc<Keyframe> {
 
 /// The latest of a value several threads may replace. Taking or offering it holds a
 /// spinning lock for a pointer copy (D7: the interface thread never waits on a futex).
-struct Latest<T> {
+pub(crate) struct Latest<T> {
     busy: AtomicBool,
     value: UnsafeCell<Arc<T>>,
 }
@@ -620,7 +635,7 @@ unsafe impl<T: Send + Sync> Sync for Latest<T> {}
 unsafe impl<T: Send + Sync> Send for Latest<T> {}
 
 impl<T> Latest<T> {
-    fn new(value: T) -> Latest<T> {
+    pub(crate) fn new(value: T) -> Latest<T> {
         Latest { busy: AtomicBool::new(false), value: UnsafeCell::new(Arc::new(value)) }
     }
 
@@ -634,12 +649,12 @@ impl<T> Latest<T> {
         result
     }
 
-    fn get(&self) -> Arc<T> {
+    pub(crate) fn get(&self) -> Arc<T> {
         self.with(|value| value.clone())
     }
 
     /// Replaces the value with `next` when `better(next, current)`; the replaced value is dropped after the lock.
-    fn offer(&self, next: Arc<T>, better: impl FnOnce(&T, &T) -> bool) {
+    pub(crate) fn offer(&self, next: Arc<T>, better: impl FnOnce(&T, &T) -> bool) {
         let replaced = self.with(|value| if better(&next, value) { Some(std::mem::replace(value, next)) } else { None });
         drop(replaced);
     }

@@ -3781,7 +3781,7 @@
   },
   "cameraMotionUi.add": {
     "locations": [
-      "src/camera-motion-ui.mjs:74"
+      "src/camera-motion-ui.mjs:89"
     ],
     "context": "`<div class=\"motion-list-head\"><span data-i18n=\"cameraMotionUi.cameraMoves\">Camera moves</span><button type=\"button\" class=\"ui-button\" data-size=\"sm\" data-varia"
   },
@@ -3793,7 +3793,7 @@
   },
   "cameraMotionUi.addAMoveToTheCameraItPlays": {
     "locations": [
-      "src/camera-motion-ui.mjs:71"
+      "src/camera-motion-ui.mjs:86"
     ],
     "context": "if(!clips.length)return `<section class=\"camera-motion-panel is-empty\" aria-label=\"Camera motion\" data-i18n-aria-label=\"cameraMotionUi.cameraMotion\"><p class=\"m"
   },
@@ -3805,13 +3805,19 @@
   },
   "cameraMotionUi.aGentleLivingDrift": {
     "locations": [
-      "src/camera-motion-localization.mjs:16"
+      "src/camera-motion-localization.mjs:17"
     ],
     "context": "handheld:'cameraMotionUi.aGentleLivingDrift',wobble:'cameraMotionUi.aSteadyRhythmicSway',"
   },
+  "cameraMotionUi.ahead": {
+    "locations": [
+      "src/camera-motion-ui.mjs:72"
+    ],
+    "context": "`<option value=\"\" ${looked===undefined?'selected':''} data-i18n=\"cameraMotionUi.ahead\">Ahead, along the path</option>${figures.map((uid,i)=>`<option value=\"${ui"
+  },
   "cameraMotionUi.allFrames": {
     "locations": [
-      "src/camera-motion-ui.mjs:85"
+      "src/camera-motion-ui.mjs:101"
     ],
     "context": "`<div class=\"motion-bake-row\"><select class=\"inline-select\" data-motion-bake-range aria-label=\"Bake range\" data-i18n-aria-label=\"cameraMotionUi.bakeRange\"><opti"
   },
@@ -3819,27 +3825,27 @@
     "locations": [
       "src/camera-motion-localization.mjs:7",
       "src/camera-motion-ui.mjs:51",
-      "src/camera-motion-ui.mjs:66"
+      "src/camera-motion-ui.mjs:81"
     ],
     "context": "strength:'cameraMotionUi.amount',moveX:'cameraMotionUi.moveX',moveY:'cameraMotionUi.moveY',roll:'cameraMotionGraph.roll',"
   },
   "cameraMotionUi.aQuickPunchInAndOut": {
     "locations": [
-      "src/camera-motion-localization.mjs:17"
+      "src/camera-motion-localization.mjs:18"
     ],
     "context": "impact:'cameraMotionUi.oneHardHitThatSettles',pulse:'cameraMotionUi.aQuickPunchInAndOut',"
   },
   "cameraMotionUi.aSteadyRhythmicSway": {
     "locations": [
-      "src/camera-motion-localization.mjs:16"
+      "src/camera-motion-localization.mjs:17"
     ],
     "context": "handheld:'cameraMotionUi.aGentleLivingDrift',wobble:'cameraMotionUi.aSteadyRhythmicSway',"
   },
   "cameraMotionUi.aSuddenJitteryRattle": {
     "locations": [
-      "src/camera-motion-localization.mjs:15"
+      "src/camera-motion-localization.mjs:16"
     ],
-    "context": "follow:'cameraMotionUi.keepsTheSelectedFiguresInFrame',shake:'cameraMotionUi.aSuddenJitteryRattle',"
+    "context": "follow:'cameraMotionUi.keepsTheSelectedFiguresInFrame',path:'cameraMotionUi.ridesAPathYouDraw',shake:'cameraMotionUi.aSuddenJitteryRattle',"
   },
   "cameraMotionUi.autoZoom": {
     "locations": [
@@ -3850,25 +3856,25 @@
   },
   "cameraMotionUi.background": {
     "locations": [
-      "src/camera-motion-ui.mjs:95"
+      "src/camera-motion-ui.mjs:111"
     ],
     "context": "const p=layer.parallax??{enabled:false,linked:true,x:1,y:1},presets=[messageTuple([0,interfaceText(\"cameraMotionUi.sky\")], {1: {key: \"cameraMotionUi.sky\", param"
   },
   "cameraMotionUi.bakeRange": {
     "locations": [
-      "src/camera-motion-ui.mjs:85"
+      "src/camera-motion-ui.mjs:101"
     ],
     "context": "`<div class=\"motion-bake-row\"><select class=\"inline-select\" data-motion-bake-range aria-label=\"Bake range\" data-i18n-aria-label=\"cameraMotionUi.bakeRange\"><opti"
   },
   "cameraMotionUi.bakeToKeys": {
     "locations": [
-      "src/camera-motion-ui.mjs:85"
+      "src/camera-motion-ui.mjs:101"
     ],
     "context": "`<div class=\"motion-bake-row\"><select class=\"inline-select\" data-motion-bake-range aria-label=\"Bake range\" data-i18n-aria-label=\"cameraMotionUi.bakeRange\"><opti"
   },
   "cameraMotionUi.baking": {
     "locations": [
-      "src/camera-motion-ui.mjs:123"
+      "src/camera-motion-ui.mjs:142"
     ],
     "context": "else if(action==='bake'){button.disabled=true;localizedText(button, \"cameraMotionUi.baking\", {});const selected=editor.getCameraMotions().find(c=>c.id===editor."
   },
@@ -3880,32 +3886,33 @@
   },
   "cameraMotionUi.camera": {
     "locations": [
-      "src/camera-motion-ui.mjs:50"
+      "src/camera-motion-ui.mjs:50",
+      "src/camera-motion-ui.mjs:70"
     ],
     "context": "`<div class=\"motion-group\"><div class=\"motion-group-head\"><span data-i18n=\"cameraMotionUi.camera\">Camera</span></div>`+"
   },
   "cameraMotionUi.cameraMotion": {
     "locations": [
-      "src/camera-motion-ui.mjs:71",
-      "src/camera-motion-ui.mjs:73"
+      "src/camera-motion-ui.mjs:86",
+      "src/camera-motion-ui.mjs:88"
     ],
     "context": "if(!clips.length)return `<section class=\"camera-motion-panel is-empty\" aria-label=\"Camera motion\" data-i18n-aria-label=\"cameraMotionUi.cameraMotion\"><p class=\"m"
   },
   "cameraMotionUi.cameraMoves": {
     "locations": [
-      "src/camera-motion-ui.mjs:74"
+      "src/camera-motion-ui.mjs:89"
     ],
     "context": "`<div class=\"motion-list-head\"><span data-i18n=\"cameraMotionUi.cameraMoves\">Camera moves</span><button type=\"button\" class=\"ui-button\" data-size=\"sm\" data-varia"
   },
   "cameraMotionUi.close": {
     "locations": [
-      "src/camera-motion-ui.mjs:74"
+      "src/camera-motion-ui.mjs:89"
     ],
     "context": "`<div class=\"motion-list-head\"><span data-i18n=\"cameraMotionUi.cameraMoves\">Camera moves</span><button type=\"button\" class=\"ui-button\" data-size=\"sm\" data-varia"
   },
   "cameraMotionUi.custom": {
     "locations": [
-      "src/camera-motion-ui.mjs:96"
+      "src/camera-motion-ui.mjs:112"
     ],
     "context": "return `<details class=\"parallax-panel inspector-section\" data-section=\"parallax\" data-parallax-layer=\"${esc(id)}\" ${p.enabled?'open':''}><summary class=\"parall"
   },
@@ -3925,69 +3932,81 @@
   },
   "cameraMotionUi.disableMove": {
     "locations": [
-      "src/camera-motion-ui.mjs:78"
+      "src/camera-motion-ui.mjs:93"
     ],
     "context": "`<button class=\"icon-button motion-enable\" data-motion-toggle=\"${esc(c.id)}\" ${messageAttributes(c.enabled?'cameraMotionUi.disableMove':'cameraMotionUi.enableMo"
   },
   "cameraMotionUi.distance": {
     "locations": [
-      "src/camera-motion-ui.mjs:96"
+      "src/camera-motion-ui.mjs:112"
     ],
     "context": "return `<details class=\"parallax-panel inspector-section\" data-section=\"parallax\" data-parallax-layer=\"${esc(id)}\" ${p.enabled?'open':''}><summary class=\"parall"
   },
   "cameraMotionUi.distanceFromCamera": {
     "locations": [
-      "src/camera-motion-ui.mjs:96"
+      "src/camera-motion-ui.mjs:112"
     ],
     "context": "return `<details class=\"parallax-panel inspector-section\" data-section=\"parallax\" data-parallax-layer=\"${esc(id)}\" ${p.enabled?'open':''}><summary class=\"parall"
   },
   "cameraMotionUi.distanceHeading": {
     "locations": [
-      "src/camera-motion-ui.mjs:96"
+      "src/camera-motion-ui.mjs:112"
     ],
     "context": "return `<details class=\"parallax-panel inspector-section\" data-section=\"parallax\" data-parallax-layer=\"${esc(id)}\" ${p.enabled?'open':''}><summary class=\"parall"
   },
   "cameraMotionUi.distanceNote": {
     "locations": [
-      "src/camera-motion-ui.mjs:96"
+      "src/camera-motion-ui.mjs:112"
     ],
     "context": "return `<details class=\"parallax-panel inspector-section\" data-section=\"parallax\" data-parallax-layer=\"${esc(id)}\" ${p.enabled?'open':''}><summary class=\"parall"
   },
   "cameraMotionUi.distant": {
     "locations": [
-      "src/camera-motion-ui.mjs:95"
+      "src/camera-motion-ui.mjs:111"
     ],
     "context": "const p=layer.parallax??{enabled:false,linked:true,x:1,y:1},presets=[messageTuple([0,interfaceText(\"cameraMotionUi.sky\")], {1: {key: \"cameraMotionUi.sky\", param"
   },
   "cameraMotionUi.duplicate": {
     "locations": [
-      "src/camera-motion-ui.mjs:79"
+      "src/camera-motion-ui.mjs:94"
     ],
     "context": "`<section class=\"motion-card\" data-section=\"${esc(clip.id)}\" data-motion-id=\"${esc(clip.id)}\" data-kind=\"${clip.type}\"><div class=\"motion-card-heading\"><span cl"
   },
   "cameraMotionUi.easeIn": {
     "locations": [
       "src/camera-motion-localization.mjs:9",
-      "src/camera-motion-ui.mjs:82"
+      "src/camera-motion-ui.mjs:97"
     ],
     "context": "recovery:'cameraMotionUi.recovery',phase:'cameraMotionUi.phase',fadeIn:'cameraMotionUi.easeIn',fadeOut:'cameraMotionUi.easeOut',"
   },
   "cameraMotionUi.easeOut": {
     "locations": [
       "src/camera-motion-localization.mjs:9",
-      "src/camera-motion-ui.mjs:82"
+      "src/camera-motion-ui.mjs:97"
     ],
     "context": "recovery:'cameraMotionUi.recovery',phase:'cameraMotionUi.phase',fadeIn:'cameraMotionUi.easeIn',fadeOut:'cameraMotionUi.easeOut',"
   },
+  "cameraMotionUi.editPath": {
+    "locations": [
+      "src/camera-motion-ui.mjs:75"
+    ],
+    "context": "`<button type=\"button\" class=\"ui-button motion-keep-framing\" data-size=\"sm\" data-variant=\"ghost\" data-motion-action=\"edit-path\" title=\"Open Layout view, where i"
+  },
+  "cameraMotionUi.editPathHint": {
+    "locations": [
+      "src/camera-motion-ui.mjs:75"
+    ],
+    "context": "`<button type=\"button\" class=\"ui-button motion-keep-framing\" data-size=\"sm\" data-variant=\"ghost\" data-motion-action=\"edit-path\" title=\"Open Layout view, where i"
+  },
   "cameraMotionUi.enableMove": {
     "locations": [
-      "src/camera-motion-ui.mjs:78"
+      "src/camera-motion-ui.mjs:93"
     ],
     "context": "`<button class=\"icon-button motion-enable\" data-motion-toggle=\"${esc(c.id)}\" ${messageAttributes(c.enabled?'cameraMotionUi.disableMove':'cameraMotionUi.enableMo"
   },
   "cameraMotionUi.fineTune": {
     "locations": [
-      "src/camera-motion-ui.mjs:67"
+      "src/camera-motion-ui.mjs:82"
     ],
     "context": "(advanced.length?`<details class=\"motion-advanced\" data-section=\"motion-advanced-${esc(clip.id)}\"><summary>${icon('chevron-right')}${messageHTML(\"cameraMotionUi"
   },
@@ -4011,7 +4030,7 @@
   },
   "cameraMotionUi.foreground": {
     "locations": [
-      "src/camera-motion-ui.mjs:95"
+      "src/camera-motion-ui.mjs:111"
     ],
     "context": "const p=layer.parallax??{enabled:false,linked:true,x:1,y:1},presets=[messageTuple([0,interfaceText(\"cameraMotionUi.sky\")], {1: {key: \"cameraMotionUi.sky\", param"
   },
@@ -4020,6 +4039,18 @@
       "src/camera-motion-ui.mjs:56"
     ],
     "context": "`<div class=\"motion-group\"><div class=\"motion-group-head\"><span data-i18n=\"cameraMotionUi.framing\">Framing</span></div>`+"
+  },
+  "cameraMotionUi.glideOff": {
+    "locations": [
+      "src/camera-motion-ui.mjs:97"
+    ],
+    "context": "`<div class=\"motion-group\"><div class=\"motion-group-head\"><span data-i18n=\"cameraMotionUi.timing\">Timing</span></div><div class=\"field-grid motion-timing\">${fie"
+  },
+  "cameraMotionUi.glideOn": {
+    "locations": [
+      "src/camera-motion-ui.mjs:97"
+    ],
+    "context": "`<div class=\"motion-group\"><div class=\"motion-group-head\"><span data-i18n=\"cameraMotionUi.timing\">Timing</span></div><div class=\"field-grid motion-timing\">${fie"
   },
   "cameraMotionUi.horizontal": {
     "locations": [
@@ -4045,6 +4076,12 @@
     ],
     "context": "(clip.targets.length<2?'':`<input class=\"ui-slider\" type=\"range\" min=\"0\" max=\"100\" step=\"1\" value=\"${Math.round(t.weight*100)}\" style=\"--_p:${Math.round(t.weigh"
   },
+  "cameraMotionUi.howSmoothlyThePathLooks": {
+    "locations": [
+      "src/camera-motion-ui.mjs:73"
+    ],
+    "context": "(looked===undefined?'':slider(clip,'lag',interfaceText('cameraMotionUi.smoothness'),30,locked,interfaceText('cameraMotionUi.howSmoothlyThePathLooks'),{label:{ke"
+  },
   "cameraMotionUi.howStronglyTheCameraFollows": {
     "locations": [
       "src/camera-motion-ui.mjs:51"
@@ -4053,7 +4090,7 @@
   },
   "cameraMotionUi.intensity": {
     "locations": [
-      "src/camera-motion-ui.mjs:64"
+      "src/camera-motion-ui.mjs:79"
     ],
     "context": "const main=type==='pulse'?[messageTuple(['zoom',interfaceText(\"cameraMotionUi.zoom\"),30], {1: {key: \"cameraMotionUi.zoom\", params: {}}})]:[messageTuple(['move',"
   },
@@ -4065,9 +4102,9 @@
   },
   "cameraMotionUi.keepsTheSelectedFiguresInFrame": {
     "locations": [
-      "src/camera-motion-localization.mjs:15"
+      "src/camera-motion-localization.mjs:16"
     ],
-    "context": "follow:'cameraMotionUi.keepsTheSelectedFiguresInFrame',shake:'cameraMotionUi.aSuddenJitteryRattle',"
+    "context": "follow:'cameraMotionUi.keepsTheSelectedFiguresInFrame',path:'cameraMotionUi.ridesAPathYouDraw',shake:'cameraMotionUi.aSuddenJitteryRattle',"
   },
   "cameraMotionUi.keepTheFigureWhereItIsInThe": {
     "locations": [
@@ -4083,13 +4120,13 @@
   },
   "cameraMotionUi.length": {
     "locations": [
-      "src/camera-motion-ui.mjs:82"
+      "src/camera-motion-ui.mjs:97"
     ],
     "context": "`<div class=\"motion-group\"><div class=\"motion-group-head\"><span data-i18n=\"cameraMotionUi.timing\">Timing</span></div><div class=\"field-grid motion-timing\">${fie"
   },
   "cameraMotionUi.linkAxes": {
     "locations": [
-      "src/camera-motion-ui.mjs:96"
+      "src/camera-motion-ui.mjs:112"
     ],
     "context": "return `<details class=\"parallax-panel inspector-section\" data-section=\"parallax\" data-parallax-layer=\"${esc(id)}\" ${p.enabled?'open':''}><summary class=\"parall"
   },
@@ -4099,6 +4136,18 @@
       "src/camera-motion-ui.mjs:54"
     ],
     "context": "lookAhead:'cameraMotionUi.lookAhead',zoomFit:'cameraMotionUi.autoZoom',padding:'cameraMotionUi.margin',maxZoom:'cameraMotionUi.zoomLimit',"
+  },
+  "cameraMotionUi.lookAt": {
+    "locations": [
+      "src/camera-motion-ui.mjs:71"
+    ],
+    "context": "`<div class=\"ui-slider-row motion-slider-row\"><span class=\"ui-slider-label\" data-i18n=\"cameraMotionUi.lookAt\">Look at</span><select class=\"inline-select motion-"
+  },
+  "cameraMotionUi.lookingAhead": {
+    "locations": [
+      "src/camera-motion-ui.mjs:63"
+    ],
+    "context": "const pathSummary=(editor,clip)=>clip.targets?.length?followSummary(editor,clip):interfaceText('cameraMotionUi.lookingAhead');"
   },
   "cameraMotionUi.margin": {
     "locations": [
@@ -4112,13 +4161,14 @@
       "src/camera-motion-ui.mjs:38",
       "src/camera-motion-ui.mjs:44",
       "src/camera-motion-ui.mjs:46",
-      "src/camera-motion-ui.mjs:47"
+      "src/camera-motion-ui.mjs:47",
+      "src/camera-motion-ui.mjs:69"
     ],
     "context": "const followSummary=(editor,clip)=>clip.targets.map(t=>figureName(editor,t.uid)??interfaceText(\"cameraMotionUi.missingFigure\")).join(', ');"
   },
   "cameraMotionUi.motionClips": {
     "locations": [
-      "src/camera-motion-ui.mjs:76"
+      "src/camera-motion-ui.mjs:91"
     ],
     "context": "`<div class=\"motion-list\" role=\"list\" aria-label=\"Motion clips\" data-i18n-aria-label=\"cameraMotionUi.motionClips\">${clips.map(c=>`<div class=\"motion-list-row ${"
   },
@@ -4136,13 +4186,13 @@
   },
   "cameraMotionUi.newVariation": {
     "locations": [
-      "src/camera-motion-ui.mjs:67"
+      "src/camera-motion-ui.mjs:82"
     ],
     "context": "(advanced.length?`<details class=\"motion-advanced\" data-section=\"motion-advanced-${esc(clip.id)}\"><summary>${icon('chevron-right')}${messageHTML(\"cameraMotionUi"
   },
   "cameraMotionUi.normal": {
     "locations": [
-      "src/camera-motion-ui.mjs:95"
+      "src/camera-motion-ui.mjs:111"
     ],
     "context": "const p=layer.parallax??{enabled:false,linked:true,x:1,y:1},presets=[messageTuple([0,interfaceText(\"cameraMotionUi.sky\")], {1: {key: \"cameraMotionUi.sky\", param"
   },
@@ -4162,37 +4212,37 @@
   },
   "cameraMotionUi.oneHardHitThatSettles": {
     "locations": [
-      "src/camera-motion-localization.mjs:17"
+      "src/camera-motion-localization.mjs:18"
     ],
     "context": "impact:'cameraMotionUi.oneHardHitThatSettles',pulse:'cameraMotionUi.aQuickPunchInAndOut',"
   },
   "cameraMotionUi.overallStrengthOfThisMove": {
     "locations": [
-      "src/camera-motion-ui.mjs:66"
+      "src/camera-motion-ui.mjs:81"
     ],
     "context": "return `<div class=\"motion-group\">${slider(clip,'strength',interfaceText(\"cameraMotionUi.amount\"),100,locked,interfaceText(\"cameraMotionUi.overallStrengthOfThis"
   },
   "cameraMotionUi.pan": {
     "locations": [
-      "src/camera-motion-ui.mjs:96"
+      "src/camera-motion-ui.mjs:112"
     ],
     "context": "return `<details class=\"parallax-panel inspector-section\" data-section=\"parallax\" data-parallax-layer=\"${esc(id)}\" ${p.enabled?'open':''}><summary class=\"parall"
   },
   "cameraMotionUi.parallax": {
     "locations": [
-      "src/camera-motion-ui.mjs:92"
+      "src/camera-motion-ui.mjs:108"
     ],
     "context": "const parallaxAxis=(axis,value,disabled)=>`<div class=\"property-row\" data-property-row=\"parallax_${axis}\"><label class=\"field\">${scrubLabel(axis.toUpperCase(),t"
   },
   "cameraMotionUi.parallaxCameraPreview": {
     "locations": [
-      "src/camera-motion-ui.mjs:96"
+      "src/camera-motion-ui.mjs:112"
     ],
     "context": "return `<details class=\"parallax-panel inspector-section\" data-section=\"parallax\" data-parallax-layer=\"${esc(id)}\" ${p.enabled?'open':''}><summary class=\"parall"
   },
   "cameraMotionUi.parallaxPreset": {
     "locations": [
-      "src/camera-motion-ui.mjs:96"
+      "src/camera-motion-ui.mjs:112"
     ],
     "context": "return `<details class=\"parallax-panel inspector-section\" data-section=\"parallax\" data-parallax-layer=\"${esc(id)}\" ${p.enabled?'open':''}><summary class=\"parall"
   },
@@ -4206,19 +4256,25 @@
     "locations": [
       "src/camera-motion-localization.mjs:3"
     ],
-    "context": "follow:'cameraMotionUi.presetFollow',shake:'cameraMotionUi.presetShake',handheld:'cameraMotionUi.presetHandheld',"
+    "context": "follow:'cameraMotionUi.presetFollow',path:'cameraMotionUi.presetPath',shake:'cameraMotionUi.presetShake',handheld:'cameraMotionUi.presetHandheld',"
   },
   "cameraMotionUi.presetHandheld": {
     "locations": [
       "src/camera-motion-localization.mjs:3"
     ],
-    "context": "follow:'cameraMotionUi.presetFollow',shake:'cameraMotionUi.presetShake',handheld:'cameraMotionUi.presetHandheld',"
+    "context": "follow:'cameraMotionUi.presetFollow',path:'cameraMotionUi.presetPath',shake:'cameraMotionUi.presetShake',handheld:'cameraMotionUi.presetHandheld',"
   },
   "cameraMotionUi.presetImpact": {
     "locations": [
       "src/camera-motion-localization.mjs:4"
     ],
     "context": "wobble:'cameraMotionUi.presetWobble',impact:'cameraMotionUi.presetImpact',pulse:'cameraMotionUi.presetPulse',"
+  },
+  "cameraMotionUi.presetPath": {
+    "locations": [
+      "src/camera-motion-localization.mjs:3"
+    ],
+    "context": "follow:'cameraMotionUi.presetFollow',path:'cameraMotionUi.presetPath',shake:'cameraMotionUi.presetShake',handheld:'cameraMotionUi.presetHandheld',"
   },
   "cameraMotionUi.presetPulse": {
     "locations": [
@@ -4230,7 +4286,7 @@
     "locations": [
       "src/camera-motion-localization.mjs:3"
     ],
-    "context": "follow:'cameraMotionUi.presetFollow',shake:'cameraMotionUi.presetShake',handheld:'cameraMotionUi.presetHandheld',"
+    "context": "follow:'cameraMotionUi.presetFollow',path:'cameraMotionUi.presetPath',shake:'cameraMotionUi.presetShake',handheld:'cameraMotionUi.presetHandheld',"
   },
   "cameraMotionUi.presetWobble": {
     "locations": [
@@ -4240,19 +4296,19 @@
   },
   "cameraMotionUi.preview": {
     "locations": [
-      "src/camera-motion-ui.mjs:96"
+      "src/camera-motion-ui.mjs:112"
     ],
     "context": "return `<details class=\"parallax-panel inspector-section\" data-section=\"parallax\" data-parallax-layer=\"${esc(id)}\" ${p.enabled?'open':''}><summary class=\"parall"
   },
   "cameraMotionUi.previewCameraPan": {
     "locations": [
-      "src/camera-motion-ui.mjs:96"
+      "src/camera-motion-ui.mjs:112"
     ],
     "context": "return `<details class=\"parallax-panel inspector-section\" data-section=\"parallax\" data-parallax-layer=\"${esc(id)}\" ${p.enabled?'open':''}><summary class=\"parall"
   },
   "cameraMotionUi.previewThisMove": {
     "locations": [
-      "src/camera-motion-ui.mjs:79"
+      "src/camera-motion-ui.mjs:94"
     ],
     "context": "`<section class=\"motion-card\" data-section=\"${esc(clip.id)}\" data-motion-id=\"${esc(clip.id)}\" data-kind=\"${clip.type}\"><div class=\"motion-card-heading\"><span cl"
   },
@@ -4262,6 +4318,12 @@
     ],
     "context": "recovery:'cameraMotionUi.recovery',phase:'cameraMotionUi.phase',fadeIn:'cameraMotionUi.easeIn',fadeOut:'cameraMotionUi.easeOut',"
   },
+  "cameraMotionUi.ridesAPathYouDraw": {
+    "locations": [
+      "src/camera-motion-localization.mjs:16"
+    ],
+    "context": "follow:'cameraMotionUi.keepsTheSelectedFiguresInFrame',path:'cameraMotionUi.ridesAPathYouDraw',shake:'cameraMotionUi.aSuddenJitteryRattle',"
+  },
   "cameraMotionUi.roomTheFigureCanMoveBeforeTheCamera": {
     "locations": [
       "src/camera-motion-ui.mjs:53"
@@ -4270,7 +4332,7 @@
   },
   "cameraMotionUi.rotation": {
     "locations": [
-      "src/camera-motion-ui.mjs:64"
+      "src/camera-motion-ui.mjs:79"
     ],
     "context": "const main=type==='pulse'?[messageTuple(['zoom',interfaceText(\"cameraMotionUi.zoom\"),30], {1: {key: \"cameraMotionUi.zoom\", params: {}}})]:[messageTuple(['move',"
   },
@@ -4288,28 +4350,47 @@
   },
   "cameraMotionUi.setReferenceFromCurrentFrame": {
     "locations": [
-      "src/camera-motion-ui.mjs:96"
+      "src/camera-motion-ui.mjs:112"
     ],
     "context": "return `<details class=\"parallax-panel inspector-section\" data-section=\"parallax\" data-parallax-layer=\"${esc(id)}\" ${p.enabled?'open':''}><summary class=\"parall"
   },
   "cameraMotionUi.settle": {
     "locations": [
-      "src/camera-motion-ui.mjs:64"
+      "src/camera-motion-ui.mjs:79"
     ],
     "context": "const main=type==='pulse'?[messageTuple(['zoom',interfaceText(\"cameraMotionUi.zoom\"),30], {1: {key: \"cameraMotionUi.zoom\", params: {}}})]:[messageTuple(['move',"
   },
   "cameraMotionUi.sky": {
     "locations": [
-      "src/camera-motion-ui.mjs:95"
+      "src/camera-motion-ui.mjs:111"
     ],
     "context": "const p=layer.parallax??{enabled:false,linked:true,x:1,y:1},presets=[messageTuple([0,interfaceText(\"cameraMotionUi.sky\")], {1: {key: \"cameraMotionUi.sky\", param"
   },
   "cameraMotionUi.smoothness": {
     "locations": [
       "src/camera-motion-localization.mjs:11",
-      "src/camera-motion-ui.mjs:52"
+      "src/camera-motion-ui.mjs:52",
+      "src/camera-motion-ui.mjs:73"
     ],
     "context": "offsetX:'cameraMotionUi.offsetX',offsetY:'cameraMotionUi.offsetY',lag:'cameraMotionUi.smoothness',deadZone:'cameraMotionUi.deadZone',"
+  },
+  "cameraMotionUi.smoothStartAndStop": {
+    "locations": [
+      "src/camera-motion-localization.mjs:13"
+    ],
+    "context": "ease:'cameraMotionUi.smoothStartAndStop',"
+  },
+  "cameraMotionUi.smoothStop": {
+    "locations": [
+      "src/camera-motion-ui.mjs:74"
+    ],
+    "context": "slider(clip,'ease',interfaceText('cameraMotionUi.smoothStop'),100,locked,interfaceText('cameraMotionUi.smoothStopHint'),{label:{key:'cameraMotionUi.smoothStop',"
+  },
+  "cameraMotionUi.smoothStopHint": {
+    "locations": [
+      "src/camera-motion-ui.mjs:74"
+    ],
+    "context": "slider(clip,'ease',interfaceText('cameraMotionUi.smoothStop'),100,locked,interfaceText('cameraMotionUi.smoothStopHint'),{label:{key:'cameraMotionUi.smoothStop',"
   },
   "cameraMotionUi.spaceAroundFigures": {
     "locations": [
@@ -4320,13 +4401,13 @@
   "cameraMotionUi.speed": {
     "locations": [
       "src/camera-motion-localization.mjs:8",
-      "src/camera-motion-ui.mjs:64"
+      "src/camera-motion-ui.mjs:79"
     ],
     "context": "zoom:'cameraMotionUi.zoom',frequency:'cameraMotionUi.speed',roughness:'cameraMotionUi.roughness',direction:'cameraMotionUi.direction',"
   },
   "cameraMotionUi.start": {
     "locations": [
-      "src/camera-motion-ui.mjs:82"
+      "src/camera-motion-ui.mjs:97"
     ],
     "context": "`<div class=\"motion-group\"><div class=\"motion-group-head\"><span data-i18n=\"cameraMotionUi.timing\">Timing</span></div><div class=\"field-grid motion-timing\">${fie"
   },
@@ -4350,19 +4431,19 @@
   },
   "cameraMotionUi.thisMoveSFrames": {
     "locations": [
-      "src/camera-motion-ui.mjs:85"
+      "src/camera-motion-ui.mjs:101"
     ],
     "context": "`<div class=\"motion-bake-row\"><select class=\"inline-select\" data-motion-bake-range aria-label=\"Bake range\" data-i18n-aria-label=\"cameraMotionUi.bakeRange\"><opti"
   },
   "cameraMotionUi.timing": {
     "locations": [
-      "src/camera-motion-ui.mjs:82"
+      "src/camera-motion-ui.mjs:97"
     ],
     "context": "`<div class=\"motion-group\"><div class=\"motion-group-head\"><span data-i18n=\"cameraMotionUi.timing\">Timing</span></div><div class=\"field-grid motion-timing\">${fie"
   },
   "cameraMotionUi.turnEveryMoveIntoOrdinaryCameraKeys": {
     "locations": [
-      "src/camera-motion-ui.mjs:85"
+      "src/camera-motion-ui.mjs:101"
     ],
     "context": "`<div class=\"motion-bake-row\"><select class=\"inline-select\" data-motion-bake-range aria-label=\"Bake range\" data-i18n-aria-label=\"cameraMotionUi.bakeRange\"><opti"
   },
@@ -4374,7 +4455,7 @@
   },
   "cameraMotionUi.useDistance": {
     "locations": [
-      "src/camera-motion-ui.mjs:96"
+      "src/camera-motion-ui.mjs:112"
     ],
     "context": "return `<details class=\"parallax-panel inspector-section\" data-section=\"parallax\" data-parallax-layer=\"${esc(id)}\" ${p.enabled?'open':''}><summary class=\"parall"
   },
@@ -4399,7 +4480,7 @@
   "cameraMotionUi.zoom": {
     "locations": [
       "src/camera-motion-localization.mjs:8",
-      "src/camera-motion-ui.mjs:64"
+      "src/camera-motion-ui.mjs:79"
     ],
     "context": "zoom:'cameraMotionUi.zoom',frequency:'cameraMotionUi.speed',roughness:'cameraMotionUi.roughness',direction:'cameraMotionUi.direction',"
   },
@@ -7458,7 +7539,7 @@
   "common.delete": {
     "locations": [
       "desktop/main.cjs:208",
-      "src/camera-motion-ui.mjs:79",
+      "src/camera-motion-ui.mjs:94",
       "src/color-picker.mjs:157",
       "src/localization-bindings.mjs:209",
       "src/shell/layout-popover.mjs:195",
@@ -12535,37 +12616,43 @@
   },
   "errors.cameraMotion.aFollowClipCanLastUpToFrames": {
     "locations": [
-      "src/camera-motion.mjs:42"
+      "src/camera-motion.mjs:52"
     ],
     "context": "if(clip.type==='follow'){validateFollowTargets(clip.targets);if(clip.duration>FOLLOW_FRAME_LIMIT)throw messageError(new Error(''), \"errors.cameraMotion.aFollowC"
   },
+  "errors.cameraMotion.aPathNeedsPoints": {
+    "locations": [
+      "src/camera-motion.mjs:23"
+    ],
+    "context": "if (!Array.isArray(clip.points) || clip.points.length < PATH_POINTS[0] || clip.points.length > PATH_POINTS[1] || !clip.points.every(place)) throw messageError(n"
+  },
   "errors.cameraMotion.invalidBakedCameraRange": {
     "locations": [
-      "src/camera-motion.mjs:40"
+      "src/camera-motion.mjs:50"
     ],
     "context": "if(clip.mutedRanges!==undefined&&(!Array.isArray(clip.mutedRanges)||clip.mutedRanges.length>1024||clip.mutedRanges.some(r=>!Number.isInteger(r.start)||!Number.i"
   },
   "errors.cameraMotion.invalidCameraMotionClip": {
     "locations": [
-      "src/camera-motion.mjs:38"
+      "src/camera-motion.mjs:48"
     ],
     "context": "if(!clip||typeof clip.id!=='string'||!/^[\\w-]{1,80}$/.test(clip.id)||ids.has(clip.id)||!Object.hasOwn(CAMERA_MOTION_TYPES,clip.type)||typeof clip.enabled!=='boo"
   },
   "errors.cameraMotion.invalidCameraMotionParameters": {
     "locations": [
-      "src/camera-motion.mjs:44"
+      "src/camera-motion.mjs:55"
     ],
     "context": "if(!clip.params||Object.keys(clip.params).some(key=>!keys.includes(key)))throw messageError(new Error(''), \"errors.cameraMotion.invalidCameraMotionParameters\", "
   },
   "errors.cameraMotion.invalidCameraMotionTableMaximum256Clips": {
     "locations": [
-      "src/camera-motion.mjs:35"
+      "src/camera-motion.mjs:45"
     ],
     "context": "if(!state||state.version!==1||!Array.isArray(state.clips)||state.clips.length>CAMERA_MOTION_LIMIT)throw messageError(new Error(''), \"errors.cameraMotion.invalid"
   },
   "errors.cameraMotion.mustBeBetweenAnd": {
     "locations": [
-      "src/camera-motion.mjs:47",
+      "src/camera-motion.mjs:58",
       "src/rig-constraints.mjs:14",
       "src/text-authoring.mjs:87",
       "src/vfx.mjs:24"
@@ -12574,31 +12661,31 @@
   },
   "errors.cameraMotion.onlyFollowClipsHaveFollowedFigures": {
     "locations": [
-      "src/camera-motion.mjs:43"
+      "src/camera-motion.mjs:54"
     ],
     "context": "else if(clip.targets!==undefined)throw messageError(new Error(''), \"errors.cameraMotion.onlyFollowClipsHaveFollowedFigures\", {});"
   },
   "errors.cameraMotionUi.enterADistance": {
     "locations": [
-      "src/camera-motion-ui.mjs:196"
+      "src/camera-motion-ui.mjs:217"
     ],
     "context": "const key=input.dataset.parallaxField;if(!key||input.value==='custom')return;if(input.type==='number'&&(!input.value||!input.validity.valid))throw messageError("
   },
   "errors.cameraMotionUi.enterAValidParallaxResponse": {
     "locations": [
-      "src/camera-motion-ui.mjs:196"
+      "src/camera-motion-ui.mjs:217"
     ],
     "context": "const key=input.dataset.parallaxField;if(!key||input.value==='custom')return;if(input.type==='number'&&(!input.value||!input.validity.valid))throw messageError("
   },
   "errors.cameraMotionUi.enterAValueWithinTheAllowedRange": {
     "locations": [
-      "src/camera-motion-ui.mjs:158"
+      "src/camera-motion-ui.mjs:179"
     ],
     "context": "patch(input){const key=input.dataset.motionField,value=input.type==='checkbox'?input.checked:Number(input.value);if(input.value===''||!input.validity.valid)thro"
   },
   "errors.cameraMotionUi.theFollowedFiguresAreNotInThisFrame": {
     "locations": [
-      "src/camera-motion-ui.mjs:119"
+      "src/camera-motion-ui.mjs:137"
     ],
     "context": "else if(action==='keep-framing'){const clip=editor.getCameraMotions().find(c=>c.id===id),offset=editor._shown?.framing(clip.targets);if(!offset)throw messageErr"
   },
@@ -24208,189 +24295,240 @@
   },
   "layoutView.back": {
     "locations": [
-      "src/layout/layout-view.mjs:97"
+      "src/layout/layout-view.mjs:103"
     ],
     "context": "<button type=\"button\" class=\"ui-button\" data-variant=\"outline\" data-size=\"sm\" data-layout-back>${interfaceText('layoutView.back')}</button>"
   },
   "layoutView.camera": {
     "locations": [
-      "src/layout/layout-view.mjs:303"
+      "src/layout/layout-view.mjs:344"
     ],
     "context": "ctx.fillStyle = COLORS.camera; ctx.font = '12px system-ui, sans-serif'; ctx.fillText(interfaceText('layoutView.camera'), eye.x + 12, eye.y - 10);"
   },
   "layoutView.cameraAiming": {
     "locations": [
-      "src/layout/layout-view.mjs:601"
+      "src/layout/layout-view.mjs:706"
     ],
     "context": "else readoutText(interfaceText('layoutView.cameraAiming', {axis, swing: moving.camera.swing, tilt: moving.camera.tilt}));"
   },
   "layoutView.cameraLocked": {
     "locations": [
-      "src/layout/layout-view.mjs:402",
-      "src/layout/layout-view.mjs:412",
-      "src/layout/layout-view.mjs:482",
-      "src/layout/layout-view.mjs:489",
-      "src/layout/layout-view.mjs:556",
-      "src/layout/layout-view.mjs:579"
+      "src/layout/layout-view.mjs:148",
+      "src/layout/layout-view.mjs:462"
     ],
-    "context": "if (!session.setLocked(!session.locked)) toast(interfaceText('layoutView.cameraLocked'));"
+    "context": "const refusal = () => toast(interfaceText(session.refused === 'riding' ? 'layoutView.cameraRiding' : 'layoutView.cameraLocked'));"
   },
   "layoutView.cameraMoving": {
     "locations": [
-      "src/layout/layout-view.mjs:600"
+      "src/layout/layout-view.mjs:705"
     ],
     "context": "else if (moving.kind === 'move') readoutText(interfaceText('layoutView.cameraMoving', {axis, dolly: Math.round(moving.camera.dolly)}));"
   },
   "layoutView.cameraNoSize": {
     "locations": [
-      "src/layout/layout-view.mjs:576"
+      "src/layout/layout-view.mjs:681"
     ],
     "context": "if (kind === 'scale') { note(interfaceText('layoutView.cameraNoSize')); return; }"
   },
+  "layoutView.cameraRiding": {
+    "locations": [
+      "src/layout/layout-view.mjs:148"
+    ],
+    "context": "const refusal = () => toast(interfaceText(session.refused === 'riding' ? 'layoutView.cameraRiding' : 'layoutView.cameraLocked'));"
+  },
   "layoutView.cameraSelected": {
     "locations": [
-      "src/layout/layout-view.mjs:523"
+      "src/layout/layout-view.mjs:620"
     ],
     "context": "if (session.selectCamera()) note(interfaceText('layoutView.cameraSelected'));"
   },
   "layoutView.distance": {
     "locations": [
-      "src/layout/layout-view.mjs:514"
+      "src/layout/layout-view.mjs:591"
     ],
     "context": "readoutText(interfaceText('layoutView.distance', {name: card.name, value: distanceText(distance)}));"
   },
+  "layoutView.drawPath": {
+    "locations": [
+      "src/layout/layout-view.mjs:102"
+    ],
+    "context": "<button type=\"button\" class=\"ui-button\" data-variant=\"ghost\" data-size=\"sm\" data-layout-path aria-pressed=\"false\">${interfaceText('layoutView.drawPath')}</butto"
+  },
   "layoutView.figureLocked": {
     "locations": [
-      "src/layout/layout-view.mjs:443",
-      "src/layout/layout-view.mjs:587"
+      "src/layout/layout-view.mjs:508",
+      "src/layout/layout-view.mjs:692"
     ],
     "context": "toast(interfaceText('layoutView.figureLocked'));"
   },
   "layoutView.hint": {
     "locations": [
-      "src/layout/layout-view.mjs:99"
+      "src/layout/layout-view.mjs:105",
+      "src/layout/layout-view.mjs:144"
     ],
     "context": "<p class=\"layout-hint\">${interfaceText('layoutView.hint')}</p>"
   },
   "layoutView.keyCamera": {
     "locations": [
-      "src/layout/layout-session.mjs:146"
+      "src/layout/layout-session.mjs:162"
     ],
     "context": "keyedEdit('camera', interfaceText('layoutView.keyCamera'), () => {"
   },
   "layoutView.keyed": {
     "locations": [
-      "src/layout/layout-view.mjs:131"
+      "src/layout/layout-view.mjs:137"
     ],
     "context": "const keyedNote = held => note(interfaceText(held ? 'layoutView.keyedHeld' : 'layoutView.keyed', {frame: (editor.tick ?? 0) + 1}));"
   },
   "layoutView.keyedHeld": {
     "locations": [
-      "src/layout/layout-view.mjs:131"
+      "src/layout/layout-view.mjs:137"
     ],
     "context": "const keyedNote = held => note(interfaceText(held ? 'layoutView.keyedHeld' : 'layoutView.keyed', {frame: (editor.tick ?? 0) + 1}));"
   },
   "layoutView.lock": {
     "locations": [
-      "src/layout/layout-view.mjs:96"
+      "src/layout/layout-view.mjs:101"
     ],
     "context": "<button type=\"button\" class=\"ui-button\" data-variant=\"ghost\" data-size=\"sm\" data-layout-lock aria-pressed=\"false\">${interfaceText('layoutView.lock')}</button>"
   },
   "layoutView.locked": {
     "locations": [
-      "src/layout/layout-view.mjs:482"
+      "src/layout/layout-view.mjs:555"
     ],
-    "context": "toast(press.mode === 'card' ? interfaceText('layoutView.locked', {name: press.hit.card.name}) : interfaceText('layoutView.cameraLocked'));"
+    "context": "if (press.mode === 'card') toast(interfaceText('layoutView.locked', {name: press.hit.card.name})); else refusal();"
   },
   "layoutView.moveFigure": {
     "locations": [
-      "src/layout/layout-session.mjs:199"
+      "src/layout/layout-session.mjs:215"
     ],
     "context": "const label = interfaceText(transform.kind === 'scale' ? 'layoutView.scaleFigure' : 'layoutView.moveFigure');"
   },
   "layoutView.moving": {
     "locations": [
-      "src/layout/layout-view.mjs:605"
+      "src/layout/layout-view.mjs:711"
     ],
     "context": "if (t.kind === 'move') readoutText(interfaceText('layoutView.moving', {axis, distance: distanceText(Math.max(.25, t.figure.distance - t.value[2]))}));"
   },
   "layoutView.noStage": {
     "locations": [
-      "src/layout/layout-view.mjs:411",
-      "src/layout/layout-view.mjs:599"
+      "src/layout/layout-view.mjs:476",
+      "src/layout/layout-view.mjs:704"
     ],
     "context": "if (!done) toast(interfaceText('layoutView.noStage'));"
   },
   "layoutView.noTurn": {
     "locations": [
-      "src/layout/layout-view.mjs:588"
+      "src/layout/layout-view.mjs:693"
     ],
     "context": "else if (began === 'no-turn') toast(interfaceText('layoutView.noTurn'));"
   },
+  "layoutView.pathDrawn": {
+    "locations": [
+      "src/layout/layout-view.mjs:601"
+    ],
+    "context": "note(interfaceText('layoutView.pathDrawn'));"
+  },
+  "layoutView.pathEditHint": {
+    "locations": [
+      "src/layout/layout-view.mjs:144"
+    ],
+    "context": "const text = interfaceText(session.path.drawing ? 'layoutView.pathHint' : session.path.selected ? 'layoutView.pathEditHint' : 'layoutView.hint');"
+  },
+  "layoutView.pathHint": {
+    "locations": [
+      "src/layout/layout-view.mjs:144"
+    ],
+    "context": "const text = interfaceText(session.path.drawing ? 'layoutView.pathHint' : session.path.selected ? 'layoutView.pathEditHint' : 'layoutView.hint');"
+  },
+  "layoutView.pathMoving": {
+    "locations": [
+      "src/layout/layout-view.mjs:709"
+    ],
+    "context": "if (session.path.transform) { readoutText(interfaceText('layoutView.pathMoving', {axis: t.axis ? interfaceText(`layoutView.axis${t.axis.toUpperCase()}`) : ''}))"
+  },
+  "layoutView.pathPointFirst": {
+    "locations": [
+      "src/layout/layout-view.mjs:674"
+    ],
+    "context": "if (kind !== 'move' || session.path.selected.index < 0) { note(interfaceText('layoutView.pathPointFirst')); return; }"
+  },
+  "layoutView.pathShort": {
+    "locations": [
+      "src/layout/layout-view.mjs:600"
+    ],
+    "context": "if (!id) { note(interfaceText('layoutView.pathShort')); return; }"
+  },
+  "layoutView.pathTwoPoints": {
+    "locations": [
+      "src/layout/layout-view.mjs:766"
+    ],
+    "context": "if (session.path.remove()) onEdit('path'); else if (session.refused === 'locked') refusal(); else note(interfaceText('layoutView.pathTwoPoints'));"
+  },
   "layoutView.placed": {
     "locations": [
-      "src/layout/layout-view.mjs:626"
+      "src/layout/layout-view.mjs:733"
     ],
     "context": "note(interfaceText('layoutView.placed', {frame: (editor.tick ?? 0) + 1}));"
   },
   "layoutView.scaleFigure": {
     "locations": [
-      "src/layout/layout-session.mjs:199"
+      "src/layout/layout-session.mjs:215"
     ],
     "context": "const label = interfaceText(transform.kind === 'scale' ? 'layoutView.scaleFigure' : 'layoutView.moveFigure');"
   },
   "layoutView.selectFigure": {
     "locations": [
-      "src/layout/layout-view.mjs:584"
+      "src/layout/layout-view.mjs:689"
     ],
     "context": "if (!session.scene().figures.some(f => f.uid === uid)) { note(interfaceText('layoutView.selectFigure')); return; }"
   },
   "layoutView.sizing": {
     "locations": [
-      "src/layout/layout-view.mjs:607"
+      "src/layout/layout-view.mjs:713"
     ],
     "context": "else readoutText(interfaceText('layoutView.sizing', {value: Math.round(t.value * 100) / 100}));"
   },
   "layoutView.through": {
     "locations": [
-      "src/layout/layout-view.mjs:92"
+      "src/layout/layout-view.mjs:97"
     ],
     "context": "<button type=\"button\" class=\"ui-button\" data-variant=\"ghost\" data-size=\"sm\" data-layout-through aria-pressed=\"false\" title=\"0\">${interfaceText('layoutView.throu"
   },
   "layoutView.title": {
     "locations": [
-      "src/layout/layout-view.mjs:89"
+      "src/layout/layout-view.mjs:94"
     ],
     "context": "root.setAttribute('aria-label', interfaceText('layoutView.title'));"
   },
   "layoutView.toView": {
     "locations": [
-      "src/layout/layout-view.mjs:95"
+      "src/layout/layout-view.mjs:100"
     ],
     "context": "<button type=\"button\" class=\"ui-button\" data-variant=\"ghost\" data-size=\"sm\" data-layout-to-view title=\"Ctrl+Alt+0\">${interfaceText('layoutView.toView')}</button"
   },
   "layoutView.turnFigure": {
     "locations": [
-      "src/layout/layout-session.mjs:193"
+      "src/layout/layout-session.mjs:209"
     ],
     "context": "keyedEdit(figure.layer, interfaceText('layoutView.turnFigure'), () => editor.setSpatialPose(next, {wholeFigure: true}));"
   },
   "layoutView.turning": {
     "locations": [
-      "src/layout/layout-view.mjs:606"
+      "src/layout/layout-view.mjs:712"
     ],
     "context": "else if (t.kind === 'rotate') readoutText(interfaceText('layoutView.turning', {axis, angle: Math.round(turnAngle(t) * 1800 / Math.PI) / 10}));"
   },
   "layoutView.unchanged": {
     "locations": [
-      "src/layout/layout-view.mjs:413",
-      "src/layout/layout-view.mjs:618"
+      "src/layout/layout-view.mjs:478",
+      "src/layout/layout-view.mjs:725"
     ],
     "context": "else if (!done.edited) note(interfaceText('layoutView.unchanged'));"
   },
   "layoutView.views": {
     "locations": [
-      "src/layout/layout-view.mjs:91"
+      "src/layout/layout-view.mjs:96"
     ],
     "context": "<div class=\"layout-bar\" role=\"toolbar\" aria-label=\"${interfaceText('layoutView.views')}\">"
   },

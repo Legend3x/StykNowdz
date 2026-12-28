@@ -94,7 +94,8 @@ export function placeCamera(cam, canvas) {
 /**
  * The scene Layout view draws, from what the interface reads of the document at the playhead:
  * - `canvas`: `[width, height]`; `camera`: the frame's camera record or null;
- * - `layers`: `{id, name, visible, locked, parallax}` of the layers back to front (editor.getLayers(), kind 'layer');
+ * - `layers`: `{id, name, visible, locked, parallax}` of the layers back to front (editor.getLayers(), kind 'layer'), with
+ *   `bare` for one with no flat artwork on it, only 3D figures: its card would be an empty frame, so it is not drawn;
  * - `figures`: the 3D figures `{uid, layer, root: [x, y], reach, depth}` (reach: the farthest its model goes from its root;
  *   depth: how much farther than its layer it stands, `_stykDepth`).
  * Hidden layers, and their figures, are left out. Each card has the world rectangle its picture shows (`region`) and its
@@ -114,7 +115,7 @@ export function layoutScene({canvas, camera, layers, figures = []}) {
     const [vw, vh] = [canvas[0] * c + canvas[1] * s, canvas[0] * s + canvas[1] * c].map(v => v * cam.scale * CARD_MARGIN);
     const region = {x: anchor[0] - vw / 2, y: anchor[1] - vh / 2, width: vw, height: vh};
     const at = (x, y) => place([x, y], distance, anchor, cam);
-    return {id: layer.id, name: layer.name ?? layer.id, order, locked: Boolean(layer.locked), distance, sky: distance === SKY_DISTANCE && response === 0,
+    return {id: layer.id, name: layer.name ?? layer.id, order, locked: Boolean(layer.locked), bare: Boolean(layer.bare), distance, sky: distance === SKY_DISTANCE && response === 0,
       anchor, reference, region, tl: at(region.x, region.y), tr: at(region.x + vw, region.y), bl: at(region.x, region.y + vh), br: at(region.x + vw, region.y + vh)};
   });
   const byId = new Map(cards.map(card => [card.id, card]));

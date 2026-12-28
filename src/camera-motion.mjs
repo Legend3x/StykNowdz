@@ -15,7 +15,16 @@ function validateFollowTargets(targets) {
     uids.add(target.uid);
   }
 }
-export const CAMERA_MOTION_TYPES = Object.freeze({follow:'Follow',shake:'Shake',handheld:'Handheld',wobble:'Wobble',impact:'Impact punch',pulse:'Zoom pulse'});
+/** A camera that rides a path (StykNowdz): the fewest and most points it has, and how far off one may stand (world units). */
+const PATH_KEYS = Object.freeze(['ease', 'lag', 'fadeIn', 'fadeOut']);
+const PATH_POINTS = Object.freeze([2, 256]), PATH_REACH = 1e7;
+function validatePath(clip) {
+  const place = p => Array.isArray(p) && p.length === 3 && p.every(v => Number.isFinite(v) && Math.abs(v) <= PATH_REACH);
+  if (!Array.isArray(clip.points) || clip.points.length < PATH_POINTS[0] || clip.points.length > PATH_POINTS[1] || !clip.points.every(place)) throw messageError(new Error(''), "errors.cameraMotion.aPathNeedsPoints", {});
+  // The figures it looks at, or none: it looks ahead.
+  if (clip.targets !== undefined) validateFollowTargets(clip.targets);
+}
+export const CAMERA_MOTION_TYPES = Object.freeze({follow:'Follow',path:'Path',shake:'Shake',handheld:'Handheld',wobble:'Wobble',impact:'Impact punch',pulse:'Zoom pulse'});
 const KEYS = Object.freeze(['strength', 'moveX', 'moveY', 'roll', 'zoom', 'frequency', 'roughness', 'direction', 'recovery', 'phase', 'fadeIn', 'fadeOut', 'seed']);
 export const MOTION_PARAMETERS = Object.freeze({
   strength:['Strength',0,2,.01,'%'],moveX:['Move X',0,2000,.5,'px'],moveY:['Move Y',0,2000,.5,'px'],
@@ -25,10 +34,11 @@ export const MOTION_PARAMETERS = Object.freeze({
   followX:['Horizontal',0,1,.01,'%'],followY:['Vertical',0,1,.01,'%'],offsetX:['Frame X',-4000,4000,1,'px'],offsetY:['Frame Y',-4000,4000,1,'px'],
   lag:['Smoothness',0,240,1,'frames'],deadZone:['Dead zone',0,.9,.01,'%'],lookAhead:['Look ahead',0,120,1,'frames'],
   zoomFit:['Auto zoom',0,1,.01,'%'],padding:['Margin',0,.45,.01,'%'],maxZoom:['Zoom limit',1,20,.1,'×'],
+  ease:['Smooth start and stop',0,1,.01,'%'],
 });
 const WHOLE=new Set(['seed','fadeIn','fadeOut','lookAhead','lag']);
 /** The parameters a clip of this type stores, in display order. */
-export const motionParameterKeys=type=>[...(type==='follow'?FOLLOW_KEYS:KEYS)];
+export const motionParameterKeys=type=>[...(type==='follow'?FOLLOW_KEYS:type==='path'?PATH_KEYS:KEYS)];
 export const isWholeMotionParameter=key=>WHOLE.has(key);
 export function validateCameraMotion(state) {
   if(state===undefined)return;
@@ -40,6 +50,7 @@ export function validateCameraMotion(state) {
     if(clip.mutedRanges!==undefined&&(!Array.isArray(clip.mutedRanges)||clip.mutedRanges.length>1024||clip.mutedRanges.some(r=>!Number.isInteger(r.start)||!Number.isInteger(r.end)||r.start<0||r.end<=r.start)))throw messageError(new Error(''), "errors.cameraMotion.invalidBakedCameraRange", {});
     const keys=motionParameterKeys(clip.type);
     if(clip.type==='follow'){validateFollowTargets(clip.targets);if(clip.duration>FOLLOW_FRAME_LIMIT)throw messageError(new Error(''), "errors.cameraMotion.aFollowClipCanLastUpToFrames", {value: FOLLOW_FRAME_LIMIT.toLocaleString('en-US')});}
+    else if(clip.type==='path')validatePath(clip);
     else if(clip.targets!==undefined)throw messageError(new Error(''), "errors.cameraMotion.onlyFollowClipsHaveFollowedFigures", {});
     if(!clip.params||Object.keys(clip.params).some(key=>!keys.includes(key)))throw messageError(new Error(''), "errors.cameraMotion.invalidCameraMotionParameters", {});
     for(const key of keys){

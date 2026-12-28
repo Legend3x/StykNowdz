@@ -58,6 +58,7 @@
   /* Each motion type keeps its timeline colour (tokens.css --sheet-motion-*) on its icon here, so a pill on the Motion
    * row and its card read as the same thing. */
   :where(.motion-list-row, .motion-card, .motion-tile):where([data-kind="follow"]) { --motion-color: var(--sheet-motion-follow); }
+  :where(.motion-list-row, .motion-card, .motion-tile):where([data-kind="path"]) { --motion-color: var(--sheet-motion-path); }
   :where(.motion-list-row, .motion-card, .motion-tile):where([data-kind="shake"]) { --motion-color: var(--sheet-motion-shake); }
   :where(.motion-list-row, .motion-card, .motion-tile):where([data-kind="impact"]) { --motion-color: var(--sheet-motion-impact); }
   :where(.motion-list-row, .motion-card, .motion-tile):where([data-kind="handheld"]) { --motion-color: var(--sheet-motion-handheld); }
@@ -70,7 +71,7 @@
   .motion-slider-value > input { inline-size: 100%; min-inline-size: 0; block-size: var(--control-sm); padding: 0 var(--space-1); border: 0; background: transparent; color: var(--text-1); font: var(--type-value); font-variant-numeric: tabular-nums; text-align: end; }
   .motion-slider-value > input:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 0; border-radius: var(--radius-sm); }
   .motion-slider-value > small { color: var(--text-3); font: var(--type-micro); }
-  .motion-axes { min-inline-size: 0; grid-column: 2 / -1; }
+  .motion-axes, .motion-look { min-inline-size: 0; grid-column: 2 / -1; }
   .motion-targets { display: grid; gap: var(--space-0-5); }
   .motion-target { display: grid; grid-template-columns: minmax(0, 1fr) 84px auto; align-items: center; gap: var(--space-2); min-block-size: var(--control-md); }
   .motion-target-name { display: flex; align-items: center; gap: var(--space-1); min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--type-small-strong); }

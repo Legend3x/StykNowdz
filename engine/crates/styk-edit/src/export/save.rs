@@ -78,6 +78,8 @@ pub fn prepare_project(tree: &Value, name: Option<&str>, hold: &Hold<'_>) -> Res
     let mut document = without_runtime_segments(&document);
     // StykNowdz: a camera swung past ±45° is kept within it for older versions, its whole beside (crate::camera_orbit).
     crate::camera_orbit::for_older_versions(&mut document);
+    // And the paths it rides are kept apart from the moves they know (crate::camera_paths).
+    crate::camera_paths::for_older_versions(&mut document);
     hold.check()?;
     let unmet = crate::load::validate_animation(&document).and_then(|()| crate::load::validate_movieclip_graph(&document)).err();
     hold.check()?;

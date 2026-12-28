@@ -1315,6 +1315,13 @@ pub fn camera_motion_clip(c: &Value) -> Option<CameraMotionClip> {
             .flatten()
             .filter_map(|t| Some((int(t, "uid")? as u32, num(t, "weight")?)))
             .collect(),
+        points: c
+            .get("points")
+            .and_then(Value::elements)
+            .into_iter()
+            .flat_map(|points| points.iter().collect::<Vec<_>>())
+            .filter_map(|p| p.numbers().and_then(|p| <[f64; 3]>::try_from(p).ok()))
+            .collect(),
     })
 }
 

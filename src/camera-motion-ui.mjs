@@ -12,13 +12,13 @@ import {icon} from './icons.mjs';
 import {findFigureType} from './figure-types.mjs';
 import {distanceOf,responseOf,sliderOf,distanceAtSlider,distanceText,NEAREST,SLIDER_MAX} from './layer-distance.mjs';
 const esc=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const symbols={follow:'person',shake:'activity',handheld:'camera',wobble:'rotate',impact:'center',pulse:'zoom-in'};
+const symbols={follow:'person',path:'motion-path',shake:'activity',handheld:'camera',wobble:'rotate',impact:'center',pulse:'zoom-in'};
 /** What each preset does, in the words the gallery and the card use. */
 const action=(name,symbol,label,extra='', _messages = {})=>`<button class="ui-icon-button" data-size="sm" data-motion-action="${name}" title="${label}" aria-label="${label}" ${extra} ${_messages.label ? messageAttributes(_messages.label.key, _messages.label.params, 'title') : ''} ${_messages.label ? messageAttributes(_messages.label.key, _messages.label.params, 'aria-label') : ''}>${icon(symbol)}</button>`;
 const scrubLabel=(label,enabled=true,disabled=false,message)=>`<span ${enabled?`class="property-scrub" data-property-scrub tabindex="${disabled?-1:0}" role="button" ${disabled?'aria-disabled="true"':''} aria-label="${esc(interfaceText('inspectorLegacy.scrub',{description:message?{messageKey:message.key,messageParams:message.params}:label}))}" ${messageAttributes('inspectorLegacy.scrub',{description:message?{messageKey:message.key,messageParams:message.params}:label},'aria-label')} title="${esc(interfaceText('inspectorLegacy.dragToAdjustShiftFineAltExtraFine'))}" data-i18n-title="inspectorLegacy.dragToAdjustShiftFineAltExtraFine"`:''}>${message?messageHTML(message.key,message.params):esc(label)}</span>`;
 const field=(label,key,value,unit='',extra='',step=1,precision=0,disabled=false, _messages = {})=>`<div class="property-row" data-property-row="motion_${key}"><label class="field motion-field">${scrubLabel(label,key!=='seed',disabled,_messages.label)}<input type="number" data-motion-field="${key}" data-property="motion_${key}" data-property-value="${value}" data-property-step="${step}" data-property-precision="${precision}" value="${Number(value.toFixed(4))}" aria-label="${esc(label)}" ${extra} ${_messages.label ? messageAttributes(_messages.label.key, _messages.label.params, 'aria-label') : ''}><small>${unit}</small></label></div>`;
 const factorOf=key=>MOTION_PARAMETERS[key][4]==='%'?100:1;
-function parameter(clip,key,disabled,label=interfaceText(motionParameterMessages[key])){const [,min,max,step,unit]=MOTION_PARAMETERS[key],factor=factorOf(key),whole=isWholeMotionParameter(key);return field(label,key,clip.params[key]*factor,unit==='frames'?'f':unit,`min="${min*factor}" max="${max*factor}" step="${whole?1:'any'}"`,step*factor,whole?0:3,disabled,{label:{key:motionParameterMessages[key]}});}
+function parameter(clip,key,disabled,label=interfaceText(motionParameterMessages[key]),message=motionParameterMessages[key]){const [,min,max,step,unit]=MOTION_PARAMETERS[key],factor=factorOf(key),whole=isWholeMotionParameter(key);return field(label,key,clip.params[key]*factor,unit==='frames'?'f':unit,`min="${min*factor}" max="${max*factor}" step="${whole?1:'any'}"`,step*factor,whole?0:3,disabled,{label:{key:message}});}
 /**
  * A slider with its typed value. The slider covers the useful range (`soft`); typing reaches the full saved range.
  * `key` may be a pseudo field: `move` sets Move X and Y together.
@@ -59,6 +59,21 @@ function followCard(editor,clip,locked){
     `<div class="field-grid motion-offset">${parameter(clip,'offsetX',locked,interfaceText("cameraMotionUi.offsetX"))}${parameter(clip,'offsetY',locked,interfaceText("cameraMotionUi.offsetY"))}</div>`+
     `<button type="button" class="ui-button motion-keep-framing" data-size="sm" data-variant="ghost" data-motion-action="keep-framing" ${locked?'disabled':''} title="Keep the figure where it is in the shot now" data-i18n-title="cameraMotionUi.keepTheFigureWhereItIsInThe">${icon('center')}${messageHTML("cameraMotionUi.keepCurrentFraming", {})}</button></div>`;
 }
+/** What a path's camera looks at: one figure's name, or ahead. */
+const pathSummary=(editor,clip)=>clip.targets?.length?followSummary(editor,clip):interfaceText('cameraMotionUi.lookingAhead');
+/** A camera that rides a path (StykNowdz, camera-path.mjs): what it looks at, how it sets off and stops, and its points, drawn in
+ * Layout view. */
+function pathCard(editor,clip,locked){
+  const looked=clip.targets?.[0]?.uid,figures=(editor.evaluatedFrame?.objects??[]).map(o=>o.unique_id);
+  if(looked!==undefined&&!figures.includes(looked))figures.push(looked);
+  const names=figures.map(uid=>figureName(editor,uid)??interfaceText('cameraMotionUi.missingFigure')),same=name=>names.filter(n=>n===name).length>1;
+  return `<div class="motion-group"><div class="motion-group-head"><span data-i18n="cameraMotionUi.camera">Camera</span></div>`+
+    `<div class="ui-slider-row motion-slider-row"><span class="ui-slider-label" data-i18n="cameraMotionUi.lookAt">Look at</span><select class="inline-select motion-look" data-path-look ${locked?'disabled':''} ${messageAttributes('cameraMotionUi.lookAt',{},'aria-label')}>`+
+    `<option value="" ${looked===undefined?'selected':''} data-i18n="cameraMotionUi.ahead">Ahead, along the path</option>${figures.map((uid,i)=>`<option value="${uid}" ${uid===looked?'selected':''}>${esc(same(names[i])?`${names[i]} (${uid})`:names[i])}</option>`).join('')}</select></div>`+
+    (looked===undefined?'':slider(clip,'lag',interfaceText('cameraMotionUi.smoothness'),30,locked,interfaceText('cameraMotionUi.howSmoothlyThePathLooks'),{label:{key:'cameraMotionUi.smoothness',params:{}},hint:{key:'cameraMotionUi.howSmoothlyThePathLooks',params:{}}}))+
+    slider(clip,'ease',interfaceText('cameraMotionUi.smoothStop'),100,locked,interfaceText('cameraMotionUi.smoothStopHint'),{label:{key:'cameraMotionUi.smoothStop',params:{}},hint:{key:'cameraMotionUi.smoothStopHint',params:{}}})+
+    `<button type="button" class="ui-button motion-keep-framing" data-size="sm" data-variant="ghost" data-motion-action="edit-path" title="Open Layout view, where its points are" data-i18n-title="cameraMotionUi.editPathHint">${icon('motion-path')}${messageHTML('cameraMotionUi.editPath',{})}</button></div>`;
+}
 function presetCard(clip,locked){
   const type=clip.type,noise=['shake','handheld'].includes(type);
   const main=type==='pulse'?[messageTuple(['zoom',interfaceText("cameraMotionUi.zoom"),30], {1: {key: "cameraMotionUi.zoom", params: {}}})]:[messageTuple(['move',interfaceText("cameraMotionUi.intensity"),type==='impact'?60:40], {1: {key: "cameraMotionUi.intensity", params: {}}}),messageTuple(['roll',interfaceText("cameraMotionUi.rotation"),10], {1: {key: "cameraMotionUi.rotation", params: {}}}),...(type==='impact'?[messageTuple(['zoom',interfaceText("cameraMotionUi.zoom"),30], {1: {key: "cameraMotionUi.zoom", params: {}}}),messageTuple(['recovery',interfaceText("cameraMotionUi.settle"),20], {1: {key: "cameraMotionUi.settle", params: {}}})]:[messageTuple(['frequency',interfaceText("cameraMotionUi.speed"),type==='shake'?20:4], {1: {key: "cameraMotionUi.speed", params: {}}})])];
@@ -74,14 +89,15 @@ export function cameraMotionView(editor){
     `<div class="motion-list-head"><span data-i18n="cameraMotionUi.cameraMoves">Camera moves</span><button type="button" class="ui-button" data-size="sm" data-variant="ghost" data-motion-action="toggle-add" aria-expanded="${adding}" ${locked?'disabled':''}>${icon(adding?'close':'plus')}${adding?interfaceText("cameraMotionUi.close"):interfaceText("cameraMotionUi.add")}</button></div>`+
     (adding?gallery(locked,true):'')+
     `<div class="motion-list" role="list" aria-label="Motion clips" data-i18n-aria-label="cameraMotionUi.motionClips">${clips.map(c=>`<div class="motion-list-row ${c.id===clip?.id?'selected':''}" role="listitem" data-kind="${c.type}">`+
-      `<button class="motion-select" data-motion-select="${esc(c.id)}" aria-pressed="${c.id===clip?.id}">${icon(symbols[c.type])}<span class="motion-select-name">${messageHTML(motionTypeMessages[c.type])}${c.type==='follow'?`<small>${esc(followSummary(editor,c))}</small>`:''}</span><small class="motion-select-range">${c.start+1}–${c.start+c.duration}</small></button>`+
+      `<button class="motion-select" data-motion-select="${esc(c.id)}" aria-pressed="${c.id===clip?.id}">${icon(symbols[c.type])}<span class="motion-select-name">${messageHTML(motionTypeMessages[c.type])}${c.type==='follow'||c.type==='path'?`<small>${esc((c.type==='path'?pathSummary:followSummary)(editor,c))}</small>`:''}</span><small class="motion-select-range">${c.start+1}–${c.start+c.duration}</small></button>`+
       `<button class="icon-button motion-enable" data-motion-toggle="${esc(c.id)}" ${messageAttributes(c.enabled?'cameraMotionUi.disableMove':'cameraMotionUi.enableMove',{name:{messageKey:motionTypeMessages[c.type]}},'aria-label')} aria-pressed="${c.enabled}" ${locked?'disabled':''}>${icon(c.enabled?'eye':'eye-off')}</button></div>`).join('')}</div>`+
     `<section class="motion-card" data-section="${esc(clip.id)}" data-motion-id="${esc(clip.id)}" data-kind="${clip.type}"><div class="motion-card-heading"><span class="motion-card-title">${icon(symbols[clip.type])}<strong>${messageHTML(motionTypeMessages[clip.type])}</strong></span><div class="motion-actions">${action('preview','play',interfaceText("cameraMotionUi.previewThisMove"), undefined, {label: {key: "cameraMotionUi.previewThisMove", params: {}}})}${action('duplicate','duplicate',interfaceText("cameraMotionUi.duplicate"),locked?'disabled':'', {label: {key: "cameraMotionUi.duplicate", params: {}}})}${action('delete','trash',interfaceText('common.delete'),locked?'disabled':'',{label:{key:'common.delete'}})}</div></div>`+
     `<p class="motion-description">${messageHTML(motionDescriptionMessages[clip.type])}</p>`+
     `<fieldset ${locked?'disabled':''}>`+
-    `<div class="motion-group"><div class="motion-group-head"><span data-i18n="cameraMotionUi.timing">Timing</span></div><div class="field-grid motion-timing">${field(interfaceText("cameraMotionUi.start"),'start',clip.start+1,'',`min="1" max="${10000001-clip.duration}" step="1"`,1,0,locked, {label: {key: "cameraMotionUi.start", params: {}}})}${field(interfaceText("cameraMotionUi.length"),'duration',clip.duration,'f',`min="1" max="${10000000-clip.start}" step="1"`,1,0,locked, {label: {key: "cameraMotionUi.length", params: {}}})}${parameter(clip,'fadeIn',locked,interfaceText("cameraMotionUi.easeIn"))}${parameter(clip,'fadeOut',locked,interfaceText("cameraMotionUi.easeOut"))}</div></div>`+
-    (clip.type==='follow'?followCard(editor,clip,locked):presetCard(clip,locked))+
-    `</fieldset>${motionGraphView()}</section>`+
+    `<div class="motion-group"><div class="motion-group-head"><span data-i18n="cameraMotionUi.timing">Timing</span></div><div class="field-grid motion-timing">${field(interfaceText("cameraMotionUi.start"),'start',clip.start+1,'',`min="1" max="${10000001-clip.duration}" step="1"`,1,0,locked, {label: {key: "cameraMotionUi.start", params: {}}})}${field(interfaceText("cameraMotionUi.length"),'duration',clip.duration,'f',`min="1" max="${10000000-clip.start}" step="1"`,1,0,locked, {label: {key: "cameraMotionUi.length", params: {}}})}${parameter(clip,'fadeIn',locked,interfaceText(clip.type==='path'?'cameraMotionUi.glideOn':'cameraMotionUi.easeIn'),clip.type==='path'?'cameraMotionUi.glideOn':undefined)}${parameter(clip,'fadeOut',locked,interfaceText(clip.type==='path'?'cameraMotionUi.glideOff':'cameraMotionUi.easeOut'),clip.type==='path'?'cameraMotionUi.glideOff':undefined)}</div></div>`+
+    (clip.type==='follow'?followCard(editor,clip,locked):clip.type==='path'?pathCard(editor,clip,locked):presetCard(clip,locked))+
+    // A path is seen in Layout view, not as a curve of what it adds to the shot.
+    `</fieldset>${clip.type==='path'?'':motionGraphView()}</section>`+
     `<div class="motion-bake-row"><select class="inline-select" data-motion-bake-range aria-label="Bake range" data-i18n-aria-label="cameraMotionUi.bakeRange"><option value="all" data-i18n="cameraMotionUi.allFrames">All frames</option><option value="clip" data-i18n="cameraMotionUi.thisMoveSFrames">This move's frames</option></select><button class="ui-button motion-bake" data-motion-action="bake" ${!clips.some(c=>c.enabled)||locked?'disabled':''} title="Turn every move into ordinary camera keys" data-i18n-title="cameraMotionUi.turnEveryMoveIntoOrdinaryCameraKeys">${icon('diamond')}${messageHTML("cameraMotionUi.bakeToKeys", {})}</button></div></section>`;
 }
 /** The stored movement a Distance-panel field's value stands for: X and Y in percent, the Distance in stage multiples
@@ -97,10 +113,12 @@ export function parallaxView(editor,id){
 }
 export class CameraMotionControls {
   /** `posePicture(pose, {width, height, placement, signal})` draws a pose of the open document (EnginePoses, engine-pictures.mjs). */
-  constructor(root,editor,{onError,onRender,onPreview,posePicture,beforeEdit}={}){
-    this.root=root;this.editor=editor;this.beforeEdit=beforeEdit;this.onRender=onRender;this.onError=onError;this.onPreview=onPreview;this.posePicture=posePicture;
+  constructor(root,editor,{onError,onRender,onPreview,posePicture,beforeEdit,onDrawPath}={}){
+    this.root=root;this.editor=editor;this.beforeEdit=beforeEdit;this.onRender=onRender;this.onError=onError;this.onPreview=onPreview;this.posePicture=posePicture;this.onDrawPath=onDrawPath;
     this.graph=new CameraMotionGraph(root,editor);
     root.addEventListener('click',event=>{const button=event.target.closest('[data-motion-action],[data-motion-select],[data-motion-toggle],[data-motion-add],[data-motion-axes],[data-follow-remove],[data-parallax-reference],[data-camera-tab]');if(!button)return;event.stopPropagation();this.run(()=>{
+      // A path is drawn first, in Layout view, which adds the move once there is one.
+      if(button.dataset.motionAdd==='path'){this.beforeEdit?.();editor._cameraMotionAdding=false;this.onRender?.();this.onDrawPath?.();return;}
       if(button.dataset.motionAdd){this.beforeEdit?.();editor._cameraInspectorTab='motion';editor._cameraMotionAdding=false;editor._selectedCameraMotion=editor.addCameraMotion(button.dataset.motionAdd);this.onRender?.();return;}
       if(button.dataset.motionAxes||button.dataset.followRemove){
         this.beforeEdit?.();const id=button.closest('[data-motion-id]').dataset.motionId,clip=editor.getCameraMotions().find(c=>c.id===id),axes=button.dataset.motionAxes;
@@ -117,6 +135,7 @@ export class CameraMotionControls {
       else if(action==='toggle-add')editor._cameraMotionAdding=!editor._cameraMotionAdding;
       else if(action==='follow-selected'){const clip=editor.getCameraMotions().find(c=>c.id===id),known=new Set(clip.targets.map(t=>t.uid));editor.setCameraMotion(id,{targets:[...clip.targets,...[...editor.selectedUids].filter(uid=>!known.has(uid)).map(uid=>({uid,weight:1}))]});}
       else if(action==='keep-framing'){const clip=editor.getCameraMotions().find(c=>c.id===id),offset=editor._shown?.framing(clip.targets);if(!offset)throw messageError(new Error(''), "errors.cameraMotionUi.theFollowedFiguresAreNotInThisFrame", {});editor.setCameraMotion(id,{params:{offsetX:Math.round(offset.x),offsetY:Math.round(offset.y)}});}
+      else if(action==='edit-path')this.onDrawPath?.(id);
       else if(action==='delete')editor.deleteCameraMotion(id);
       else if(action==='duplicate')editor._selectedCameraMotion=editor.duplicateCameraMotion(id);
       else if(action==='randomize')editor.randomizeCameraMotion(id);
@@ -124,7 +143,9 @@ export class CameraMotionControls {
       else if(action==='preview')this.onPreview?.(editor.getCameraMotions().find(c=>c.id===id));
       this.onRender?.();
     });});
-    root.addEventListener('change',event=>{const input=event.target;if(input.matches('[data-follow-weight]')){event.stopPropagation();this.commitWeight(input);return;}if(!input.matches('[data-motion-field],[data-parallax-field]'))return;event.stopPropagation();this.commit(input);});
+    root.addEventListener('change',event=>{const input=event.target;if(input.matches('[data-follow-weight]')){event.stopPropagation();this.commitWeight(input);return;}
+      if(input.matches('[data-path-look]')){event.stopPropagation();this.run(()=>{this.beforeEdit?.();editor.setCameraMotion(input.closest('[data-motion-id]').dataset.motionId,{targets:input.value===''?null:[{uid:Number(input.value),weight:1}]});this.onRender?.();});return;}
+      if(!input.matches('[data-motion-field],[data-parallax-field]'))return;event.stopPropagation();this.commit(input);});
     root.addEventListener('input',event=>{const input=event.target;if(input.matches('[data-parallax-preview]')){this.sync(Number(input.value));return;}if(input.matches('[data-follow-weight]')){this.previewWeight(input);return;}if(input.matches('[data-motion-field]')&&['number','range'].includes(input.type))this.preview(input);else if(input.matches('[data-parallax-field]')&&['number','range'].includes(input.type))this.previewParallax(input);});
     root.addEventListener('keydown',event=>{const input=event.target;if(!input.matches('[data-motion-field],[data-parallax-field],[data-parallax-preview]'))return;event.stopPropagation();if(event.key==='Escape'){event.preventDefault();const original=this.active?.initial;this.cancel();if(original!==undefined)input.value=original;input.blur();this.onRender?.();}else if(event.key==='Enter'){event.preventDefault();this.commit(input);input.blur();}});
     root.addEventListener('toggle',event=>{if(event.target.matches('[data-section="parallax-preview"]'))this.sync();},true);

@@ -6,11 +6,12 @@
 
 use styk_doc::{Obj, Value};
 
+use crate::camera_paths::{validate_points, PATH};
 use crate::history::{Command, CommandKind, Direction};
 use crate::{EditError, Editor};
 
 /// `CAMERA_MOTION_TYPES`.
-const TYPES: [&str; 6] = ["follow", "shake", "handheld", "wobble", "impact", "pulse"];
+const TYPES: [&str; 7] = ["follow", PATH, "shake", "handheld", "wobble", "impact", "pulse"];
 /// `CAMERA_MOTION_LIMIT`, `FOLLOW_TARGET_LIMIT`, `FOLLOW_FRAME_LIMIT`.
 const CLIP_LIMIT: usize = 256;
 const TARGET_LIMIT: usize = 16;
@@ -18,6 +19,10 @@ const FOLLOW_FRAMES: f64 = 100000.0;
 /// `Object.keys(defaults)` and `Object.keys(FOLLOW_DEFAULTS)`: the parameters of each kind.
 const PRESET_KEYS: [&str; 13] = ["strength", "moveX", "moveY", "roll", "zoom", "frequency", "roughness", "direction", "recovery", "phase", "fadeIn", "fadeOut", "seed"];
 const FOLLOW_KEYS: [&str; 13] = ["strength", "followX", "followY", "offsetX", "offsetY", "lag", "deadZone", "lookAhead", "zoomFit", "padding", "maxZoom", "fadeIn", "fadeOut"];
+/// StykNowdz, a camera that rides a path: how much its start and stop are eased, how smoothly it follows a figure it looks
+/// at (frames), and the frames it takes to glide onto the path and off it.
+const PATH_DEFAULTS: &[(&str, f64)] = &[("ease", 1.0), ("lag", 8.0), ("fadeIn", 0.0), ("fadeOut", 0.0)];
+const PATH_KEYS: [&str; 4] = ["ease", "lag", "fadeIn", "fadeOut"];
 /// A new clip's parameters (`defaults` and `FOLLOW_DEFAULTS` of the recorded editor).
 const MOTION_DEFAULTS: &[(&str, f64)] = &[("strength", 1.0), ("moveX", 12.0), ("moveY", 12.0), ("roll", 1.0), ("zoom", 0.0), ("frequency", 8.0), ("roughness", 0.5), ("direction", 0.0), ("recovery", 5.0), ("phase", 0.0), ("fadeIn", 2.0), ("fadeOut", 4.0), ("seed", 1.0)];
 const FOLLOW_DEFAULTS: &[(&str, f64)] = &[("strength", 1.0), ("followX", 1.0), ("followY", 1.0), ("offsetX", 0.0), ("offsetY", 0.0), ("lag", 8.0), ("deadZone", 0.0), ("lookAhead", 0.0), ("zoomFit", 0.0), ("padding", 0.2), ("maxZoom", 3.0), ("fadeIn", 6.0), ("fadeOut", 6.0)];
@@ -30,7 +35,7 @@ fn parameter_label(key: &str) -> &str {
         "roughness" => "Roughness", "direction" => "Direction", "recovery" => "Recovery", "phase" => "Phase", "fadeIn" => "Fade in",
         "fadeOut" => "Fade out", "seed" => "Seed", "followX" => "Horizontal", "followY" => "Vertical", "offsetX" => "Frame X",
         "offsetY" => "Frame Y", "lag" => "Smoothness", "deadZone" => "Dead zone", "lookAhead" => "Look ahead", "zoomFit" => "Auto zoom",
-        "padding" => "Margin", "maxZoom" => "Zoom limit",
+        "padding" => "Margin", "maxZoom" => "Zoom limit", "ease" => "Smooth start and stop",
         other => other,
     }
 }
@@ -42,7 +47,7 @@ fn range(key: &str) -> (f64, f64) {
         "roll" => (0.0, 90.0),
         "zoom" => (-0.8, 4.0),
         "frequency" => (0.05, 60.0),
-        "roughness" | "followX" | "followY" | "zoomFit" => (0.0, 1.0),
+        "ease" | "roughness" | "followX" | "followY" | "zoomFit" => (0.0, 1.0),
         "direction" => (-180.0, 180.0),
         "recovery" => (0.1, 20.0),
         "phase" => (-360.0, 360.0),
@@ -116,11 +121,17 @@ pub(crate) fn validate(state: &Value) -> Result<(), EditError> {
                 return Err(invalid("errors.cameraMotion.invalidBakedCameraRange"));
             }
         }
-        let keys: &[&str] = if kind == "follow" { &FOLLOW_KEYS } else { &PRESET_KEYS };
+        let keys: &[&str] = match kind { "follow" => &FOLLOW_KEYS, PATH => &PATH_KEYS, _ => &PRESET_KEYS };
         if kind == "follow" {
             validate_targets(clip.get("targets"))?;
             if duration.unwrap() > FOLLOW_FRAMES {
                 return Err(crate::invalid_with("errors.cameraMotion.aFollowClipCanLastUpToFrames", vec![("value", Value::str("100,000"))]));
+            }
+        } else if kind == PATH {
+            validate_points(clip.get("points"))?;
+            // The figures it looks at, or none: it looks ahead.
+            if clip.get("targets").is_some() {
+                validate_targets(clip.get("targets"))?;
             }
         } else if clip.get("targets").is_some() {
             return Err(invalid("errors.cameraMotion.onlyFollowClipsHaveFollowedFigures"));
@@ -269,8 +280,8 @@ impl Editor {
         Ok(())
     }
 
-    /// `setCameraMotion(id, patch)`: a clip's start, duration, switch, parameters or
-    /// followed figures.
+    /// `setCameraMotion(id, patch)`: a clip's start, duration, switch, parameters,
+    /// followed figures or a path's points (`targets: null`: a path looks ahead).
     pub(crate) fn set_camera_motion(&mut self, id: &Value, patch: &Value) -> Result<bool, EditError> {
         let list = self.camera_motion_after(self.camera_clips(), id, patch)?;
         self.publish_camera(list, "Edit camera motion")
@@ -279,7 +290,7 @@ impl Editor {
     /// The clips with `patch` applied to the clip `id`, as `setCameraMotion` makes them.
     pub(crate) fn camera_motion_after(&self, clips: Vec<Value>, id: &Value, patch: &Value) -> Result<Vec<Value>, EditError> {
         let entries: Vec<(String, Value)> = patch.as_obj().map(|o| o.iter().map(|(k, v)| (k.to_string(), v.clone())).collect()).unwrap_or_default();
-        if entries.iter().any(|(k, _)| !["start", "duration", "enabled", "params", "targets"].contains(&k.as_str())) {
+        if entries.iter().any(|(k, _)| !["start", "duration", "enabled", "params", "targets", "points"].contains(&k.as_str())) {
             return Err(invalid("errors.editorCameraMotion.unsupportedCameraMotionProperty"));
         }
         let Some(at) = clips.iter().position(|c| c.get("id") == Some(id)) else { return Err(invalid("errors.editorCameraMotion.selectACameraMotionClip")) };
@@ -290,7 +301,11 @@ impl Editor {
         // `{...c, ...patch, ...shiftedRanges(c, start, duration), params: {...c.params, ...patch.params}}`
         let mut next = old.as_obj().cloned().unwrap_or_default();
         for (key, value) in &entries {
-            next.set(key, value.clone());
+            if key == "targets" && value.is_null() {
+                next.remove(key);
+            } else {
+                next.set(key, value.clone());
+            }
         }
         if let Some(ranges) = shifted_ranges(&old, start, duration) {
             next.set("mutedRanges", ranges);
@@ -381,6 +396,16 @@ impl Editor {
                 duration = Some(Value::Num(FOLLOW_FRAMES.min(24f64.max(total - start.as_f64().unwrap_or(f64::NAN)))));
             }
         }
+        let points = given("points");
+        if kind == PATH {
+            if points.is_none() {
+                return Err(invalid("errors.editorCameraMotion.drawThePathFirst"));
+            }
+            if duration.is_none() {
+                let total = crate::timeline::total_ticks(&crate::timeline::rows(&self.report));
+                duration = Some(Value::Num(24f64.max(total - start.as_f64().unwrap_or(f64::NAN))));
+            }
+        }
         let duration = duration.unwrap_or(Value::Num(if kind == "impact" { 12.0 } else { 24.0 }));
         let id = format!("motion-{}", self.draw_uuid()?);
         // `createCameraMotion(type, id, start, duration, {targets})`
@@ -404,6 +429,14 @@ impl Editor {
             }).collect()).unwrap_or_default();
             clip.set("targets", Value::array(list));
             for (key, value) in FOLLOW_DEFAULTS {
+                params.set(key, Value::Num(*value));
+            }
+        } else if kind == PATH {
+            clip.set("points", points.unwrap_or(Value::Null));
+            if let Some(targets) = targets {
+                clip.set("targets", targets);
+            }
+            for (key, value) in PATH_DEFAULTS {
                 params.set(key, Value::Num(*value));
             }
         } else {

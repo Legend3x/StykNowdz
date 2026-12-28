@@ -13,6 +13,7 @@
 import {cameraFrame, drawImagePlane, insidePolygon} from '../modeler/viewport.mjs';
 import {createLayoutSession, figureJoints, figureOf} from './layout-session.mjs';
 import {distanceAtDepth, jointPlaces, jointPoints, turnVector, unturnVector, stagePointAt, sceneCamera, placeCamera} from './layout-scene.mjs';
+import {pathPlane, pointOnPlane, PATH_STEPS} from '../camera-path.mjs';
 import {MotionTrails} from '../motion-path.mjs';
 import {createLayoutPictures, TURN_STEP} from './layout-pictures.mjs';
 import {createDepthPass, vertexBatch} from '../modeler/depth-pass.mjs';
@@ -25,7 +26,8 @@ import {t as interfaceText} from '../localization.mjs';
 
 const COLORS = Object.freeze({background: '#1d2027', grid: 'rgba(255,255,255,.06)', stage: 'rgba(255,255,255,.35)', card: 'rgba(255,255,255,.18)',
   cardActive: '#ff8a1f', camera: '#5fb3ff', cameraBody: 'rgba(95,179,255,.25)', label: 'rgba(255,255,255,.8)', figure: 'rgba(255,255,255,.12)',
-  joint: '#ffffff', jointSelected: '#ff8a1f', bone: 'rgba(255,255,255,.55)', selected: '#ff8a1f'});
+  joint: '#ffffff', jointSelected: '#ff8a1f', bone: 'rgba(255,255,255,.55)', selected: '#ff8a1f',
+  path: '#7ee08a', pathIdle: 'rgba(126,224,138,.45)'});
 /** G, R and S: Blender's move, turn and size of the selected 3D figure; X, Y and Z keep it to one axis. */
 const TRANSFORM_KEYS = Object.freeze({KeyG: 'move', KeyR: 'rotate', KeyS: 'scale'}), AXIS_KEYS = Object.freeze({KeyX: 'x', KeyY: 'y', KeyZ: 'z'});
 /** A joint is picked within this many pixels. */
@@ -36,6 +38,8 @@ const CLICK = 4;
 const ORBIT = .008;
 /** The camera's frame is picked (to slide it) within this many pixels of its edge. */
 const FRAME_PICK = 7;
+/** A point of the camera's path is picked within this many pixels, the path itself within these. */
+const PATH_POINT_PICK = 9, PATH_PICK = 6;
 /** A locked zoom with the wheel is one edit once the wheel has been still this long (ms). */
 const WHEEL_SETTLE = 350;
 /** How long a note under the toolbar stays (ms). */
@@ -63,7 +67,7 @@ export const LAYOUT_VIEW_READY = true;
 /** Layout view while it's hidden: the Layout button leaves the stage header, and nothing opens. */
 export function hiddenLayoutView(button = null) {
   button?.remove();
-  return {open: () => false, close: () => false, toggle: () => false, session: null, get active() { return false; }, invalidate() {}, dispose() {}};
+  return {open: () => false, close: () => false, toggle: () => false, drawPath: () => false, session: null, get active() { return false; }, invalidate() {}, dispose() {}};
 }
 
 /**
@@ -75,10 +79,11 @@ export function hiddenLayoutView(button = null) {
  * @param {() => boolean} [options.isPlaying] @param {() => void} [options.pause]
  * @param {() => boolean} [options.allowed] whether Layout view may show (the Animate workspace, no dialog in the way)
  * @param {(kind: string) => void} [options.onEdit] Layout view edited the document (draw the app again)
+ * @param {(id: string) => void} [options.onPath] a camera path was drawn or clicked (show it in Camera → Motion)
  * @param {(message: string) => void} [options.toast]
  * @param {boolean} [options.ready] whether Layout view is offered (LAYOUT_VIEW_READY)
  */
-export function createLayoutView({stage, button = null, editor, pictureSource, isPlaying = () => false, pause = () => {}, allowed = () => true, onEdit = () => {}, onLayer = () => {}, toast = () => {}, ready = LAYOUT_VIEW_READY}) {
+export function createLayoutView({stage, button = null, editor, pictureSource, isPlaying = () => false, pause = () => {}, allowed = () => true, onEdit = () => {}, onLayer = () => {}, onPath = () => {}, toast = () => {}, ready = LAYOUT_VIEW_READY}) {
   if (!ready) return hiddenLayoutView(button);
   const doc = stage.ownerDocument;
   const root = doc.createElement('section');
@@ -94,12 +99,13 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
       <span class="layout-bar-gap" aria-hidden="true"></span>
       <button type="button" class="ui-button" data-variant="ghost" data-size="sm" data-layout-to-view title="Ctrl+Alt+0">${interfaceText('layoutView.toView')}</button>
       <button type="button" class="ui-button" data-variant="ghost" data-size="sm" data-layout-lock aria-pressed="false">${interfaceText('layoutView.lock')}</button>
+      <button type="button" class="ui-button" data-variant="ghost" data-size="sm" data-layout-path aria-pressed="false">${interfaceText('layoutView.drawPath')}</button>
       <button type="button" class="ui-button" data-variant="outline" data-size="sm" data-layout-back>${interfaceText('layoutView.back')}</button>
     </div>
     <p class="layout-hint">${interfaceText('layoutView.hint')}</p>
     <output class="layout-readout" aria-live="polite"></output>`;
   stage.after(root);
-  const canvas = root.querySelector('canvas'), readout = root.querySelector('.layout-readout');
+  const canvas = root.querySelector('canvas'), readout = root.querySelector('.layout-readout'), hint = root.querySelector('.layout-hint');
   const ctx = canvas.getContext('2d');
 
   let shownKey = '', dirty = true, frameRequest = 0, hits = [], press = null, gizmo = null, wheelTimer = 0, noteTimer = 0, pathMissing = '';
@@ -132,7 +138,14 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
   function syncToolbar() {
     root.querySelector('[data-layout-through]').setAttribute('aria-pressed', String(session.through));
     root.querySelector('[data-layout-lock]').setAttribute('aria-pressed', String(session.locked));
+    root.querySelector('[data-layout-path]').setAttribute('aria-pressed', String(session.path.drawing));
+    root.toggleAttribute('data-drawing', session.path.drawing);
+    // The hint is about what is being done: drawing the camera's path, changing one, or everything else.
+    const text = interfaceText(session.path.drawing ? 'layoutView.pathHint' : session.path.selected ? 'layoutView.pathEditHint' : 'layoutView.hint');
+    if (hint.textContent !== text) hint.textContent = text;
   }
+  /** Why the camera did not move: its layer is locked, or it is on a path. */
+  const refusal = () => toast(interfaceText(session.refused === 'riding' ? 'layoutView.cameraRiding' : 'layoutView.cameraLocked'));
 
   /** How figure `figure`'s mesh `mesh` shows moved: by the transform going on, or by the one just made until the pose it
    * made comes (with the place the figure had before it, which the old pose is placed by). Null when it shows as it is. */
@@ -179,6 +192,8 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     };
     for (const item of items) {
       if (item.kind === 'card') {
+        // A layer with only 3D figures has no artwork for a card to show: an empty frame off by itself says nothing.
+        if (item.card.bare) continue;
         const {card} = item, name = `card:${card.id}`;
         shown.add(name);
         const bitmap = pictures.picture(name, {layer: card.id, region: card.region});
@@ -286,12 +301,38 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
         if (!p.ok) { drawing = false; continue; }
         if (drawing) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y);
         drawing = true;
-        if (point.key) keys.push(p);
+        // Its keys do nothing where it rides a path.
+        if (point.key && !session.path.covers(point.tick)) keys.push(p);
       }
       ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = .9; ctx.fillStyle = COLORS.camera;
       for (const p of keys) { ctx.beginPath(); ctx.moveTo(p.x, p.y - 4.5); ctx.lineTo(p.x + 4.5, p.y); ctx.lineTo(p.x, p.y + 4.5); ctx.lineTo(p.x - 4.5, p.y); ctx.closePath(); ctx.fill(); }
       ctx.restore();
     }
+    // The paths it is told to ride, their points, and the one being drawn.
+    const polyline = points => {
+      let on = false;
+      ctx.beginPath();
+      for (const p of points.map(project)) { if (p.ok) { if (on) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y); } on = p.ok; }
+      ctx.stroke();
+    };
+    ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    for (const way of session.path.shown()) {
+      const chosen = way.selected !== null, color = way.rides || chosen ? COLORS.path : COLORS.pathIdle;
+      ctx.strokeStyle = color; ctx.lineWidth = chosen ? 3 : 2;
+      polyline(way.curve);
+      picked.push({kind: 'path', id: way.id, line: way.curve.map(project), places: way.curve, depth: Infinity});
+      way.points.forEach((place, index) => {
+        const p = project(place);
+        if (!p.ok) return;
+        ctx.fillStyle = way.selected === index ? COLORS.selected : color;
+        ctx.beginPath(); ctx.arc(p.x, p.y, way.selected === index ? 6.5 : 5, 0, Math.PI * 2); ctx.fill();
+        // The camera sets off from the ringed one.
+        if (!index) { ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p.x, p.y, 9.5, 0, Math.PI * 2); ctx.stroke(); }
+        picked.push({kind: 'pathpoint', id: way.id, index, place, point: p, depth: Infinity});
+      });
+    }
+    if (session.path.stroke) { ctx.strokeStyle = COLORS.path; ctx.lineWidth = 3; polyline(session.path.stroke); }
+    ctx.restore();
     // The scene camera: its pyramid onto what it sees on the stage.
     const camera = scene.camera, eye = project(camera.eye), corners = camera.corners.map(project);
     if (eye.ok && corners.every(p => p.ok)) {
@@ -316,15 +357,23 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     return picked.reverse();
   }
 
-  /** What the pointer at `x`, `y` is over: the camera first, then a joint, the camera's frame by its edge, the nearest 3D
+  /** What the pointer at `x`, `y` is over: a point of the camera's path first, then the camera, then a joint, the camera's frame by its edge, the nearest 3D
    * figure, and the nearest card. */
   function hitAt(x, y) {
+    const near = (hit, reach) => { const d = Math.hypot(hit.point.x - x, hit.point.y - y); return d <= reach ? d : Infinity; };
+    const point = hits.filter(hit => hit.kind === 'pathpoint' && near(hit, PATH_POINT_PICK) < Infinity).sort((a, b) => near(a, PATH_POINT_PICK) - near(b, PATH_POINT_PICK))[0];
+    if (point) return point;
     const camera = hits.find(hit => hit.kind === 'camera' && Math.hypot(hit.point.x - x, hit.point.y - y) <= 14);
     if (camera) return camera;
     const joint = hits.filter(hit => hit.kind === 'joint').map(hit => ({hit, d: Math.hypot(hit.point.x - x, hit.point.y - y)})).filter(({d}) => d <= JOINT_PICK).sort((a, b) => a.d - b.d)[0];
     if (joint) return joint.hit;
     const frame = hits.find(hit => hit.kind === 'frame' && hit.points.some((p, i) => edgeDistance(p, hit.points[(i + 1) % hit.points.length], x, y) <= FRAME_PICK));
     if (frame) return frame;
+    // The camera's path, and the step of it the pointer is over (`step`).
+    for (const hit of hits.filter(hit => hit.kind === 'path')) {
+      const step = hit.line.findIndex((p, i) => i && p.ok && hit.line[i - 1].ok && edgeDistance(hit.line[i - 1], p, x, y) <= PATH_PICK);
+      if (step > 0) return {...hit, step};
+    }
     // A 3D figure before the cards it stands among (it is what the pointer is over, not the plane behind it).
     const under = hits.filter(hit => hit.kind !== 'frame' && hit.points && insidePolygon(hit.points, x, y));
     return under.filter(hit => hit.kind === 'figure').sort((a, b) => b.depth - a.depth)[0] ?? under.sort((a, b) => b.depth - a.depth)[0] ?? null;
@@ -399,9 +448,25 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
   root.querySelector('[data-layout-through]').addEventListener('click', () => session.lookThrough());
   root.querySelector('[data-layout-to-view]').addEventListener('click', () => cameraToView());
   root.querySelector('[data-layout-lock]').addEventListener('click', () => {
-    if (!session.setLocked(!session.locked)) toast(interfaceText('layoutView.cameraLocked'));
+    if (!session.setLocked(!session.locked)) refusal();
     syncToolbar();
   });
+  root.querySelector('[data-layout-path]').addEventListener('click', () => { drawPath(!session.path.drawing); });
+
+  /** Draw path: the next drag over the scene is the way the camera goes. */
+  function drawPath(on = true) {
+    if (press || session.dragging) return false;
+    if (on && isPlaying()) pause();
+    // From its own eye, the plane level with the camera is a line: look at it from the outside.
+    if (on && session.through) session.setView('angle');
+    if (!session.path.setDrawing(on)) toast(interfaceText('layoutView.cameraLocked'));
+    readoutText('');
+    syncToolbar();
+    root.focus({preventScroll: true});
+    return session.path.drawing;
+  }
+  /** Where the pointer is on the plane a path is drawn on: level with the camera (from the side, facing the view). */
+  const drawnAt = (x, y, plane) => pointOnPlane(session.view, canvas.clientWidth, canvas.clientHeight, x, y, plane);
 
   /** Camera to view (Ctrl+Alt+0): the scene camera put where Layout view's camera is, keyed at the playhead. */
   function cameraToView() {
@@ -409,7 +474,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     if (isPlaying()) pause();
     const done = session.cameraToView();
     if (!done) toast(interfaceText('layoutView.noStage'));
-    else if (done.locked) toast(interfaceText('layoutView.cameraLocked'));
+    else if (done.locked || done.riding) refusal();
     else if (!done.edited) note(interfaceText('layoutView.unchanged'));
     else { keyedNote(done.held); onEdit('camera'); }
     syncToolbar();
@@ -446,13 +511,20 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     // button alone picks and drags what it is over, and does nothing over empty space.
     const navigating = event.button === 1 || event.button === 2 || (event.button === 0 && event.altKey);
     const hit = navigating || event.button !== 0 ? null : hitAt(x, y);
-    let mode = navigating ? (event.shiftKey ? 'pan' : 'orbit') : 'none';
-    if (hit?.kind === 'camera') mode = event.shiftKey ? 'dolly' : 'swing';
+    let mode = navigating ? (event.shiftKey ? 'pan' : 'orbit') : 'none', plane = null;
+    if (session.path.drawing && !navigating) {
+      // Drawing the camera's path: from wherever the press is.
+      if (event.button !== 0) return;
+      mode = 'draw'; plane = pathPlane(session.view, session.scene().camera.eye);
+      session.path.draw(drawnAt(x, y, plane));
+    } else if (hit?.kind === 'pathpoint') { mode = 'pathpoint'; plane = pathPlane(session.view, hit.place); }
+    else if (hit?.kind === 'path') mode = 'path';
+    else if (hit?.kind === 'camera') mode = event.shiftKey ? 'dolly' : 'swing';
     else if (hit?.kind === 'joint') mode = 'joint';
     else if (hit?.kind === 'frame') mode = 'slide';
     else if (hit?.kind === 'card') mode = 'card';
     else if (hit?.kind === 'figure') mode = 'figure';
-    press = {id: event.pointerId, x, y, last: [x, y], mode, hit, moved: false, view: {...session.view, target: session.view.target.slice()}};
+    press = {id: event.pointerId, x, y, last: [x, y], mode, hit, plane, extend: event.ctrlKey || event.metaKey, moved: false, view: {...session.view, target: session.view.target.slice()}};
     event.preventDefault();
   });
   canvas.addEventListener('pointermove', event => {
@@ -471,6 +543,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
       session.movePose(rotateGizmo(press.rings, {x, y}, event.shiftKey), spatialControlMode(editor) === 'figure');
       return;
     }
+    if (press.mode === 'draw') { press.moved = true; session.path.draw(drawnAt(x, y, press.plane)); return; }
     if (!press.moved && Math.hypot(x - press.x, y - press.y) < CLICK) return;
     if (!press.moved) {
       press.moved = true;
@@ -479,18 +552,22 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
         if (isPlaying()) pause();
         const began = press.mode === 'card' ? session.beginCard(press.hit.id) : press.mode === 'slide' ? session.beginSlide() : session.beginCamera();
         if (!began) {
-          toast(press.mode === 'card' ? interfaceText('layoutView.locked', {name: press.hit.card.name}) : interfaceText('layoutView.cameraLocked'));
+          if (press.mode === 'card') toast(interfaceText('layoutView.locked', {name: press.hit.card.name})); else refusal();
           press.mode = 'none';
         }
+      } else if (press.mode === 'pathpoint') {
+        if (isPlaying()) pause();
+        if (!session.path.beginPoint(press.hit.id, press.hit.index)) { refusal(); press.mode = 'none'; }
       } else if (press.mode === 'orbit' || press.mode === 'pan') {
         // With Lock camera to view on, the move takes the scene camera along: one edit when it ends.
         const how = session.beginNavigate();
         if (how === 'camera' && isPlaying()) pause();
-        if (how === 'locked') toast(interfaceText('layoutView.cameraLocked'));
+        if (how === 'locked' || how === 'riding') refusal();
       }
     }
     const frame = cameraFrame(session.view, canvas.clientWidth, canvas.clientHeight);
-    if (press.mode === 'none' || press.mode === 'figure' || press.mode === 'joint') return;
+    if (['none', 'figure', 'joint', 'path'].includes(press.mode)) return;
+    if (press.mode === 'pathpoint') { session.path.movePoint(drawnAt(x, y, press.plane)); return; }
     if (press.mode === 'orbit') session.orbit(-dx * ORBIT, dy * ORBIT);
     else if (press.mode === 'pan') { const k = frame.unitsPerPixel(session.view.target); session.pan(dx * k, dy * k, frame.right, frame.up); }
     else if (press.mode === 'swing' || press.mode === 'dolly') {
@@ -514,10 +591,30 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
       readoutText(interfaceText('layoutView.distance', {name: card.name, value: distanceText(distance)}));
     }
   });
+  /** Ends a press on the camera's path: one drawn, a point dragged, or a click on it (with Ctrl, a point added there). */
+  function endPath(done, commit) {
+    dirty = true;
+    if (!commit) { session.cancel(); return; }
+    if (done.mode === 'draw') {
+      const id = session.path.finishStroke();
+      if (!id) { note(interfaceText('layoutView.pathShort')); return; }
+      note(interfaceText('layoutView.pathDrawn'));
+      onPath(id); onEdit('path');
+    } else if (done.moved && done.mode === 'pathpoint') {
+      if (session.path.commit()) onEdit('path');
+    } else if (!done.moved) {
+      if (done.mode === 'path' && done.extend) {
+        const {id, step, places} = done.hit;
+        if (session.path.addPoint(id, Math.floor((step - 1) / PATH_STEPS), places[step])) onEdit('path'); else refusal();
+      } else session.selectPath(done.hit.id, done.mode === 'pathpoint' ? done.hit.index : -1);
+      onPath(done.hit.id);
+    }
+  }
   const release = commit => event => {
     if (!press || (event && event.pointerId !== press.id)) return;
     const done = press;
     press = null;
+    if (done.mode === 'draw' || done.mode === 'path' || done.mode === 'pathpoint') { endPath(done, commit); return; }
     // A click on the camera selects it (for G and R), as a click on a figure selects that.
     if (!done.moved && commit && (done.mode === 'swing' || done.mode === 'dolly')) {
       if (session.selectCamera()) note(interfaceText('layoutView.cameraSelected'));
@@ -553,7 +650,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     // With Lock camera to view on, the zoom dollies the scene camera: one edit once the wheel is still.
     if (session.locked && session.dragging !== 'camera') {
       const how = session.beginNavigate();
-      if (how === 'locked') { toast(interfaceText('layoutView.cameraLocked')); return; }
+      if (how === 'locked' || how === 'riding') { refusal(); return; }
       if (how === 'camera' && isPlaying()) pause();
     }
     session.zoom(Math.exp(event.deltaY * .0015));
@@ -570,20 +667,28 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
 
   /** G, R or S: starts placing the selected 3D figure from where the pointer is, as Blender's transform modes do. */
   function startTransform(kind) {
-    if (press || session.dragging) return;
+    if (press || session.dragging || session.path.drawing) return;
+    const pointer = hover ?? [canvas.clientWidth / 2, canvas.clientHeight / 2];
+    // A point of the camera's path clicked last: G moves it anywhere.
+    if (session.path.selected) {
+      if (kind !== 'move' || session.path.selected.index < 0) { note(interfaceText('layoutView.pathPointFirst')); return; }
+      if (isPlaying()) pause();
+      if (session.path.beginMove(pointer)) transformReadout(); else refusal();
+      return;
+    }
     // The camera clicked last: G moves it anywhere, R aims it (it has no size).
     if (session.cameraSelected) {
       if (kind === 'scale') { note(interfaceText('layoutView.cameraNoSize')); return; }
       if (isPlaying()) pause();
-      const began = session.beginCameraTransform(kind, hover ?? [canvas.clientWidth / 2, canvas.clientHeight / 2]);
-      if (began === 'locked') toast(interfaceText('layoutView.cameraLocked'));
+      const began = session.beginCameraTransform(kind, pointer);
+      if (began === 'locked' || began === 'riding') refusal();
       else if (began) transformReadout();
       return;
     }
     const uid = editor.selectedUid;
     if (!session.scene().figures.some(f => f.uid === uid)) { note(interfaceText('layoutView.selectFigure')); return; }
     if (isPlaying()) pause();
-    const began = session.beginTransform(kind, uid, hover ?? [canvas.clientWidth / 2, canvas.clientHeight / 2]);
+    const began = session.beginTransform(kind, uid, pointer);
     if (began === 'locked') toast(interfaceText('layoutView.figureLocked'));
     else if (began === 'no-turn') toast(interfaceText('layoutView.noTurn'));
     else if (began) transformReadout();
@@ -601,6 +706,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
       else readoutText(interfaceText('layoutView.cameraAiming', {axis, swing: moving.camera.swing, tilt: moving.camera.tilt}));
       return;
     }
+    if (session.path.transform) { readoutText(interfaceText('layoutView.pathMoving', {axis: t.axis ? interfaceText(`layoutView.axis${t.axis.toUpperCase()}`) : ''})); return; }
     const axis = t.axis ? interfaceText(`layoutView.${t.kind === 'rotate' ? 'about' : 'axis'}${t.axis.toUpperCase()}`) : '';
     if (t.kind === 'move') readoutText(interfaceText('layoutView.moving', {axis, distance: distanceText(Math.max(.25, t.figure.distance - t.value[2]))}));
     else if (t.kind === 'rotate') readoutText(interfaceText('layoutView.turning', {axis, angle: Math.round(turnAngle(t) * 1800 / Math.PI) / 10}));
@@ -611,6 +717,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     const t = session.transform;
     if (!t) return;
     if (!place) { session.cancel(); readoutText(''); return; }
+    if (session.path.transform) { if (session.commitTransform()) onEdit('path'); readoutText(''); return; }
     if (session.cameraTransform) {
       const held = session.cameraTransform.held, edited = session.commitTransform();
       readoutText('');
@@ -653,7 +760,13 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     if ((event.code === 'Digit0' || event.code === 'Numpad0') && (event.ctrlKey || event.metaKey) && event.altKey && !event.shiftKey) {
       event.preventDefault(); event.stopPropagation(); cameraToView(); return;
     }
-    const own = {Escape: () => { if (!session.cancel()) close(); press = null; }, Digit0: () => session.lookThrough(), Numpad0: () => session.lookThrough(),
+    // Delete: the clicked point of the camera's path, or the whole path.
+    if ((event.code === 'Delete' || event.code === 'Backspace') && plain && session.path.selected) {
+      event.preventDefault(); event.stopPropagation();
+      if (session.path.remove()) onEdit('path'); else if (session.refused === 'locked') refusal(); else note(interfaceText('layoutView.pathTwoPoints'));
+      return;
+    }
+    const own = {Escape: () => { if (!session.cancel()) { if (session.path.selected) session.path.select(null); else close(); } press = null; }, Digit0: () => session.lookThrough(), Numpad0: () => session.lookThrough(),
       Digit1: () => session.setView('front'), Digit3: () => session.setView('side'),
       Digit7: () => session.setView('top'), Digit5: () => session.setView('angle'), Numpad1: () => session.setView('front'), Numpad3: () => session.setView('side'),
       Numpad7: () => session.setView('top'), Numpad5: () => session.setView('angle')}[event.code];
@@ -667,6 +780,8 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
   return {
     open, close, toggle, session,
     get active() { return session.active; },
+    /** Opens Layout view for the camera's path (Camera → Motion): ready to draw one, or with path `id` there to change. */
+    drawPath(id) { open(); if (session.active) { if (id) session.selectPath(id); else drawPath(true); } },
     /** Draw again (the app changed something Layout view shows that its key does not see). */
     invalidate() { dirty = true; },
     dispose() { close(); root.remove(); },
