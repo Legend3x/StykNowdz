@@ -26,6 +26,7 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 ### Fixed
 
+- The live camera picture in the camera panel now shows exactly what the camera sees in a 3D scene; it could show a different place, such as leaves right in front of a camera looking at the sky.
 - In Layout view, the camera now stands exactly where you put it, deep inside a big 3D world too, and shows what it sees from there; it used to be pushed back in front of the canvas. Between two keys it glides straight from one place to the other.
 - A big 3D set or world no longer vanishes from the stage when the camera goes past its middle.
 - A 3D character with finely made parts that cast shadows no longer freezes the app when the shadow falls on a big floor or wall.

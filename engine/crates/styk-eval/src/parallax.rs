@@ -216,6 +216,17 @@ fn member(doc: &Document, object: &crate::doc::Object) -> bool {
     }
 }
 
+/// StykNowdz: whether 3D figures of `frame`, built as the frame stands alone, are drawn wrong through `camera` with
+/// `parallax` and have to be built for them. A 3D Nowdz model's shape holds the scene camera's perspective, about where its
+/// layer's parallax puts the camera ([`crate::scene::SceneView::camera`]); any other 3D figure's only the camera's swing.
+pub fn reshapes(doc: &Document, frame: &Frame, parallax: Option<&Parallax>, camera: Option<&Camera>) -> bool {
+    let moved = frame.camera.as_ref() != camera;
+    if (parallax.is_some() || moved) && frame.objects.iter().any(|object| member(doc, object)) {
+        return true;
+    }
+    moved && frame.camera.as_ref().and_then(Swing::of) != camera.and_then(Swing::of)
+}
+
 /// StykNowdz, the camera all the way round ([`resolve`] of a swung `camera`): each object moved and scaled where the camera,
 /// swung round the centre of its view, sees its root in the world ([`Swing::seen`]). A layer at a Distance `d` (its X
 /// response's reciprocal, an object's own depth added) stands `(d - 1)` times the camera's distance behind the stage, its

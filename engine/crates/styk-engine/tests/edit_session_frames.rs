@@ -26,9 +26,16 @@ const STATE: &str = r#"{"tick":0,"frameIndex":0,"selectedUid":null,"selectedUids
 /// A fixture opened on the engine, and the session that edits the same document (on a layer sheet, as the app does): they share the
 /// document's views, so the frame the session shows is drawn against the engine's document.
 fn open(name: &str) -> (Engine, OpenedDocument, Session) {
-    let bytes = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../styk-eval/tests/fixtures").join(name)).unwrap();
+    open_bytes(name, &fixture(name))
+}
+
+fn fixture(name: &str) -> Vec<u8> {
+    std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../styk-eval/tests/fixtures").join(name)).unwrap()
+}
+
+fn open_bytes(name: &str, bytes: &[u8]) -> (Engine, OpenedDocument, Session) {
     let engine = Engine::new(clock, Budgets::for_device(None));
-    let opened = engine.open_document(OpenSource::Json { bytes: &bytes, name }, OpenOptions { layer_timeline: true }, &|| false).expect("opens");
+    let opened = engine.open_document(OpenSource::Json { bytes, name }, OpenOptions { layer_timeline: true }, &|| false).expect("opens");
     engine.activate(&opened.typed, &opened.tree, 1).unwrap();
     let session = opened.start_session(STATE).expect("a session");
     (engine, opened, session)
@@ -132,4 +139,48 @@ fn a_frame_drawn_again_unchanged_is_the_list_drawn_last_and_any_change_is_encode
     let moved = scene.draw_list(&generation, &EditOptions::default()).unwrap().unwrap();
     assert!(!std::sync::Arc::ptr_eq(&moved, &back));
     assert_ne!(parts(&moved), parts(&back), "the figures moved between the ticks");
+}
+
+/// StykNowdz, a user's report ("the camera is not really pointing at where it should"): the camera panel's picture of a
+/// frame being edited showed 3D Nowdz models in perspective about the wrong place, as they were built without the camera's
+/// parallax. Seen through the camera, the session's frame is the prepared one, wherever the camera stands: moved, pulled
+/// back, swung, circling a point off the stage, and past a model's root.
+#[test]
+fn the_camera_picture_of_3d_models_is_the_prepared_frame_wherever_the_camera_stands() {
+    use styk_engine::thumbnails::monitor::MonitorFrame;
+    let cameras = [
+        ("moved", r#"{"is_default":false,"x":16.5,"y":53.7,"scale":0.773,"angle_rad":0}"#),
+        ("pulled back", r#"{"is_default":false,"x":16.5,"y":53.7,"scale":0.773,"angle_rad":0,"_stykDolly":-1305.84}"#),
+        ("swung", r#"{"is_default":false,"x":16.5,"y":53.7,"scale":0.773,"angle_rad":0,"_stykSwing":30,"_stykTilt":10}"#),
+        ("standing anywhere", r#"{"is_default":false,"x":43.5,"y":-21.9,"scale":1,"angle_rad":0,"_stykDolly":-600,"_stykSwing":105.3,"_stykTilt":-21.5,"_stykFocus":300}"#),
+        ("past a root", r#"{"is_default":false,"x":-60,"y":0,"scale":1,"angle_rad":0,"_stykDolly":1100,"_stykFocus":40}"#),
+    ];
+    for (name, camera) in cameras {
+        let mut value = parse(&fixture("spatial/mesh-instances.json"));
+        let doc = value.make_obj().unwrap();
+        for figure in doc.get_mut("figure_types").unwrap().make_arr().unwrap() {
+            figure.make_obj().unwrap().get_mut("_styk").unwrap().make_obj().unwrap().set("modelSource", parse(br#"{"name":"test"}"#));
+        }
+        for keyframe in doc.get_mut("keyframes").unwrap().make_arr().unwrap() {
+            let keyframe = keyframe.make_obj().unwrap();
+            keyframe.set("camera", parse(camera.as_bytes()));
+            // Off its layer, as a model placed in Layout view is.
+            keyframe.get_mut("objects").unwrap().make_arr().unwrap()[0].make_obj().unwrap().set("_stykDepth", Value::Num(-0.75));
+        }
+        let (engine, _opened, mut session) = open_bytes(name, styk_doc::json::to_string(&value).as_bytes());
+        let generation = engine.generation().unwrap();
+        let at = view(&mut session, 0);
+        let shown = session.show(&at, false).unwrap();
+        let mut scene = EditScene::default();
+        assert!(scene.update_shown(&generation, &shown), "{name}: the session shows the engine's document");
+        // The stage draws it for editing first, as it does in the app.
+        scene.draw_list(&generation, &EditOptions::default()).unwrap().expect("a frame");
+        let prepared = engine.frame_now(0).expect("prepared");
+        let drawn = scene.draw_list(&generation, &EditOptions { camera: true, prepare_camera: true, ..Default::default() }).unwrap().expect("a frame");
+        assert_eq!(drawn.prims.len(), prepared.list.prims.len(), "{name}: as many primitives");
+        assert_eq!(drawn.prims, prepared.list.prims, "{name}: the primitives");
+        let (picture, seen) = MonitorFrame::edit(engine.clone(), generation.clone(), &scene, vec![], vec![], true).prepare().unwrap().unwrap();
+        assert_eq!(picture.prims, prepared.list.prims, "{name}: the camera panel's picture");
+        assert_eq!(seen, prepared.camera, "{name}: its camera");
+    }
 }

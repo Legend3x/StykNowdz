@@ -43,6 +43,8 @@ struct Pose {
     motion_tick: Option<f64>,
     /// What the scene camera does to `frame`, for the generation it was worked out for.
     shot: Option<(u64, Shot)>,
+    /// The pose as that camera sees it, where its 3D figures' shapes differ from the pose's own ([`Pose::through`]).
+    seen: Option<Seen>,
     /// The effects timeline's tick the editor composed the pose at (`_vfxTimelineTick`).
     vfx_tick: Option<f64>,
     /// Its generated effects, built when first drawn (again while incomplete).
@@ -95,6 +97,16 @@ struct Shot {
     parallax: Option<Arc<styk_eval::parallax::Parallax>>,
 }
 
+/// StykNowdz: a pose built for the scene camera it is seen through, for generation `id`: its 3D models hold that camera's
+/// perspective and swing, as a prepared frame's do.
+#[derive(Clone)]
+struct Seen {
+    id: u64,
+    frame: Arc<Frame>,
+    scene: Arc<Scene>,
+    generators: Option<Arc<Batch>>,
+}
+
 /// The times an edit frame carries besides its pose.
 #[derive(Clone, Copy, Default)]
 struct Times {
@@ -110,7 +122,7 @@ impl Pose {
     }
 
     fn shared(frame: Arc<Frame>, used: u64, times: Times) -> Pose {
-        Pose { frame, scene: None, built_for: 0, used, motion_tick: times.motion, shot: None, vfx_tick: times.vfx, generators: None, record: None, prepared: None, memory: BuildMemory::default(), shapes: false }
+        Pose { frame, scene: None, built_for: 0, used, motion_tick: times.motion, shot: None, seen: None, vfx_tick: times.vfx, generators: None, record: None, prepared: None, memory: BuildMemory::default(), shapes: false }
     }
 
     /// What the scene camera does to this pose, worked out once per document generation
@@ -134,6 +146,23 @@ impl Pose {
         let shot = Shot { camera, parallax: styk_eval::parallax::resolve(doc, &self.frame, travel.as_ref()) };
         self.shot = Some((generation.id, shot.clone()));
         Some(shot)
+    }
+
+    /// Builds the pose as the camera of `shot` sees it, where that changes its 3D figures' shapes
+    /// ([`styk_eval::parallax::reshapes`]): the stage's own build of an edited frame knows nothing of the parallax, so its
+    /// models would show in perspective about the wrong place. Built once per document generation, as the shot is.
+    fn through(&mut self, generation: &Generation, shot: &Shot) {
+        if self.seen.as_ref().is_some_and(|seen| seen.id == generation.id) {
+            return;
+        }
+        let doc = &generation.prepared.doc;
+        self.seen = styk_eval::parallax::reshapes(doc, &self.frame, shot.parallax.as_deref(), shot.camera.as_ref()).then(|| {
+            let mut frame = Frame::clone(&self.frame);
+            frame.parallax = shot.parallax.clone();
+            frame.camera = shot.camera;
+            let scene = Arc::new(styk_eval::geometry::build(doc, &frame));
+            Seen { id: generation.id, frame: Arc::new(frame), scene, generators: None }
+        });
     }
 }
 
@@ -311,6 +340,7 @@ impl EditScene {
                 pose.scene = None;
                 pose.shapes = false;
                 pose.generators = None;
+                pose.seen = None;
             }
         }
     }
@@ -466,7 +496,7 @@ impl EditScene {
         let doc = &generation.prepared.doc;
         let scene_of = |pose: &mut Pose| scene_of(pose, doc, generation.id);
         let Some(current) = self.current.as_mut() else { return Ok(None) };
-        let scene = scene_of(current);
+        let mut scene = scene_of(current);
         let hidden = flags(options.hidden, current.frame.objects.len());
         // Through the scene camera, parallax layers move after any drag (onion skins are
         // never shown with the camera on, so they take no parallax).
@@ -475,29 +505,37 @@ impl EditScene {
                 self.camera_pending = current.motion_tick;
                 return Ok(None);
             };
+            current.through(generation, &shot);
             shot.parallax
         } else { None };
+        // What is drawn: the pose, or the pose as the camera sees it, each with the effects made of it.
+        let (frame, generators) = match current.seen.as_mut().filter(|_| options.camera) {
+            Some(seen) => {
+                scene = seen.scene.clone();
+                (seen.frame.clone(), &mut seen.generators)
+            }
+            None => (current.frame.clone(), &mut current.generators),
+        };
         let moved = parallax.as_ref().map(|p| p.translations(options.translations));
         let translations = moved.as_deref().unwrap_or(options.translations);
         // Generated effects: built once per pose, again while trails are being refined.
         self.refining = false;
         let mut batch = None;
         if let Some(anchors) = generation.anchors.as_ref().filter(|_| !options.bypass_effects) {
-            if current.generators.as_ref().is_none_or(|b| b.incomplete) {
+            if generators.as_ref().is_none_or(|b| b.incomplete) {
                 let clock = options.clock.unwrap_or(no_clock);
                 let deadline = if options.clock.is_some() { clock() + options.anchor_budget_ms } else { f64::INFINITY };
                 let sampler = anchors.sampler(clock, deadline);
                 // The interface thread draws this frame: its particles are thinned evenly within a budget.
-                current.generators = styk_eval::vfx::generated::build_within(&generation.prepared, &current.frame, &scene, current.vfx_tick, Some(&sampler), styk_eval::vfx::generated::EDIT_DRAWN).map(Arc::new);
+                *generators = styk_eval::vfx::generated::build_within(&generation.prepared, &frame, &scene, current.vfx_tick, Some(&sampler), styk_eval::vfx::generated::EDIT_DRAWN).map(Arc::new);
             }
             // Incomplete anchors, or a material the workers have not generated yet (drawn as soft discs meanwhile).
-            self.refining = current.generators.as_ref().is_some_and(|b| b.incomplete || b.draws.iter().any(|d| d.material >= 0 && styk_eval::vfx::generated::atlas::ready(d.material as usize).is_none()));
-            batch = current.generators.clone();
+            self.refining = generators.as_ref().is_some_and(|b| b.incomplete || b.draws.iter().any(|d| d.material >= 0 && styk_eval::vfx::generated::atlas::ready(d.material as usize).is_none()));
+            batch = generators.clone();
             // Draws beside a figure move with its drag and its parallax (`offsetGeneratorBatch`:
             // `parallax(uid)` plus the drag of the figure with that identity).
             let layers = doc.layers.as_deref().filter(|_| parallax.is_some());
             if let Some(b) = batch.as_mut().filter(|_| !options.translations.is_empty() || layers.is_some()) {
-                let frame = &current.frame;
                 Arc::make_mut(b).offset(|uid| {
                     let depth = parallax.as_ref().zip(layers).map_or([0.0, 0.0], |(p, layers)| p.of_uid(layers, uid));
                     let slot = frame.objects.iter().position(|o| o.uid == uid).map(|slot| slot as u32);
@@ -512,7 +550,6 @@ impl EditScene {
         }
         let push = parallax.as_ref().map(|p| p.push()).unwrap_or_default();
         let overrides = Overrides { hidden: &hidden, translations, background: options.background, bypass_effects: options.bypass_effects, generators: batch.as_deref(), live: options.live.map(|cels| styk_eval::live::LiveView { cels, base: generation.assets.pages }), push };
-        let frame = current.frame.clone();
         let mut scenes = Vec::with_capacity(options.onions.len());
         let mut ghost_keys = Vec::with_capacity(options.onions.len());
         for onion in options.onions {
