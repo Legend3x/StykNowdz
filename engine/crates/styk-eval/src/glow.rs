@@ -127,7 +127,7 @@ mod tests {
 
     #[test]
     fn a_plan_keeps_marks_with_a_picture_and_draws_those_whose_texture_is_shown() {
-        let glow = styk_doc::json::parse(br#"{"control":7,"marks":[{"texture":0,"src":"a","core":"b"},{"texture":1,"src":"x"},{"texture":40,"src":"c"},{"texture":2}]}"#).unwrap();
+        let glow = styk_doc::json::parse(br#"{"control":7,"marks":[{"texture":0,"src":"a","core":"b"},{"texture":1,"src":"x"},{"texture":64,"src":"c"},{"texture":2}]}"#).unwrap();
         let mut next: u32 = 10;
         let mut image = |v: &Value, keys: &[&str]| v.get(keys[0]).and_then(Value::as_str).map(|_| { next += 1; next });
         let plan = GlowPlan::compile(&glow, &mut image, &|id| (id == 7).then_some(3)).unwrap();
