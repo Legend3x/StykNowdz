@@ -5,6 +5,7 @@ import {cube} from '../src/modeler/primitives.mjs';
 import {readModel, emptyModel, addPart, evaluatePart, catmullClark, solidify} from '../src/modeler/model.mjs';
 import {textured, keepUVs, addTexture, removeTexture, facesUsingTexture, TEXTURE_LIMIT, flipFace, dataUrlBytes, withStageTextures, textureMiddle} from '../src/modeler/uv.mjs';
 import {validateMesh} from '../src/modeler/topology.mjs';
+import {MESH_TEXTURES} from '../src/spatial-mesh.mjs';
 
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=';
 // Each face's UVs are its points projected onto the face's own plane: a linear
@@ -103,7 +104,7 @@ test('saved models keep valid textures and UVs and drop broken ones', () => {
   assert.deepEqual(readModel(JSON.parse(JSON.stringify(marks))).textures.map(t => t.overlay), [true, undefined]);
   const full = emptyModel(); for (let i = 0; i < TEXTURE_LIMIT; i++) addTexture(full, {src: PNG, width: 1, height: 1});
   assert.deepEqual(full.textures.map(t => t.id), Array.from({length: TEXTURE_LIMIT}, (_, i) => i + 1));
-  assert.throws(() => addTexture(full, {src: PNG, width: 1, height: 1}), /32 textures/);
+  assert.throws(() => addTexture(full, {src: PNG, width: 1, height: 1}), /64 textures/);
   // Delete texture: a slot comes free, and the faces that showed it go back to their colours, their UVs kept.
   const owner = emptyModel(), keep = addTexture(owner, {src: PNG, width: 1, height: 1}), gone = addTexture(owner, {src: PNG, width: 1, height: 1});
   const mesh = M.cloneMesh(cube(1)); mesh.faces.forEach((f, i) => { f.uv = [[0, 0], [1, 0], [1, 1], [0, 1]]; f.t = i < 2 ? gone.id : keep.id; });
@@ -115,6 +116,22 @@ test('saved models keep valid textures and UVs and drop broken ones', () => {
   assert.equal(owner.parts[0].mesh.faces[2].t, keep.id);
   assert.equal(removeTexture(owner, gone.id), -1, 'no such texture');
   removeTexture(full, 3); assert.doesNotThrow(() => addTexture(full, {src: PNG, width: 1, height: 1}), 'a full model has room again');
+});
+
+test('a model using every texture it can hold reaches the stage with all of them', () => {
+  assert.equal(TEXTURE_LIMIT, MESH_TEXTURES, 'the modeler and the stage hold as many');
+  const model = emptyModel(), mesh = {verts: [], faces: []};
+  for (let i = 0; i < TEXTURE_LIMIT; i++) {
+    const {id} = addTexture(model, {name: `T${i}`, src: PNG.replace('AAAA', `AA${String(i).padStart(2, '0')}`), width: 1, height: 1}), n = mesh.verts.length;
+    mesh.verts.push([i, 0, 0], [i + .9, 0, 0], [i + .9, 1, 0], [i, 1, 0]);
+    mesh.faces.push({v: [n, n + 1, n + 2, n + 3], c: 0, uv: [[0, 0], [1, 0], [1, 1], [0, 1]], t: id});
+  }
+  addPart(model, {name: 'Tiles', mesh});
+  assert.equal(readModel(JSON.parse(JSON.stringify(model))).textures.length, TEXTURE_LIMIT, 'saving keeps them');
+  const {figure} = modelToFigure(model), stage = figure._styk.spatialMesh;
+  assert.equal(stage.textures.length, TEXTURE_LIMIT);
+  assert.equal(new Set(stage.textureIndex.filter(i => i >= 0)).size, TEXTURE_LIMIT);
+  assert.doesNotThrow(() => validateSpatialMesh(figure));
 });
 
 test('keepUVs on its own: a face moved off its old place loses its texture', () => {

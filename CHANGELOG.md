@@ -20,6 +20,10 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 - 3D characters and sets on one layer now share one 3D space on the stage, in playback and exports: nearer models hide farther ones, so a character can stand behind a counter or inside a room, and every 3D model is seen in true perspective through the camera. A character with its own Perspective keeps that look and still goes in front of or behind the others by where it stands.
 - Layout view shows your scene in 3D, with your 3D characters textured and shaded as on the stage, where you can arrange layers in depth, move, turn and size characters Blender-style with G, R and S (nearer and farther too), pose them from any angle and animate the camera with smooth moves between keys. Find it as Layout in the stage header.
 
+### Changed
+
+- A 3D Nowdz model can now hold 64 textures instead of 32.
+
 ### Fixed
 
 - In Layout view, the camera now stands exactly where you put it, deep inside a big 3D world too, and shows what it sees from there; it used to be pushed back in front of the canvas. Between two keys it glides straight from one place to the other.

@@ -644,7 +644,7 @@ the session only (app.mjs `modelHistories`, per document).
   another `.nowdz` model into this one and replaces nothing: one undo step. A window lists the file's parts (with
   their folders; All parts ticks every one) and its bones parent first. Each appended part keeps its shape, place,
   modifiers, painted data and Look settings; its colors are matched in this palette or added; its textures come with
-  their painted layers (a picture this model already has is shared; when they don't fit in 32 textures nothing
+  their painted layers (a picture this model already has is shared; when they don't fit in 64 textures nothing
   changes). Bones join by name: the bones a ticked part needs (painted weights, Follows bone, its swap set's bone)
   are always ticked, a bone this model has is shown as joining it, and a missing one is added under the nearest bone
   above it that this model has, so Kara's hair chain hangs from your Head. Painted weights and vertex groups
@@ -748,7 +748,7 @@ them back. Figures made by older versions keep theirs in `modelSource`.
 - A face may carry `uv`, one `[u, v]` per corner in the order of `v` (Blender's
   convention: 0..1 across the image, v up), and `t`, the id of one of
   `model.textures` (`{id, name, src, width, height}`, src a PNG, JPEG or WebP data
-  URL; at most 32 textures, 4096 px a side). A face with both is textured; every
+  URL; at most 64 textures, 4096 px a side). A face with both is textured; every
   face keeps its palette colour `c` as well.
 - Edits keep UVs without each tool knowing about them: every atomic edit ends with
   `keepUVs`. A face the edit kept keeps its UVs; a corner whose point the edit
@@ -849,7 +849,7 @@ them back. Figures made by older versions keep theirs in `modelSource`.
   part, else
   the one their faces already use, else a new 1024 px texture with each face's
   colour baked in at its UVs (edges grown 1.5 px), so the model looks unchanged
-  until it is painted. A model holds 32 textures (`TEXTURE_LIMIT`, and
+  until it is painted. A model holds 64 textures (`TEXTURE_LIMIT`, and
   `MESH_TEXTURES` on the figure and in the engine), enough for a face built
   from layers (docs/FACE-RIG.md).
 - **UV editor** (the UV button): the shown texture with the UV layout of the
@@ -1055,7 +1055,7 @@ the inside of a hood used to paint its outside too. Now:
   it is part of that stroke's undo step (the stroke's step is then a snapshot of
   the model, `textureCommit`'s `whole`), and Esc or a stroke that paints nothing
   takes it back. There is no setting for it. A model with no room for another
-  texture (32) paints the inside like the outside, with a message.
+  texture (64) paints the inside like the outside, with a message.
 - Every part on the texture shares its inside, as they share the texture (their
   UV islands don't overlap). Deleting a texture deletes its inside; deleting the
   inside leaves the texture one picture both sides. Reading a model keeps a link

@@ -19,9 +19,9 @@ use crate::rig::{spatial_point, view_interpolation, SpatialFrame};
 
 /// The nearest a perspective divisor gets (`NEAR`).
 pub const NEAR: f64 = 0.05;
-/// How many textures a mesh can hold (StykNowdz: 32, for a face built from layers with brows; `MESH_TEXTURES` in
+/// How many textures a mesh can hold (StykNowdz: 64, for a face built from layers with brows; `MESH_TEXTURES` in
 /// src/spatial-mesh.mjs, `TEXTURE_LIMIT` in src/modeler/uv.mjs).
-pub const MESH_TEXTURES: usize = 32;
+pub const MESH_TEXTURES: usize = 64;
 const EPS: f64 = 1e-9;
 
 /// `Math.max(a, b)`: NaN when either is.

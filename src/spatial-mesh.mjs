@@ -10,7 +10,7 @@ export const MESH_LIMITS=Object.freeze({vertices:200000,triangles:400000,colors:
 // billowing surfaces, puffs, cloth, swaying bones and ink lines.
 const KEYS=new Set(['positions','bones','weights','indices','colors','materials','basis','z','views','viewVertices','viewPoints','groups',
   'toon','normals','textures','uvs','textureIndex','face','skinning','glow','billow','puffs','cloth','hair','ink']);
-export const MESH_TEXTURES=32,MESH_TEXTURE_SIDE=4096;
+export const MESH_TEXTURES=64,MESH_TEXTURE_SIDE=4096;
 /** At most this many glowing marks: each texture on the faces and as a 2D face drawing (styk-eval glow.rs GLOW_MARKS). */
 export const MESH_GLOW_MARKS=2*MESH_TEXTURES;
 const TEXTURE_URL=/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;

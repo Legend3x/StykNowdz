@@ -551,7 +551,7 @@ fn nowdz_mesh(mesh: V, count: usize, triangles: usize, figure: &Value) -> Result
             return fail("errors.spatialMesh.invalid3dMeshInk");
         }
     }
-    // Textures: up to 32 (styk_eval::spatial::MESH_TEXTURES) PNG, JPEG or WebP images, each triangle corner's UV and each triangle's image (-1 keeps its
+    // Textures: up to 64 (styk_eval::spatial::MESH_TEXTURES) PNG, JPEG or WebP images, each triangle corner's UV and each triangle's image (-1 keeps its
     // colour). All three or none.
     let (textures, uvs, texture_index) = (get(mesh, "textures"), get(mesh, "uvs"), get(mesh, "textureIndex"));
     if !missing(textures) || !missing(uvs) || !missing(texture_index) {

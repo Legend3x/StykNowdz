@@ -47,6 +47,18 @@ fn a_mesh_with_the_fields_3d_nowdz_adds_opens() {
 }
 
 #[test]
+fn a_mesh_opens_with_as_many_textures_as_it_can_hold_and_no_more() {
+    let with = |count: usize| {
+        let textures = format!("[{}]", vec![format!(r#"{{"src":"{PNG}","width":1,"height":1}}"#); count].join(","));
+        // The first triangle shows the last picture.
+        let index = format!("[{},{}]", count - 1, &zeros(19)[1..zeros(19).len() - 1]);
+        opens(&[("textures", &textures), ("uvs", &zeros(20 * 6)), ("textureIndex", &index)])
+    };
+    assert_eq!(with(64), Ok(()));
+    assert_eq!(with(65), Err("errors.spatialMesh.invalid3dMeshTextures".into()));
+}
+
+#[test]
 fn each_field_3d_nowdz_adds_is_checked_as_the_interface_checks_it() {
     let textures = format!(r#"[{{"src":"{PNG}","width":1,"height":1}}]"#);
     let (uvs, index) = (zeros(120), zeros(20));
