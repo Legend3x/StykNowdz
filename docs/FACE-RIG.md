@@ -77,7 +77,7 @@ A voice clip on the audio timeline can be spoken by a figure (StykNowdz,
 `src/lip-sync.mjs`): right-click the clip, **Lip sync**, and pick who speaks.
 The app listens to the recording and puts the mouths it hears on the clip:
 
-    clip.lipSync = {uid, language, cues: [{at, sound}, {at, mouth}, ...]}
+    clip.lipSync = {uid, language, words, corrected, cues: [{at, sound}, {at, mouth}, ...]}
 
 - `at` is in the recording's own seconds, so the mouths move, trim, split and
   copy with the sound. `sound` is a shape Rhubarb Lip Sync names (A closed to H,
@@ -99,6 +99,13 @@ The app listens to the recording and puts the mouths it hears on the clip:
   at the playhead (`setSpokenMouth`), not the pose.
 - `setLipSync(id, value)` (`styk-edit/src/audio.rs`) stores it, one undo step;
   the change event says `lipSync` when the frames change with the audio.
+
+It knows English words, and guesses at a name it never heard. The recording's own
+name helps it (`wordsOfName`: `…-what-is-lumina.mp3`), and `words` keeps what it
+heard. **Fix the words…** shows them in the clip's properties; correcting them
+(`corrected`) has it listen again for those words. The cues are then smoothed
+(`heardCues`): lips round early for the l of "loo", a breath after an open mouth
+trails off on it, and a gap in the sound closes the mouth.
 
 **Not in English** listens to the sounds alone instead of English words. The
 listening runs on the computer, with nothing sent anywhere: the desktop's

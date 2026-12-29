@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {SOUND_MOUTHS, canSpeak, cueAt, heardCues, mouthState, spokenAt, spokenMouth, withMouth} from '../src/lip-sync.mjs';
+import {SOUND_MOUTHS, canSpeak, cueAt, heardCues, mouthState, spokenAt, spokenMouth, withMouth, wordsOfName} from '../src/lip-sync.mjs';
 import {cube} from '../src/modeler/primitives.mjs';
 import {emptyModel, addPart, readModel} from '../src/modeler/model.mjs';
 import {addTexture} from '../src/modeler/uv.mjs';
@@ -45,7 +45,7 @@ test('closed lips shorter than a frame are not lost', () => {
   const spoken = clip([{at: 0, sound: 'C'}, {at: .51, sound: 'A'}, {at: .54, sound: 'D'}, {at: .9, sound: 'C'}]);
   assert.deepEqual([10, 11].map(tick => cueAt(spoken, tick, 10)), [1, 2]);
   // At twelve frames a second every closed mouth of real speech lands on a frame.
-  const cues = heardCues([[0, 'X'], [.1, 'C'], [.17, 'B'], [.23, 'C'], [.51, 'G'], [.58, 'A'], [.67, 'C'], [.74, 'B'], [.87, 'C'], [.94, 'B'], [1.01, 'A'], [1.09, 'B'], [1.35, 'C'], [1.56, 'B'], [1.77, 'X'], [2.19, 'X']].map(([start, value]) => ({start, value})));
+  const cues = heardCues([[0, 'X'], [.1, 'C'], [.17, 'B'], [.23, 'C'], [.51, 'G'], [.58, 'A'], [.67, 'C'], [.74, 'B'], [.87, 'C'], [.94, 'B'], [1.01, 'A'], [1.09, 'B'], [1.35, 'C'], [1.56, 'B'], [1.77, 'X'], [2.19, 'X']].map(([start, value]) => ({start, value})).reduce((all, cue) => ({mouthCues: [...all.mouthCues, cue]}), {mouthCues: []}));
   const line = clip(cues, {start: 0, offset: 0, duration: 2.35}), said = Array.from({length: 28}, (_, tick) => cues[cueAt(line, tick, 12)].sound).join('');
   assert.equal(said.match(/A+/g).length, 2, said); assert.equal(said.match(/G+/g).length, 1, said);
 });
@@ -60,9 +60,25 @@ test('who says what: a muted track moves lips too, and a pick changes one sound'
 });
 
 test('heard cues are kept in order, one per change', () => {
-  assert.deepEqual(heardCues([{start: 0, value: 'X'}, {start: .2, value: 'B'}, {start: .3, value: 'B'}, {start: .1, value: 'C'}, {start: .4, value: 'Q'}, {start: .5, value: 'toString'}, {start: .6, value: 'X'}, {start: .9, value: 'X'}]),
+  assert.deepEqual(heardCues({mouthCues: [{start: 0, value: 'X'}, {start: .2, value: 'B'}, {start: .3, value: 'B'}, {start: .1, value: 'C'}, {start: .4, value: 'Q'}, {start: .5, value: 'toString'}, {start: .6, value: 'X'}, {start: .9, value: 'X'}]}),
     [{at: 0, sound: 'X'}, {at: .2, sound: 'B'}, {at: .6, sound: 'X'}]);
   assert.equal(Object.keys(SOUND_MOUTHS).join(''), 'ABCDEFGHX');
+});
+
+const heard = (text, more) => heardCues({mouthCues: text.split(' ').map(cue => ({start: Number(cue.slice(0, -1)), value: cue.at(-1)})), ...more}).map(cue => `${cue.at}${cue.sound}`).join(' ');
+
+test('mouths are smoothed as an animator would: rounded early, breaths trailing off, gaps closed', () => {
+  // "What is lumina?", as it was heard: a held E through the gap after "what", the l of "lu" and the last breath.
+  assert.equal(heard('0X 0.13F 0.28C 0.35B 0.83H 1.11F 1.18A 1.31B 1.38C 1.51B 1.72X', {breaths: [[1.49, 1.72]], quiet: [[0, .13], [.48, .61], [1.69, 2.35]]}),
+    '0X 0.13F 0.28C 0.35B 0.48X 0.61B 0.83F 1.18A 1.31B 1.38C 1.69X');
+  assert.equal(heard('0X 0.1H 0.3C 0.5X'), '0X 0.1H 0.3C 0.5X', 'an l before an open vowel keeps its tongue');
+  assert.equal(heard('0X 0.1B 0.7C 1X', {breaths: [[.1, .7]]}), '0X 0.1B 0.7C 1X', 'a sigh before the first word is still seen');
+  assert.equal(heard('0X 0.1C 0.4G 0.7C 1X 1.5C 1.8X', {quiet: [[.45, .6], [1, 1.5]]}), '0X 0.1C 0.4G 0.7C 1X 1.5C 1.8X', 'an f is quiet, not silent');
+});
+
+test('a recording’s name says its words', () => {
+  assert.equal(wordsOfName('Yusuke-Urameshi-2-2026-12-29-11-50-[soft]-[confuse]-what-is-lumina.mp3'), 'Yusuke Urameshi what is lumina');
+  assert.equal(wordsOfName('03 (take 2) I’m_Kara.wav'), 'I’m Kara'); assert.equal(wordsOfName('123.wav'), ''); assert.equal(wordsOfName(undefined), '');
 });
 
 test('thumbnails are drawn again when the lips change, not when the volume does', () => {

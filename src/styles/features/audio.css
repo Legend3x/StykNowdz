@@ -65,11 +65,13 @@
   .audio-properties .audio-properties-title > strong { font: var(--type-heading); letter-spacing: var(--tracking-heading); color: var(--text-1); }
   .audio-properties .audio-properties-fields { gap: var(--space-3) var(--space-2-5); }
   .audio-properties .audio-properties-fields > label { gap: var(--space-1-5); font: var(--type-small-strong); color: var(--text-2); }
-  .audio-properties .audio-properties-fields :is(input, select) {
+  .audio-properties .audio-properties-words { grid-column: 1 / -1; }
+  .audio-properties .audio-properties-fields :is(input, select, textarea) {
     block-size: var(--control-md); padding: 0 var(--space-2-5); border: 0; border-radius: var(--radius-md);
     background-color: var(--surface-sunken); color: var(--text-1); font: var(--type-value); font-variant-numeric: tabular-nums;
   }
-  .audio-properties .audio-properties-fields :is(input, select):focus-visible { outline: none; background-color: var(--surface); box-shadow: inset 0 0 0 1.5px var(--accent-line), 0 0 0 3px var(--focus-halo); }
+  .audio-properties .audio-properties-fields textarea { block-size: auto; resize: vertical; padding: var(--space-2) var(--space-2-5); }
+  .audio-properties .audio-properties-fields :is(input, select, textarea):focus-visible { outline: none; background-color: var(--surface); box-shadow: inset 0 0 0 1.5px var(--accent-line), 0 0 0 3px var(--focus-halo); }
   .audio-properties .audio-properties-actions { gap: var(--space-1); margin-block-start: var(--space-4); }
   .audio-properties .audio-properties-actions > .audio-button:where([aria-label="Delete audio clip"]):where(:hover:not(:disabled)) { background: var(--danger-soft); color: var(--danger-text); }
   .audio-properties > p { margin-block-start: var(--space-3); font: var(--type-small); color: var(--text-3); }

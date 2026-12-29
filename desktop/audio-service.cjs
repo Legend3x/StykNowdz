@@ -6,7 +6,27 @@ const {randomUUID} = require('node:crypto');
 const {spawn} = require('node:child_process');
 const MAX_CHUNK = 256 * 1024, MAX_INPUT = 32 * 1024 * 1024, MAX_OUTPUT = 48000 * 2 * 2 * 3600 + 4096;
 // Lip sync (StykNowdz): speech is heard at 16 kHz, one channel, at most ten minutes of it.
-const SPEECH_RATE = 16000, MAX_SPEECH_SECONDS = 600, MAX_CUE_TEXT = 8 * 1024 * 1024;
+const SPEECH_RATE = 16000, MAX_SPEECH_SECONDS = 600, MAX_CUE_TEXT = 8 * 1024 * 1024, MAX_WORDS = 20000;
+/** The words and the breaths of Rhubarb's log: `##utterance[0.10-1.74]: what is lumina [UM]`, `##phone[1.49-1.72]: Noise`. */
+function heardLog(text) {
+  const at = line => [Number(line[1]), Number(line[2])], words = [], breaths = [];
+  for (const line of text.matchAll(/##utterance\[([\d.]+)-([\d.]+)\]: (.*)/g)) words.push([at(line)[0], line[3].replace(/\[[^\]]*\]|<[^>]*>|\(\d+\)/g, ' ').replace(/\s+/g, ' ').trim()]);
+  for (const line of text.matchAll(/##phone\[([\d.]+)-([\d.]+)\]: Noise\b/g)) breaths.push(at(line));
+  // Its threads write as they finish.
+  return {words: words.sort((a, b) => a[0] - b[0]).map(([, said]) => said).filter(Boolean).join(' '), breaths: breaths.sort((a, b) => a[0] - b[0])};
+}
+/** The gaps of a tenth of a second or more in a 16-bit mono WAV file: under a twentieth of how loud its speech is. */
+function quietGaps(wave) {
+  const data = wave.indexOf('data', 12, 'latin1') + 8, step = SPEECH_RATE / 100, count = Math.floor((wave.length - data) / 2 / step), loud = new Float64Array(count), gaps = [];
+  for (let i = 0; i < count; i++) { let peak = 0; for (let k = 0; k < step; k++) peak = Math.max(peak, Math.abs(wave.readInt16LE(data + (i * step + k) * 2))); loud[i] = peak; }
+  const limit = (Float64Array.from(loud).sort()[Math.floor(count * .95)] ?? 0) / 20;
+  for (let i = 0; i < count; i++) {
+    if (loud[i] >= limit) continue;
+    const from = i; while (i < count && loud[i] < limit) i++;
+    if (i - from >= 10) gaps.push([from / 100, i / 100]);
+  }
+  return gaps;
+}
 class AudioService {
   constructor({encoderPath, lipSyncPath = null, tempRoot, timeoutMs = 120000}) {
     if (!path.isAbsolute(encoderPath) || !path.isAbsolute(tempRoot)) throw messageError(new Error(''), 'desktop.audioService.errors.nativeApprovedAudioPathsAreRequired', {});
@@ -22,7 +42,7 @@ class AudioService {
     try {
       await fs.mkdir(this.tempRoot, {recursive: true});
       const directory = await fs.mkdtemp(path.join(this.tempRoot, 'stykanimate-audio-'));
-      job = {token: randomUUID(), kind, directory, input: path.join(directory, 'input.media'), output: path.join(directory, 'decoded.wav'), cues: path.join(directory, 'cues.json'), size, written: 0, phase: 'writing'};
+      job = {token: randomUUID(), kind, directory, input: path.join(directory, 'input.media'), output: path.join(directory, 'decoded.wav'), cues: path.join(directory, 'cues.json'), words: path.join(directory, 'words.txt'), log: path.join(directory, 'heard.log'), size, written: 0, phase: 'writing'};
       job.handle = await fs.open(job.input, 'wx'); this.jobs.set(job.token, job); this.touch(job);
       return {token: job.token, maxChunkBytes: MAX_CHUNK};
     } catch (error) { if (job) await this.release(job); throw error; }
@@ -82,21 +102,30 @@ class AudioService {
       return {size, maxChunkBytes: MAX_CHUNK};
     });
   }
-  /** StykNowdz: the mouth shapes heard in the job's recording ({start, value}, src/lip-sync.mjs), by the bundled Rhubarb Lip Sync
-   * (scripts/stage-lip-sync.py), offline. `language` is 'en', which knows English words, or 'any', which listens to the sounds alone. */
-  lipSync(token, {language = 'en'} = {}) {
+  /** StykNowdz: what the bundled Rhubarb Lip Sync (scripts/stage-lip-sync.py) hears in the job's recording, offline:
+   *   mouthCues  the mouth shapes [{start, value}] (src/lip-sync.mjs)
+   *   words      the words it took them from (none with 'any')
+   *   breaths    [from, to] of each sound that is no word: a breath, a sigh
+   *   quiet      [from, to] of each gap in the sound
+   * `language` is 'en', which knows English words, or 'any', which listens to the sounds alone. `words` is what is said, as far as anyone
+   * knows: it leans toward them, names it never heard of included, where the sound agrees. */
+  lipSync(token, {language = 'en', words = ''} = {}) {
     return this.use(token, 'writing', async job => {
       if (!this.lipSyncPath) throw messageError(new Error(''), 'desktop.audioService.errors.theLipSyncProgramIsMissing', {});
       const size = await this.decode(job, SPEECH_RATE, 1, MAX_SPEECH_SECONDS + 1);
       if (size > (MAX_SPEECH_SECONDS + .5) * SPEECH_RATE * 2) throw messageError(new Error(''), 'desktop.audioService.errors.lipSyncHearsUpToTenMinutes', {});
-      // It writes a file: on Windows it loses what it prints.
-      await this.run(job, this.lipSyncPath, ['--quiet', '--output', path.basename(job.cues), '--exportFormat', 'json', '--extendedShapes', 'GHX', '--recognizer', language === 'any' ? 'phonetic' : 'pocketSphinx', path.basename(job.output)], {
+      const known = language === 'any' ? '' : String(words).slice(0, MAX_WORDS).trim(), file = path.basename;
+      if (known) await fs.writeFile(job.words, known);
+      // It writes files: on Windows it loses what it prints.
+      await this.run(job, this.lipSyncPath, ['--quiet', '--output', file(job.cues), '--logFile', file(job.log), '--logLevel', 'Debug', ...(known ? ['--dialogFile', file(job.words)] : []),
+        '--exportFormat', 'json', '--extendedShapes', 'GHX', '--recognizer', language === 'any' ? 'phonetic' : 'pocketSphinx', file(job.output)], {
         timeoutMs: this.timeoutMs * 10, missing: 'desktop.audioService.errors.theLipSyncProgramIsMissing',
         late: 'desktop.audioService.errors.lipSyncTookTooLong', failed: 'desktop.audioService.errors.lipSyncFailedStderr',
       });
       if ((await fs.stat(job.cues)).size > MAX_CUE_TEXT) throw messageError(new Error(''), 'desktop.audioService.errors.lipSyncHearsUpToTenMinutes', {});
-      const cues = JSON.parse(await fs.readFile(job.cues, 'utf8')).mouthCues.map(({start, value}) => ({start, value}));
-      await this.release(job); return cues;
+      const mouthCues = JSON.parse(await fs.readFile(job.cues, 'utf8')).mouthCues.map(({start, value}) => ({start, value}));
+      const result = {mouthCues, ...heardLog(await fs.readFile(job.log, 'utf8').catch(() => '')), quiet: quietGaps(await fs.readFile(job.output))};
+      await this.release(job); return result;
     });
   }
   read(token) {
@@ -111,7 +140,7 @@ class AudioService {
   async release(job) {
     this.jobs.delete(job.token); clearTimeout(job.timer); await job.handle?.close().catch(() => {}); job.handle = null;
     // Every path is a fixed child of a directory created by this service.
-    await fs.unlink(job.input).catch(() => {}); await fs.unlink(job.output).catch(() => {}); await fs.unlink(job.cues).catch(() => {}); await fs.rmdir(job.directory).catch(() => {});
+    for (const file of [job.input, job.output, job.cues, job.words, job.log]) await fs.unlink(file).catch(() => {}); await fs.rmdir(job.directory).catch(() => {});
   }
   async cancel(token) {
     const job = this.jobs.get(token); if (!job) return {cancelled: false};

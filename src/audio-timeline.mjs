@@ -4,7 +4,7 @@ import {messageTuple, translatedElement, localizedAttribute, localizedMarkup, lo
 import {t as interfaceText} from './localization.mjs';
 
 import {audioState, audioFps, audioEnd} from './audio-model.mjs';
-import {heardCues} from './lip-sync.mjs';
+import {heardCues, wordsOfName} from './lip-sync.mjs';
 import {messageError} from './localized-error.mjs';
 import {icon} from './icons.mjs';
 import {showTimelineMenu} from './timeline-menu.mjs';
@@ -418,21 +418,26 @@ export class AudioTimeline {
       [{label: interfaceText('audioTimeline.notInEnglish'), labelKey: 'audioTimeline.notInEnglish', checked: any, action: () => {
         this.lipSyncAny = !any; const speaker = speakers.find(s => s.uid === spoken?.uid); return speaker && this.lipSync(speaker, any ? 'en' : 'any');
       }}],
-      [spoken && {label: interfaceText('audioTimeline.removeLipSync'), labelKey: 'audioTimeline.removeLipSync', symbol: 'trash', danger: true, action: () => { this.editor.setLipSync(clip.id, null); }}],
+      [spoken && !any && {label: interfaceText('audioTimeline.fixTheWords'), labelKey: 'audioTimeline.fixTheWords', symbol: 'text', action: () => { this.properties(); this.popover.querySelector('textarea').focus(); }},
+        spoken && {label: interfaceText('audioTimeline.removeLipSync'), labelKey: 'audioTimeline.removeLipSync', symbol: 'trash', danger: true, action: () => { this.editor.setLipSync(clip.id, null); }}],
     ] : [[note('audioTimeline.lipSyncNeedsTheDesktopApp')]]};
   }
   /** Has a figure speak the selected clip: listens to its recording and puts the mouths heard on the clip, one undo step. Another figure
-   * takes over the mouths of a clip already heard, picked ones included. */
-  async lipSync(speaker, language) {
+   * takes over the mouths of a clip already heard, picked ones included. `words` are what is said; without them, the clip's own words or what the
+   * recording's name says helps. */
+  async lipSync(speaker, language, words = null) {
     const {clip, asset} = this.found(); if (!this.engine || this.importController || !clip) return;
-    const heard = clip.lipSync?.language === language && clip.lipSync.uid !== speaker.uid ? clip.lipSync.cues : null;
+    const heard = words === null && clip.lipSync?.language === language && clip.lipSync.uid !== speaker.uid ? clip.lipSync : null;
     const controller = this.importController = new AbortController();
     try {
       if (!heard) { this.listeningTo = clip.id; this.cancelImportButton.hidden = false; localizedText(this.live, 'audioTimeline.listening', {name: asset.name}); this.update(); }
-      const cues = heard ?? heardCues(await this.engine.lipSync(asset, {language, signal: controller.signal}));
+      const known = words ?? (clip.lipSync?.corrected ? clip.lipSync.words : wordsOfName(asset.name));
+      const result = heard ?? await this.engine.lipSync(asset, {language, words: known, signal: controller.signal});
+      const corrected = words !== null || Boolean(clip.lipSync?.corrected && language === 'en');
+      const lipSync = {uid: speaker.uid, language, words: corrected ? known : result.words ?? '', ...(corrected ? {corrected} : {}), cues: heard?.cues ?? heardCues(result)};
       const now = audioState(this.editor.report).tracks.flatMap(track => track.clips).find(row => row.id === clip.id);
       if (controller.signal.aborted || now?.assetId !== clip.assetId) return;
-      this.editor.setLipSync(clip.id, {uid: speaker.uid, language, cues});
+      this.editor.setLipSync(clip.id, lipSync);
       localizedText(this.live, 'audioTimeline.nowSpeaks', {name: speaker.name});
       if (!speaker.ready) throw messageError(new Error(''), 'errors.audioTimeline.paintMouthsToSpeak', {name: speaker.name});
     } catch (error) { if (error.name !== 'AbortError' && !controller.signal.aborted) this.error(error); }
@@ -456,6 +461,13 @@ export class AudioTimeline {
     for (const row of audioState(this.editor.report).tracks) { const option = el('option', select, '', row.name); option.value = row.id; } select.value = track.id;
     this.on(select, 'change', () => this._run(() => { this.editor.setAudioClip(clip.id, {}, select.value); this.trackId = select.value; this.revealTrack(select.value); gain.value = String(this.found().track.gain * 100); }));
     const gainLabel = translatedElement(el('label', fields, '', interfaceText("audioTimeline.trackVolume")), "audioTimeline.trackVolume", {}), gain = el('input', gainLabel); Object.assign(gain, {type: 'number', min: '0', max: '400', step: '1', value: String(track.gain * 100)}); localizedAttribute(gain, 'aria-label', "audioTimeline.trackVolume", {}); this.on(gain, 'change', () => this._run(() => this.editor.setAudioTrack(select.value, {gain: Number(gain.value) / 100})));
+    // What a spoken clip says (StykNowdz): correcting a word it misheard has it listen again.
+    if (clip.lipSync?.language === 'en' && this.engine?.desktop?.lipSyncAudio) {
+      const said = translatedElement(el('label', fields, 'audio-properties-words', interfaceText('audioTimeline.whatIsSaid')), 'audioTimeline.whatIsSaid', {}), words = el('textarea', said);
+      Object.assign(words, {rows: 2, maxLength: 5000, value: clip.lipSync.words ?? '', spellcheck: false}); localizedAttribute(words, 'title', 'audioTimeline.whatIsSaidHint', {});
+      this.on(words, 'keydown', event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); words.blur(); } });
+      this.on(words, 'change', () => { this.selected = clip.id; const {uid, language} = this.found().clip?.lipSync ?? {}, speaker = this.editor.speakers.find(s => s.uid === uid); if (speaker && words.value.trim()) void this.lipSync(speaker, language, words.value.trim()); });
+    }
     const actions = el('div', popover, 'audio-properties-actions'); this.button(actions, interfaceText("audioTimeline.duplicateAudioClip"), () => { this.selected = this.editor.duplicateAudioClip(clip.id); this.closeProperties(); }, 'duplicate'); this.button(actions, interfaceText("audioTimeline.deleteAudioClip"), () => { this.editor.deleteAudioClip(clip.id); this.selected = null; this.closeProperties(); }, 'trash');
     translatedElement(el('p', popover, '', interfaceText("audioTimeline.dragBetweenTracksToMoveShiftKeepsTiming")), "audioTimeline.dragBetweenTracksToMoveShiftKeepsTiming", {}); this.on(popover, 'keydown', event => { if (event.key === 'Escape') this.closeProperties(); event.stopPropagation(); });
     popover.showPopover();

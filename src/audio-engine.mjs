@@ -47,10 +47,10 @@ export class AudioEngine {
     for (const chunk of asset.chunks) { check(signal); await this.request('embedded-chunk', {key, chunk}); }
     const original = await this.request('embedded-end', {key}); check(signal); return original;
   }
-  /** StykNowdz: the mouth shapes heard in a recording ([{start, value}], lip-sync.mjs), on this computer. */
-  async lipSync(asset, {language = 'en', signal} = {}) {
+  /** StykNowdz: what is heard in a recording ({mouthCues, words, breaths, quiet}, lip-sync.mjs), on this computer. `words`: what is said, as far as known. */
+  async lipSync(asset, {language = 'en', words = '', signal} = {}) {
     check(signal); const original = await this.original(asset, `speech-${asset.id}`, signal);
-    return this.upload(original, signal, token => this.desktop.lipSyncAudio(token, {language}), {speech: true});
+    return this.upload(original, signal, token => this.desktop.lipSyncAudio(token, {language, words}), {speech: true});
   }
   async decode(blob, signal) {
     check(signal);

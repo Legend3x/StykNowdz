@@ -1,8 +1,9 @@
 /** Lip sync (StykNowdz, docs/FACE-RIG.md "Lip sync"): a voice clip on the audio timeline can say who speaks it and which
  * mouth is heard when, and while it plays that figure's 2D face shows those mouths over its pose:
  *
- *   clip.lipSync = {uid, language, cues: [{at, sound}, {at, mouth}, ...]}
+ *   clip.lipSync = {uid, language, words, corrected, cues: [{at, sound}, {at, mouth}, ...]}
  *
+ * `words` are what it heard, or what the user says is said (`corrected`), which it then listens for.
  * `at` is in the recording's own seconds, so a clip moved, trimmed or split keeps its mouths in step. `sound` is a mouth
  * shape heard by Rhubarb Lip Sync (desktop/audio-service.cjs): A closed (m, b, p), B nearly closed, C open, D wide open,
  * E rounded, F puckered, G lip on teeth (f, v), H tongue up (l), X silence. `mouth` is a mouth picked by its name instead.
@@ -76,12 +77,29 @@ export function spokenMouth(report, face, uid, tick) {
 /** The same lip sync with another mouth, by its name, in place of cue `index`. */
 export const withMouth = (lipSync, index, mouth) => ({...lipSync, cues: lipSync.cues.map((cue, i) => i === index ? {at: cue.at, mouth} : cue)});
 
-/** Rhubarb's cues ({start, value}) as a clip keeps them: in order, one per change. */
-export function heardCues(mouthCues) {
-  const cues = [];
-  for (const {start, value} of mouthCues) {
-    if (!Number.isFinite(start) || start < 0 || !Object.hasOwn(SOUND_MOUTHS, value) || start < (cues.at(-1)?.at ?? 0) || cues.at(-1)?.sound === value) continue;
-    cues.push({at: start, sound: value});
+/** The words a recording's name says, to help hear them: `Kara-2-[soft]-what-is-lumina.mp3` is "Kara what is lumina". */
+export const wordsOfName = name => String(name ?? '').replace(/\.[^.]*$/, '').replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').replace(/[^\p{L}'’]+/gu, ' ').trim();
+
+/** What was heard (`AudioService.lipSync`) as the cues a clip keeps: in order, one per change, and smoothed as an animator would.
+ *   - lips round early: the l of "loo" is said with the lips of the oo
+ *   - a breath after an open mouth trails off on it instead of baring the teeth
+ *   - a gap in the sound is silence, though the word goes on after it; not in closed lips or an f, which are quiet themselves */
+export function heardCues({mouthCues, breaths = [], quiet = []}) {
+  const heard = [];
+  for (const {start, value} of mouthCues) if (Number.isFinite(start) && start >= (heard.at(-1)?.at ?? 0) && Object.hasOwn(SOUND_MOUTHS, value)) heard.push({at: start, sound: value});
+  for (let i = heard.length - 1; i >= 0; i--) {
+    const next = heard[i + 1]; if (!next) continue;
+    if (heard[i].sound === 'H' && 'EF'.includes(next.sound)) heard[i].sound = next.sound;
+    const middle = (heard[i].at + next.at) / 2;
+    if (heard[i].sound === 'B' && i && 'CDEF'.includes(heard[i - 1].sound) && breaths.some(([from, to]) => middle >= from && middle < to)) heard.splice(i, 1);
+  }
+  const soundAt = time => heard.findLast(cue => cue.at <= time)?.sound ?? 'X';
+  const gaps = quiet.filter(([from, to]) => to > from), silent = time => gaps.some(([from, to]) => time >= from && time < to);
+  const times = [...heard.map(cue => cue.at), ...gaps.flat()].sort((a, b) => a - b), cues = [];
+  for (const at of times) {
+    const said = soundAt(at), sound = silent(at) && said !== 'A' && said !== 'G' ? 'X' : said;
+    if (cues.at(-1)?.at === at) cues.pop();
+    if (cues.at(-1)?.sound !== sound) cues.push({at, sound});
   }
   return cues;
 }
