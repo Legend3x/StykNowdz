@@ -6,50 +6,50 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 ## [Unreleased]
 
+## [1.8.0]
+
+3D scenes, a camera that goes anywhere, and hands that hold props
+
 ### Added
 
-- Hands with fingers now close around the props they hold, such as a sword or sheath, and open when they let go. The new Grip section slides the prop along its handle, moves it off the palm, turns it in the hand and opens or closes the fingers, all of it animatable. Update a character already on the stage from 3D Nowdz to get it.
-- The camera can ride a path: press Draw path in Layout view, or pick Path in Camera → Motion, and draw where it goes. It looks ahead or at a character you choose, and you can drag, add and remove the path's points at any time.
-- Bendy bones in 3D Nowdz: set Bendy segments on bones in a row and tails, hair, tentacles, spines and hose arms curve smoothly instead of folding at each joint, in the Pose preview, on the stage and in exports.
-- 3D Nowdz now imports and exports FBX, with bones, skin weights, colours and textures, so characters from Mixamo, Unity and Unreal stores, Prisma3D or Maya come in ready to animate. Find it in the File menu.
-- Import and export STL in 3D Nowdz, for 3D printing and printable models from the web.
-- Build characters faster from ones you've made: Append from model file in 3D Nowdz's File menu brings in the parts you tick, with their textures, colors, settings and bones, without replacing your model.
-- Paint the inside of a hood, cape or other open part in 3D Nowdz's Paint mode without changing its outside, and see it on the stage.
-- In Layout view, click the camera, then press G to move it anywhere in 3D or R to aim it any way, Blender-style (X, Y or Z keeps to one axis; Y with R rolls it), keyed at the playhead: it can stand among your characters and look across the scene, up or away from the stage. Camera to view and Lock camera to view now work from anywhere too.
-- Follow with camera now follows a 3D character where it really stands in 3D, even when it is nearer or farther than its layer, and the camera circles the character as it swings round, so it stays in the middle of the shot.
-- The camera can swing all the way round the stage and tilt to look straight down or up, and flat layers turn like real planes as it does: thinner from the side, seen from behind past a quarter turn.
-- 3D characters and sets on one layer now cast toon shadows on each other: a character's shadow falls on the floor and walls of a set, and the set's on the character, along each model's own light. The parts with Cast shadows on in 3D Nowdz cast them.
-- 3D characters and sets on one layer now share one 3D space on the stage, in playback and exports: nearer models hide farther ones, so a character can stand behind a counter or inside a room, and every 3D model is seen in true perspective through the camera. A character with its own Perspective keeps that look and still goes in front of or behind the others by where it stands.
-- Layout view shows your scene in 3D, with your 3D characters textured and shaded as on the stage, where you can arrange layers in depth, move, turn and size characters Blender-style with G, R and S (nearer and farther too), pose them from any angle and animate the camera with smooth moves between keys. Find it as Layout in the stage header.
+- Layout view shows your scene in 3D: arrange layers in depth, and move, turn, size and pose 3D characters from any angle with G, R and S, as in Blender. Open it with Layout in the stage header.
+- Get around Layout view quickly: scroll to zoom to whatever is under the pointer, and press . to go to the selected character.
+- 3D characters and sets on one layer now share one 3D space, in playback and exports, so a character can stand behind a counter or inside a room.
+- 3D characters and sets on one layer cast toon shadows on each other, from the parts with Casts shadows on.
+- Put the camera anywhere: click it in Layout view, then press G to move it or R to aim it. It can stand among your characters and look across the scene.
+- The camera can ride a path: press Draw path in Layout view and draw where it goes. It looks ahead or at a character you choose.
+- The camera can swing all the way round the stage and tilt to look straight down or up, and flat layers turn like real planes as it does.
+- Hands with fingers close around the props they hold, such as a sword or sheath, and open when they let go. Adjust and animate the hold under Grip. Update a character already on the stage from 3D Nowdz to get it.
+- Bendy bones in 3D Nowdz: tails, hair, tentacles and hose arms curve smoothly instead of folding at each joint.
+- 3D Nowdz imports and exports FBX with bones, skin weights, colors and textures, so characters from Mixamo and other stores come in ready to animate.
+- 3D Nowdz imports and exports STL, for 3D printing.
+- Build characters faster from ones you've made: Append from model file in 3D Nowdz's File menu brings in the parts you tick, with their textures, settings and bones.
+- Paint the inside of a hood, cape or other open part in 3D Nowdz's Paint mode without changing its outside.
 
 ### Changed
 
-- Scrolling in Layout view now zooms to what is under the pointer, right up to a character's face, and no longer slows to a stop; a pan keeps what you grabbed under the pointer.
-- Press . in Layout view to go to the selected 3D character.
-- Layout view no longer draws an empty border for a layer that holds only 3D models.
+- Follow with camera keeps a 3D character in the middle of the shot wherever it stands in 3D, and circles it as the camera swings round.
 - A 3D Nowdz model can now hold 64 textures instead of 32.
 
 ### Fixed
 
-- The live camera picture in the camera panel now shows exactly what the camera sees in a 3D scene; it could show a different place, such as leaves right in front of a camera looking at the sky.
-- In Layout view, the camera now stands exactly where you put it, deep inside a big 3D world too, and shows what it sees from there; it used to be pushed back in front of the canvas. Between two keys it glides straight from one place to the other.
-- A big 3D set or world no longer vanishes from the stage when the camera goes past its middle.
-- A 3D character with finely made parts that cast shadows no longer freezes the app when the shadow falls on a big floor or wall.
-- Shadows on big floors and walls now fall in the right place through the camera, and stay when the camera comes close.
-- Weight painting a mirrored part in 3D Nowdz now paints only the bone's own side for bones named like Thigh_L, LeftHand or mixamorig:RightArm; for a bone in the middle, the Weight painting panel says it paints both halves and offers Apply mirror.
-- A trapezoid's Start and End thickness and its rounded ends now change only the frame you're on, or the frames you choose, so they can be animated; widths ease smoothly between keys.
-- You can now pick a shadow colour in 3D Nowdz's Toon look; its colour swatch was hidden, so it stayed on Auto.
-- Glowing marks in a dark colour no longer make dark clothes, eyelids or mouth shapes glow too; only colours with the marks' own colour in them glow.
-- Bangs and other parts with Casts shadows now cast onto parts with Takes shadows off, such as a drawn face.
-- Extruding a lone plane or circle in 3D Nowdz now makes a closed shape instead of one with a missing side.
-- The UV editor shows the texture of the part you're working on, and lists each texture with the parts that use it.
-- Saving a skeleton in 3D Nowdz now keeps each bone's Sway settings.
+- Fixed a big 3D set vanishing from the stage when the camera went past its middle.
+- Fixed the app freezing when a finely detailed 3D character cast its shadow on a big floor or wall.
+- Fixed shadows on big floors and walls falling in the wrong place through the camera, or disappearing when it came close.
+- Fixed weight painting on a mirrored part painting both sides for bones named like Thigh_L, LeftHand or mixamorig:RightArm.
+- Fixed a trapezoid's Start and End thickness and rounded ends changing on every frame, so they can now be animated.
+- Fixed the shadow color in 3D Nowdz's Toon look being impossible to pick.
+- Fixed glowing marks in a dark color making dark clothes, eyelids or mouth shapes glow too.
+- Fixed bangs and other parts with Casts shadows not casting onto parts with Takes shadows off, such as a drawn face.
+- Fixed a lone plane or circle missing a side after it was extruded in 3D Nowdz.
+- Fixed the UV editor not showing the texture of the part you're working on. It now lists each texture with the parts that use it.
+- Fixed saving a skeleton in 3D Nowdz losing each bone's Sway settings.
 
 ### Performance
 
-- Layout view moves and plays smoothly in big 3D worlds, and scenes with several 3D models that cast shadows play much faster on the stage.
+- Scenes with several 3D models that cast shadows play much faster.
+- Smoother playback for 3D characters with cast shadows and ink outlines.
 - X-ray in 3D Nowdz stays smooth on a model with textures.
-- Smoother playback for 3D characters with parts that cast shadows and ink outlines.
 
 ## [1.7.3]
 
