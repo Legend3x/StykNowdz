@@ -1328,6 +1328,9 @@ impl Prepared {
     }
     fn finish_frame_checked(&self, mut frame: Frame, tick: f64, fractional: bool, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Frame> {
         if cancelled() { return None; }
+        // What the figures say (StykNowdz): their mouths over their faces as keyed.
+        let spoken = self.spoken_faces(&frame, tick);
+        crate::lip_sync::show(&mut frame, spoken);
         // Swaying bones (StykNowdz) on the timeline's own ticks; a movieclip's frames sway with the instance that shows them.
         if !fractional && !self.sway.is_empty() && !self.apply_sway(&mut frame, tick, cancelled) { return None; }
         // Billowing surfaces (StykNowdz) churn at the frame's time; each such pose is its own, so nothing drawn for

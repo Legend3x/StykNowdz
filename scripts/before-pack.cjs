@@ -29,6 +29,12 @@ module.exports = async function beforePack(context) {
     throw new Error('The video encoder must be staged on the target OS and architecture.');
   }
   if (!video.encoders?.includes('libvpx-vp9')) throw new Error('Restage the offline encoder with verified VP9 alpha support: npm run build:video-encoder');
+  // StykNowdz: the program that hears lip sync (scripts/stage-lip-sync.py).
+  let speech;
+  try { speech = JSON.parse(await fs.readFile(path.join(appRoot, 'build', 'lip-sync', 'build-info.json'), 'utf8')); }
+  catch { throw new Error('Stage the lip sync program before packaging: npm run build:lip-sync'); }
+  if (speech.platform !== context.electronPlatformName || speech.architecture !== architecture) throw new Error('The lip sync program must be staged on the target OS and architecture.');
+  if (hash(await fs.readFile(path.join(appRoot, 'build', 'lip-sync', speech.executable))) !== speech.sha256) throw new Error('The lip sync program differs from its record; run npm run build:lip-sync.');
   if (context.electronPlatformName === 'win32') {
     let vfw;
     try { vfw = JSON.parse(await fs.readFile(path.join(appRoot,'native','bin','build-info.json'),'utf8')); }

@@ -424,8 +424,8 @@ function registerIpc() {
     clipboard.writeText(text); return true;
   });
   const encoderRoot = app.isPackaged ? process.resourcesPath : path.join(APP_ROOT, 'build');
-  audioImports = new AudioService({encoderPath: path.join(encoderRoot, 'video-encoder', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'), tempRoot: app.getPath('temp')});
-  for (const [channel, method] of [['audio-begin','begin'],['audio-write','write'],['audio-finish','finish'],['audio-read','read'],['audio-cancel','cancel']])
+  audioImports = new AudioService({encoderPath: path.join(encoderRoot, 'video-encoder', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'), lipSyncPath: path.join(encoderRoot, 'lip-sync', process.platform === 'win32' ? 'rhubarb.exe' : 'rhubarb'), tempRoot: app.getPath('temp')});
+  for (const [channel, method] of [['audio-lip-sync','lipSync'],['audio-begin','begin'],['audio-write','write'],['audio-finish','finish'],['audio-read','read'],['audio-cancel','cancel']])
     handle(`styk:${channel}`, (event, ...args) => { trusted(event); return audioImports[method](...args); });
   videoExports = new VideoExportService({encoderPath: path.join(encoderRoot, 'video-encoder', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'), tempRoot: app.getPath('temp')});
   for (const [channel, method] of [

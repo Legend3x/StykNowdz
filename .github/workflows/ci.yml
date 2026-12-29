@@ -257,7 +257,9 @@ jobs:
           # Chromium's sandbox needs; the app itself never disables the sandbox.
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Stage the video encoder
-        run: npm run build:video-encoder
+        run: |
+          npm run build:video-encoder
+          npm run build:lip-sync
       - name: Engine build
         uses: actions/download-artifact@v8
         with:

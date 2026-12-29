@@ -41,6 +41,8 @@ the JavaScript keeps only what a document stores (the validation of its records,
    (`Prepared::source_at`, as the editor's `sampleLayerSheet` keeps `sourceAt(time)`):
    the scene, the camera and every imported layer read that frame (a document opened
    from a Pivot file tweened every figure three times a frame before).
+   What the figures say (StykNowdz, `lip_sync.rs`) comes next: a figure speaking a voice clip at the tick shows its
+   mouth there over its face as keyed. The record on show does not hold it; `shown.rs` adds it to the typed frame.
 3. Swaying bones (StykNowdz, `sway.rs`): a figure whose joints are marked `_stykSway` is posed as keyed
    plus the sway the ticks before give it. A frame is evaluated by itself, so each one works the sway out
    again from a damped spring run over the ticks just before it (up to four of the spring's time constants,

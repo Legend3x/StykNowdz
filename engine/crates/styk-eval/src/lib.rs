@@ -26,6 +26,7 @@ pub mod hair;
 pub mod wind;
 pub mod ik;
 pub mod layout;
+pub mod lip_sync;
 pub mod live;
 pub mod load;
 pub mod materialize;

@@ -80,6 +80,7 @@
     "test:library": "node --test scripts/library-store.test.mjs scripts/public-library.test.mjs tests/user-library.test.mjs",
     "test:library:desktop": "node scripts/smoke-library.mjs",
     "build:video-encoder": "node scripts/run-python.mjs scripts/stage-video-encoder.py",
+    "build:lip-sync": "node scripts/run-python.mjs scripts/stage-lip-sync.py",
     "build:vfw": "node scripts/run-python.mjs scripts/build-vfw-bridge.py",
     "build:frame-scan": "node scripts/run-python.mjs scripts/build-frame-scan.py",
     "build:brand": "node scripts/build-brand-assets.mjs",
@@ -168,6 +169,13 @@
       {
         "from": "build/video-encoder",
         "to": "video-encoder",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "build/lip-sync",
+        "to": "lip-sync",
         "filter": [
           "**/*"
         ]

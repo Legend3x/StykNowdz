@@ -1059,6 +1059,7 @@ impl Editor {
             "pasteAudioClip" => self.paste_audio_clip(&arg(0), args.get(1)),
             "rippleAudio" => self.ripple_audio(number(0), number(1), number(2)).map(Value::Bool),
             "setAudioClip" => self.set_audio_clip(&arg(0), &arg(1), &arg(2)).map(Value::Bool),
+            "setLipSync" => self.set_lip_sync(&arg(0), &arg(1)).map(Value::Bool),
             "deleteAudioClip" => self.delete_audio_clip(&arg(0)).map(Value::Bool),
             "addPaletteColor" => self.add_palette_color(&arg(0)).map(Value::Bool),
             "addPaletteColors" => self.add_palette_colors(&arg(0)),

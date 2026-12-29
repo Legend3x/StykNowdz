@@ -5,7 +5,7 @@ export function layerAppearance(state) {
 export function thumbnailVisualChange(detail, previousLayers, currentLayers) {
   if (!['document','edit','history','frame-draft'].includes(detail.kind)) return false;
   if (detail.kind==='document') return true;
-  if (detail.audio && !detail.definition) return false;
+  if (detail.audio && !detail.definition && !detail.lipSync) return false;
   if ((detail.layerMetadata || detail.layers) && !detail.structural && !detail.animation && !detail.definition && previousLayers===currentLayers) return false;
   return true;
 }

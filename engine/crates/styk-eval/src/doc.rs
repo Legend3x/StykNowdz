@@ -738,6 +738,8 @@ pub struct Document {
     pub sheet: Option<Arc<LayerSheet>>,
     pub frame_sources: HashMap<Arc<str>, Arc<Keyframe>>,
     pub camera_motion: Vec<CameraMotionClip>,
+    /// StykNowdz: the voice clips a figure speaks ([`crate::lip_sync`]).
+    pub lip_sync: Vec<crate::lip_sync::Speech>,
     /// Effect clips (`_styk.vfxClips`), see [`crate::vfx`]; `None` when there are none.
     pub vfx_clips: Option<Arc<crate::vfx::Clips>>,
     /// Effects saved outside poses and clips (property channels of effects, which

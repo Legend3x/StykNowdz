@@ -42,6 +42,7 @@ node scripts/engine-build.mjs          # the engine and the Pivot codec (WebAsse
 uv venv .venv --python 3.12.9          # or: python3.12 -m venv .venv
 uv pip install --python .venv/bin/python -r scripts/requirements-build.txt
 npm run build:video-encoder            # stages the bundled ffmpeg
+npm run build:lip-sync                 # stages the program that hears lip sync
 version=$(node -p 'require("./package.json").version')
 npm run dist:linux -- --x64 --publish never "--config.directories.output=release/$version"
 npm run release:verify -- "release/$version" --platform=linux

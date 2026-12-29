@@ -5,7 +5,8 @@
  *   Eyes      each eye's states (Open, Half, Closed…); Blink closes the eyes
  *             here and opens them two frames later
  *   Brows     raise and tilt
- *   Mouth     its states (the lip-sync shapes)
+ *   Mouth     its states (the lip-sync shapes); while the figure speaks a voice
+ *             clip (lip-sync.mjs) a pick changes the sound at the playhead
  *   Extras    how much each shows (blush, sweat)
  *   Both sides together   left and right move as one (on by default)
  *
@@ -100,6 +101,7 @@ export class FacePanel {
         this.slider(interfaceText('spatialControls.face2d.tilt'), v.a, -1, 1, a => this.set({[f.id]: {a}}, 'Tilt brows'))]));
     }
     for (const f of mouths) parts.push(this.states(f, values[f.id], face, f.name));
+    if (mouths.length && editor.speaking) parts.push(h('p', {class: 'face-panel-hint', text: interfaceText('spatialControls.face2d.speaking')}));
     for (const f of extras) {
       const states = drawingsOf(face, f).states;
       parts.push(h('div', {class: 'face-panel-group'}, [h('span', {class: 'face-panel-label', text: f.name}),
@@ -112,10 +114,17 @@ export class FacePanel {
       h('button', {type: 'button', class: 'ui-button', 'data-size': 'sm', 'data-variant': 'ghost', text: interfaceText('spatialControls.face2d.reset'), onclick: () => { if (this.select() && editor.resetFace()) { this.changed(); this.render(); } }})]));
     this.body.replaceChildren(...parts);
   }
+  /** Show a state. A mouth speaking a voice clip changes the sound at the playhead, not the pose. */
+  pick(f, i, name) {
+    if (!this.select()) return;
+    if (f.kind !== 'mouth' || !this.editor.speaking) { this.set({[f.id]: {s: i}}, `${f.name}: ${name}`); return; }
+    if (this.editor.setSpokenMouth(f, i)) this.changed();
+    this.render();
+  }
   /** A feature's states as chips (the one showing pressed). */
   chips(f, states, current) {
     return h('div', {class: 'face-panel-chips'}, states.map((st, i) => h('button', {type: 'button', class: 'ui-chip', 'aria-pressed': String(i === current), text: st.name,
-      onclick: () => this.set({[f.id]: {s: i}}, `${f.name}: ${st.name}`)})));
+      onclick: () => this.pick(f, i, st.name)})));
   }
   states(f, v, face, name) {
     const states = drawingsOf(face, f).states;

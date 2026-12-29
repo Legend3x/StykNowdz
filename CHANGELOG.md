@@ -6,6 +6,11 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 ## [Unreleased]
 
+### Added
+
+- Auto lip sync: right-click a voice clip on the audio timeline, choose Lip sync and pick who speaks, and the character's 2D mouth follows the words. The mouths move with the clip, and it all happens on your computer.
+- Fix any sound yourself: stop on it and pick another mouth in the character's Face panel.
+
 ## [1.8.0]
 
 3D scenes, a camera that goes anywhere, and hands that hold props

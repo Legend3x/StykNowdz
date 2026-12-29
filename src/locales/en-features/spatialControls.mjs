@@ -28,6 +28,7 @@ export default Object.freeze({
   "spatialControls.face2d.tilt": "Tilt",
   "spatialControls.face2d.shown": "Shown",
   "spatialControls.face2d.linked": "Both sides together",
+  "spatialControls.face2d.speaking": "Speaking here. Picking a mouth changes only this sound.",
   "spatialControls.face2d.reset": "Reset face",
   "spatialControls.showFaceJoints": "Show face joints",
   "spatialControls.hideFaceJoints": "Hide face joints",

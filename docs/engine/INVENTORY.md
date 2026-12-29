@@ -13,13 +13,13 @@ the old module is deleted; **stays** not engine logic. Shares are of the engine 
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `styk-doc` | 2 | 20 KiB | 1 | 1 | 0 | 0 | 0 | 0 % | 14 % | 0 % |
 | `styk-drawing` | 36 | 169 KiB | 9 | 7 | 8 | 0 | 12 | 27 % | 23 % | 4 % |
-| `styk-edit` | 96 | 611 KiB | 22 | 14 | 1 | 4 | 55 | 66 % | 10 % | 62 % |
+| `styk-edit` | 96 | 613 KiB | 22 | 14 | 1 | 4 | 55 | 66 % | 11 % | 62 % |
 | `styk-engine` | 24 | 31 KiB | 6 | 0 | 0 | 0 | 18 | 56 % | 0 % | 56 % |
-| `styk-eval` | 85 | 375 KiB | 15 | 32 | 2 | 2 | 34 | 27 % | 52 % | 15 % |
+| `styk-eval` | 86 | 381 KiB | 16 | 32 | 2 | 2 | 34 | 27 % | 51 % | 15 % |
 | `styk-export` | 16 | 80 KiB | 10 | 2 | 0 | 0 | 4 | 0 % | 6 % | 0 % |
 | `styk-formats` | 56 | 727 KiB | 21 | 7 | 1 | 22 | 5 | 66 % | 8 % | 7 % |
 | `styk-render` | 52 | 82 KiB | 5 | 1 | 0 | 0 | 46 | 32 % | 27 % | 32 % |
-| **Total** | 367 | 2095 KiB | 89 | 64 | 12 | 28 | 174 | 51 % | 19 % | 25 % |
+| **Total** | 368 | 2102 KiB | 90 | 64 | 12 | 28 | 174 | 51 % | 19 % | 25 % |
 
 ## Engine modules
 
@@ -222,6 +222,7 @@ Engine logic: ported to Rust.
 | `src/animation-style.mjs` | `styk-eval::channels` | verified | Rust: style overlays and style channels (styk_eval::channels), recolouring (styk-edit/src/recolor.rs). The JavaScript keeps validateAnimationStyle and what the interface reads of an instance: resolveInstanceFigure, animationStyleValue, styleColor and meshPaletteColor |
 | `src/native-property-curve.mjs` | `styk-eval::channels` | removed | Deleted: the monotone cubic is styk_eval::channels (native_curve) (1572 bytes) |
 | `src/camera-follow.mjs` | `styk-eval::follow` | removed | Deleted: the engine samples follow (styk_eval::follow, camera views of the session); its validators moved into camera-motion.mjs |
+| `src/lip-sync.mjs` | `styk-eval::lip_sync` | js | StykNowdz: which mouth a voice clip shows when (docs/FACE-RIG.md); styk-eval lip_sync.rs mirrors it |
 | `src/movieclip-drawings.mjs` | `styk-eval::movieclips` | partial | Rust: the drawing a rotated head shows (geometry.rs); the JavaScript keeps validateDrawingSets and drawingSelection |
 | `src/movieclip-geometry.mjs` | `styk-eval::movieclips` | removed | deleted: a movieclip is its handle in the interface's groups; the stage draws what it holds (styk_eval::movieclips) |
 | `src/movieclip-materialize.mjs` | `styk-eval::movieclips` | removed | deleted: only tests called it; the materialization is the engine's (styk_eval::materialize, the Pivot export) |

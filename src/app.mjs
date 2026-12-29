@@ -5417,7 +5417,7 @@ editor.addEventListener("change", (e) => {
       joining.frameIndex !== editor.frameIndex || joining.tick !== editor.tick ||
       joining.revision !== editor.revision || !selectedFigureJoinAction() ||
       ['history', 'document', 'frame-draft'].includes(kind))) setTool('select');
-  if (e.detail?.audio && !e.detail?.timing) {
+  if (e.detail?.audio && !e.detail?.timing && !e.detail?.lipSync) {
     pause();
     for (const job of exportJobs) if (!job.resting) job.controller.abort();
     // Audio metadata cannot invalidate any prepared animation pixels.

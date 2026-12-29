@@ -385,6 +385,7 @@ src/library-hover-preview.mjs	ui	-	stays
 src/library-matte.mjs	ui	-	stays	
 src/library-preview-core.mjs	engine	styk-engine::thumbnails	removed	removed; the preview timeline and fitted bounds are styk_engine::thumbnails::library, the matte choice is src/library-matte.mjs
 src/library-preview-worker.mjs	engine	styk-engine::thumbnails	removed	removed; the engine's preview worker (src/engine/engine-preview-worker.mjs) draws posters and hover animations
+src/lip-sync.mjs	engine	styk-eval::lip_sync	js	StykNowdz: which mouth a voice clip shows when (docs/FACE-RIG.md); styk-eval lip_sync.rs mirrors it
 src/localization-bindings.mjs	ui	-	stays	
 src/localization.mjs	ui	-	stays	
 src/localized-error.mjs	ui	-	stays	

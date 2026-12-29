@@ -68,6 +68,9 @@ edit boundaries. Single-layer edits and ordinary pose changes leave sound in
 place. FPS changes keep audio in seconds, at its original speed; they retime the
 animation relative to sound. Neither option modifies recording bytes.
 
+A voice clip can move a character's lips: right-click it, **Lip sync** (see
+[FACE-RIG.md](FACE-RIG.md#lip-sync)).
+
 ## Ownership and resource limits
 
 `audio-model.mjs` validates version-1 audio state. Each embedded asset has an ID,

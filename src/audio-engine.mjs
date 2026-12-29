@@ -30,21 +30,38 @@ export class AudioEngine {
     this.context ??= new AudioContext({sampleRate: AUDIO_RATE, latencyHint: 'interactive'});
     if (this.context.state !== 'running') await this.context.resume();
   }
+  /** Hands a recording to the desktop's audio service, chunk by chunk, and answers what `action` makes of its token there. */
+  async upload(blob, signal, action, options = {}) {
+    let token;
+    const cancel = () => { if (token) void this.desktop.cancelAudioImport(token).catch(() => {}); };
+    signal?.addEventListener('abort', cancel, {once: true});
+    try {
+      const transfer = await this.desktop.beginAudioImport({...options, size: blob.size}); token = transfer.token; check(signal);
+      for (let offset = 0; offset < blob.size; offset += AUDIO_CHUNK_BYTES) { check(signal); await this.desktop.writeAudioImport(token, await blob.slice(offset, offset + AUDIO_CHUNK_BYTES).arrayBuffer()); }
+      const result = await action(token); check(signal); token = null; return result;
+    } finally { signal?.removeEventListener('abort', cancel); if (token) await this.desktop.cancelAudioImport(token).catch(() => {}); }
+  }
+  /** A recording's file as it was imported, from the project. `key` names it while the worker puts it together. */
+  async original(asset, key, signal) {
+    await this.request('embedded-start', {key});
+    for (const chunk of asset.chunks) { check(signal); await this.request('embedded-chunk', {key, chunk}); }
+    const original = await this.request('embedded-end', {key}); check(signal); return original;
+  }
+  /** StykNowdz: the mouth shapes heard in a recording ([{start, value}], lip-sync.mjs), on this computer. */
+  async lipSync(asset, {language = 'en', signal} = {}) {
+    check(signal); const original = await this.original(asset, `speech-${asset.id}`, signal);
+    return this.upload(original, signal, token => this.desktop.lipSyncAudio(token, {language}), {speech: true});
+  }
   async decode(blob, signal) {
     check(signal);
     try { await this.request('inspect', {blob}); return blob; } catch (error) { check(signal); }
     if (this.desktop?.beginAudioImport) {
-      let token; const parts = [];
-      const cancel = () => { if (token) void this.desktop.cancelAudioImport(token).catch(() => {}); };
-      signal?.addEventListener('abort', cancel, {once: true});
-      try {
-        const transfer = await this.desktop.beginAudioImport({size: blob.size}); token = transfer.token; check(signal);
-        for (let offset = 0; offset < blob.size; offset += AUDIO_CHUNK_BYTES) { check(signal); await this.desktop.writeAudioImport(token, await blob.slice(offset, offset + AUDIO_CHUNK_BYTES).arrayBuffer()); }
-        const output = await this.desktop.finishAudioImport(token); check(signal); let size = 0;
+      return this.upload(blob, signal, async token => {
+        const parts = [], output = await this.desktop.finishAudioImport(token); check(signal); let size = 0;
         for (;;) { const chunk = await this.desktop.readAudioImport(token); check(signal); size += chunk.bytes.byteLength; if (size > output.size || !chunk.bytes.byteLength && !chunk.done) throw messageError(new Error(''), "errors.audioEngine.invalidDecodedAudioStream", {}); parts.push(new Blob([chunk.bytes])); if (chunk.done) break; }
-        if (size !== output.size) throw messageError(new Error(''), "errors.audioEngine.decodedAudioIsIncomplete", {}); token = null;
+        if (size !== output.size) throw messageError(new Error(''), "errors.audioEngine.decodedAudioIsIncomplete", {});
         return new Blob(parts, {type: 'audio/wav'});
-      } finally { signal?.removeEventListener('abort', cancel); if (token) await this.desktop.cancelAudioImport(token).catch(() => {}); }
+      });
     }
     // Browser fallback is explicitly bounded before full decoding. Desktop
     // handles long compressed sources through FFmpeg and temporary files.
@@ -91,10 +108,7 @@ export class AudioEngine {
       for (const id of needed) {
         const asset = state.assets[id];
         if (this.sources.get(id)?.asset === asset) continue;
-        await this.request('embedded-start', {key: id});
-        for (const chunk of asset.chunks) { check(signal); await this.request('embedded-chunk', {key: id, chunk}); }
-        const original = await this.request('embedded-end', {key: id}); check(signal);
-        const blob = await this.decode(original, signal); check(signal);
+        const blob = await this.decode(await this.original(asset, id, signal), signal); check(signal);
         const metadata = await this.request('source', {key: id, blob});
         if (Math.abs(metadata.duration - asset.duration) > 1 / 100) throw messageError(new Error(''), "errors.audioEngine.theDecodedDurationOfHasChanged", {name: asset.name});
         this.sources.set(id, {asset, size: blob.size}); await this.evict(needed);

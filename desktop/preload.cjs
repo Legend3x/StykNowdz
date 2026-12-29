@@ -159,6 +159,7 @@ contextBridge.exposeInMainWorld('stykDesktop', Object.freeze({
   beginAudioImport: options => ipcRenderer.invoke('styk:audio-begin', options),
   writeAudioImport: (token, bytes) => ipcRenderer.invoke('styk:audio-write', token, bytes),
   finishAudioImport: token => ipcRenderer.invoke('styk:audio-finish', token),
+  lipSyncAudio: (token, options) => ipcRenderer.invoke('styk:audio-lip-sync', token, options),
   readAudioImport: token => ipcRenderer.invoke('styk:audio-read', token),
   cancelAudioImport: token => ipcRenderer.invoke('styk:audio-cancel', token),
   beginVideoFrame: (token, options) => ipcRenderer.invoke('styk:video-frame-begin', token, options),

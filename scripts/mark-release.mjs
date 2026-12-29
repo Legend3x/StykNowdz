@@ -17,7 +17,7 @@ if(manifest.version!==metadata.version||smoke.version!==metadata.version||path.r
 const asar=createRequire(import.meta.url)('@electron/asar');
 for(const entry of manifest.files) {
   const bytes=entry.path.startsWith('app.asar/')?asar.extractFile(path.join(resources,'app.asar'),entry.path.slice(9)):
-    await readFile(path.join(resources,/^(backend|sidecar|video-encoder|vfw)\//.test(entry.path)||entry.path==='codec_bridge.py'?entry.path:`web/${entry.path}`));
+    await readFile(path.join(resources,/^(backend|sidecar|video-encoder|lip-sync|vfw)\//.test(entry.path)||entry.path==='codec_bridge.py'?entry.path:`web/${entry.path}`));
   if(hash(bytes)!==entry.sha256)throw new Error(`Release changed after verification: ${entry.path}`);
 }
 const binaries=[executable,path.join(directory,`StykAnimate-${metadata.version}-Setup-x64.exe`),path.join(directory,`StykAnimate-${metadata.version}-Portable-x64.exe`)];

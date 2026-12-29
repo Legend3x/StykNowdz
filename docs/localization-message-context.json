@@ -2194,514 +2194,563 @@
   },
   "audioTimeline.addEmptyTrack": {
     "locations": [
-      "src/audio-timeline.mjs:66"
+      "src/audio-timeline.mjs:68"
     ],
     "context": "const emptyTrack = translatedElement(el('button', emptyActions, 'button small', interfaceText(\"audioTimeline.addEmptyTrack\")), \"audioTimeline.addEmptyTrack\", {}"
   },
   "audioTimeline.addMusicDialogueOrSoundEffects": {
     "locations": [
-      "src/audio-timeline.mjs:63"
+      "src/audio-timeline.mjs:65"
     ],
     "context": "const emptyText = el('div', this.empty); translatedElement(el('strong', emptyText, '', interfaceText(\"audioTimeline.addMusicDialogueOrSoundEffects\")), \"audioTim"
   },
   "audioTimeline.addTrack": {
     "locations": [
-      "src/audio-timeline.mjs:34"
+      "src/audio-timeline.mjs:36"
     ],
     "context": "this.newTrackButton = this.button(this.toolbar, interfaceText(\"audioTimeline.newAudioTrack\"), () => this.addTrack(), 'plus'); translatedElement(el('span', this."
   },
   "audioTimeline.andExtendedTheAnimation": {
     "locations": [
-      "src/audio-timeline.mjs:402"
+      "src/audio-timeline.mjs:405"
     ],
     "context": "localizedText(this.live, \"audioTimeline.importedDragToMoveDragAnEdgeTo\", {name: asset.name, value: extend?{messageKey: \"audioTimeline.andExtendedTheAnimation\"}:"
   },
   "audioTimeline.audio": {
     "locations": [
-      "src/audio-timeline.mjs:176"
+      "src/audio-timeline.mjs:179"
     ],
     "context": "if (this.launcher) { setAttr(this.launcher, 'data-has-audio', String(state.tracks.some(track => track.clips.length))); localizedAttribute(this.launcher, 'title'"
   },
   "audioTimeline.audio2": {
     "locations": [
-      "src/audio-timeline.mjs:30",
-      "src/audio-timeline.mjs:192",
-      "src/audio-timeline.mjs:209"
+      "src/audio-timeline.mjs:32",
+      "src/audio-timeline.mjs:195",
+      "src/audio-timeline.mjs:212"
     ],
     "context": "this.title = translatedElement(el('strong', this.toolbar, '', interfaceText(\"audioTimeline.audio2\")), \"audioTimeline.audio2\", {});"
   },
   "audioTimeline.audioClipControls": {
     "locations": [
-      "src/audio-timeline.mjs:84",
-      "src/audio-timeline.mjs:85"
+      "src/audio-timeline.mjs:86",
+      "src/audio-timeline.mjs:87"
     ],
     "context": "this.footer.classList.add('audio-clip-popover');this.footer.setAttribute('popover','auto');this.footer.setAttribute('role','dialog');localizedAttribute(this.foo"
   },
   "audioTimeline.audioClipProperties": {
     "locations": [
-      "src/audio-timeline.mjs:83",
-      "src/audio-timeline.mjs:97",
-      "src/audio-timeline.mjs:413"
+      "src/audio-timeline.mjs:85",
+      "src/audio-timeline.mjs:99",
+      "src/audio-timeline.mjs:448"
     ],
     "context": "this.propertiesButton = this.button(this.clipControls, interfaceText(\"audioTimeline.audioClipProperties\"), () => this.properties(), 'sliders'); translatedElemen"
   },
   "audioTimeline.audioClips": {
     "locations": [
-      "src/audio-timeline.mjs:54"
+      "src/audio-timeline.mjs:56"
     ],
     "context": "this.body = el('div', this.root, 'audio-body'); this.body.tabIndex = 0; this.body.setAttribute('role', 'region'); localizedAttribute(this.body, 'aria-label', \"a"
   },
   "audioTimeline.audioClipTrack": {
     "locations": [
-      "src/audio-timeline.mjs:420"
+      "src/audio-timeline.mjs:455"
     ],
     "context": "const trackLabel = translatedElement(el('label', fields, '', interfaceText(\"audioTimeline.track\")), \"audioTimeline.track\", {}), select = el('select', trackLabel"
   },
   "audioTimeline.audioLength": {
     "locations": [
-      "src/audio-timeline.mjs:192"
+      "src/audio-timeline.mjs:195"
     ],
     "context": "localizedText(this.title, (state.tracks.length ? 'audioTimeline.audioLength' : \"audioTimeline.audio2\"), (state.tracks.length ? {length: state.tracks.length} : {"
   },
   "audioTimeline.audioMovedToSeconds": {
     "locations": [
-      "src/audio-timeline.mjs:361"
+      "src/audio-timeline.mjs:364"
     ],
     "context": "this.selected = gesture.clip.id; localizedText(this.live, \"audioTimeline.audioMovedToSeconds\", {name: this.found().track.name, value: this.found().clip.start.to"
   },
   "audioTimeline.audioOptions": {
     "locations": [
-      "src/audio-timeline.mjs:40",
-      "src/audio-timeline.mjs:42"
+      "src/audio-timeline.mjs:42",
+      "src/audio-timeline.mjs:44"
     ],
     "context": "this.optionsButton = this.button(this.toolbar, interfaceText(\"audioTimeline.audioOptions\"), () => { if (this.options.matches(':popover-open')) this.options.hide"
   },
   "audioTimeline.audioTimeline": {
     "locations": [
-      "src/audio-timeline.mjs:25"
+      "src/audio-timeline.mjs:27"
     ],
     "context": "this.root.id = 'timeline-audio-panel'; this.root.hidden = !this.open; localizedAttribute(this.root, 'aria-label', \"audioTimeline.audioTimeline\", {});"
   },
   "audioTimeline.audioTimelinePosition": {
     "locations": [
-      "src/audio-timeline.mjs:68"
+      "src/audio-timeline.mjs:70"
     ],
     "context": "this.horizontal = el('div', this.root, 'audio-horizontal'); this.horizontal.tabIndex = 0; this.horizontal.setAttribute('role', 'region'); localizedAttribute(thi"
   },
   "audioTimeline.audioTrackName": {
     "locations": [
-      "src/audio-timeline.mjs:236"
+      "src/audio-timeline.mjs:239"
     ],
     "context": "label = el('div', this.labelColumn, 'audio-track'); label.events = new AbortController(); label.dataset.track = track.id; const name = el('input', label, 'audio"
   },
   "audioTimeline.audioWithTracks": {
     "locations": [
-      "src/audio-timeline.mjs:176"
+      "src/audio-timeline.mjs:179"
     ],
     "context": "if (this.launcher) { setAttr(this.launcher, 'data-has-audio', String(state.tracks.some(track => track.clips.length))); localizedAttribute(this.launcher, 'title'"
   },
   "audioTimeline.cancel": {
     "locations": [
-      "src/audio-timeline.mjs:33"
+      "src/audio-timeline.mjs:35"
     ],
     "context": "translatedElement(el('span', this.cancelImportButton, '', interfaceText(\"audioTimeline.cancel\")), \"audioTimeline.cancel\", {});"
   },
   "audioTimeline.cancelAudioImport": {
     "locations": [
-      "src/audio-timeline.mjs:32"
+      "src/audio-timeline.mjs:34"
     ],
     "context": "this.cancelImportButton=this.button(this.toolbar,interfaceText(\"audioTimeline.cancelAudioImport\"),()=>this.importController?.abort(),'close');this.cancelImportB"
   },
   "audioTimeline.chooseAudioRecording": {
     "locations": [
-      "src/audio-timeline.mjs:52"
+      "src/audio-timeline.mjs:54"
     ],
     "context": "this.file = el('input', this.root); this.file.type = 'file'; this.file.accept = '.wav,.mp3,.m4a,.aac,.flac,.ogg,.opus,.aif,.aiff,audio/*'; this.file.hidden = tr"
   },
   "audioTimeline.clip": {
     "locations": [
-      "src/audio-timeline.mjs:85"
+      "src/audio-timeline.mjs:87"
     ],
     "context": "this.clipToolsButton=this.button(this.toolbar,interfaceText(\"audioTimeline.audioClipControls\"),()=>{if(this.footer.matches(':popover-open'))this.footer.hidePopo"
   },
   "audioTimeline.clipVolume": {
     "locations": [
-      "src/audio-timeline.mjs:416"
+      "src/audio-timeline.mjs:451"
     ],
     "context": "for (const [key, name, value, max] of [messageTuple(['start', interfaceText(\"audioTimeline.startSeconds\"), clip.start, 3600], {1: {key: \"audioTimeline.startSeco"
   },
   "audioTimeline.closeAudio": {
     "locations": [
-      "src/audio-timeline.mjs:50"
+      "src/audio-timeline.mjs:52"
     ],
     "context": "this.closeButton = this.button(this.toolbar, interfaceText(\"audioTimeline.closeAudio\"), () => this.setOpen(false, {focus:true}), 'close');"
   },
   "audioTimeline.closeAudioProperties": {
     "locations": [
-      "src/audio-timeline.mjs:414"
+      "src/audio-timeline.mjs:449"
     ],
     "context": "const title = el('div', popover, 'audio-properties-title'); el('strong', title, '', asset.name); this.button(title, interfaceText(\"audioTimeline.closeAudioPrope"
   },
   "audioTimeline.copyAudioClip": {
     "locations": [
-      "src/audio-timeline.mjs:98"
+      "src/audio-timeline.mjs:101"
     ],
     "context": "{label:interfaceText(\"audioTimeline.copyAudioClip\"), labelKey: \"audioTimeline.copyAudioClip\",symbol:'duplicate',action:()=>this.editor.copyAudioClip(this.select"
   },
   "audioTimeline.cutAudioClip": {
     "locations": [
-      "src/audio-timeline.mjs:99"
+      "src/audio-timeline.mjs:102"
     ],
     "context": "{label:interfaceText(\"audioTimeline.cutAudioClip\"), labelKey: \"audioTimeline.cutAudioClip\",symbol:'cut',action:()=>{this.editor.cutAudioClip(this.selected);this"
   },
   "audioTimeline.deleteAudioClip": {
     "locations": [
-      "src/audio-timeline.mjs:82",
-      "src/audio-timeline.mjs:103",
-      "src/audio-timeline.mjs:424"
+      "src/audio-timeline.mjs:84",
+      "src/audio-timeline.mjs:106",
+      "src/audio-timeline.mjs:459"
     ],
     "context": "this.deleteButton = this.button(this.clipControls, interfaceText(\"audioTimeline.deleteAudioClip\"), () => { editor.deleteAudioClip(this.selected); this.selected "
   },
   "audioTimeline.deleteAudioTrack": {
     "locations": [
-      "src/audio-timeline.mjs:244"
+      "src/audio-timeline.mjs:247"
     ],
     "context": "const menu = event => { event.preventDefault(); this.trackId = track.id; showTimelineMenu(this, event, [[{label: interfaceText(\"audioTimeline.importAudioHere\"),"
   },
   "audioTimeline.details": {
     "locations": [
-      "src/audio-timeline.mjs:83"
+      "src/audio-timeline.mjs:85"
     ],
     "context": "this.propertiesButton = this.button(this.clipControls, interfaceText(\"audioTimeline.audioClipProperties\"), () => this.properties(), 'sliders'); translatedElemen"
   },
   "audioTimeline.dragBetweenTracksToMoveShiftKeepsTiming": {
     "locations": [
-      "src/audio-timeline.mjs:425"
+      "src/audio-timeline.mjs:460"
     ],
     "context": "translatedElement(el('p', popover, '', interfaceText(\"audioTimeline.dragBetweenTracksToMoveShiftKeepsTiming\")), \"audioTimeline.dragBetweenTracksToMoveShiftKeeps"
   },
   "audioTimeline.dragClipsBetweenTracks": {
     "locations": [
-      "src/audio-timeline.mjs:187"
+      "src/audio-timeline.mjs:190"
     ],
     "context": "this.selectionName.textContent = asset?.name ?? interfaceText(\"audioTimeline.dragClipsBetweenTracks\");"
   },
   "audioTimeline.dragEdgesToTrimDoubleClickForDetails": {
     "locations": [
-      "src/audio-timeline.mjs:188"
+      "src/audio-timeline.mjs:191"
     ],
     "context": "this.selectionTime.textContent = preview ? `${preview.start.toFixed(2)}s – ${(preview.start + preview.duration).toFixed(2)}s · ${preview.duration.toFixed(2)}s${"
   },
   "audioTimeline.dragToFadeIn": {
     "locations": [
-      "src/audio-timeline.mjs:268"
+      "src/audio-timeline.mjs:271"
     ],
     "context": "for (const key of ['fadeIn', 'fadeOut']) { const handle = el('span', node, `audio-fade audio-${key}`); handle.dataset.edge = key; localizedAttribute(handle, \"ti"
   },
   "audioTimeline.dragToFadeOut": {
     "locations": [
-      "src/audio-timeline.mjs:268"
+      "src/audio-timeline.mjs:271"
     ],
     "context": "for (const key of ['fadeIn', 'fadeOut']) { const handle = el('span', node, `audio-fade audio-${key}`); handle.dataset.edge = key; localizedAttribute(handle, \"ti"
   },
   "audioTimeline.dragToMoveBetweenTracksEdgesTrimTop": {
     "locations": [
-      "src/audio-timeline.mjs:271"
+      "src/audio-timeline.mjs:274"
     ],
     "context": "node.dataset.dragging = String(this.gesture?.clip?.id === value.id && this.gesture.moved); localizedAttribute(node, \"title\", \"audioTimeline.dragToMoveBetweenTra"
   },
   "audioTimeline.dropAClipHereToCreateATrack": {
     "locations": [
-      "src/audio-timeline.mjs:60",
-      "src/audio-timeline.mjs:209"
+      "src/audio-timeline.mjs:62",
+      "src/audio-timeline.mjs:212"
     ],
     "context": "this.dropRow = translatedElement(el('div', this.lanes, 'audio-new-lane', interfaceText(\"audioTimeline.dropAClipHereToCreateATrack\")), \"audioTimeline.dropAClipHe"
   },
   "audioTimeline.dropAnAudioFileHereOrImportOne": {
     "locations": [
-      "src/audio-timeline.mjs:63"
+      "src/audio-timeline.mjs:65"
     ],
     "context": "const emptyText = el('div', this.empty); translatedElement(el('strong', emptyText, '', interfaceText(\"audioTimeline.addMusicDialogueOrSoundEffects\")), \"audioTim"
   },
   "audioTimeline.dropAudioHere": {
     "locations": [
-      "src/audio-timeline.mjs:258"
+      "src/audio-timeline.mjs:261"
     ],
     "context": "if (!clips.length) { ctx.fillStyle = css.color; ctx.globalAlpha = .4; ctx.fillText(interfaceText(\"audioTimeline.dropAudioHere\"), 14, top + 36 - sy); ctx.globalA"
   },
   "audioTimeline.dropMusicDialogueOrSoundEffects": {
     "locations": [
-      "src/audio-timeline.mjs:37",
-      "src/audio-timeline.mjs:404"
+      "src/audio-timeline.mjs:39",
+      "src/audio-timeline.mjs:407",
+      "src/audio-timeline.mjs:439"
     ],
     "context": "this.hint = translatedElement(el('span', this.toolbar, 'audio-hint', interfaceText(\"audioTimeline.dropMusicDialogueOrSoundEffects\")), \"audioTimeline.dropMusicDi"
   },
   "audioTimeline.duplicate": {
     "locations": [
-      "src/audio-timeline.mjs:81"
+      "src/audio-timeline.mjs:83"
     ],
     "context": "this.duplicateButton = this.button(this.clipControls, interfaceText(\"audioTimeline.duplicateAudioClip\"), () => { this.selected = editor.duplicateAudioClip(this."
   },
   "audioTimeline.duplicateAudioClip": {
     "locations": [
-      "src/audio-timeline.mjs:81",
-      "src/audio-timeline.mjs:102",
-      "src/audio-timeline.mjs:424"
+      "src/audio-timeline.mjs:83",
+      "src/audio-timeline.mjs:105",
+      "src/audio-timeline.mjs:459"
     ],
     "context": "this.duplicateButton = this.button(this.clipControls, interfaceText(\"audioTimeline.duplicateAudioClip\"), () => { this.selected = editor.duplicateAudioClip(this."
   },
   "audioTimeline.durationSeconds": {
     "locations": [
-      "src/audio-timeline.mjs:416"
+      "src/audio-timeline.mjs:451"
     ],
     "context": "for (const [key, name, value, max] of [messageTuple(['start', interfaceText(\"audioTimeline.startSeconds\"), clip.start, 3600], {1: {key: \"audioTimeline.startSeco"
   },
   "audioTimeline.extendAnimationToAudio": {
     "locations": [
-      "src/audio-timeline.mjs:35"
+      "src/audio-timeline.mjs:37"
     ],
     "context": "this.extendButton = this.button(this.toolbar, interfaceText(\"audioTimeline.extendAnimationToAudio\"), () => this.extend(), 'chevron-right');"
   },
   "audioTimeline.fadeInSeconds": {
     "locations": [
-      "src/audio-timeline.mjs:416"
+      "src/audio-timeline.mjs:451"
     ],
     "context": "for (const [key, name, value, max] of [messageTuple(['start', interfaceText(\"audioTimeline.startSeconds\"), clip.start, 3600], {1: {key: \"audioTimeline.startSeco"
   },
   "audioTimeline.fadeOutSeconds": {
     "locations": [
-      "src/audio-timeline.mjs:416"
+      "src/audio-timeline.mjs:451"
     ],
     "context": "for (const [key, name, value, max] of [messageTuple(['start', interfaceText(\"audioTimeline.startSeconds\"), clip.start, 3600], {1: {key: \"audioTimeline.startSeco"
   },
   "audioTimeline.fitAnimation": {
     "locations": [
-      "src/audio-timeline.mjs:36"
+      "src/audio-timeline.mjs:38"
     ],
     "context": "translatedElement(el('span',this.extendButton,'',interfaceText(\"audioTimeline.fitAnimation\")), \"audioTimeline.fitAnimation\", {});"
   },
   "audioTimeline.hearAudioWhileScrubbing": {
     "locations": [
-      "src/audio-timeline.mjs:44"
+      "src/audio-timeline.mjs:46"
     ],
     "context": "this.scrub = option(interfaceText(\"audioTimeline.hearAudioWhileScrubbing\"), interfaceText(\"audioTimeline.playShortSnippetsAsYouDragThePlayhead\"), interfaceText("
   },
   "audioTimeline.hide": {
     "locations": [
-      "src/audio-timeline.mjs:176"
+      "src/audio-timeline.mjs:179"
     ],
     "context": "if (this.launcher) { setAttr(this.launcher, 'data-has-audio', String(state.tracks.some(track => track.clips.length))); localizedAttribute(this.launcher, 'title'"
   },
   "audioTimeline.importAudio": {
     "locations": [
-      "src/audio-timeline.mjs:31",
-      "src/audio-timeline.mjs:404"
+      "src/audio-timeline.mjs:33",
+      "src/audio-timeline.mjs:407"
     ],
     "context": "this.importButton = this.button(this.toolbar, interfaceText(\"audioTimeline.importAudio\"), () => this.file.click(), 'plus'); translatedElement(el('span', this.im"
   },
   "audioTimeline.importAudio2": {
     "locations": [
-      "src/audio-timeline.mjs:65"
+      "src/audio-timeline.mjs:67"
     ],
     "context": "const emptyImport = translatedElement(el('button', emptyActions, 'button primary small', interfaceText(\"audioTimeline.importAudio2\")), \"audioTimeline.importAudi"
   },
   "audioTimeline.importAudioAndExtendAnimation": {
     "locations": [
-      "src/audio-timeline.mjs:399"
+      "src/audio-timeline.mjs:402"
     ],
     "context": "if(extend)this.editor.movieclipBatch(interfaceText(\"audioTimeline.importAudioAndExtendAnimation\"),commit);else commit();"
   },
   "audioTimeline.importAudioHere": {
     "locations": [
-      "src/audio-timeline.mjs:244"
+      "src/audio-timeline.mjs:247"
     ],
     "context": "const menu = event => { event.preventDefault(); this.trackId = track.id; showTimelineMenu(this, event, [[{label: interfaceText(\"audioTimeline.importAudioHere\"),"
   },
   "audioTimeline.importedDragToMoveDragAnEdgeTo": {
     "locations": [
-      "src/audio-timeline.mjs:402"
+      "src/audio-timeline.mjs:405"
     ],
     "context": "localizedText(this.live, \"audioTimeline.importedDragToMoveDragAnEdgeTo\", {name: asset.name, value: extend?{messageKey: \"audioTimeline.andExtendedTheAnimation\"}:"
   },
   "audioTimeline.importing": {
     "locations": [
-      "src/audio-timeline.mjs:393"
+      "src/audio-timeline.mjs:396"
     ],
     "context": "this.onSeek?.(); const report = this.editor.report, start = placement.start, controller = this.importController = new AbortController(); this.importButton.disab"
   },
   "audioTimeline.keepAudioInSyncWithFrameEdits": {
     "locations": [
-      "src/audio-timeline.mjs:46"
+      "src/audio-timeline.mjs:48"
     ],
     "context": "this.ripple = option(interfaceText(\"audioTimeline.keepAudioInSyncWithFrameEdits\"), interfaceText(\"audioTimeline.whenFramesAreInsertedOrRemovedOnEvery\"), interfa"
   },
+  "audioTimeline.lipSync": {
+    "locations": [
+      "src/audio-timeline.mjs:413"
+    ],
+    "context": "return {label: interfaceText('audioTimeline.lipSync'), labelKey: 'audioTimeline.lipSync', symbol: 'message', submenu: this.engine?.desktop?.lipSyncAudio ? ["
+  },
+  "audioTimeline.lipSyncNeedsTheDesktopApp": {
+    "locations": [
+      "src/audio-timeline.mjs:422"
+    ],
+    "context": "] : [[note('audioTimeline.lipSyncNeedsTheDesktopApp')]]};"
+  },
+  "audioTimeline.listening": {
+    "locations": [
+      "src/audio-timeline.mjs:431"
+    ],
+    "context": "if (!heard) { this.cancelImportButton.hidden = false; this.hint.hidden = false; localizedText(this.hint, 'audioTimeline.listening', {name: asset.name}); localiz"
+  },
   "audioTimeline.m": {
     "locations": [
-      "src/audio-timeline.mjs:239"
+      "src/audio-timeline.mjs:242"
     ],
     "context": "label.mute = this.button(label, `Mute ${track.name}`, () => this.editor.setAudioTrack(track.id, {mute: !audioState(this.editor.report).tracks.find(row => row.id"
   },
   "audioTimeline.moveAudioToNewTrack": {
     "locations": [
-      "src/audio-timeline.mjs:360"
+      "src/audio-timeline.mjs:363"
     ],
     "context": "if (gesture.target === 'new') this.editor.movieclipBatch(interfaceText(\"audioTimeline.moveAudioToNewTrack\"), commit); else commit();"
   },
   "audioTimeline.mute": {
     "locations": [
-      "src/audio-timeline.mjs:252"
+      "src/audio-timeline.mjs:255"
     ],
     "context": "for (const key of ['mute', 'solo']) { label[key].setAttribute('aria-pressed', String(track[key])); label[key].setAttribute('aria-label', `${key === 'mute' ? int"
   },
   "audioTimeline.newAudioTrack": {
     "locations": [
-      "src/audio-timeline.mjs:34"
+      "src/audio-timeline.mjs:36"
     ],
     "context": "this.newTrackButton = this.button(this.toolbar, interfaceText(\"audioTimeline.newAudioTrack\"), () => this.addTrack(), 'plus'); translatedElement(el('span', this."
   },
   "audioTimeline.newTrack": {
     "locations": [
-      "src/audio-timeline.mjs:188"
+      "src/audio-timeline.mjs:191"
     ],
     "context": "this.selectionTime.textContent = preview ? `${preview.start.toFixed(2)}s – ${(preview.start + preview.duration).toFixed(2)}s · ${preview.duration.toFixed(2)}s${"
   },
+  "audioTimeline.noFaceToSpeak": {
+    "locations": [
+      "src/audio-timeline.mjs:416"
+    ],
+    "context": "!speakers.length && note('audioTimeline.noFaceToSpeak')],"
+  },
+  "audioTimeline.notInEnglish": {
+    "locations": [
+      "src/audio-timeline.mjs:418"
+    ],
+    "context": "[{label: interfaceText('audioTimeline.notInEnglish'), labelKey: 'audioTimeline.notInEnglish', checked: any, action: () => {"
+  },
+  "audioTimeline.nowSpeaks": {
+    "locations": [
+      "src/audio-timeline.mjs:436"
+    ],
+    "context": "localizedText(this.live, 'audioTimeline.nowSpeaks', {name: speaker.name});"
+  },
   "audioTimeline.options": {
     "locations": [
-      "src/audio-timeline.mjs:41"
+      "src/audio-timeline.mjs:43"
     ],
     "context": "this.optionsButton.viewAction = true; translatedElement(el('span', this.optionsButton, '', interfaceText(\"audioTimeline.options\")), \"audioTimeline.options\", {})"
   },
   "audioTimeline.optionsFor": {
     "locations": [
-      "src/audio-timeline.mjs:250"
+      "src/audio-timeline.mjs:253"
     ],
     "context": "localizedAttribute(label.gain, 'aria-label', \"audioTimeline.volumeFor\", {name: track.name}); localizedAttribute(label.menu, 'aria-label', \"audioTimeline.options"
   },
   "audioTimeline.pasteAudioAtPlayhead": {
     "locations": [
-      "src/audio-timeline.mjs:100"
+      "src/audio-timeline.mjs:103"
     ],
     "context": "this.editor._audioClipboard&&{label:interfaceText(\"audioTimeline.pasteAudioAtPlayhead\"), labelKey: \"audioTimeline.pasteAudioAtPlayhead\",symbol:'clipboard',actio"
   },
   "audioTimeline.playShortSnippetsAsYouDragThePlayhead": {
     "locations": [
-      "src/audio-timeline.mjs:44"
+      "src/audio-timeline.mjs:46"
     ],
     "context": "this.scrub = option(interfaceText(\"audioTimeline.hearAudioWhileScrubbing\"), interfaceText(\"audioTimeline.playShortSnippetsAsYouDragThePlayhead\"), interfaceText("
   },
   "audioTimeline.releaseToCreateATrackValue": {
     "locations": [
-      "src/audio-timeline.mjs:209"
+      "src/audio-timeline.mjs:212"
     ],
     "context": "localizedText(this.dropRow, (this.gesture?.target === 'new' ? 'audioTimeline.releaseToCreateATrackValue' : \"audioTimeline.dropAClipHereToCreateATrack\"), (this.g"
   },
+  "audioTimeline.removeLipSync": {
+    "locations": [
+      "src/audio-timeline.mjs:421"
+    ],
+    "context": "[spoken && {label: interfaceText('audioTimeline.removeLipSync'), labelKey: 'audioTimeline.removeLipSync', symbol: 'trash', danger: true, action: () => { this.ed"
+  },
   "audioTimeline.rippleAudioWithSceneFrames": {
     "locations": [
-      "src/audio-timeline.mjs:46"
+      "src/audio-timeline.mjs:48"
     ],
     "context": "this.ripple = option(interfaceText(\"audioTimeline.keepAudioInSyncWithFrameEdits\"), interfaceText(\"audioTimeline.whenFramesAreInsertedOrRemovedOnEvery\"), interfa"
   },
   "audioTimeline.s": {
     "locations": [
-      "src/audio-timeline.mjs:240"
+      "src/audio-timeline.mjs:243"
     ],
     "context": "label.solo = this.button(label, `Solo ${track.name}`, () => this.editor.setAudioTrack(track.id, {solo: !audioState(this.editor.report).tracks.find(row => row.id"
   },
   "audioTimeline.secondsDurationSeconds": {
     "locations": [
-      "src/audio-timeline.mjs:270"
+      "src/audio-timeline.mjs:273"
     ],
     "context": "node.style.left = `${a}px`; node.style.width = `${Math.max(2, b - a)}px`; node.style.top = `${top + 3}px`; node.dataset.selected = String(value.id === this.sele"
   },
   "audioTimeline.selectedClipVolume": {
     "locations": [
-      "src/audio-timeline.mjs:77"
+      "src/audio-timeline.mjs:79"
     ],
     "context": "const volume = translatedElement(el('label', this.clipControls, 'audio-volume', interfaceText(\"audioTimeline.volume\")), \"audioTimeline.volume\", {}); this.clipVo"
   },
   "audioTimeline.selectedClipVolumeSplitDuplicateAndDetails": {
     "locations": [
-      "src/audio-timeline.mjs:85"
+      "src/audio-timeline.mjs:87"
     ],
     "context": "this.clipToolsButton=this.button(this.toolbar,interfaceText(\"audioTimeline.audioClipControls\"),()=>{if(this.footer.matches(':popover-open'))this.footer.hidePopo"
   },
   "audioTimeline.show": {
     "locations": [
-      "src/audio-timeline.mjs:176"
+      "src/audio-timeline.mjs:179"
     ],
     "context": "if (this.launcher) { setAttr(this.launcher, 'data-has-audio', String(state.tracks.some(track => track.clips.length))); localizedAttribute(this.launcher, 'title'"
   },
   "audioTimeline.solo": {
     "locations": [
-      "src/audio-timeline.mjs:252"
+      "src/audio-timeline.mjs:255"
     ],
     "context": "for (const key of ['mute', 'solo']) { label[key].setAttribute('aria-pressed', String(track[key])); label[key].setAttribute('aria-label', `${key === 'mute' ? int"
   },
   "audioTimeline.sourceInSeconds": {
     "locations": [
-      "src/audio-timeline.mjs:416"
+      "src/audio-timeline.mjs:451"
     ],
     "context": "for (const [key, name, value, max] of [messageTuple(['start', interfaceText(\"audioTimeline.startSeconds\"), clip.start, 3600], {1: {key: \"audioTimeline.startSeco"
   },
   "audioTimeline.split": {
     "locations": [
-      "src/audio-timeline.mjs:80"
+      "src/audio-timeline.mjs:82"
     ],
     "context": "this.splitButton = this.button(this.clipControls, interfaceText(\"audioTimeline.splitAudioAtPlayheadS\"), () => { this.selected = editor.splitAudioClip(this.selec"
   },
   "audioTimeline.splitAtPlayhead": {
     "locations": [
-      "src/audio-timeline.mjs:101"
+      "src/audio-timeline.mjs:104"
     ],
     "context": "{label:interfaceText(\"audioTimeline.splitAtPlayhead\"), labelKey: \"audioTimeline.splitAtPlayhead\",symbol:'cut',action:()=>{this.selected=this.editor.splitAudioCl"
   },
   "audioTimeline.splitAudioAtPlayheadS": {
     "locations": [
-      "src/audio-timeline.mjs:80"
+      "src/audio-timeline.mjs:82"
     ],
     "context": "this.splitButton = this.button(this.clipControls, interfaceText(\"audioTimeline.splitAudioAtPlayheadS\"), () => { this.selected = editor.splitAudioClip(this.selec"
   },
   "audioTimeline.startSeconds": {
     "locations": [
-      "src/audio-timeline.mjs:416"
+      "src/audio-timeline.mjs:451"
     ],
     "context": "for (const [key, name, value, max] of [messageTuple(['start', interfaceText(\"audioTimeline.startSeconds\"), clip.start, 3600], {1: {key: \"audioTimeline.startSeco"
   },
   "audioTimeline.track": {
     "locations": [
-      "src/audio-timeline.mjs:420"
+      "src/audio-timeline.mjs:455"
     ],
     "context": "const trackLabel = translatedElement(el('label', fields, '', interfaceText(\"audioTimeline.track\")), \"audioTimeline.track\", {}), select = el('select', trackLabel"
   },
   "audioTimeline.trackVolume": {
     "locations": [
-      "src/audio-timeline.mjs:423"
+      "src/audio-timeline.mjs:458"
     ],
     "context": "const gainLabel = translatedElement(el('label', fields, '', interfaceText(\"audioTimeline.trackVolume\")), \"audioTimeline.trackVolume\", {}), gain = el('input', ga"
   },
   "audioTimeline.trackVolume2": {
     "locations": [
-      "src/audio-timeline.mjs:55"
+      "src/audio-timeline.mjs:57"
     ],
     "context": "this.ruler = el('div', this.body, 'audio-ruler'); translatedElement(el('span', this.ruler, '', interfaceText(\"audioTimeline.trackVolume2\")), \"audioTimeline.trac"
   },
   "audioTimeline.volume": {
     "locations": [
-      "src/audio-timeline.mjs:77"
+      "src/audio-timeline.mjs:79"
     ],
     "context": "const volume = translatedElement(el('label', this.clipControls, 'audio-volume', interfaceText(\"audioTimeline.volume\")), \"audioTimeline.volume\", {}); this.clipVo"
   },
   "audioTimeline.volumeFor": {
     "locations": [
-      "src/audio-timeline.mjs:250"
+      "src/audio-timeline.mjs:253"
     ],
     "context": "localizedAttribute(label.gain, 'aria-label', \"audioTimeline.volumeFor\", {name: track.name}); localizedAttribute(label.menu, 'aria-label', \"audioTimeline.options"
   },
   "audioTimeline.whenFramesAreInsertedOrRemovedOnEvery": {
     "locations": [
-      "src/audio-timeline.mjs:46"
+      "src/audio-timeline.mjs:48"
     ],
     "context": "this.ripple = option(interfaceText(\"audioTimeline.keepAudioInSyncWithFrameEdits\"), interfaceText(\"audioTimeline.whenFramesAreInsertedOrRemovedOnEvery\"), interfa"
+  },
+  "audioTimeline.whoSpeaks": {
+    "locations": [
+      "src/audio-timeline.mjs:414"
+    ],
+    "context": "[{heading: interfaceText('audioTimeline.whoSpeaks'), headingKey: 'audioTimeline.whoSpeaks'},"
   },
   "backgroundDialog.angle": {
     "locations": [
@@ -7830,86 +7879,111 @@
   },
   "desktop.audioService.errors.audioDecodingTimedOut": {
     "locations": [
-      "desktop/audio-service.cjs:58"
+      "desktop/audio-service.cjs:75"
     ],
-    "context": "timer = setTimeout(() => { child.kill(); reject(messageError(new Error(''), 'desktop.audioService.errors.audioDecodingTimedOut', {})); }, this.timeoutMs);"
+    "context": "late: 'desktop.audioService.errors.audioDecodingTimedOut', failed: 'desktop.audioService.errors.thisRecordingCouldNotBeDecodedStderr',"
   },
   "desktop.audioService.errors.audioFileWriteStopped": {
     "locations": [
-      "desktop/audio-service.cjs:42"
+      "desktop/audio-service.cjs:46"
     ],
     "context": "let offset = 0; while (offset < bytes.length) { const {bytesWritten} = await job.handle.write(bytes, offset, bytes.length - offset); if (!bytesWritten) throw me"
   },
   "desktop.audioService.errors.audioImportCancelled": {
     "locations": [
-      "desktop/audio-service.cjs:33",
-      "desktop/audio-service.cjs:63"
+      "desktop/audio-service.cjs:37",
+      "desktop/audio-service.cjs:65"
     ],
     "context": "try { result = await action(job); if (job.cancelled) throw messageError(new Error(''), 'desktop.audioService.errors.audioImportCancelled', {}); }"
   },
   "desktop.audioService.errors.audioRecordingsMustBeAtMost32MiB": {
     "locations": [
-      "desktop/audio-service.cjs:15"
+      "desktop/audio-service.cjs:17"
     ],
     "context": "if (!Number.isInteger(size) || size < 1 || size > MAX_INPUT) throw messageError(new Error(''), 'desktop.audioService.errors.audioRecordingsMustBeAtMost32MiB', {"
   },
   "desktop.audioService.errors.audioUploadIsIncomplete": {
     "locations": [
-      "desktop/audio-service.cjs:48"
+      "desktop/audio-service.cjs:70"
     ],
     "context": "if (job.written !== job.size) throw messageError(new Error(''), 'desktop.audioService.errors.audioUploadIsIncomplete', {});"
   },
   "desktop.audioService.errors.decodedAudioExceedsTheOneHourLimit": {
     "locations": [
-      "desktop/audio-service.cjs:65"
+      "desktop/audio-service.cjs:82"
     ],
-    "context": "if (stat.size < 44 || stat.size > MAX_OUTPUT) throw messageError(new Error(''), 'desktop.audioService.errors.decodedAudioExceedsTheOneHourLimit', {});"
+    "context": "if (size < 44 || size > MAX_OUTPUT) throw messageError(new Error(''), 'desktop.audioService.errors.decodedAudioExceedsTheOneHourLimit', {});"
   },
   "desktop.audioService.errors.decodedAudioIsIncomplete": {
     "locations": [
-      "desktop/audio-service.cjs:73"
+      "desktop/audio-service.cjs:105"
     ],
     "context": "while (offset < bytes.length) { const {bytesRead} = await job.handle.read(bytes, offset, bytes.length - offset, job.position + offset); if (!bytesRead) throw me"
   },
   "desktop.audioService.errors.finishTheCurrentAudioImportFirst": {
     "locations": [
-      "desktop/audio-service.cjs:16"
+      "desktop/audio-service.cjs:20"
     ],
-    "context": "if (this.starting || this.jobs.size) throw messageError(new Error(''), 'desktop.audioService.errors.finishTheCurrentAudioImportFirst', {});"
+    "context": "if (this.starting.has(kind) || [...this.jobs.values()].some(job => job.kind === kind)) throw messageError(new Error(''), 'desktop.audioService.errors.finishTheC"
   },
   "desktop.audioService.errors.invalidAudioInputChunk": {
     "locations": [
-      "desktop/audio-service.cjs:41"
+      "desktop/audio-service.cjs:45"
     ],
     "context": "if (!bytes?.length || bytes.length > MAX_CHUNK || job.written + bytes.length > job.size) throw messageError(new Error(''), 'desktop.audioService.errors.invalidA"
   },
+  "desktop.audioService.errors.lipSyncFailedStderr": {
+    "locations": [
+      "desktop/audio-service.cjs:96"
+    ],
+    "context": "late: 'desktop.audioService.errors.lipSyncTookTooLong', failed: 'desktop.audioService.errors.lipSyncFailedStderr',"
+  },
+  "desktop.audioService.errors.lipSyncHearsUpToTenMinutes": {
+    "locations": [
+      "desktop/audio-service.cjs:93"
+    ],
+    "context": "if (size > (MAX_SPEECH_SECONDS + .5) * SPEECH_RATE * 2) throw messageError(new Error(''), 'desktop.audioService.errors.lipSyncHearsUpToTenMinutes', {});"
+  },
+  "desktop.audioService.errors.lipSyncTookTooLong": {
+    "locations": [
+      "desktop/audio-service.cjs:96"
+    ],
+    "context": "late: 'desktop.audioService.errors.lipSyncTookTooLong', failed: 'desktop.audioService.errors.lipSyncFailedStderr',"
+  },
   "desktop.audioService.errors.nativeApprovedAudioPathsAreRequired": {
     "locations": [
-      "desktop/audio-service.cjs:10"
+      "desktop/audio-service.cjs:12"
     ],
     "context": "if (!path.isAbsolute(encoderPath) || !path.isAbsolute(tempRoot)) throw messageError(new Error(''), 'desktop.audioService.errors.nativeApprovedAudioPathsAreRequi"
   },
+  "desktop.audioService.errors.theLipSyncProgramIsMissing": {
+    "locations": [
+      "desktop/audio-service.cjs:91",
+      "desktop/audio-service.cjs:95"
+    ],
+    "context": "if (!this.lipSyncPath) throw messageError(new Error(''), 'desktop.audioService.errors.theLipSyncProgramIsMissing', {});"
+  },
   "desktop.audioService.errors.theLocalAudioDecoderIsUnavailableRebuildTheBundledVideoEncoder": {
     "locations": [
-      "desktop/audio-service.cjs:59"
+      "desktop/audio-service.cjs:74"
     ],
-    "context": "child.once('error', () => reject(messageError(new Error(''), 'desktop.audioService.errors.theLocalAudioDecoderIsUnavailableRebuildTheBundledVideoEncoder', {})))"
+    "context": "missing: 'desktop.audioService.errors.theLocalAudioDecoderIsUnavailableRebuildTheBundledVideoEncoder',"
   },
   "desktop.audioService.errors.thisAudioImportIsNoLongerActive": {
     "locations": [
-      "desktop/audio-service.cjs:29"
+      "desktop/audio-service.cjs:33"
     ],
     "context": "if (!job || job.cancelled || job.phase !== phase) throw messageError(new Error(''), 'desktop.audioService.errors.thisAudioImportIsNoLongerActive', {});"
   },
   "desktop.audioService.errors.thisRecordingCouldNotBeDecodedStderr": {
     "locations": [
-      "desktop/audio-service.cjs:60"
+      "desktop/audio-service.cjs:75"
     ],
-    "context": "child.once('close', code => code === 0 ? resolve() : reject(messageError(new Error(''), 'desktop.audioService.errors.thisRecordingCouldNotBeDecodedStderr', {std"
+    "context": "late: 'desktop.audioService.errors.audioDecodingTimedOut', failed: 'desktop.audioService.errors.thisRecordingCouldNotBeDecodedStderr',"
   },
   "desktop.audioService.errors.waitForThePreviousAudioChunk": {
     "locations": [
-      "desktop/audio-service.cjs:30"
+      "desktop/audio-service.cjs:34"
     ],
     "context": "if (job.busy) throw messageError(new Error(''), 'desktop.audioService.errors.waitForThePreviousAudioChunk', {});"
   },
@@ -12332,7 +12406,7 @@
   },
   "errors.audioEngine.audioMetadataCouldNotBeRead": {
     "locations": [
-      "src/audio-engine.mjs:55"
+      "src/audio-engine.mjs:72"
     ],
     "context": "const timer = setTimeout(() => reject(messageError(new Error(''), \"errors.audioEngine.audioMetadataCouldNotBeRead\", {})), 10000);"
   },
@@ -12344,7 +12418,7 @@
   },
   "errors.audioEngine.audioPreparationFellBehindPlaybackPausedTryAgain": {
     "locations": [
-      "src/audio-engine.mjs:136"
+      "src/audio-engine.mjs:150"
     ],
     "context": "if (clock < this.context.currentTime) { this.stop(); this.onError(messageError(new Error(''), \"errors.audioEngine.audioPreparationFellBehindPlaybackPausedTryAga"
   },
@@ -12356,31 +12430,31 @@
   },
   "errors.audioEngine.chooseAnAudioRecordingUpTo32Mib": {
     "locations": [
-      "src/audio-engine.mjs:68"
+      "src/audio-engine.mjs:85"
     ],
     "context": "if (!(file instanceof Blob) || !file.size || file.size > MAX_AUDIO_FILE_BYTES) throw messageError(new Error(''), \"errors.audioEngine.chooseAnAudioRecordingUpTo3"
   },
   "errors.audioEngine.decodedAudioExceedsTheBrowserMemoryLimit": {
     "locations": [
-      "src/audio-engine.mjs:63"
+      "src/audio-engine.mjs:80"
     ],
     "context": "if (buffer.length * buffer.numberOfChannels * 4 > 64 * 1024 * 1024) throw messageError(new Error(''), \"errors.audioEngine.decodedAudioExceedsTheBrowserMemoryLim"
   },
   "errors.audioEngine.decodedAudioIsIncomplete": {
     "locations": [
-      "src/audio-engine.mjs:45"
+      "src/audio-engine.mjs:62"
     ],
-    "context": "if (size !== output.size) throw messageError(new Error(''), \"errors.audioEngine.decodedAudioIsIncomplete\", {}); token = null;"
+    "context": "if (size !== output.size) throw messageError(new Error(''), \"errors.audioEngine.decodedAudioIsIncomplete\", {});"
   },
   "errors.audioEngine.invalidDecodedAudioStream": {
     "locations": [
-      "src/audio-engine.mjs:44"
+      "src/audio-engine.mjs:61"
     ],
     "context": "for (;;) { const chunk = await this.desktop.readAudioImport(token); check(signal); size += chunk.bytes.byteLength; if (size > output.size || !chunk.bytes.byteLe"
   },
   "errors.audioEngine.theActiveAudioMixExceedsThe768Mib": {
     "locations": [
-      "src/audio-engine.mjs:84"
+      "src/audio-engine.mjs:101"
     ],
     "context": "if (bytes > CACHE_BYTES) { this.sources.clear(); await this.request('release', {ids:[]}); throw messageError(new Error(''), \"errors.audioEngine.theActiveAudioMi"
   },
@@ -12392,25 +12466,25 @@
   },
   "errors.audioEngine.theDecodedDurationOfHasChanged": {
     "locations": [
-      "src/audio-engine.mjs:99"
+      "src/audio-engine.mjs:113"
     ],
     "context": "if (Math.abs(metadata.duration - asset.duration) > 1 / 100) throw messageError(new Error(''), \"errors.audioEngine.theDecodedDurationOfHasChanged\", {name: asset."
   },
   "errors.audioEngine.thisAudioFormatIsNotSupportedByThis": {
     "locations": [
-      "src/audio-engine.mjs:57"
+      "src/audio-engine.mjs:74"
     ],
     "context": "media.onerror = () => { clearTimeout(timer); reject(messageError(new Error(''), \"errors.audioEngine.thisAudioFormatIsNotSupportedByThis\", {})); }; media.src = u"
   },
   "errors.audioEngine.useTheDesktopAppForCompressedRecordingsLarger": {
     "locations": [
-      "src/audio-engine.mjs:51"
+      "src/audio-engine.mjs:68"
     ],
     "context": "if (blob.size > 8 * 1024 * 1024) throw messageError(new Error(''), \"errors.audioEngine.useTheDesktopAppForCompressedRecordingsLarger\", {});"
   },
   "errors.audioEngine.useTheDesktopAppForCompressedRecordingsLonger": {
     "locations": [
-      "src/audio-engine.mjs:60"
+      "src/audio-engine.mjs:77"
     ],
     "context": "if (!Number.isFinite(duration) || duration > 120) throw messageError(new Error(''), \"errors.audioEngine.useTheDesktopAppForCompressedRecordingsLonger\", {});"
   },
@@ -12498,6 +12572,12 @@
       "src/audio-pcm.mjs:22"
     ],
     "context": "if (!format || !data || ![1, 2].includes(format.channels) || ![1, 3].includes(format.code) || ![8, 16, 24, 32].includes(format.bits) || format.code === 3 && for"
+  },
+  "errors.audioTimeline.paintMouthsToSpeak": {
+    "locations": [
+      "src/audio-timeline.mjs:437"
+    ],
+    "context": "if (!speaker.ready) throw messageError(new Error(''), 'errors.audioTimeline.paintMouthsToSpeak', {name: speaker.name});"
   },
   "errors.audioWorker.unknownAudioWorkerOperation": {
     "locations": [
@@ -34444,111 +34524,117 @@
   },
   "spatialControls.face2d.blink": {
     "locations": [
-      "src/face-panel.mjs:95"
+      "src/face-panel.mjs:96"
     ],
     "context": "if (eyes.length) parts.push(h('div', {class: 'face-panel-row'}, [h('button', {type: 'button', class: 'ui-button', 'data-size': 'sm', text: interfaceText('spatia"
   },
   "spatialControls.face2d.blinkHint": {
     "locations": [
-      "src/face-panel.mjs:95"
+      "src/face-panel.mjs:96"
     ],
     "context": "if (eyes.length) parts.push(h('div', {class: 'face-panel-row'}, [h('button', {type: 'button', class: 'ui-button', 'data-size': 'sm', text: interfaceText('spatia"
   },
   "spatialControls.face2d.browL": {
     "locations": [
-      "src/face-panel.mjs:31"
+      "src/face-panel.mjs:32"
     ],
     "context": "browL: () => interfaceText('spatialControls.face2d.browL'), browR: () => interfaceText('spatialControls.face2d.browR')};"
   },
   "spatialControls.face2d.browR": {
     "locations": [
-      "src/face-panel.mjs:31"
+      "src/face-panel.mjs:32"
     ],
     "context": "browL: () => interfaceText('spatialControls.face2d.browL'), browR: () => interfaceText('spatialControls.face2d.browR')};"
   },
   "spatialControls.face2d.brows": {
     "locations": [
-      "src/face-panel.mjs:97"
+      "src/face-panel.mjs:98"
     ],
     "context": "const name = label(f, brows, 'spatialControls.face2d.brows'), v = values[f.id];"
   },
   "spatialControls.face2d.close": {
     "locations": [
-      "src/face-panel.mjs:42"
+      "src/face-panel.mjs:43"
     ],
     "context": "h('button', {type: 'button', class: 'ui-icon-button face-panel-close', 'aria-label': interfaceText('spatialControls.face2d.close'), title: interfaceText('spatia"
   },
   "spatialControls.face2d.eyeL": {
     "locations": [
-      "src/face-panel.mjs:30"
+      "src/face-panel.mjs:31"
     ],
     "context": "const SIDES = {eyeL: () => interfaceText('spatialControls.face2d.eyeL'), eyeR: () => interfaceText('spatialControls.face2d.eyeR'),"
   },
   "spatialControls.face2d.eyeR": {
     "locations": [
-      "src/face-panel.mjs:30"
+      "src/face-panel.mjs:31"
     ],
     "context": "const SIDES = {eyeL: () => interfaceText('spatialControls.face2d.eyeL'), eyeR: () => interfaceText('spatialControls.face2d.eyeR'),"
   },
   "spatialControls.face2d.eyes": {
     "locations": [
-      "src/face-panel.mjs:94"
+      "src/face-panel.mjs:95"
     ],
     "context": "for (const f of shown(eyes)) parts.push(this.states(f, values[f.id], face, label(f, eyes, 'spatialControls.face2d.eyes')));"
   },
   "spatialControls.face2d.linked": {
     "locations": [
-      "src/face-panel.mjs:111"
+      "src/face-panel.mjs:113"
     ],
     "context": "h('span', {text: interfaceText('spatialControls.face2d.linked')})]),"
   },
   "spatialControls.face2d.look": {
     "locations": [
-      "src/face-panel.mjs:133",
-      "src/face-panel.mjs:147"
+      "src/face-panel.mjs:142",
+      "src/face-panel.mjs:156"
     ],
     "context": "const v = values[eyes[0].id], dot = h('span', {class: 'face-panel-dot'}), pad = h('div', {class: 'face-panel-pad', role: 'slider', tabindex: '0', 'aria-label': "
   },
   "spatialControls.face2d.lookHint": {
     "locations": [
-      "src/face-panel.mjs:133"
+      "src/face-panel.mjs:142"
     ],
     "context": "const v = values[eyes[0].id], dot = h('span', {class: 'face-panel-dot'}), pad = h('div', {class: 'face-panel-pad', role: 'slider', tabindex: '0', 'aria-label': "
   },
   "spatialControls.face2d.noFace": {
     "locations": [
-      "src/face-panel.mjs:84"
+      "src/face-panel.mjs:85"
     ],
     "context": "const editor = this.editor; if (!this.select()) { this.body.replaceChildren(h('p', {class: 'face-panel-hint', text: interfaceText('spatialControls.face2d.noFace"
   },
   "spatialControls.face2d.raise": {
     "locations": [
-      "src/face-panel.mjs:99"
+      "src/face-panel.mjs:100"
     ],
     "context": "this.slider(interfaceText('spatialControls.face2d.raise'), v.r, -1, 1, r => this.set({[f.id]: {r}}, 'Raise brows')),"
   },
   "spatialControls.face2d.reset": {
     "locations": [
-      "src/face-panel.mjs:112"
+      "src/face-panel.mjs:114"
     ],
     "context": "h('button', {type: 'button', class: 'ui-button', 'data-size': 'sm', 'data-variant': 'ghost', text: interfaceText('spatialControls.face2d.reset'), onclick: () =>"
   },
   "spatialControls.face2d.shown": {
     "locations": [
-      "src/face-panel.mjs:106"
+      "src/face-panel.mjs:108"
     ],
     "context": "this.slider(interfaceText('spatialControls.face2d.shown'), values[f.id].o, 0, 1, o => this.set({[f.id]: {o}}, 'Show extra')),"
   },
+  "spatialControls.face2d.speaking": {
+    "locations": [
+      "src/face-panel.mjs:104"
+    ],
+    "context": "if (mouths.length && editor.speaking) parts.push(h('p', {class: 'face-panel-hint', text: interfaceText('spatialControls.face2d.speaking')}));"
+  },
   "spatialControls.face2d.tilt": {
     "locations": [
-      "src/face-panel.mjs:100"
+      "src/face-panel.mjs:101"
     ],
     "context": "this.slider(interfaceText('spatialControls.face2d.tilt'), v.a, -1, 1, a => this.set({[f.id]: {a}}, 'Tilt brows'))]));"
   },
   "spatialControls.face2d.title": {
     "locations": [
-      "src/face-panel.mjs:39",
-      "src/face-panel.mjs:41"
+      "src/face-panel.mjs:40",
+      "src/face-panel.mjs:42"
     ],
     "context": "const panel = this.panel = h('div', {class: 'ui-popover face-panel', popover: 'auto', role: 'dialog', 'aria-label': interfaceText('spatialControls.face2d.title'"
   },

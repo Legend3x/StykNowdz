@@ -69,6 +69,7 @@ Packaging, on the matching operating system:
 python -m pip install -r scripts/requirements-build.txt
 npm run engine:build
 npm run build:video-encoder
+npm run build:lip-sync
 npm run pack && npm run verify:package
 npm run dist:win     # or dist:linux, dist:mac
 ```

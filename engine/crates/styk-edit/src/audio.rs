@@ -20,6 +20,8 @@ const MAX_SECONDS: f64 = 3600.0;
 const MAX_TRACKS: usize = 64;
 const MAX_CLIPS: usize = 4096;
 const MAX_VOICES: i64 = 32;
+/// StykNowdz: the most mouth cues one clip holds: more than an hour of fast speech has.
+const MAX_CUES: usize = 65536;
 
 fn invalid(key: &str) -> EditError {
     EditError::Invalid(format!("errors.audioModel.{key}"))
@@ -245,6 +247,43 @@ fn validate_state(state: &Value) -> Result<(), EditError> {
     Ok(())
 }
 
+/// StykNowdz: a clip's lip sync (`{uid, language, cues}`, docs/FACE-RIG.md): the figure that speaks and its cues in the
+/// recording's seconds, in order, each a heard mouth shape (`sound`) or a picked mouth (`mouth`, its name).
+fn check_lip_sync(value: &Value) -> Result<(), EditError> {
+    let refused = || EditError::Invalid("errors.editorAudio.invalidLipSync".into());
+    let cues = value.get("cues").and_then(Value::elements).map(|e| e.iter().collect::<Vec<_>>()).ok_or_else(refused)?;
+    let whole = finite(value.get("uid")).is_some_and(|uid| uid >= 0.0 && uid.fract() == 0.0);
+    if !whole || cues.len() > MAX_CUES || !matches!(value.get("language").and_then(Value::as_str), Some("en" | "any")) {
+        return Err(refused());
+    }
+    let mut last = 0.0;
+    for cue in &cues {
+        let at = finite(cue.get("at")).filter(|at| (last..=MAX_SECONDS).contains(at)).ok_or_else(refused)?;
+        last = at;
+        let sound = cue.get("sound").and_then(Value::as_str).is_some_and(|sound| matches!(sound.as_bytes(), [b'A'..=b'H' | b'X']));
+        if sound == name_ok(cue.get("mouth"), 40) {
+            return Err(refused());
+        }
+    }
+    Ok(())
+}
+
+/// StykNowdz: where the project speaks, as the frames show it: each spoken clip's place and its lip sync.
+fn speeches(state: &Value) -> Vec<([f64; 3], Value)> {
+    let list = |value: &Value, key: &str| value.get(key).and_then(Value::elements).map(|e| e.iter().collect::<Vec<_>>()).unwrap_or_default();
+    list(state, "tracks").iter().flat_map(|track| list(track, "clips")).filter_map(|clip| Some((["start", "duration", "offset"].map(|key| num_of(&clip, key)), clip.get("lipSync")?.clone()))).collect()
+}
+
+/// StykNowdz: what an audio change says it changed: the audio, and the frames (`lipSync`) when what is said where did.
+fn audio_details(label: &str, before: &Value, after: &Value) -> Vec<(&'static str, Value)> {
+    let mut details = vec![("label", Value::str(label)), ("audio", Value::Bool(true))];
+    let (before, after) = (speeches(before), speeches(after));
+    if before.len() != after.len() || before.iter().zip(&after).any(|(was, is)| was.0 != is.0 || !was.1.same_node(&is.1)) {
+        details.push(("lipSync", Value::Bool(true)));
+    }
+    details
+}
+
 /// `EMPTY_AUDIO`.
 fn empty_audio() -> Value {
     let mut state = Obj::new();
@@ -301,9 +340,10 @@ impl Editor {
         if let Some(metadata) = self.report.make_obj().and_then(|r| r.get_mut("_styk")).and_then(Value::make_obj) {
             metadata.set("audio", next.clone());
         }
+        let details = audio_details(label, &before, &next);
         let selection = self.selection_state();
         self.record(Command { kind: CommandKind::Audio { before, after: next, before_present }, label: label.into(), before_selection: selection.clone(), after_selection: selection, before_revision: 0, after_revision: 0, layer_changes: Vec::new(), captured_source_bytes: 0, layers: false })?;
-        self.emit("edit", vec![("label", Value::str(label)), ("audio", Value::Bool(true))]);
+        self.emit("edit", details);
         Ok(true)
     }
 
@@ -319,7 +359,7 @@ impl Editor {
             }
         }
         self.revision = if direction == Direction::Before { command.before_revision } else { command.after_revision };
-        self.emit("history", vec![("label", Value::str(&command.label)), ("audio", Value::Bool(true))]);
+        self.emit("history", audio_details(&command.label, before, after));
         Ok(())
     }
 
@@ -416,6 +456,31 @@ impl Editor {
             });
         }
         self.publish_audio(with(&state, "tracks", Value::array(rows)), "Edit audio clip")
+    }
+
+    /// StykNowdz, `setLipSync(id, value)`: who speaks the clip and the mouths heard in it, or nobody (`null`). The clip carries
+    /// it, so it moves, trims, splits and is copied with the sound; no pose is keyed.
+    pub(crate) fn set_lip_sync(&mut self, id: &Value, value: &Value) -> Result<bool, EditError> {
+        if !value.is_null() {
+            check_lip_sync(value)?;
+        }
+        let (state, _) = self.audio_state()?;
+        let (track, clip) = self.clip_owner(&state, id)?;
+        if value.is_null() && clip.get("lipSync").is_none() {
+            return Ok(false);
+        }
+        let mut next = clip.as_obj().cloned().unwrap_or_default();
+        if value.is_null() {
+            next.remove("lipSync");
+        } else {
+            next.set("lipSync", value.clone());
+        }
+        let next = Value::object(next);
+        let owner = track.get("id").cloned().unwrap_or(Value::Null);
+        self.modify_audio_track(&owner, "Lip sync", |row| {
+            let clips = clips_of(row)?.into_iter().map(|item| if strict_eq(item.get("id"), Some(id)) { next.clone() } else { item }).collect();
+            Ok(with(row, "clips", Value::array(clips)))
+        })
     }
 
     /// `deleteAudioClip(id)`: the clip, and its recording when nothing else uses it.
@@ -876,6 +941,41 @@ mod tests {
         assert_eq!(call(&mut editor, "pasteAudioClip", &[Value::str("audio-a"), Value::Num(3.0)]), Value::str("clip-clip"));
         assert_eq!(clip_of(&editor, "clip-clip").get("assetId").and_then(Value::as_str), Some("sound-fresh"));
         assert!(state(&editor).path(&["assets", "sound-fresh"]).is_some());
+    }
+
+    #[test]
+    fn lip_sync_stays_with_its_clip_and_says_when_the_frames_change() {
+        let mut editor = editor();
+        let lips = parse(r#"{"uid":1,"language":"en","cues":[{"at":0,"sound":"X"},{"at":0.2,"sound":"D"},{"at":0.4,"mouth":"Smile"}]}"#);
+        assert_eq!(call(&mut editor, "setLipSync", &[Value::str("clip-1"), Value::Null]), Value::Bool(false), "nobody spoke it");
+        assert_eq!(call(&mut editor, "setLipSync", &[Value::str("clip-1"), lips.clone()]), Value::Bool(true));
+        assert_eq!(editor.state().undo_label, "Lip sync");
+        assert_eq!(clip_of(&editor, "clip-1").get("lipSync"), Some(&lips));
+        // Cut in two, both parts keep the whole recording's cues: their trims say which are heard.
+        draws(&mut editor, &["right"]);
+        call(&mut editor, "splitAudioClip", &[Value::str("clip-1"), Value::Num(0.5)]);
+        assert_eq!(clip_of(&editor, "clip-right").get("lipSync"), Some(&lips));
+        // A change of what is said where changes the frames; one of the sound alone does not.
+        let said = |before: &Value, after: &Value| audio_details("x", before, after).iter().any(|(key, _)| *key == "lipSync");
+        let before = state(&editor);
+        call(&mut editor, "setAudioClip", &[Value::str("clip-1"), parse(r#"{"gain":0.5}"#)]);
+        let quieter = state(&editor);
+        assert!(!said(&before, &quieter));
+        call(&mut editor, "setAudioClip", &[Value::str("clip-1"), parse(r#"{"start":0.1}"#)]);
+        assert!(said(&quieter, &state(&editor)));
+        for _ in 0..4 {
+            call(&mut editor, "undo", &[]);
+        }
+        assert!(clip_of(&editor, "clip-1").get("lipSync").is_none(), "undone");
+        for wrong in [
+            r#"{"uid":1,"language":"en"}"#,
+            r#"{"uid":1.5,"language":"en","cues":[]}"#,
+            r#"{"uid":1,"language":"en","cues":[{"at":1,"sound":"X"},{"at":0,"sound":"A"}]}"#,
+            r#"{"uid":1,"language":"en","cues":[{"at":0,"sound":"Z"}]}"#,
+            r#"{"uid":1,"language":"en","cues":[{"at":0,"sound":"A","mouth":"Rest"}]}"#,
+        ] {
+            assert!(editor.call("setLipSync", &[Value::str("clip-1"), parse(wrong)]).is_err(), "{wrong}");
+        }
     }
 
     #[test]

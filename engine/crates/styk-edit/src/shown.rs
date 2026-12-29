@@ -96,9 +96,17 @@ impl Editor {
         let keep = crate::prof::scope("shown::keep");
         // An object whose record holds the data the held frame's did is that frame's object: what a scene built of it was, it still is.
         let held = self.shown.borrow()[usize::from(motion)].scenes.latest();
+        // StykNowdz: what the figures say is not in the record. Their faces are read off the frame as keyed, before the held frame's objects
+        // (which may show what was said there) are kept.
+        let speaks = !prepared.doc.lip_sync.is_empty() || held.as_ref().is_some_and(|held| !held.prepared.doc.lip_sync.is_empty());
+        let mut faces: styk_eval::lip_sync::Spoken = if speaks { frame.objects.iter().map(|object| object.face.clone()).enumerate().collect() } else { Vec::new() };
+        for (slot, face) in prepared.spoken_faces(&frame, self.tick) {
+            faces[slot].1 = face;
+        }
         if let Some(held) = held {
             frame.keep_unchanged(&source, &held.frame, &held.record, &held.prepared.doc, &prepared.doc);
         }
+        styk_eval::lip_sync::show(&mut frame, faces);
         drop(keep);
         let fields = frame.pose_vfx.is_some() || frame.objects.iter().any(|object| object.vfx.is_some() || object.vfx_connected.is_some());
         let plain = !(fields || prepared.has_vfx);

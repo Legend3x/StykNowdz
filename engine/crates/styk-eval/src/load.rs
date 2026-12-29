@@ -435,6 +435,7 @@ impl Loader {
             sheet,
             frame_sources,
             camera_motion,
+            lip_sync: crate::lip_sync::read(styk.get("audio")),
             vfx_clips,
             vfx_elsewhere: effect_channels || source_vfx,
             animation,

@@ -49,6 +49,7 @@ npm run changelog:check
 node scripts/engine-build.mjs
 npm run build:vfw
 npm run build:video-encoder
+npm run build:lip-sync
 $releaseVersion = (Get-Content package.json | ConvertFrom-Json).version
 npm run dist:win -- --x64 --publish never "--config.directories.output=release/$releaseVersion"
 $env:STYK_PACKAGED_RESOURCES = Join-Path $PWD "release/$releaseVersion/win-unpacked/resources"

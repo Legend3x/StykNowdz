@@ -87,6 +87,13 @@ if (!snapshot) {
     if (hash(source) !== hash(packaged)) throw new Error(`Packaged video encoder differs from the staged build: ${relative}`);
     manifest.push({path: relative, sha256: hash(packaged), bytes: packaged.length});
   }
+  for (const entry of await readdir(path.join(appRoot, 'build', 'lip-sync'), {recursive: true, withFileTypes: true})) {
+    if (!entry.isFile()) continue;
+    const relative = path.relative(path.join(appRoot, 'build'), path.join(entry.parentPath, entry.name)).replaceAll('\\', '/');
+    const source = await readFile(path.join(appRoot, 'build', relative)), packaged = await readFile(path.join(resources, relative));
+    if (hash(source) !== hash(packaged)) throw new Error(`Packaged lip sync program differs from the staged build: ${relative}`);
+    manifest.push({path: relative, sha256: hash(packaged), bytes: packaged.length});
+  }
   if (process.platform === 'win32') for (const filename of ['build-info.json','x86/styk-vfw.exe','x64/styk-vfw.exe']) {
     const relative = `vfw/${filename}`, source = await readFile(path.join(appRoot,'native','bin',filename)), packaged = await readFile(path.join(resources,relative));
     if (hash(source) !== hash(packaged)) throw new Error(`Packaged Windows codec helper differs from its verified build: ${relative}`);

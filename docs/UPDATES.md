@@ -49,6 +49,7 @@ npm run release:prepare
 node scripts/engine-build.mjs
 npm run build:vfw
 npm run build:video-encoder
+npm run build:lip-sync
 # Replace the version below with package.json's version.
 npm run dist:win -- --x64 --publish never --config.directories.output=release/0.5.0
 npm run release:verify -- release/0.5.0 --platform=win32

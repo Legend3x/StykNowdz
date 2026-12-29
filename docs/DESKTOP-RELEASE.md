@@ -17,6 +17,7 @@ npm ci --no-audit --no-fund
 node scripts/engine-build.mjs
 python -m pip install -r scripts/requirements-build.txt
 npm run build:video-encoder
+npm run build:lip-sync
 ```
 
 Python is used only here, to stage the offline video encoder (and, on Windows, to build the codec helpers); the installer carries no Python and no Python codec.

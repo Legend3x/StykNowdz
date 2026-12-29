@@ -352,6 +352,8 @@ export default Object.freeze({
   "errors.editorAnimation.theSelectedFigureIsNotPresentAtThis": "The selected figure is not present at this time.",
   "errors.editorAnimation.usePoseKeysToEditALayerPose": "Use pose keys to edit a layer pose track.",
   "errors.editorAnimation.beginAPropertyEditBeforePreviewingIt": "Begin a property edit before previewing it.",
+  "errors.audioTimeline.paintMouthsToSpeak": "{name} has no open mouth painted yet, so nothing moves. In the 3D modeler's Face panel, paint the mouths A, E, O, U and M, then press Update figure.",
+  "errors.editorAudio.invalidLipSync": "This lip sync could not be read.",
   "errors.editorAudio.selectAnAudioTrack": "Select an audio track.",
   "errors.editorAudio.selectAnAudioClip": "Select an audio clip.",
   "errors.editorAudio.unsupportedAudioTrackProperty": "Unsupported audio track property.",

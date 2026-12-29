@@ -71,6 +71,42 @@ and `faceValues` are `src/editor-face.mjs`):
 
 Auto key applies as for any pose change.
 
+## Lip sync
+
+A voice clip on the audio timeline can be spoken by a figure (StykNowdz,
+`src/lip-sync.mjs`): right-click the clip, **Lip sync**, and pick who speaks.
+The app listens to the recording and puts the mouths it hears on the clip:
+
+    clip.lipSync = {uid, language, cues: [{at, sound}, {at, mouth}, ...]}
+
+- `at` is in the recording's own seconds, so the mouths move, trim, split and
+  copy with the sound. `sound` is a shape Rhubarb Lip Sync names (A closed to H,
+  X silence); `mouth` is a mouth picked by name in its place.
+- While the clip plays, the engine shows the mouths over the pose
+  (`styk-eval/src/lip_sync.rs`, before sway and effects), in playback, exports
+  and the frame on show. **No key is made**: dozens of pose keys would hold the
+  body too, and leave nothing to animate between. In silence, and where nobody
+  speaks, the pose's own mouth shows, so a keyed Smile returns between words.
+- Each frame shows the cue at its middle. Lips that close (m, b, p) or touch the
+  teeth (f, v) for less than a frame show on the frame they fall on.
+- A sound shows the first of its mouths that is painted: closed M; nearly closed
+  E; open E, A, Open, O; wide A, Open, E, O; rounded O, A, Open, U; puckered U, O;
+  f and v F, E, M; l L, E, A, Open. The closed ones fall back to Rest. F and L are
+  optional extra mouths. A face with only Rest and Open still opens and closes,
+  and mouths painted later are used without listening again.
+- In the face panel, picking a mouth while the figure speaks changes the sound
+  at the playhead (`setSpokenMouth`), not the pose.
+- `setLipSync(id, value)` (`styk-edit/src/audio.rs`) stores it, one undo step;
+  the change event says `lipSync` when the frames change with the audio.
+
+**Not in English** listens to the sounds alone instead of English words. The
+listening runs on the computer, with nothing sent anywhere: the desktop's
+`AudioService.lipSync` decodes the recording with the bundled FFmpeg and runs the
+bundled Rhubarb Lip Sync on it (`npm run build:lip-sync` stages it in
+`build/lip-sync`; `scripts/stage-lip-sync.py` pins the release). It hears up to
+ten minutes at a time. The web app has no such program, so it shows lip sync made
+on the desktop but cannot make it.
+
 ## Pictures
 
 On the engine (this branch), the face is not composed into a new picture. Its

@@ -24,6 +24,7 @@ mod layer_focus_lock;
 mod layer_sheet_commands;
 mod layer_sheet_planning;
 mod legacy_timed_playback;
+mod lip_sync;
 mod load;
 mod load_join_repair;
 mod load_parallel;

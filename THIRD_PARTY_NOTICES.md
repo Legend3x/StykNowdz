@@ -19,6 +19,7 @@ StykAnimate is licensed under the GNU GPL, version 3 or later (see [LICENSE](LIC
 | --- | --- | --- | --- |
 | [FFmpeg](https://ffmpeg.org) (via imageio-ffmpeg) | Video encoding, run as a separate program | GPL-3.0 | [scripts/licenses/ffmpeg/COPYING.GPLv3](scripts/licenses/ffmpeg/COPYING.GPLv3) |
 | [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) | Supplies the FFmpeg binary | BSD-2-Clause | [scripts/licenses/ffmpeg/IMAGEIO-FFMPEG-LICENSE.txt](scripts/licenses/ffmpeg/IMAGEIO-FFMPEG-LICENSE.txt) |
+| [Rhubarb Lip Sync](https://github.com/DanielSWolf/rhubarb-lip-sync) and what it is built from (CMU Sphinx and others) | Hearing the mouth shapes of a voice clip, run as a separate program | MIT; the others under permissive licenses | Shipped as `LICENSE.md` beside the program, in every desktop build's `lip-sync` folder |
 | [Electron](https://www.electronjs.org) and Chromium | Desktop runtime | MIT and Chromium's licenses | Shipped as `LICENSE.electron.txt` and `LICENSES.chromium.html` in every desktop build |
 | Python and the packages in [`backend/requirements-fast.txt`](backend/requirements-fast.txt) | The local codec service, packaged with PyInstaller | PSF and each package's license | Included in the packaged codec service |
 
