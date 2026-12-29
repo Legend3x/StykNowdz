@@ -65,9 +65,11 @@ def listen(program: Path) -> None:
             sound.setparams((1, 2, 16000, 16000, "NONE", "not compressed"))
             sound.writeframes(bytes(32000))
         for recognizer in ("pocketSphinx", "phonetic"):
-            result = subprocess.run([str(program), "--quiet", "--exportFormat", "json", "--recognizer", recognizer, str(silence)], capture_output=True, text=True,
+            # Its cues go to a file, as the app has them: on Windows it loses what it prints.
+            heard = Path(folder) / f"{recognizer}.json"
+            result = subprocess.run([str(program), "--quiet", "--output", heard.name, "--exportFormat", "json", "--recognizer", recognizer, silence.name], cwd=folder, capture_output=True, text=True,
                                     encoding="utf-8", errors="replace", timeout=120, creationflags=0x08000000 if os.name == "nt" else 0)
-            if result.returncode or {cue["value"] for cue in json.loads(result.stdout)["mouthCues"]} != {"X"}:
+            if result.returncode or not heard.is_file() or {cue["value"] for cue in json.loads(heard.read_text(encoding="utf-8"))["mouthCues"]} != {"X"}:
                 raise RuntimeError(f"The staged lip sync program could not hear a recording: {result.stderr[-2000:]}")
 
 

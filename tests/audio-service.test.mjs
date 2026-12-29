@@ -22,7 +22,7 @@ test('lip sync decodes the recording for speech, hears it beside an import, and 
   const directory=await mkdtemp(path.join(os.tmpdir(),'styk-speech-test-')),temporary=path.join(directory,'temporary'),heard=path.join(directory,'heard.txt');
   const program=async(name,text)=>{const file=path.join(directory,name);await writeFile(file,`#!/bin/sh\n${text}\n`);await chmod(file,0o755);return file;};
   const encoder=await program('encoder',`for last; do :; done; echo "$@" > "${heard}"; head -c 32044 /dev/zero > "$last"`);
-  const lips=await program('lips',`echo "$@" >> "${heard}"; echo '{"mouthCues":[{"start":0,"end":0.4,"value":"X"},{"start":0.4,"end":1,"value":"D"}]}'`);
+  const lips=await program('lips',`echo "$@" >> "${heard}"; while [ "$1" != --output ]; do shift; done; echo '{"mouthCues":[{"start":0,"end":0.4,"value":"X"},{"start":0.4,"end":1,"value":"D"}]}' > "$2"`);
   const make=options=>new AudioService({encoderPath:encoder,lipSyncPath:lips,tempRoot:temporary,...options}),services=[];
   const hear=async(service,options)=>{services.push(service);const {token}=await service.begin({size:2,speech:true});await service.write(token,new Uint8Array([1,2]));return service.lipSync(token,options);};
   try{

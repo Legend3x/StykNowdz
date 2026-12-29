@@ -22,7 +22,7 @@ class AudioService {
     try {
       await fs.mkdir(this.tempRoot, {recursive: true});
       const directory = await fs.mkdtemp(path.join(this.tempRoot, 'stykanimate-audio-'));
-      job = {token: randomUUID(), kind, directory, input: path.join(directory, 'input.media'), output: path.join(directory, 'decoded.wav'), size, written: 0, phase: 'writing'};
+      job = {token: randomUUID(), kind, directory, input: path.join(directory, 'input.media'), output: path.join(directory, 'decoded.wav'), cues: path.join(directory, 'cues.json'), size, written: 0, phase: 'writing'};
       job.handle = await fs.open(job.input, 'wx'); this.jobs.set(job.token, job); this.touch(job);
       return {token: job.token, maxChunkBytes: MAX_CHUNK};
     } catch (error) { if (job) await this.release(job); throw error; }
@@ -47,12 +47,11 @@ class AudioService {
       job.written += bytes.length; return {written: job.written};
     });
   }
-  /** Runs one bundled program for a job and answers what it printed, stopping it when it takes longer than `timeoutMs`. The errors say which
-   * program is missing, took too long or failed (`stderr`, its last words). */
-  async run(job, program, args, {timeoutMs = this.timeoutMs, maxOutput = 0, missing, late, failed}) {
-    let stdout = '', stderr = '', timer;
-    const child = job.child = spawn(program, args, {cwd: job.directory, windowsHide: true, stdio: ['ignore', maxOutput ? 'pipe' : 'ignore', 'pipe']});
-    child.stdout?.setEncoding('utf8').on('data', text => { stdout += text; if (stdout.length > maxOutput) child.kill(); });
+  /** Runs one bundled program for a job, stopping it when it takes longer than `timeoutMs`. The errors say which program is missing, took too
+   * long or failed (`stderr`, its last words). */
+  async run(job, program, args, {timeoutMs = this.timeoutMs, missing, late, failed}) {
+    let stderr = '', timer;
+    const child = job.child = spawn(program, args, {cwd: job.directory, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe']});
     child.stderr.on('data', bytes => { stderr = (stderr + bytes).slice(-2048); });
     job.closed = new Promise(resolve => child.once('close', resolve));
     try {
@@ -63,7 +62,6 @@ class AudioService {
       });
     } finally { clearTimeout(timer); }
     if (job.cancelled) throw messageError(new Error(''), 'desktop.audioService.errors.audioImportCancelled', {});
-    return stdout;
   }
   /** The job's recording, all of it here, decoded to a WAV file of `rate` and `channels`, `seconds` of it at most. */
   async decode(job, rate, channels, seconds) {
@@ -91,11 +89,13 @@ class AudioService {
       if (!this.lipSyncPath) throw messageError(new Error(''), 'desktop.audioService.errors.theLipSyncProgramIsMissing', {});
       const size = await this.decode(job, SPEECH_RATE, 1, MAX_SPEECH_SECONDS + 1);
       if (size > (MAX_SPEECH_SECONDS + .5) * SPEECH_RATE * 2) throw messageError(new Error(''), 'desktop.audioService.errors.lipSyncHearsUpToTenMinutes', {});
-      const text = await this.run(job, this.lipSyncPath, ['--quiet', '--exportFormat', 'json', '--extendedShapes', 'GHX', '--recognizer', language === 'any' ? 'phonetic' : 'pocketSphinx', path.basename(job.output)], {
-        timeoutMs: this.timeoutMs * 10, maxOutput: MAX_CUE_TEXT, missing: 'desktop.audioService.errors.theLipSyncProgramIsMissing',
+      // It writes a file: on Windows it loses what it prints.
+      await this.run(job, this.lipSyncPath, ['--quiet', '--output', path.basename(job.cues), '--exportFormat', 'json', '--extendedShapes', 'GHX', '--recognizer', language === 'any' ? 'phonetic' : 'pocketSphinx', path.basename(job.output)], {
+        timeoutMs: this.timeoutMs * 10, missing: 'desktop.audioService.errors.theLipSyncProgramIsMissing',
         late: 'desktop.audioService.errors.lipSyncTookTooLong', failed: 'desktop.audioService.errors.lipSyncFailedStderr',
       });
-      const cues = JSON.parse(text).mouthCues.map(({start, value}) => ({start, value}));
+      if ((await fs.stat(job.cues)).size > MAX_CUE_TEXT) throw messageError(new Error(''), 'desktop.audioService.errors.lipSyncHearsUpToTenMinutes', {});
+      const cues = JSON.parse(await fs.readFile(job.cues, 'utf8')).mouthCues.map(({start, value}) => ({start, value}));
       await this.release(job); return cues;
     });
   }
@@ -111,7 +111,7 @@ class AudioService {
   async release(job) {
     this.jobs.delete(job.token); clearTimeout(job.timer); await job.handle?.close().catch(() => {}); job.handle = null;
     // Every path is a fixed child of a directory created by this service.
-    await fs.unlink(job.input).catch(() => {}); await fs.unlink(job.output).catch(() => {}); await fs.rmdir(job.directory).catch(() => {});
+    await fs.unlink(job.input).catch(() => {}); await fs.unlink(job.output).catch(() => {}); await fs.unlink(job.cues).catch(() => {}); await fs.rmdir(job.directory).catch(() => {});
   }
   async cancel(token) {
     const job = this.jobs.get(token); if (!job) return {cancelled: false};
