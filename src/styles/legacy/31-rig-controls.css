@@ -61,5 +61,5 @@
 
 .spatial-proportion{grid-template-columns:76px minmax(30px,1fr) 68px}.spatial-proportion .field small{font-size:10px}.spatial-depth{display:grid;gap:4px;padding-top:6px}
 /* Squash and stretch (docs/SQUASH-STRETCH.md): the whole figure, then the selected part. */
-.spatial-squash-group{display:grid;gap:4px}.spatial-squash-group+.spatial-squash-group{margin-top:8px;padding-top:8px;border-top:1px solid var(--line-control)}
+.spatial-squash-group,.spatial-grip-prop{display:grid;gap:4px}.spatial-grip-prop+.spatial-grip-prop{margin-top:8px;padding-top:8px;border-top:1px solid var(--line-control)}.spatial-squash-group+.spatial-squash-group{margin-top:8px;padding-top:8px;border-top:1px solid var(--line-control)}
 .spatial-rig .spatial-check{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text-2)}

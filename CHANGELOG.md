@@ -8,6 +8,7 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 ### Added
 
+- Hands with fingers now close around the props they hold, such as a sword or sheath, and open when they let go. The new Grip section slides the prop along its handle, moves it off the palm, turns it in the hand and opens or closes the fingers, all of it animatable. Update a character already on the stage from 3D Nowdz to get it.
 - The camera can ride a path: press Draw path in Layout view, or pick Path in Camera → Motion, and draw where it goes. It looks ahead or at a character you choose, and you can drag, add and remove the path's points at any time.
 - Bendy bones in 3D Nowdz: set Bendy segments on bones in a row and tails, hair, tentacles, spines and hose arms curve smoothly instead of folding at each joint, in the Pose preview, on the stage and in exports.
 - 3D Nowdz now imports and exports FBX, with bones, skin weights, colours and textures, so characters from Mixamo, Unity and Unreal stores, Prisma3D or Maya come in ready to animate. Find it in the File menu.

@@ -175,7 +175,7 @@ fn groups(figure: &Value, object: &Value, rotation: f64) -> Vec<Group> {
 impl Editor {
     /// The existing typed layout/support owner supplies stored origin arithmetic.
     /// Ordinary choices preserve their original raw first-angle contract.
-    fn choice_rotation(&self, figure: &Value, object: &Value) -> Result<f64, EditError> {
+    pub(crate) fn choice_rotation(&self, figure: &Value, object: &Value) -> Result<f64, EditError> {
         if figure.path(&["_styk", "animationOrigin"]).is_some_and(Value::truthy) {
             self.origin_rotation(figure, object)
         } else {
@@ -250,6 +250,7 @@ impl Editor {
     /// prop set `name` shows choice `id` (0: none) from the playhead on, through the later keys of its layer that showed
     /// what the playhead did (a later change of place stays). With `loose` (`{figure, pose}`) a free copy of the prop,
     /// a figure of its own, joins those frames where it was let go; `caught` (a uid) is a loose copy that leaves them.
+    /// `fingers` (grip.rs `hands`) opens the hand that gives the prop and closes the one that takes it, in the same frames.
     /// One history entry; the new copy's uid, true, or false when nothing changes.
     pub(crate) fn set_prop_place(&mut self, name: &Value, id: f64, options: &Value) -> Result<Value, EditError> {
         if !self.sheet() {
@@ -273,6 +274,7 @@ impl Editor {
         if loose.is_some() && id != 0.0 {
             return Err(EditError::Invalid("errors.editorProps.letGoLeavesThePropOutOfTheHands".into()));
         }
+        let fingers = crate::grip::hands(options.get("fingers"))?;
         let layer = self.layer_of(holder);
         if self.track_locked(&layer) {
             return Err(EditError::Invalid("errors.editorProps.unlockTheLayerToMoveAProp".into()));
@@ -345,6 +347,12 @@ impl Editor {
             }
             pose.set("len_flag", Value::Bool(true));
             pose.set("lengths", Value::nums(&lengths));
+            for (from, to) in &fingers {
+                let rotation = self.choice_rotation(&figure, &Value::object(pose.clone()))?;
+                if crate::grip::stands(pose, &segments, rotation, from) {
+                    crate::grip::pose_joints(pose, &segments, rotation, to)?;
+                }
+            }
             pose.remove("runtime_segments");
             if !added.is_empty() {
                 frame = crate::figure_clipboard::insert(&frame, &added, &inserted)?;

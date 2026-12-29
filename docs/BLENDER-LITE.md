@@ -1829,6 +1829,39 @@ is folded away. The puffs follow how the whole figure moved (its root), so a
 frame looks the same however it is reached. Many lets puffs go at gentler moves
 than A few.
 
+### Holding a prop
+
+A hand with finger bones (two or more chains hanging from the hand bone, named as
+fingers are: Index, Middle, Ring, Pinky or Little, Thumb, Finger) closes on what
+it takes. `handFit` (src/modeler/grip.mjs) reads where the palm is from the bones
+(across the knuckles toward the thumb, along the straight fingers, and the side
+the thumb lies toward) and how thick the palm and fingers are from the skin.
+`gripFit` lays the handle in the palm, its thickness read from the prop about its
+Handle (`handleRadius`), pointing along the knuckles, and turns each finger bone
+about it until it touches, the thumb from the other side.
+
+On the stage (export-figure.mjs `gripBone`) a prop in a hand hangs from three
+joints of its own, marked `_stykGrip: {prop, place, part}`: `palm` slides it off
+the palm, `hold` turns it in the hand, and `slide` slides it along its handle, so
+it always turns about the palm and slides the way it points. The slides are the
+rig's own sliding joints (`motion: {type: 'slide'}`), so an older version shows
+the same pose. `hold` also carries the hand's `width`, the `axis` the fingers turn
+about and each finger's `joint` and `angle` closed.
+
+Picking a hand under **Choices** closes its fingers on the prop and opens the
+hand that held it, in the same undo step and in the same frames. Fingers posed by
+hand are left as they are. While a hand holds a prop, the inspector's **Grip**
+(src/prop-grip.mjs) has, for each: **Slide** (along the handle, never past the
+prop's ends), **Off palm**, both in shares of the hand's width, **Close fingers**
+(0% open, 100% on the handle) and **Turn in hand**, which picks the joint its
+rings turn. All are read from the pose and written to it (`setGrip`), so they key
+and ease as any pose does. A hand without fingers has all but Close fingers.
+
+A character put on the stage before this holds props as it did until it is
+updated from 3D Nowdz.
+
+Not yet: one prop held in both hands.
+
 ### Letting go
 
 A prop can leave the hands for a while: thrown, dropped, stuck in the ground.
@@ -1996,10 +2029,11 @@ starts in that prop (the sword "In Sheath") and rides the bone that prop rides;
 any other rides the body bone nearest its Handle (or its middle without one), a
 prop by the hips the hips rather than a thigh ("On Hips"). A prop with a Handle
 can also go in each hand: the body's bones named hand or palm (not fingers),
-labelled Left hand or Right hand by their side. In a hand the Handle's head sits
-halfway along the hand bone and the prop points out the front of the fist
-(`gripOf`; up, for a hand pointing forward), turned the shortest way from how it
-was modelled.
+labelled Left hand or Right hand by their side. A hand with fingers holds it in
+its palm (Holding a prop, below). In one without, the Handle's head sits halfway
+along the hand bone and the prop points out the front of the fist (`gripOf`; up,
+for a hand pointing forward). Either way it is turned the shortest way from how
+it was modelled.
 
 On the stage (export-figure.mjs) the props stay part of the character's figure,
 so they hide behind and in front of the body correctly and keep its toon
@@ -2011,7 +2045,8 @@ each place is a hidden choice bone like a swap choice (`Prop <part or folder> â€
 the Handle, carrying a copy of the prop's parts whole. Where it was modelled
 shows first and the hands start hidden. The inspector's **Choices** picks each
 prop's place in a frame (or Hidden), one undo step that keys like any pose, so
-the sword leaves the sheath without moving it. The shown place has a handle:
+the sword leaves the sheath without moving it. The shown place has a handle (in a
+hand, its grip's):
 pose it like any bone to turn the prop in the hand. Props aren't in the face
 badge or its menu. A model with nothing but props goes to the stage whole.
 

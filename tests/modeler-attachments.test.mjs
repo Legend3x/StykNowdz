@@ -75,14 +75,17 @@ test('on the stage the props are choices of the character, riding their own bone
   // Where it was modelled shows first; the hands are hidden until picked.
   assert.deepEqual(choices.filter(s => hiddenChoices.has(s.segment_id)).map(s => s._stykPoseChoice.label), ['Left hand', 'Right hand', 'Left hand', 'Right hand']);
   const hips = figure.segments.find(s => s.name === 'Hips'), handL = figure.segments.find(s => s.name === 'Hand.L');
-  assert.equal(choices[0].parent_id, hips.segment_id); assert.equal(choices[1].parent_id, handL.segment_id);
+  assert.equal(choices[0].parent_id, hips.segment_id); // In a hand it hangs from its grip (tests/modeler-grip.test.mjs): off the palm, turned, along the handle.
+  const up = s => figure.segments.find(x => x.segment_id === s.parent_id), chain = [choices[1]];
+  while (chain.at(-1) !== handL) chain.push(up(chain.at(-1)));
+  assert.deepEqual(chain.slice(1, -1).map(s => s._stykGrip?.part), ['slide', 'hold', 'palm']);
   // The sword in the left hand turns about the grip.
   const grip = gripOf(model.bones.find(b => b.name === 'Hand.L')).point;
   assert.deepEqual(choices[1]._stykRig.spatial.origin, toFigure(grip));
   // Each prop's parts ride its places whole, three copies each; the character's skin uses only body bones.
   const mesh = figure._styk.spatialMesh, groupNames = mesh.groups.map(g => g.name);
   for (const part of ['Blade', 'Grip', 'Scabbard']) assert.equal(groupNames.filter(n => n === part).length, 3, part);
-  const choiceIds = new Set(choices.map(s => s.segment_id)), bodyIds = new Set(figure.segments.filter(s => !s._stykPoseChoice && !s.is_static).map(s => s.segment_id));
+  const choiceIds = new Set(choices.map(s => s.segment_id)), bodyIds = new Set(figure.segments.filter(s => !s._stykPoseChoice && !s._stykGrip && !s.is_static).map(s => s.segment_id));
   for (let i = 0; i < mesh.bones.length; i++) if (mesh.weights[i] > 0) assert.ok(choiceIds.has(mesh.bones[i]) || bodyIds.has(mesh.bones[i]));
   // The model (props and their bones included) rides along for editing.
   assert.equal(readModel(figure._styk.modelSource).bones.filter(b => b.name.startsWith('Handle')).length, 2);
@@ -156,7 +159,7 @@ test('Let go puts the sword down as its own figure where the hand held it, from 
   const right = sword().choices.find(c => c.label === 'Right hand');
   e.setPoseChoice('Sword', right.id);
   // The hand turned every way, so the sword is too.
-  const hand = e.figure.segments.findIndex(s => s.segment_id === e.figure.segments.find(c => c.segment_id === right.id).parent_id);
+  const hand = e.figure.segments.findIndex(s => s.name === 'Hand.R');
   e.select(holder, hand); e.setSpatialPose({bend: .6, turn: .4, pitch: -.3});
   for (const tick of [4, 8, 12]) e.sheetInsertKey(['layer-1'], tick);
   e.seek(4); e.select(holder, -1);

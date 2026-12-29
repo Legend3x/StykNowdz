@@ -7,6 +7,7 @@ import {drawingSelection} from './movieclip-drawings.mjs';
 /** Animator controls are a view of native pose channels, not a second rig state. */
 import {spatialBone,spatialPoint} from './rig-spatial.mjs';
 import {propSet,looseCopy,choosePropPlace} from './prop-let-go.mjs';
+import {gripHandleShown,heldProps,setHeldProp,isGripJoint} from './prop-grip.mjs';
 import {ikChain} from './ik.mjs';
 import {limbHandles,limbsWithoutIK,limbsStretchy} from './spatial-limbs.mjs';
 import {icon} from './icons.mjs';
@@ -37,7 +38,7 @@ function limbControl(editor){
  * figure without 3D bones.
  */
 export function spatialSections(editor,{hotkeyLabel}={}){
- const bones=editor.figure?.segments.flatMap((s,i)=>spatialBone(s)&&!s._stykPoseChoice?[{s,i}]:[])??[];if(!bones.length)return[];
+ const bones=editor.figure?.segments.flatMap((s,i)=>spatialBone(s)&&!s._stykPoseChoice&&(!isGripJoint(s)||editor.object&&gripHandleShown(editor.figure,editor.object,i))?[{s,i}]:[])??[];if(!bones.length)return[];
  const mode=spatialControlMode(editor),pose=editor.getSpatialPose(),selected=editor.selectedJoint,limb=limbControl(editor),ik=limb?.controller;
  // Limbs keep their shortcuts and IK switch while IK is off.
  const targets=bones.filter(({s})=>editor.object?._stykIK?.[s.segment_id]?.spatialTarget),childOf=id=>bones.find(b=>b.s._stykRig.spatial.parent===id);
@@ -58,6 +59,9 @@ export function spatialSections(editor,{hotkeyLabel}={}){
  const perspectiveAvailable=spatialPerspectiveAvailable(editor.selectionFrame.objects,editor.object,editor.report.figure_types);
  const perspective=perspectiveAvailable?`${parameter('camera','strength',interfaceText("spatialControls.perspective"),camera.strength*100,0,100,1,'%', {label: {key: "spatialControls.perspective", params: {}}})}${parameter('camera','distance',interfaceText("spatialControls.distance"),camera.distance,100,2000,10, undefined, {label: {key: "spatialControls.distance", params: {}}})}${note(interfaceText("spatialControls.moveAHandOrFootTowardTheCamera"), {text: {key: "spatialControls.moveAHandOrFootTowardTheCamera", params: {}}})}<div class="spatial-part-actions"><button type="button" class="spatial-reset" data-spatial-center-camera data-i18n="spatialControls.centerOnFigure">${messageHTML("spatialControls.centerOnFigure", {})}</button><button type="button" class="spatial-reset" data-spatial-reset-camera data-i18n="spatialControls.resetPerspective">${messageHTML("spatialControls.resetPerspective", {})}</button></div>`:note(interfaceText("spatialControls.perspectiveNeedsASingle3dFigureJoinedDrawings"), {text: {key: "spatialControls.perspectiveNeedsASingle3dFigureJoinedDrawings", params: {}}});
  const shape=proportions?`${proportions.canResizeLength?parameter('shape','size',interfaceText("spatialControls.partSize"),proportions.length*100,10,300,1,'%', {label: {key: "spatialControls.partSize", params: {}}})+parameter('shape','length',interfaceText("spatialControls.length"),proportions.length*100,10,300,1,'%', {label: {key: "spatialControls.length", params: {}}}):''}${parameter('shape','width',interfaceText("spatialControls.width"),proportions.width*100,10,300,1,'%', {label: {key: "spatialControls.width", params: {}}})}${parameter('shape','taper',interfaceText("spatialControls.taper"),proportions.taper*100,-90,200,1,'%', {label: {key: "spatialControls.taper", params: {}}})}${note(interfaceText("spatialControls.partSizeIncludesTheChildJointsAPositive"), {text: {key: "spatialControls.partSizeIncludesTheChildJointsAPositive", params: {}}})}<button type="button" class="spatial-reset" data-spatial-reset-shape data-i18n="spatialControls.resetThisBoneSShape">${messageHTML("spatialControls.resetThisBoneSShape", {})}</button>`:'';
+ // A prop held in a hand (prop-grip.mjs): along its handle, off the palm, how far the fingers close, and turned in the hand.
+ const held=heldProps(editor),share=v=>Math.round(v*1000)/10,gripRow=(p,key,labelKey,{value,min,max})=>parameter('grip',`${key}-${p.id}`,interfaceText(labelKey),share(value),Math.ceil(min*100),Math.floor(max*100),1,'%',{label:{key:labelKey,params:{}}});
+ const gripMarkup=held.map(p=>`<div class="spatial-grip-prop">${note(esc(interfaceText('spatialControls.gripOf',{prop:p.group,place:p.label})),{text:{key:'spatialControls.gripOf',params:{prop:p.group,place:p.label}}})}${gripRow(p,'slide','spatialControls.gripSlide',p.slide)}${gripRow(p,'palm','spatialControls.gripPalm',p.palm)}${p.close===null?'':gripRow(p,'close','spatialControls.gripClose',{value:p.close,min:0,max:1})}<div class="spatial-targets">${choose(p.hold,interfaceText('spatialControls.gripTurn'),true,'spatialControls.gripTurn')}</div></div>`).join('');
  // Squash and stretch (StykNowdz): the whole figure (amount, direction, from where) and the selected part.
  const squash=editor.getSquash(),partSquash=editor.getPartSquash(),below=squashBelow.get(editor)??false;
  const squashMarkup=squash?`<div class="spatial-squash-group">${note(interfaceText("spatialControls.squashWhole"),{text:{key:"spatialControls.squashWhole",params:{}}})}${parameter('squash','amount',interfaceText("spatialControls.squashAmount"),Math.round(squash.amount*100),20,300,1,'%',{label:{key:"spatialControls.squashAmount",params:{}}})}${parameter('squash','angle',interfaceText("spatialControls.squashDirection"),Math.round(squash.angle),-90,90,1,'°',{label:{key:"spatialControls.squashDirection",params:{}}})}${parameter('squash','from',interfaceText("spatialControls.squashFrom"),Math.round(squash.from*100),0,100,1,'%',{label:{key:"spatialControls.squashFrom",params:{}}})}<button type="button" class="spatial-reset" data-spatial-reset-squash data-i18n="spatialControls.resetSquash">${messageHTML("spatialControls.resetSquash", {})}</button></div>`
@@ -82,8 +86,8 @@ export function spatialSections(editor,{hotkeyLabel}={}){
   +(bones.some(({s})=>rigControlIsFace(s))?propertyToggle('spatial-face',interfaceText('spatialControls.faceControls'),rigFaceShown(editor,editor.selectedUid),'sliders',{labelKey:'spatialControls.faceControls',title:interfaceText('spatialControls.faceControlsHint'),titleKey:'spatialControls.faceControlsHint'}):'');
  const rig=html=>({kind:'markup',html:`<div class="spatial-rig">${html}</div>`});
  const articulation={kind:'select',id:'spatial-joint',label:interfaceText("spatialControls.articulation"), labelKey: "spatialControls.articulation",span:2,value:pose?selected:-1,
-  options:[{value:-1,label:interfaceText("spatialControls.moveWholeCharacter"), labelKey: "spatialControls.moveWholeCharacter"},...bones.map(({s,i})=>({value:i,label:s.name||interfaceText('builderSurfaceUi.jointNumber',{id:s.segment_id}),...(s.name?{}:{labelKey:'builderSurfaceUi.jointNumber',labelParams:{id:s.segment_id}})}))]};
- const selectedName=editor.figure.segments[selected]?.name||{messageKey:"spatialControls.joint"};
+  options:[{value:-1,label:interfaceText("spatialControls.moveWholeCharacter"), labelKey: "spatialControls.moveWholeCharacter"},...bones.map(({s,i})=>({value:i,label:held.find(p=>p.hold===i)?.group||s.name||interfaceText('builderSurfaceUi.jointNumber',{id:s.segment_id}),...(s.name?{}:{labelKey:'builderSurfaceUi.jointNumber',labelParams:{id:s.segment_id}})}))]};
+ const heldBy=held.find(p=>p.hold===selected),selectedName=heldBy?heldBy.group:editor.figure.segments[selected]?.name||{messageKey:"spatialControls.joint"};
  // Sway (StykNowdz, docs/BLENDER-LITE.md "Sway"): the live swing baked into keys, so it shows while posing and can be changed.
  const swaying=Boolean(editor.report._styk?.layerSheet)&&editor.figure.segments.some(s=>s._stykSway),baked=Boolean(editor.object?._stykSwayBaked);
  const sway=!swaying?'':baked?`${note(interfaceText("spatialControls.swayBaked"),{text:{key:"spatialControls.swayBaked",params:{}}})}<button type="button" class="spatial-reset" data-spatial-unbake-sway data-i18n="spatialControls.unbakeSway">${messageHTML("spatialControls.unbakeSway", {})}</button>`
@@ -107,6 +111,7 @@ export function spatialSections(editor,{hotkeyLabel}={}){
   {id:'spatial-proportions',title:proportions?interfaceText('spatialControls.shapeValue', {value: selectedName}):interfaceText("spatialControls.shape"), titleKey: (proportions ? 'spatialControls.shapeValue' : "spatialControls.shape"), titleParams: (proportions ? {value: selectedName} : {}),place:'titled',hidden:!proportions||Boolean(motion),rows:[proportions&&!motion&&rig(shape)]},
   {id:'spatial-sway',title:interfaceText("spatialControls.sway"), titleKey: "spatialControls.sway",place:'titled',hidden:!swaying,rows:[swaying&&rig(sway)]},
   {id:'spatial-choices',title:interfaceText("spatialControls.choices"), titleKey: "spatialControls.choices",place:'titled',open:true,hidden:!groups.length,rows:[groups.length&&rig(choices)]},
+  {id:'spatial-grip',title:interfaceText("spatialControls.grip"), titleKey: "spatialControls.grip",place:'titled',open:true,hidden:!held.length,rows:[held.length&&rig(gripMarkup)]},
  ];
 }
 const depthHintMessage=key=>key?{messageKey:'spatialControls.depthHint',messageParams:{key:key.split(' / ')[0]}}:{messageKey:'spatialControls.assignHoldToPose3dPartsInDepth'};
@@ -132,7 +137,7 @@ export function installSpatialControls({editor,root,refresh,guard}){
  root.addEventListener('pointerdown',guard(e=>{
   const pad=e.target.closest('[data-spatial-pad]');
   if(pad){if(e.button!==0||!e.isPrimary||!editor.getSpatialPose())return;finish(true);if(!editor.beginDrag('Turn and tilt'))return;gesture={uid:editor.selectedUid,index:editor.selectedJoint,element:pad,pad:true,pose:editor.getSpatialPose(),x:e.clientX,y:e.clientY};pad.setPointerCapture(e.pointerId);e.preventDefault();return;}
-  const range=e.target.closest('input[type=range][data-spatial-axis],input[data-spatial-swivel],input[type=range][data-spatial-camera],input[type=range][data-spatial-shape],input[type=range][data-spatial-squash],input[type=range][data-spatial-reach],input[type=range][data-spatial-motion]');if(!range)return;
+  const range=e.target.closest('input[type=range][data-spatial-axis],input[data-spatial-swivel],input[type=range][data-spatial-camera],input[type=range][data-spatial-shape],input[type=range][data-spatial-squash],input[type=range][data-spatial-reach],input[type=range][data-spatial-motion],input[type=range][data-spatial-grip]');if(!range)return;
   if(e.button!==0||!e.isPrimary)return;
   finish(true);if(!editor.beginDrag('Adjust rig control'))return;gesture={uid:editor.selectedUid,index:editor.selectedJoint,element:range};
   gesture.element.setPointerCapture(e.pointerId);
@@ -145,6 +150,7 @@ export function installSpatialControls({editor,root,refresh,guard}){
    if(key==='part')editor.setPartSquash(Math.min(3,Math.max(.2,v/100)),{below:squashBelow.get(editor)??false});
    else editor.setSquash({[key]:key==='angle'?v:v/100});}
   else if(t.hasAttribute('data-spatial-reach'))withLimb(()=>editor.setSpatialIKTarget({depth:t.valueAsNumber}));
+  else if(t.hasAttribute('data-spatial-grip')){const [what,id]=t.dataset.spatialGrip.split('-');if(!Number.isFinite(t.valueAsNumber))return false;setHeldProp(editor,Number(id),what,t.valueAsNumber/100);}
   else if(t.hasAttribute('data-spatial-motion'))editor.setSpatialMotion(t.valueAsNumber/100,{fraction:true});
   else return false;
   refresh();return true;

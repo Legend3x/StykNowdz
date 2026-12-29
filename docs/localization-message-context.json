@@ -3655,7 +3655,7 @@
       "src/inspector-view.mjs:488",
       "src/rig-controls.mjs:85",
       "src/rig-test-ui.mjs:45",
-      "src/spatial-controls.mjs:85",
+      "src/spatial-controls.mjs:89",
       "src/vfx-inspector.mjs:108"
     ],
     "context": "const joints=[{id:0,name:interfaceText('builderSurfaceUi.origin')},...figure.segments.map(s=>({id:s.segment_id,name:s.name||interfaceText('builderSurfaceUi.join"
@@ -24370,7 +24370,7 @@
   },
   "layoutView.keyCamera": {
     "locations": [
-      "src/layout/layout-session.mjs:165"
+      "src/layout/layout-session.mjs:166"
     ],
     "context": "keyedEdit('camera', interfaceText('layoutView.keyCamera'), () => {"
   },
@@ -24400,7 +24400,7 @@
   },
   "layoutView.moveFigure": {
     "locations": [
-      "src/layout/layout-session.mjs:218"
+      "src/layout/layout-session.mjs:219"
     ],
     "context": "const label = interfaceText(transform.kind === 'scale' ? 'layoutView.scaleFigure' : 'layoutView.moveFigure');"
   },
@@ -24473,7 +24473,7 @@
   },
   "layoutView.scaleFigure": {
     "locations": [
-      "src/layout/layout-session.mjs:218"
+      "src/layout/layout-session.mjs:219"
     ],
     "context": "const label = interfaceText(transform.kind === 'scale' ? 'layoutView.scaleFigure' : 'layoutView.moveFigure');"
   },
@@ -24510,7 +24510,7 @@
   },
   "layoutView.turnFigure": {
     "locations": [
-      "src/layout/layout-session.mjs:212"
+      "src/layout/layout-session.mjs:213"
     ],
     "context": "keyedEdit(figure.layer, interfaceText('layoutView.turnFigure'), () => editor.setSpatialPose(next, {wholeFigure: true}));"
   },
@@ -34299,146 +34299,146 @@
   },
   "spatialControls.allowTheLimbToReachBeyondItsRest": {
     "locations": [
-      "src/spatial-controls.mjs:72"
+      "src/spatial-controls.mjs:76"
     ],
     "context": ":`<div class=\"spatial-limb\" data-section=\"spatial-limb\"><div class=\"property-toggle-grid\">${propertyToggle('spatial-ik','IK',true,'link',{title:interfaceText(\"s"
   },
   "spatialControls.ankleRotation": {
     "locations": [
-      "src/spatial-controls.mjs:54"
+      "src/spatial-controls.mjs:55"
     ],
     "context": "const rotations=chain.map((index,i)=>{const key=isFoot?(i===0?'spatialControls.thighRotation':'spatialControls.shinRotation'):(i===0?'spatialControls.upperArmRo"
   },
   "spatialControls.articulation": {
     "locations": [
-      "src/spatial-controls.mjs:84"
+      "src/spatial-controls.mjs:88"
     ],
     "context": "const articulation={kind:'select',id:'spatial-joint',label:interfaceText(\"spatialControls.articulation\"), labelKey: \"spatialControls.articulation\",span:2,value:"
   },
   "spatialControls.assignHoldToPose3dPartsInDepth": {
     "locations": [
-      "src/spatial-controls.mjs:112"
+      "src/spatial-controls.mjs:117"
     ],
     "context": "const depthHintMessage=key=>key?{messageKey:'spatialControls.depthHint',messageParams:{key:key.split(' / ')[0]}}:{messageKey:'spatialControls.assignHoldToPose3d"
   },
   "spatialControls.bakeSway": {
     "locations": [
-      "src/spatial-controls.mjs:90"
+      "src/spatial-controls.mjs:94"
     ],
     "context": ":`<label class=\"spatial-choice\"><span data-i18n=\"spatialControls.swayEvery\">${messageHTML(\"spatialControls.swayEvery\", {})}</span><select class=\"inline-select\" "
   },
   "spatialControls.bend": {
     "locations": [
-      "src/spatial-controls.mjs:51"
+      "src/spatial-controls.mjs:52"
     ],
     "context": "const rows=pose?['pitch','turn','bend'].map((key,i)=>{const value=pose[key]*DEG,labelKey=['spatialControls.tilt','spatialControls.turn','spatialControls.bend']["
   },
   "spatialControls.bendDirection": {
     "locations": [
-      "src/spatial-controls.mjs:72"
+      "src/spatial-controls.mjs:76"
     ],
     "context": ":`<div class=\"spatial-limb\" data-section=\"spatial-limb\"><div class=\"property-toggle-grid\">${propertyToggle('spatial-ik','IK',true,'link',{title:interfaceText(\"s"
   },
   "spatialControls.body": {
     "locations": [
-      "src/spatial-controls.mjs:96"
+      "src/spatial-controls.mjs:100"
     ],
     "context": "{id:'rig-body',title:interfaceText(\"spatialControls.body\"), titleKey: \"spatialControls.body\",rows:["
   },
   "spatialControls.bodyControls": {
     "locations": [
-      "src/spatial-controls.mjs:49"
+      "src/spatial-controls.mjs:50"
     ],
     "context": "const shortcuts=`<div class=\"spatial-targets\" role=\"group\" aria-label=\"Body controls\" data-i18n-aria-label=\"spatialControls.bodyControls\">${choose(-1,interfaceT"
   },
   "spatialControls.centerOnFigure": {
     "locations": [
-      "src/spatial-controls.mjs:59"
+      "src/spatial-controls.mjs:60"
     ],
     "context": "const perspective=perspectiveAvailable?`${parameter('camera','strength',interfaceText(\"spatialControls.perspective\"),camera.strength*100,0,100,1,'%', {label: {k"
   },
   "spatialControls.chest": {
     "locations": [
-      "src/spatial-controls.mjs:50"
+      "src/spatial-controls.mjs:51"
     ],
     "context": "const trunk=[['Pelvis','spatialControls.hips'],['Lower torso','spatialControls.torso'],['Waist','spatialControls.waist'],['Chest','spatialControls.chest'],[bone"
   },
   "spatialControls.choices": {
     "locations": [
-      "src/spatial-controls.mjs:109"
+      "src/spatial-controls.mjs:113"
     ],
     "context": "{id:'spatial-choices',title:interfaceText(\"spatialControls.choices\"), titleKey: \"spatialControls.choices\",place:'titled',open:true,hidden:!groups.length,rows:[g"
   },
   "spatialControls.customPose": {
     "locations": [
-      "src/spatial-controls.mjs:48"
+      "src/spatial-controls.mjs:49"
     ],
     "context": "const choices=groups.map(g=>{const prop=g.kind==='visibility'&&propSet(editor.figure,g.name),loose=prop&&g.value===0&&looseCopy(editor,editor.selectedUid,g.name"
   },
   "spatialControls.degrees": {
     "locations": [
-      "src/spatial-controls.mjs:51"
+      "src/spatial-controls.mjs:52"
     ],
     "context": "const rows=pose?['pitch','turn','bend'].map((key,i)=>{const value=pose[key]*DEG,labelKey=['spatialControls.tilt','spatialControls.turn','spatialControls.bend']["
   },
   "spatialControls.depth": {
     "locations": [
-      "src/spatial-controls.mjs:72"
+      "src/spatial-controls.mjs:76"
     ],
     "context": ":`<div class=\"spatial-limb\" data-section=\"spatial-limb\"><div class=\"property-toggle-grid\">${propertyToggle('spatial-ik','IK',true,'link',{title:interfaceText(\"s"
   },
   "spatialControls.depthHint": {
     "locations": [
-      "src/spatial-controls.mjs:112"
+      "src/spatial-controls.mjs:117"
     ],
     "context": "const depthHintMessage=key=>key?{messageKey:'spatialControls.depthHint',messageParams:{key:key.split(' / ')[0]}}:{messageKey:'spatialControls.assignHoldToPose3d"
   },
   "spatialControls.detailedControls": {
     "locations": [
-      "src/spatial-controls.mjs:81"
+      "src/spatial-controls.mjs:85"
     ],
     "context": "const detailToggle=(bones.some(({s})=>rigControlIsDetail(s))?propertyToggle('spatial-details',interfaceText('spatialControls.detailedControls'),rigDetailsShown("
   },
   "spatialControls.distance": {
     "locations": [
-      "src/spatial-controls.mjs:59"
+      "src/spatial-controls.mjs:60"
     ],
     "context": "const perspective=perspectiveAvailable?`${parameter('camera','strength',interfaceText(\"spatialControls.perspective\"),camera.strength*100,0,100,1,'%', {label: {k"
   },
   "spatialControls.dragInTwoDirectionsShiftForPrecision": {
     "locations": [
-      "src/spatial-controls.mjs:74"
+      "src/spatial-controls.mjs:78"
     ],
     "context": "const pad=padShown?`<div class=\"spatial-orientation\" data-section=\"spatial-orientation\"><button type=\"button\" class=\"spatial-pad\" data-spatial-pad aria-label=\"T"
   },
   "spatialControls.dragJointsToPoseThemFlatOnScreenValue": {
     "locations": [
-      "src/spatial-controls.mjs:94"
+      "src/spatial-controls.mjs:98"
     ],
     "context": "{kind:'meta',text:mode==='pose'?interfaceText('spatialControls.dragJointsToPoseThemFlatOnScreenValue', {value: depthHintMessage(hotkeyLabel?.('depth-hold'))}):i"
   },
   "spatialControls.dragTheHandleAlongItsTrackOrSet": {
     "locations": [
-      "src/spatial-controls.mjs:65"
+      "src/spatial-controls.mjs:69"
     ],
     "context": "const motion=editor.getSpatialMotion(),mechanism=motion?`${parameter('motion','position',motion.type==='slide'?interfaceText(\"spatialControls.slide\"):interfaceT"
   },
   "spatialControls.dragTheHandOrFootToMoveThe": {
     "locations": [
-      "src/spatial-controls.mjs:71",
-      "src/spatial-controls.mjs:72"
+      "src/spatial-controls.mjs:75",
+      "src/spatial-controls.mjs:76"
     ],
     "context": "const limbTools=!ik?'':!ik.enabled?`<div class=\"spatial-limb\" data-section=\"spatial-limb\"><div class=\"property-toggle-grid\">${propertyToggle('spatial-ik','IK',f"
   },
   "spatialControls.dragToTurnAndTiltArrowKeysAdjust": {
     "locations": [
-      "src/spatial-controls.mjs:74"
+      "src/spatial-controls.mjs:78"
     ],
     "context": "const pad=padShown?`<div class=\"spatial-orientation\" data-section=\"spatial-orientation\"><button type=\"button\" class=\"spatial-pad\" data-spatial-pad aria-label=\"T"
   },
   "spatialControls.exactAngles": {
     "locations": [
-      "src/spatial-controls.mjs:104"
+      "src/spatial-controls.mjs:108"
     ],
     "context": "{id:'spatial-exact',title:interfaceText(\"spatialControls.exactAngles\"), titleKey: \"spatialControls.exactAngles\",place:'titled',hidden:!padShown,rows:[padShown&&"
   },
@@ -34554,13 +34554,13 @@
   },
   "spatialControls.faceControls": {
     "locations": [
-      "src/spatial-controls.mjs:82"
+      "src/spatial-controls.mjs:86"
     ],
     "context": "+(bones.some(({s})=>rigControlIsFace(s))?propertyToggle('spatial-face',interfaceText('spatialControls.faceControls'),rigFaceShown(editor,editor.selectedUid),'sl"
   },
   "spatialControls.faceControlsHint": {
     "locations": [
-      "src/spatial-controls.mjs:82"
+      "src/spatial-controls.mjs:86"
     ],
     "context": "+(bones.some(({s})=>rigControlIsFace(s))?propertyToggle('spatial-face',interfaceText('spatialControls.faceControls'),rigFaceShown(editor,editor.selectedUid),'sl"
   },
@@ -34572,37 +34572,73 @@
   },
   "spatialControls.forearmRotation": {
     "locations": [
-      "src/spatial-controls.mjs:54"
+      "src/spatial-controls.mjs:55"
     ],
     "context": "const rotations=chain.map((index,i)=>{const key=isFoot?(i===0?'spatialControls.thighRotation':'spatialControls.shinRotation'):(i===0?'spatialControls.upperArmRo"
   },
   "spatialControls.freeTheFootFollowsTheShin": {
     "locations": [
-      "src/spatial-controls.mjs:72"
+      "src/spatial-controls.mjs:76"
     ],
     "context": ":`<div class=\"spatial-limb\" data-section=\"spatial-limb\"><div class=\"property-toggle-grid\">${propertyToggle('spatial-ik','IK',true,'link',{title:interfaceText(\"s"
   },
   "spatialControls.freeTheHandFollowsTheForearm": {
     "locations": [
-      "src/spatial-controls.mjs:72"
+      "src/spatial-controls.mjs:76"
     ],
     "context": ":`<div class=\"spatial-limb\" data-section=\"spatial-limb\"><div class=\"property-toggle-grid\">${propertyToggle('spatial-ik','IK',true,'link',{title:interfaceText(\"s"
   },
+  "spatialControls.grip": {
+    "locations": [
+      "src/spatial-controls.mjs:114"
+    ],
+    "context": "{id:'spatial-grip',title:interfaceText(\"spatialControls.grip\"), titleKey: \"spatialControls.grip\",place:'titled',open:true,hidden:!held.length,rows:[held.length&"
+  },
+  "spatialControls.gripClose": {
+    "locations": [
+      "src/spatial-controls.mjs:64"
+    ],
+    "context": "const gripMarkup=held.map(p=>`<div class=\"spatial-grip-prop\">${note(esc(interfaceText('spatialControls.gripOf',{prop:p.group,place:p.label})),{text:{key:'spatia"
+  },
+  "spatialControls.gripOf": {
+    "locations": [
+      "src/spatial-controls.mjs:64"
+    ],
+    "context": "const gripMarkup=held.map(p=>`<div class=\"spatial-grip-prop\">${note(esc(interfaceText('spatialControls.gripOf',{prop:p.group,place:p.label})),{text:{key:'spatia"
+  },
+  "spatialControls.gripPalm": {
+    "locations": [
+      "src/spatial-controls.mjs:64"
+    ],
+    "context": "const gripMarkup=held.map(p=>`<div class=\"spatial-grip-prop\">${note(esc(interfaceText('spatialControls.gripOf',{prop:p.group,place:p.label})),{text:{key:'spatia"
+  },
+  "spatialControls.gripSlide": {
+    "locations": [
+      "src/spatial-controls.mjs:64"
+    ],
+    "context": "const gripMarkup=held.map(p=>`<div class=\"spatial-grip-prop\">${note(esc(interfaceText('spatialControls.gripOf',{prop:p.group,place:p.label})),{text:{key:'spatia"
+  },
+  "spatialControls.gripTurn": {
+    "locations": [
+      "src/spatial-controls.mjs:64"
+    ],
+    "context": "const gripMarkup=held.map(p=>`<div class=\"spatial-grip-prop\">${note(esc(interfaceText('spatialControls.gripOf',{prop:p.group,place:p.label})),{text:{key:'spatia"
+  },
   "spatialControls.handRotation": {
     "locations": [
-      "src/spatial-controls.mjs:54"
+      "src/spatial-controls.mjs:55"
     ],
     "context": "const rotations=chain.map((index,i)=>{const key=isFoot?(i===0?'spatialControls.thighRotation':'spatialControls.shinRotation'):(i===0?'spatialControls.upperArmRo"
   },
   "spatialControls.head": {
     "locations": [
-      "src/spatial-controls.mjs:50"
+      "src/spatial-controls.mjs:51"
     ],
     "context": "const trunk=[['Pelvis','spatialControls.hips'],['Lower torso','spatialControls.torso'],['Waist','spatialControls.waist'],['Chest','spatialControls.chest'],[bone"
   },
   "spatialControls.hidden": {
     "locations": [
-      "src/spatial-controls.mjs:48"
+      "src/spatial-controls.mjs:49"
     ],
     "context": "const choices=groups.map(g=>{const prop=g.kind==='visibility'&&propSet(editor.figure,g.name),loose=prop&&g.value===0&&looseCopy(editor,editor.selectedUid,g.name"
   },
@@ -34615,262 +34651,262 @@
   },
   "spatialControls.hinge": {
     "locations": [
-      "src/spatial-controls.mjs:65"
+      "src/spatial-controls.mjs:69"
     ],
     "context": "const motion=editor.getSpatialMotion(),mechanism=motion?`${parameter('motion','position',motion.type==='slide'?interfaceText(\"spatialControls.slide\"):interfaceT"
   },
   "spatialControls.hips": {
     "locations": [
-      "src/spatial-controls.mjs:50"
+      "src/spatial-controls.mjs:51"
     ],
     "context": "const trunk=[['Pelvis','spatialControls.hips'],['Lower torso','spatialControls.torso'],['Waist','spatialControls.waist'],['Chest','spatialControls.chest'],[bone"
   },
   "spatialControls.ikDisabledFoot": {
     "locations": [
-      "src/spatial-controls.mjs:71"
+      "src/spatial-controls.mjs:75"
     ],
     "context": "const limbTools=!ik?'':!ik.enabled?`<div class=\"spatial-limb\" data-section=\"spatial-limb\"><div class=\"property-toggle-grid\">${propertyToggle('spatial-ik','IK',f"
   },
   "spatialControls.ikDisabledHand": {
     "locations": [
-      "src/spatial-controls.mjs:71"
+      "src/spatial-controls.mjs:75"
     ],
     "context": "const limbTools=!ik?'':!ik.enabled?`<div class=\"spatial-limb\" data-section=\"spatial-limb\"><div class=\"property-toggle-grid\">${propertyToggle('spatial-ik','IK',f"
   },
   "spatialControls.joint": {
     "locations": [
-      "src/spatial-controls.mjs:64",
-      "src/spatial-controls.mjs:86"
+      "src/spatial-controls.mjs:68",
+      "src/spatial-controls.mjs:90"
     ],
     "context": "+(partSquash?`<div class=\"spatial-squash-group\">${note(esc(interfaceText(\"spatialControls.squashPartValue\",{value:partSquash.name||interfaceText(\"spatialControl"
   },
   "spatialControls.keepTargetPositionAndOrientationWhenTheBody": {
     "locations": [
-      "src/spatial-controls.mjs:72"
+      "src/spatial-controls.mjs:76"
     ],
     "context": ":`<div class=\"spatial-limb\" data-section=\"spatial-limb\"><div class=\"property-toggle-grid\">${propertyToggle('spatial-ik','IK',true,'link',{title:interfaceText(\"s"
   },
   "spatialControls.leftAwayRightTowardYouTheLegOr": {
     "locations": [
-      "src/spatial-controls.mjs:70"
+      "src/spatial-controls.mjs:74"
     ],
     "context": "const towards=ik?.enabled?`<div class=\"spatial-depth\">${parameter('reach','depth',interfaceText(\"spatialControls.towardCamera\"),depth,baseDepth-reach,baseDepth+"
   },
   "spatialControls.length": {
     "locations": [
-      "src/spatial-controls.mjs:60"
+      "src/spatial-controls.mjs:61"
     ],
     "context": "const shape=proportions?`${proportions.canResizeLength?parameter('shape','size',interfaceText(\"spatialControls.partSize\"),proportions.length*100,10,300,1,'%', {"
   },
   "spatialControls.letGo": {
     "locations": [
-      "src/spatial-controls.mjs:48"
+      "src/spatial-controls.mjs:49"
     ],
     "context": "const choices=groups.map(g=>{const prop=g.kind==='visibility'&&propSet(editor.figure,g.name),loose=prop&&g.value===0&&looseCopy(editor,editor.selectedUid,g.name"
   },
   "spatialControls.limb": {
     "locations": [
-      "src/spatial-controls.mjs:102"
+      "src/spatial-controls.mjs:106"
     ],
     "context": "{id:'rig-limb',title:interfaceText(\"spatialControls.limb\"), titleKey: \"spatialControls.limb\",hidden:!ik,rows:[ik&&rig(`${towards}${limbTools}`)]},"
   },
   "spatialControls.limbRotations": {
     "locations": [
-      "src/spatial-controls.mjs:100"
+      "src/spatial-controls.mjs:104"
     ],
     "context": "ik&&rig(`<div class=\"spatial-targets\" role=\"group\" aria-label=\"Limb rotations\" data-i18n-aria-label=\"spatialControls.limbRotations\">${rotations}</div>`),"
   },
   "spatialControls.limbsIk": {
     "locations": [
-      "src/spatial-controls.mjs:97"
+      "src/spatial-controls.mjs:101"
     ],
     "context": "rig(`${shortcuts}${trunk?`<div class=\"spatial-trunk\" role=\"group\" aria-label=\"Torso controls\" data-i18n-aria-label=\"spatialControls.torsoControls\">${trunk}</div"
   },
   "spatialControls.limbsIkHint": {
     "locations": [
-      "src/spatial-controls.mjs:97"
+      "src/spatial-controls.mjs:101"
     ],
     "context": "rig(`${shortcuts}${trunk?`<div class=\"spatial-trunk\" role=\"group\" aria-label=\"Torso controls\" data-i18n-aria-label=\"spatialControls.torsoControls\">${trunk}</div"
   },
   "spatialControls.limbsStretch": {
     "locations": [
-      "src/spatial-controls.mjs:97"
+      "src/spatial-controls.mjs:101"
     ],
     "context": "rig(`${shortcuts}${trunk?`<div class=\"spatial-trunk\" role=\"group\" aria-label=\"Torso controls\" data-i18n-aria-label=\"spatialControls.torsoControls\">${trunk}</div"
   },
   "spatialControls.limbsStretchHint": {
     "locations": [
-      "src/spatial-controls.mjs:97"
+      "src/spatial-controls.mjs:101"
     ],
     "context": "rig(`${shortcuts}${trunk?`<div class=\"spatial-trunk\" role=\"group\" aria-label=\"Torso controls\" data-i18n-aria-label=\"spatialControls.torsoControls\">${trunk}</div"
   },
   "spatialControls.mechanism": {
     "locations": [
-      "src/spatial-controls.mjs:103"
+      "src/spatial-controls.mjs:107"
     ],
     "context": "{id:'rig-mechanism',title:interfaceText(\"spatialControls.mechanism\"), titleKey: \"spatialControls.mechanism\",hidden:!motion,rows:[motion&&rig(`<div class=\"spatia"
   },
   "spatialControls.moveAHandOrFootTowardTheCamera": {
     "locations": [
-      "src/spatial-controls.mjs:59"
+      "src/spatial-controls.mjs:60"
     ],
     "context": "const perspective=perspectiveAvailable?`${parameter('camera','strength',interfaceText(\"spatialControls.perspective\"),camera.strength*100,0,100,1,'%', {label: {k"
   },
   "spatialControls.moveFigure": {
     "locations": [
-      "src/spatial-controls.mjs:49"
+      "src/spatial-controls.mjs:50"
     ],
     "context": "const shortcuts=`<div class=\"spatial-targets\" role=\"group\" aria-label=\"Body controls\" data-i18n-aria-label=\"spatialControls.bodyControls\">${choose(-1,interfaceT"
   },
   "spatialControls.moveWholeCharacter": {
     "locations": [
-      "src/spatial-controls.mjs:85"
+      "src/spatial-controls.mjs:89"
     ],
     "context": "options:[{value:-1,label:interfaceText(\"spatialControls.moveWholeCharacter\"), labelKey: \"spatialControls.moveWholeCharacter\"},...bones.map(({s,i})=>({value:i,la"
   },
   "spatialControls.parts": {
     "locations": [
-      "src/spatial-controls.mjs:97"
+      "src/spatial-controls.mjs:101"
     ],
     "context": "rig(`${shortcuts}${trunk?`<div class=\"spatial-trunk\" role=\"group\" aria-label=\"Torso controls\" data-i18n-aria-label=\"spatialControls.torsoControls\">${trunk}</div"
   },
   "spatialControls.partSize": {
     "locations": [
-      "src/spatial-controls.mjs:60"
+      "src/spatial-controls.mjs:61"
     ],
     "context": "const shape=proportions?`${proportions.canResizeLength?parameter('shape','size',interfaceText(\"spatialControls.partSize\"),proportions.length*100,10,300,1,'%', {"
   },
   "spatialControls.partSizeIncludesTheChildJointsAPositive": {
     "locations": [
-      "src/spatial-controls.mjs:60"
+      "src/spatial-controls.mjs:61"
     ],
     "context": "const shape=proportions?`${proportions.canResizeLength?parameter('shape','size',interfaceText(\"spatialControls.partSize\"),proportions.length*100,10,300,1,'%', {"
   },
   "spatialControls.perspective": {
     "locations": [
-      "src/spatial-controls.mjs:59",
-      "src/spatial-controls.mjs:106"
+      "src/spatial-controls.mjs:60",
+      "src/spatial-controls.mjs:110"
     ],
     "context": "const perspective=perspectiveAvailable?`${parameter('camera','strength',interfaceText(\"spatialControls.perspective\"),camera.strength*100,0,100,1,'%', {label: {k"
   },
   "spatialControls.perspectiveNeedsASingle3dFigureJoinedDrawings": {
     "locations": [
-      "src/spatial-controls.mjs:59"
+      "src/spatial-controls.mjs:60"
     ],
     "context": "const perspective=perspectiveAvailable?`${parameter('camera','strength',interfaceText(\"spatialControls.perspective\"),camera.strength*100,0,100,1,'%', {label: {k"
   },
   "spatialControls.pinHand": {
     "locations": [
-      "src/spatial-controls.mjs:72"
+      "src/spatial-controls.mjs:76"
     ],
     "context": ":`<div class=\"spatial-limb\" data-section=\"spatial-limb\"><div class=\"property-toggle-grid\">${propertyToggle('spatial-ik','IK',true,'link',{title:interfaceText(\"s"
   },
   "spatialControls.plantBothFeet": {
     "locations": [
-      "src/spatial-controls.mjs:97"
+      "src/spatial-controls.mjs:101"
     ],
     "context": "rig(`${shortcuts}${trunk?`<div class=\"spatial-trunk\" role=\"group\" aria-label=\"Torso controls\" data-i18n-aria-label=\"spatialControls.torsoControls\">${trunk}</div"
   },
   "spatialControls.plantedPositionAndOrientationStayFixed": {
     "locations": [
-      "src/spatial-controls.mjs:72"
+      "src/spatial-controls.mjs:76"
     ],
     "context": ":`<div class=\"spatial-limb\" data-section=\"spatial-limb\"><div class=\"property-toggle-grid\">${propertyToggle('spatial-ik','IK',true,'link',{title:interfaceText(\"s"
   },
   "spatialControls.plantFoot": {
     "locations": [
-      "src/spatial-controls.mjs:72"
+      "src/spatial-controls.mjs:76"
     ],
     "context": ":`<div class=\"spatial-limb\" data-section=\"spatial-limb\"><div class=\"property-toggle-grid\">${propertyToggle('spatial-ik','IK',true,'link',{title:interfaceText(\"s"
   },
   "spatialControls.pose": {
     "locations": [
-      "src/spatial-controls.mjs:75",
-      "src/spatial-controls.mjs:92"
+      "src/spatial-controls.mjs:79",
+      "src/spatial-controls.mjs:96"
     ],
     "context": "const modes=[messageTuple(['pose',interfaceText(\"spatialControls.pose\"),'move'], {1: {key: \"spatialControls.pose\", params: {}}}),messageTuple(['rotate',interfac"
   },
   "spatialControls.releaseFeet": {
     "locations": [
-      "src/spatial-controls.mjs:97"
+      "src/spatial-controls.mjs:101"
     ],
     "context": "rig(`${shortcuts}${trunk?`<div class=\"spatial-trunk\" role=\"group\" aria-label=\"Torso controls\" data-i18n-aria-label=\"spatialControls.torsoControls\">${trunk}</div"
   },
   "spatialControls.resetJoint": {
     "locations": [
-      "src/spatial-controls.mjs:74"
+      "src/spatial-controls.mjs:78"
     ],
     "context": "const pad=padShown?`<div class=\"spatial-orientation\" data-section=\"spatial-orientation\"><button type=\"button\" class=\"spatial-pad\" data-spatial-pad aria-label=\"T"
   },
   "spatialControls.resetOrientation": {
     "locations": [
-      "src/spatial-controls.mjs:74"
+      "src/spatial-controls.mjs:78"
     ],
     "context": "const pad=padShown?`<div class=\"spatial-orientation\" data-section=\"spatial-orientation\"><button type=\"button\" class=\"spatial-pad\" data-spatial-pad aria-label=\"T"
   },
   "spatialControls.resetPerspective": {
     "locations": [
-      "src/spatial-controls.mjs:59"
+      "src/spatial-controls.mjs:60"
     ],
     "context": "const perspective=perspectiveAvailable?`${parameter('camera','strength',interfaceText(\"spatialControls.perspective\"),camera.strength*100,0,100,1,'%', {label: {k"
   },
   "spatialControls.resetPose": {
     "locations": [
-      "src/spatial-controls.mjs:92"
+      "src/spatial-controls.mjs:96"
     ],
     "context": "{id:'rig-pose',title:interfaceText(\"spatialControls.pose\"), titleKey: \"spatialControls.pose\",actions:[{icon:'reset',label:interfaceText(\"spatialControls.resetPo"
   },
   "spatialControls.resetSquash": {
     "locations": [
-      "src/spatial-controls.mjs:63"
+      "src/spatial-controls.mjs:67"
     ],
     "context": "const squashMarkup=squash?`<div class=\"spatial-squash-group\">${note(interfaceText(\"spatialControls.squashWhole\"),{text:{key:\"spatialControls.squashWhole\",params"
   },
   "spatialControls.resetThisBoneSShape": {
     "locations": [
-      "src/spatial-controls.mjs:60"
+      "src/spatial-controls.mjs:61"
     ],
     "context": "const shape=proportions?`${proportions.canResizeLength?parameter('shape','size',interfaceText(\"spatialControls.partSize\"),proportions.length*100,10,300,1,'%', {"
   },
   "spatialControls.rigTools": {
     "locations": [
-      "src/spatial-controls.mjs:93"
+      "src/spatial-controls.mjs:97"
     ],
     "context": "rig(`<div class=\"spatial-modes\" role=\"group\" aria-label=\"Rig tools\" data-i18n-aria-label=\"spatialControls.rigTools\">${modes}</div>${pad}`),"
   },
   "spatialControls.rotate": {
     "locations": [
-      "src/spatial-controls.mjs:75"
+      "src/spatial-controls.mjs:79"
     ],
     "context": "const modes=[messageTuple(['pose',interfaceText(\"spatialControls.pose\"),'move'], {1: {key: \"spatialControls.pose\", params: {}}}),messageTuple(['rotate',interfac"
   },
   "spatialControls.rotateALimbToReleaseItsPinIts": {
     "locations": [
-      "src/spatial-controls.mjs:94"
+      "src/spatial-controls.mjs:98"
     ],
     "context": "{kind:'meta',text:mode==='pose'?interfaceText('spatialControls.dragJointsToPoseThemFlatOnScreenValue', {value: depthHintMessage(hotkeyLabel?.('depth-hold'))}):i"
   },
   "spatialControls.rotateFigure": {
     "locations": [
-      "src/spatial-controls.mjs:49"
+      "src/spatial-controls.mjs:50"
     ],
     "context": "const shortcuts=`<div class=\"spatial-targets\" role=\"group\" aria-label=\"Body controls\" data-i18n-aria-label=\"spatialControls.bodyControls\">${choose(-1,interfaceT"
   },
   "spatialControls.shape": {
     "locations": [
-      "src/spatial-controls.mjs:107"
+      "src/spatial-controls.mjs:111"
     ],
     "context": "{id:'spatial-proportions',title:proportions?interfaceText('spatialControls.shapeValue', {value: selectedName}):interfaceText(\"spatialControls.shape\"), titleKey:"
   },
   "spatialControls.shapeValue": {
     "locations": [
-      "src/spatial-controls.mjs:107"
+      "src/spatial-controls.mjs:111"
     ],
     "context": "{id:'spatial-proportions',title:proportions?interfaceText('spatialControls.shapeValue', {value: selectedName}):interfaceText(\"spatialControls.shape\"), titleKey:"
   },
   "spatialControls.shinRotation": {
     "locations": [
-      "src/spatial-controls.mjs:54"
+      "src/spatial-controls.mjs:55"
     ],
     "context": "const rotations=chain.map((index,i)=>{const key=isFoot?(i===0?'spatialControls.thighRotation':'spatialControls.shinRotation'):(i===0?'spatialControls.upperArmRo"
   },
@@ -34883,206 +34919,206 @@
   },
   "spatialControls.slide": {
     "locations": [
-      "src/spatial-controls.mjs:65"
+      "src/spatial-controls.mjs:69"
     ],
     "context": "const motion=editor.getSpatialMotion(),mechanism=motion?`${parameter('motion','position',motion.type==='slide'?interfaceText(\"spatialControls.slide\"):interfaceT"
   },
   "spatialControls.squashAmount": {
     "locations": [
-      "src/spatial-controls.mjs:63",
-      "src/spatial-controls.mjs:64"
+      "src/spatial-controls.mjs:67",
+      "src/spatial-controls.mjs:68"
     ],
     "context": "const squashMarkup=squash?`<div class=\"spatial-squash-group\">${note(interfaceText(\"spatialControls.squashWhole\"),{text:{key:\"spatialControls.squashWhole\",params"
   },
   "spatialControls.squashBelow": {
     "locations": [
-      "src/spatial-controls.mjs:64"
+      "src/spatial-controls.mjs:68"
     ],
     "context": "+(partSquash?`<div class=\"spatial-squash-group\">${note(esc(interfaceText(\"spatialControls.squashPartValue\",{value:partSquash.name||interfaceText(\"spatialControl"
   },
   "spatialControls.squashDirection": {
     "locations": [
-      "src/spatial-controls.mjs:63"
+      "src/spatial-controls.mjs:67"
     ],
     "context": "const squashMarkup=squash?`<div class=\"spatial-squash-group\">${note(interfaceText(\"spatialControls.squashWhole\"),{text:{key:\"spatialControls.squashWhole\",params"
   },
   "spatialControls.squashFrom": {
     "locations": [
-      "src/spatial-controls.mjs:63"
+      "src/spatial-controls.mjs:67"
     ],
     "context": "const squashMarkup=squash?`<div class=\"spatial-squash-group\">${note(interfaceText(\"spatialControls.squashWhole\"),{text:{key:\"spatialControls.squashWhole\",params"
   },
   "spatialControls.squashPartValue": {
     "locations": [
-      "src/spatial-controls.mjs:64"
+      "src/spatial-controls.mjs:68"
     ],
     "context": "+(partSquash?`<div class=\"spatial-squash-group\">${note(esc(interfaceText(\"spatialControls.squashPartValue\",{value:partSquash.name||interfaceText(\"spatialControl"
   },
   "spatialControls.squashPickPart": {
     "locations": [
-      "src/spatial-controls.mjs:64"
+      "src/spatial-controls.mjs:68"
     ],
     "context": "+(partSquash?`<div class=\"spatial-squash-group\">${note(esc(interfaceText(\"spatialControls.squashPartValue\",{value:partSquash.name||interfaceText(\"spatialControl"
   },
   "spatialControls.squashStretch": {
     "locations": [
-      "src/spatial-controls.mjs:105"
+      "src/spatial-controls.mjs:109"
     ],
     "context": "{id:'spatial-squash',title:interfaceText(\"spatialControls.squashStretch\"), titleKey: \"spatialControls.squashStretch\",place:'titled',hidden:!squash,rows:[squash&"
   },
   "spatialControls.squashWhole": {
     "locations": [
-      "src/spatial-controls.mjs:63"
+      "src/spatial-controls.mjs:67"
     ],
     "context": "const squashMarkup=squash?`<div class=\"spatial-squash-group\">${note(interfaceText(\"spatialControls.squashWhole\"),{text:{key:\"spatialControls.squashWhole\",params"
   },
   "spatialControls.stretch": {
     "locations": [
-      "src/spatial-controls.mjs:72"
+      "src/spatial-controls.mjs:76"
     ],
     "context": ":`<div class=\"spatial-limb\" data-section=\"spatial-limb\"><div class=\"property-toggle-grid\">${propertyToggle('spatial-ik','IK',true,'link',{title:interfaceText(\"s"
   },
   "spatialControls.sway": {
     "locations": [
-      "src/spatial-controls.mjs:108"
+      "src/spatial-controls.mjs:112"
     ],
     "context": "{id:'spatial-sway',title:interfaceText(\"spatialControls.sway\"), titleKey: \"spatialControls.sway\",place:'titled',hidden:!swaying,rows:[swaying&&rig(sway)]},"
   },
   "spatialControls.swayBaked": {
     "locations": [
-      "src/spatial-controls.mjs:89"
+      "src/spatial-controls.mjs:93"
     ],
     "context": "const sway=!swaying?'':baked?`${note(interfaceText(\"spatialControls.swayBaked\"),{text:{key:\"spatialControls.swayBaked\",params:{}}})}<button type=\"button\" class="
   },
   "spatialControls.swayBakeHint": {
     "locations": [
-      "src/spatial-controls.mjs:90"
+      "src/spatial-controls.mjs:94"
     ],
     "context": ":`<label class=\"spatial-choice\"><span data-i18n=\"spatialControls.swayEvery\">${messageHTML(\"spatialControls.swayEvery\", {})}</span><select class=\"inline-select\" "
   },
   "spatialControls.swayEvery": {
     "locations": [
-      "src/spatial-controls.mjs:90"
+      "src/spatial-controls.mjs:94"
     ],
     "context": ":`<label class=\"spatial-choice\"><span data-i18n=\"spatialControls.swayEvery\">${messageHTML(\"spatialControls.swayEvery\", {})}</span><select class=\"inline-select\" "
   },
   "spatialControls.swayOnKeys": {
     "locations": [
-      "src/spatial-controls.mjs:90"
+      "src/spatial-controls.mjs:94"
     ],
     "context": ":`<label class=\"spatial-choice\"><span data-i18n=\"spatialControls.swayEvery\">${messageHTML(\"spatialControls.swayEvery\", {})}</span><select class=\"inline-select\" "
   },
   "spatialControls.swayOnOnes": {
     "locations": [
-      "src/spatial-controls.mjs:90"
+      "src/spatial-controls.mjs:94"
     ],
     "context": ":`<label class=\"spatial-choice\"><span data-i18n=\"spatialControls.swayEvery\">${messageHTML(\"spatialControls.swayEvery\", {})}</span><select class=\"inline-select\" "
   },
   "spatialControls.swayOnThrees": {
     "locations": [
-      "src/spatial-controls.mjs:90"
+      "src/spatial-controls.mjs:94"
     ],
     "context": ":`<label class=\"spatial-choice\"><span data-i18n=\"spatialControls.swayEvery\">${messageHTML(\"spatialControls.swayEvery\", {})}</span><select class=\"inline-select\" "
   },
   "spatialControls.swayOnTwos": {
     "locations": [
-      "src/spatial-controls.mjs:90"
+      "src/spatial-controls.mjs:94"
     ],
     "context": ":`<label class=\"spatial-choice\"><span data-i18n=\"spatialControls.swayEvery\">${messageHTML(\"spatialControls.swayEvery\", {})}</span><select class=\"inline-select\" "
   },
   "spatialControls.taper": {
     "locations": [
-      "src/spatial-controls.mjs:60"
+      "src/spatial-controls.mjs:61"
     ],
     "context": "const shape=proportions?`${proportions.canResizeLength?parameter('shape','size',interfaceText(\"spatialControls.partSize\"),proportions.length*100,10,300,1,'%', {"
   },
   "spatialControls.targetDepth": {
     "locations": [
-      "src/spatial-controls.mjs:72"
+      "src/spatial-controls.mjs:76"
     ],
     "context": ":`<div class=\"spatial-limb\" data-section=\"spatial-limb\"><div class=\"property-toggle-grid\">${propertyToggle('spatial-ik','IK',true,'link',{title:interfaceText(\"s"
   },
   "spatialControls.thighRotation": {
     "locations": [
-      "src/spatial-controls.mjs:54"
+      "src/spatial-controls.mjs:55"
     ],
     "context": "const rotations=chain.map((index,i)=>{const key=isFoot?(i===0?'spatialControls.thighRotation':'spatialControls.shinRotation'):(i===0?'spatialControls.upperArmRo"
   },
   "spatialControls.tilt": {
     "locations": [
-      "src/spatial-controls.mjs:51"
+      "src/spatial-controls.mjs:52"
     ],
     "context": "const rows=pose?['pitch','turn','bend'].map((key,i)=>{const value=pose[key]*DEG,labelKey=['spatialControls.tilt','spatialControls.turn','spatialControls.bend']["
   },
   "spatialControls.toeBend": {
     "locations": [
-      "src/spatial-controls.mjs:54"
+      "src/spatial-controls.mjs:55"
     ],
     "context": "const rotations=chain.map((index,i)=>{const key=isFoot?(i===0?'spatialControls.thighRotation':'spatialControls.shinRotation'):(i===0?'spatialControls.upperArmRo"
   },
   "spatialControls.torso": {
     "locations": [
-      "src/spatial-controls.mjs:50"
+      "src/spatial-controls.mjs:51"
     ],
     "context": "const trunk=[['Pelvis','spatialControls.hips'],['Lower torso','spatialControls.torso'],['Waist','spatialControls.waist'],['Chest','spatialControls.chest'],[bone"
   },
   "spatialControls.torsoControls": {
     "locations": [
-      "src/spatial-controls.mjs:97"
+      "src/spatial-controls.mjs:101"
     ],
     "context": "rig(`${shortcuts}${trunk?`<div class=\"spatial-trunk\" role=\"group\" aria-label=\"Torso controls\" data-i18n-aria-label=\"spatialControls.torsoControls\">${trunk}</div"
   },
   "spatialControls.towardCamera": {
     "locations": [
-      "src/spatial-controls.mjs:70"
+      "src/spatial-controls.mjs:74"
     ],
     "context": "const towards=ik?.enabled?`<div class=\"spatial-depth\">${parameter('reach','depth',interfaceText(\"spatialControls.towardCamera\"),depth,baseDepth-reach,baseDepth+"
   },
   "spatialControls.turn": {
     "locations": [
-      "src/spatial-controls.mjs:51"
+      "src/spatial-controls.mjs:52"
     ],
     "context": "const rows=pose?['pitch','turn','bend'].map((key,i)=>{const value=pose[key]*DEG,labelKey=['spatialControls.tilt','spatialControls.turn','spatialControls.bend']["
   },
   "spatialControls.turnAndTilt": {
     "locations": [
-      "src/spatial-controls.mjs:74"
+      "src/spatial-controls.mjs:78"
     ],
     "context": "const pad=padShown?`<div class=\"spatial-orientation\" data-section=\"spatial-orientation\"><button type=\"button\" class=\"spatial-pad\" data-spatial-pad aria-label=\"T"
   },
   "spatialControls.turnTilt": {
     "locations": [
-      "src/spatial-controls.mjs:74"
+      "src/spatial-controls.mjs:78"
     ],
     "context": "const pad=padShown?`<div class=\"spatial-orientation\" data-section=\"spatial-orientation\"><button type=\"button\" class=\"spatial-pad\" data-spatial-pad aria-label=\"T"
   },
   "spatialControls.unbakeSway": {
     "locations": [
-      "src/spatial-controls.mjs:89"
+      "src/spatial-controls.mjs:93"
     ],
     "context": "const sway=!swaying?'':baked?`${note(interfaceText(\"spatialControls.swayBaked\"),{text:{key:\"spatialControls.swayBaked\",params:{}}})}<button type=\"button\" class="
   },
   "spatialControls.upperArmRotation": {
     "locations": [
-      "src/spatial-controls.mjs:54"
+      "src/spatial-controls.mjs:55"
     ],
     "context": "const rotations=chain.map((index,i)=>{const key=isFoot?(i===0?'spatialControls.thighRotation':'spatialControls.shinRotation'):(i===0?'spatialControls.upperArmRo"
   },
   "spatialControls.value": {
     "locations": [
-      "src/spatial-controls.mjs:56"
+      "src/spatial-controls.mjs:57"
     ],
     "context": "const parameter=(kind,key,label,value,min,max,step=1,unit='', _messages = {})=>`<div class=\"spatial-axis spatial-proportion\"><label for=\"spatial-${kind}-${key}\""
   },
   "spatialControls.waist": {
     "locations": [
-      "src/spatial-controls.mjs:50"
+      "src/spatial-controls.mjs:51"
     ],
     "context": "const trunk=[['Pelvis','spatialControls.hips'],['Lower torso','spatialControls.torso'],['Waist','spatialControls.waist'],['Chest','spatialControls.chest'],[bone"
   },
   "spatialControls.width": {
     "locations": [
-      "src/spatial-controls.mjs:60"
+      "src/spatial-controls.mjs:61"
     ],
     "context": "const shape=proportions?`${proportions.canResizeLength?parameter('shape','size',interfaceText(\"spatialControls.partSize\"),proportions.length*100,10,300,1,'%', {"
   },

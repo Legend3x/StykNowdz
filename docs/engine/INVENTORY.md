@@ -15,11 +15,11 @@ the old module is deleted; **stays** not engine logic. Shares are of the engine 
 | `styk-drawing` | 36 | 169 KiB | 9 | 7 | 8 | 0 | 12 | 27 % | 23 % | 4 % |
 | `styk-edit` | 96 | 611 KiB | 22 | 14 | 1 | 4 | 55 | 66 % | 10 % | 62 % |
 | `styk-engine` | 24 | 31 KiB | 6 | 0 | 0 | 0 | 18 | 56 % | 0 % | 56 % |
-| `styk-eval` | 85 | 375 KiB | 15 | 32 | 2 | 2 | 34 | 28 % | 52 % | 15 % |
+| `styk-eval` | 85 | 375 KiB | 15 | 32 | 2 | 2 | 34 | 27 % | 52 % | 15 % |
 | `styk-export` | 16 | 80 KiB | 10 | 2 | 0 | 0 | 4 | 0 % | 6 % | 0 % |
 | `styk-formats` | 56 | 727 KiB | 21 | 7 | 1 | 22 | 5 | 66 % | 8 % | 7 % |
 | `styk-render` | 52 | 82 KiB | 5 | 1 | 0 | 0 | 46 | 32 % | 27 % | 32 % |
-| **Total** | 367 | 2094 KiB | 89 | 64 | 12 | 28 | 174 | 51 % | 19 % | 25 % |
+| **Total** | 367 | 2095 KiB | 89 | 64 | 12 | 28 | 174 | 51 % | 19 % | 25 % |
 
 ## Engine modules
 
@@ -599,6 +599,7 @@ Interface: stays in JS.
 | `src/modeler/glow-ui.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
 | `src/modeler/glow.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
 | `src/modeler/gltf-format.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
+| `src/modeler/grip.mjs` |  | stays | StykNowdz: how a hand with fingers holds a prop (docs/BLENDER-LITE.md, Holding a prop) |
 | `src/modeler/history-images.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
 | `src/modeler/layers.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
 | `src/modeler/matrix.mjs` |  | stays | StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md) |
@@ -641,6 +642,7 @@ Interface: stays in JS.
 | `src/pen-input.mjs` |  | stays |  |
 | `src/pivot/read-view.mjs` |  | stays | What the interface reads of stored data without evaluating it: colours, the static flag, the shortest turn, the timeline index. |
 | `src/project-tabs-host.mjs` |  | stays |  |
+| `src/prop-grip.mjs` |  | stays | StykNowdz: the grip of a prop held on the stage (docs/BLENDER-LITE.md, Holding a prop) |
 | `src/prop-let-go.mjs` |  | stays |  |
 | `src/property-controls.mjs` |  | stays |  |
 | `src/property-toggle.mjs` |  | stays |  |

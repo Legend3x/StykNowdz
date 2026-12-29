@@ -83,7 +83,7 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
   // Everything is placed relative to the model's origin: the point the figure
   // stands on and turns about (the Figure rotation joint at [0, 0, 0]).
   // A loose prop stands on its grip, where it was held.
-  const chosen = loose ? attachmentPlaces(props, bones)[0]?.places.find(p => p.key === loose.place) : null;
+  const chosen = loose ? attachmentPlaces(props, bones, evaluated)[0]?.places.find(p => p.key === loose.place) : null;
   if (loose && !chosen) throw problem('That prop has no such place any more.');
   const o = chosen ? chosen.pivot : originOf(model), place = p => toFigure([p[0] - o[0], p[1] - o[1], p[2] - o[2]]);
   const boneSegment = new Map();
@@ -143,14 +143,35 @@ export function modelToFigure(source, {figureTypeId = 1, previous = null, glow =
   // Props: one choice per place a prop can be (where it was modelled, then each hand), each riding its own hidden bone
   // from the bone it hangs on. The bone turns about the grip and points the way the prop does, so posing it turns the
   // prop in the hand. Named by the prop's part or folder and the place, so renaming keeps every frame's choice.
+  // Held in a hand, it hangs from three more: one it slides on off the palm, one that turns it, and one it slides on
+  // along its handle, so it always turns about the palm and slides the way it points (src/prop-grip.mjs sets them).
   const propSurfaces = [];
-  for (const {prop, places} of attachmentPlaces(props, bones)) {
+  const slideBone = (attached, name, at, axis, [min, max], mark) => {
+    const reach = Math.max(-min, max, .01) + .01, turn = push(0, 0, 0, `${name} turn`), tilt = push(0, 0, 0, `${name} tilt`);
+    const origin = place(at), tip = place(at.map((v, k) => v + axis[k] * reach)), d = tip.map((v, k) => v - origin[k]);
+    const flat = Math.hypot(d[0], d[1]);
+    return push(attached.segment_id, Math.hypot(...d), flat > 1e-6 ? Math.atan2(d[1], d[0]) : Math.PI / 2, name, {_stykGrip: mark, _stykRig: {spatial: {parent: attached.segment_id, origin, tip,
+      turn: turn.segment_id, pitch: tilt.segment_id, motion: {type: 'slide', min: min * PIXELS_PER_UNIT, max: max * PIXELS_PER_UNIT}}}});
+  };
+  const gripBone = (hand, name, at, reach, mark) => {
+    const {grip, pivot, direction} = at, off = slideBone(hand, `${name} palm`, pivot, grip.palm, grip.off, {...mark, part: 'palm'});
+    const origin = place(pivot), tip = place(pivot.map((v, k) => v + direction[k] * reach)), d = tip.map((v, k) => v - origin[k]), flat = Math.hypot(d[0], d[1]);
+    const turn = push(0, 0, 0, `${name} hold turn`), tilt = push(0, 0, 0, `${name} hold tilt`), axis = [direction[0], -direction[1], direction[2]];
+    const hold = segment(idFor(`${name} hold`), off.segment_id, Math.hypot(...d), flat > 1e-6 ? Math.atan2(d[1], d[0]) : Math.PI / 2, `${name} hold`, {aux_code: 0, flags: 0, is_static: false,
+      // Each finger's joint, by name, and how far it turns about `axis` to close on the handle (figure space, y down).
+      _stykGrip: {...mark, part: 'hold', width: grip.width * PIXELS_PER_UNIT, axis, fingers: grip.turns.map(({bone, angle}) => ({joint: boneSegment.get(bone.id).name, angle: -angle}))},
+      _stykRig: {spatial: {parent: off.segment_id, origin, tip, turn: turn.segment_id, pitch: tilt.segment_id}}});
+    segments.push(hold);
+    return slideBone(hold, `${name} slide`, pivot, direction, grip.slide, {...mark, part: 'slide'});
+  };
+  for (const {prop, places} of attachmentPlaces(props, bones, evaluated)) {
     const group = unique(prop.name.slice(0, 72) || 'Prop', groupNames), labels = new Set();
     const reach = prop.handle ? Math.max(.02, Math.hypot(...[0, 1, 2].map(k => prop.handle.tail[k] - prop.handle.head[k]))) : Math.max(.02, Math.min(.5, prop.box.size / 2));
     for (const at of chosen ? [chosen] : places) {
-      const attached = chosen ? rotation : boneSegment.get(at.bone);
-      if (!attached) continue;
+      const hand = chosen ? rotation : boneSegment.get(at.bone);
+      if (!hand) continue;
       const label = unique(at.label.slice(0, 72), labels);
+      const attached = at.grip && !chosen ? gripBone(hand, `Prop ${prop.key} › ${at.key}`, at, reach, {prop: prop.key, place: at.key}) : hand;
       const seg = choiceBone(attached, `Prop ${prop.key} › ${at.key}`, at.pivot, at.pivot.map((v, k) => v + at.direction[k] * reach), group, label,
         {_stykAttachment: {prop: prop.key, place: at.key}});
       // Loose, the prop is always shown: its one bone is no choice.

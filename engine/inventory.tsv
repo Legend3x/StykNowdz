@@ -412,6 +412,7 @@ src/modeler/glow-images.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (docs
 src/modeler/glow-ui.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md)
 src/modeler/glow.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md)
 src/modeler/gltf-format.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md)
+src/modeler/grip.mjs	ui	-	stays	StykNowdz: how a hand with fingers holds a prop (docs/BLENDER-LITE.md, Holding a prop)
 src/modeler/history-images.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md)
 src/modeler/layers.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md)
 src/modeler/matrix.mjs	ui	-	stays	StykNowdz: 3D Nowdz, the 3D modeler (docs/BLENDER-LITE.md)
@@ -525,6 +526,7 @@ src/preview-quality.mjs	engine	styk-engine::playback	js	quality governor
 src/privacy-settings.mjs	app	-	stays	statistics
 src/project-tabs-host.mjs	ui	-	stays	
 src/project-tabs.mjs	engine	styk-edit	js	
+src/prop-grip.mjs	ui	-	stays	StykNowdz: the grip of a prop held on the stage (docs/BLENDER-LITE.md, Holding a prop)
 src/prop-let-go.mjs	ui	-	stays
 src/property-controls.mjs	ui	-	stays	
 src/property-toggle.mjs	ui	-	stays	

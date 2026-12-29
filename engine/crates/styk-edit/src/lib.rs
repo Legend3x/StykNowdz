@@ -46,6 +46,7 @@ mod preview;
 mod figures;
 mod frame;
 mod frame_draft;
+mod grip;
 mod interface;
 mod handle_commands;
 mod handle_edit;
@@ -1117,6 +1118,7 @@ impl Editor {
             "setNodeIK" => self.set_node_ik(&arg(0)).map(Value::Bool),
             "setPoseChoice" => self.set_pose_choice(&arg(0), number(1)).map(Value::Bool),
             "setPropPlace" => self.set_prop_place(&arg(0), number(1), &arg(2)),
+            "setGrip" => self.set_grip(&arg(0)).map(Value::Bool),
             "resetSpatialPose" => self.reset_spatial_pose(arg(0).truthy()).map(Value::Bool),
             "setSpatialMotion" => self.set_spatial_motion(number(0), arg(1).get("fraction").is_some_and(Value::truthy)).map(Value::Bool),
             "rotateJoint" => self.rotate_joint(number(0), &arg(1)).map(Value::Bool),

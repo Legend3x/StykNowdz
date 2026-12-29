@@ -46,7 +46,7 @@ export const SESSION_COMMANDS = Object.freeze([
   'resetSpatialProportions', 'resetSquash', 'resetVfx', 'restartMovieclip', 'rippleAudio', 'rotateFigure', 'rotateFiguresInFrames', 'rotateIKTarget',
   'rotateJoint', 'rotateSelection', 'scaleFiguresInFrames', 'scaleSelected', 'scaleSelection', 'sendToBack', 'setAngleLock', 'setAudioClip',
   'setAudioTrack', 'setBackgroundColor', 'setBranchCaps', 'setBranchFill', 'setBuilderOrder', 'setCameraMotion', 'setCameraValues', 'setCanvasSize',
-  'setConnectorPosition', 'setFPS', 'setFaceValues', 'setFigureColor', 'setFrameDuration', 'setLayerColor', 'setLayerLocked', 'setLayerParallax',
+  'setConnectorPosition', 'setFPS', 'setFaceValues', 'setFigureColor', 'setFrameDuration', 'setGrip', 'setLayerColor', 'setLayerLocked', 'setLayerParallax',
   'setLayerVisible', 'setMotionPathFalloff', 'setMovieclipDrawing', 'setMovieclipPlayback', 'setNodeIK', 'setOrigin', 'setPartSquash',
   'setPolygonOpacity', 'setPoseChoice', 'setPoseProperty', 'setPropPlace', 'setRigBehavior', 'setSceneBackground', 'setSceneColor', 'setSceneWind', 'setSecondaryAngleReference',
   'setSegmentValues', 'setShapeOptions', 'setSpatialCamera', 'setSpatialFeetPinned', 'setSpatialIKTarget', 'setSpatialLimbsIK', 'setSpatialLimbsStretch', 'setSpatialMotion', 'setSpatialPose',

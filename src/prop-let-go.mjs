@@ -8,6 +8,7 @@
 import {quaternionPose} from './rig-spatial.mjs';
 import {animationRotation} from './animation-origin.mjs';
 import {createObject} from './demo.mjs';
+import {handsFor} from './prop-grip.mjs';
 
 /** The pose-choice set `group` of `figure` when it is a prop's: its key and its places (segment index, id, place key). */
 export function propSet(figure, group) {
@@ -77,7 +78,8 @@ export async function choosePropPlace(editor, group, value) {
     const loose = await looseProp(editor, group);
     if (editor.selectedUid !== holder) return false;
     if (!loose) return false;
-    return editor.setPropPlace(group, 0, {loose, ...(caught ? {caught} : {})});
+    return editor.setPropPlace(group, 0, {loose, ...(caught ? {caught} : {}), fingers: handsFor(editor, group, 0)});
   }
-  return editor.setPropPlace(group, Number(value), caught ? {caught} : {});
+  // The hand that takes it closes on it, and the one that gave it opens (prop-grip.mjs).
+  return editor.setPropPlace(group, Number(value), {...(caught ? {caught} : {}), fingers: handsFor(editor, group, Number(value))});
 }

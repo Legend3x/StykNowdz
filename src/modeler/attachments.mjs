@@ -9,12 +9,14 @@
  * front of the body correctly, with the character's shading and textures. It gets
  * one choice per place it can be (rig-pose-choices.mjs): where it was modelled
  * ("In Sheath", "On Hips"), and snapped into each hand. Each place rides its own
- * hidden bone, posed like any bone to turn the prop in the hand.
+ * hidden bone, posed like any bone to turn the prop in the hand. In a hand it can also be slid along its handle and off
+ * the palm, and a hand with fingers closes on it (grip.mjs, docs/BLENDER-LITE.md "Holding a prop").
  *
  * Pure: reads the model and its evaluated parts, changes nothing. */
 import {segmentDistance, sideOf} from './armature.mjs';
 import {partsIn} from './layers.mjs';
 import {compose, rotationAxis, translation, transformPoint} from './matrix.mjs';
+import {handFit, gripFit, handleRadius} from './grip.mjs';
 
 const NAME = /^\s*(attachments?|accessor(y|ies))\s*$/i;
 /** Whether a folder's name makes it the attachments folder (only at the top of Layers). */
@@ -160,7 +162,19 @@ function turnBetween(from, to) {
   return rotationAxis(axis, Math.acos(c));
 }
 
-/** Where a hand holds a prop: halfway along the hand bone, the prop pointing out the front of the fist. */
+/** How far a held prop slides: along its handle at most this many hand widths either way, and into and off the palm. */
+const SLIDE = 3, PALM = [-.5, 1];
+/** The slides of a prop (`points`, modelled about `start`'s pivot and direction) pointing along `out` in `hand` (`fit`:
+ * handFit, or null): how far it goes along `out`, never past its own ends, and along the way out of the palm. */
+function slidesOf(points, hand, fit, out, start) {
+  const width = fit?.width ?? Math.max(.02, len(sub(hand.tail, hand.head))), axis = unit(sub(hand.tail, hand.head)) ?? [0, -1, 0];
+  let palm = fit?.palm ?? unit(cross(axis, out)) ?? [1, 0, 0];
+  palm = unit(sub(palm, out.map(v => v * dot(palm, out)))) ?? palm;
+  const at = points.map(q => dot(sub(q, start.pivot), start.direction)), lo = at.reduce((a, b) => Math.min(a, b), 0), hi = at.reduce((a, b) => Math.max(a, b), 0), most = width * SLIDE;
+  return {width, palm, slide: [Math.max(-most, -hi), Math.min(most, -lo)], off: PALM.map(v => v * width)};
+}
+
+/** Where a hand without fingers holds a prop: halfway along the hand bone, the prop pointing out the front of the fist. */
 export function gripOf(hand) {
   const axis = unit(sub(hand.tail, hand.head)) ?? [0, -1, 0];
   const point = lerp(hand.head, hand.tail, .5);
@@ -177,10 +191,17 @@ export function gripOf(hand) {
  * turns about (its grip) and `direction` the way it points, both after `matrix`. The
  * first place is where it was modelled (shown at first); a prop with a Handle also
  * gets one place in each hand it wasn't modelled in.
- * `bones` are the character's bones (none of the props'), in skeleton order.
+ * `bones` are the character's bones (none of the props'), in skeleton order. A place in a hand has a `grip`: `{width,
+ * palm, slide: [min, max], off: [min, max], turns}`, how far the prop slides along `direction` and off the palm (along
+ * `palm`), and how far each finger bone turns about `direction` to close on it (`turns`, grip.mjs gripFit; none for a hand
+ * without fingers, or a prop modelled in the hand). `evaluated` (evaluateModel's list) is what the hands' and
+ * props' thickness is read from.
  */
-export function attachmentPlaces(props, bones) {
+export function attachmentPlaces(props, bones, evaluated = []) {
   const body = bones.filter(b => !b.face), hands = handBones(body), startOf = new Map();
+  const propParts = new Set(props.flatMap(p => p.parts)), meshOf = new Map(evaluated.map(e => [e.part, e.mesh])), fits = new Map();
+  const skin = evaluated.filter(e => !propParts.has(e.part)).map(e => e.mesh);
+  const fitOf = hand => { if (!fits.has(hand)) fits.set(hand, handFit(hand, body, skin)); return fits.get(hand); };
   const dockedIn = prop => props.find(other => other !== prop && other.mouth && inside(prop.box, other.mouth.head, prop.box.size * .05)) ?? null;
   const start = (prop, seen = new Set()) => {
     if (startOf.has(prop)) return startOf.get(prop);
@@ -199,12 +220,16 @@ export function attachmentPlaces(props, bones) {
     if (!bone) return {prop, places};
     const pivot = prop.handle?.head ?? prop.box.centre, direction = prop.handle ? unit(sub(prop.handle.tail, prop.handle.head)) ?? [0, 1, 0] : [0, 1, 0];
     const startLabel = into ? `In ${into.name}` : hands.includes(bone) ? handLabel(bone) : `On ${bone.name}`;
-    places.push({key: 'start', label: startLabel, bone: bone.id, matrix: null, pivot, direction, shown: true});
+    const meshes = prop.parts.map(p => meshOf.get(p)).filter(Boolean), points = meshes.flatMap(m => m.verts), modelled = {pivot, direction};
+    places.push({key: 'start', label: startLabel, bone: bone.id, matrix: null, pivot, direction, shown: true,
+      ...(prop.handle && hands.includes(bone) ? {grip: {...slidesOf(points, bone, fitOf(bone), direction, modelled), turns: []}} : {})});
     if (prop.handle) for (const hand of hands) {
       if (hand === bone) continue;
-      const grip = gripOf(hand), turn = turnBetween(direction, grip.out);
+      const fit = fitOf(hand), grip = fit ? gripFit(fit, handleRadius(meshes, pivot, direction, fit.width) ?? fit.width * .15) : gripOf(hand), turn = turnBetween(direction, grip.out);
       const matrix = compose(translation(grip.point), ...(turn ? [turn] : []), translation(pivot.map(v => -v)));
-      places.push({key: `hand${hand.id}`, label: handLabel(hand), bone: hand.id, matrix, pivot: [...transformPoint(matrix, pivot)], direction: grip.out, shown: false});
+      const held = [...transformPoint(matrix, pivot)];
+      places.push({key: `hand${hand.id}`, label: handLabel(hand), bone: hand.id, matrix, pivot: held, direction: grip.out, shown: false,
+        grip: {...slidesOf(points, hand, fit, grip.out, modelled), turns: grip.turns ?? []}});
     }
     // Two hands on one side (a rig with spare hand bones): keep their labels apart.
     const seen = new Map();
