@@ -15,7 +15,7 @@ const FULL = states('Rest', 'A', 'E', 'O', 'U', 'M', 'Smile', 'Frown');
 const shown = (list, sound) => { const index = mouthState(list, {sound}); return index === null ? null : list[index].name; };
 
 test('each sound shows its mouth, or the nearest one painted', () => {
-  assert.deepEqual([...'ABCDEFGHX'].map(sound => shown(FULL, sound)), ['M', 'E', 'E', 'A', 'O', 'U', 'E', 'E', null]);
+  assert.deepEqual([...'ABCDEFGHX'].map(sound => shown(FULL, sound)), ['M', 'E', 'A', 'A', 'O', 'U', 'E', 'E', null]);
   // Two mouths still open and close: closed lips and hisses rest, vowels open.
   const two = states('-Rest', '-A', '-E', 'Open');
   assert.deepEqual([...'ABCDEFGHX'].map(sound => shown(two, sound)), ['Rest', 'Rest', 'Open', 'Open', 'Open', 'Rest', 'Rest', 'Open', null]);

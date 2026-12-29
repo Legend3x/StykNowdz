@@ -13,7 +13,7 @@ import {drawingsOf} from './face-rig.mjs';
 /** The mouths each sound is shown with, best first. Rest is always there; a sound with none of its mouths painted leaves
  * the pose's own. */
 export const SOUND_MOUTHS = Object.freeze({
-  A: ['M', 'Rest'], B: ['E', 'Rest'], C: ['E', 'A', 'Open', 'O'], D: ['A', 'Open', 'E', 'O'], E: ['O', 'A', 'Open', 'U'],
+  A: ['M', 'Rest'], B: ['E', 'Rest'], C: ['Open', 'A', 'E', 'O'], D: ['A', 'Open', 'E', 'O'], E: ['O', 'A', 'Open', 'U'],
   F: ['U', 'O', 'Rest'], G: ['F', 'E', 'M', 'Rest'], H: ['L', 'E', 'A', 'Open'], X: [],
 });
 /** The mouths that open: a face with one of these painted can speak. */

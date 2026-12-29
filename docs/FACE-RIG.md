@@ -90,7 +90,8 @@ The app listens to the recording and puts the mouths it hears on the clip:
 - Each frame shows the cue at its middle. Lips that close (m, b, p) or touch the
   teeth (f, v) for less than a frame show on the frame they fall on.
 - A sound shows the first of its mouths that is painted: closed M; nearly closed
-  E; open E, A, Open, O; wide A, Open, E, O; rounded O, A, Open, U; puckered U, O;
+  E; open Open, A, E, O (not E first: with B on E too, most of a line would be
+  one mouth); wide A, Open, E, O; rounded O, A, Open, U; puckered U, O;
   f and v F, E, M; l L, E, A, Open. The closed ones fall back to Rest. F and L are
   optional extra mouths. A face with only Rest and Open still opens and closes,
   and mouths painted later are used without listening again.

@@ -35,7 +35,7 @@ fn mouths(sound: u8) -> &'static [&'static str] {
     match sound {
         b'A' => &["M", "Rest"],
         b'B' => &["E", "Rest"],
-        b'C' => &["E", "A", "Open", "O"],
+        b'C' => &["Open", "A", "E", "O"],
         b'D' => &["A", "Open", "E", "O"],
         b'E' => &["O", "A", "Open", "U"],
         b'F' => &["U", "O", "Rest"],
@@ -219,7 +219,7 @@ mod tests {
     fn a_sound_falls_back_to_the_mouths_that_are_painted() {
         let shown = |plan: &FacePlan, sound: u8| state(plan, &Mouth::Sound(sound)).map(|(feature, index)| (feature, plan.features[feature].names[index].clone()));
         let full = plan(&[("Rest", true), ("A", true), ("E", true), ("O", true), ("U", true), ("M", true), ("Smile", true)]);
-        let expected = [(b'A', "M"), (b'B', "E"), (b'C', "E"), (b'D', "A"), (b'E', "O"), (b'F', "U"), (b'G', "E"), (b'H', "E")];
+        let expected = [(b'A', "M"), (b'B', "E"), (b'C', "A"), (b'D', "A"), (b'E', "O"), (b'F', "U"), (b'G', "E"), (b'H', "E")];
         for (sound, name) in expected {
             assert_eq!(shown(&full, sound), Some((1, name.to_string())), "sound {}", sound as char);
         }
