@@ -7879,7 +7879,7 @@
   },
   "desktop.audioService.errors.audioDecodingTimedOut": {
     "locations": [
-      "desktop/audio-service.cjs:75"
+      "desktop/audio-service.cjs:73"
     ],
     "context": "late: 'desktop.audioService.errors.audioDecodingTimedOut', failed: 'desktop.audioService.errors.thisRecordingCouldNotBeDecodedStderr',"
   },
@@ -7892,7 +7892,7 @@
   "desktop.audioService.errors.audioImportCancelled": {
     "locations": [
       "desktop/audio-service.cjs:37",
-      "desktop/audio-service.cjs:65"
+      "desktop/audio-service.cjs:64"
     ],
     "context": "try { result = await action(job); if (job.cancelled) throw messageError(new Error(''), 'desktop.audioService.errors.audioImportCancelled', {}); }"
   },
@@ -7904,13 +7904,13 @@
   },
   "desktop.audioService.errors.audioUploadIsIncomplete": {
     "locations": [
-      "desktop/audio-service.cjs:70"
+      "desktop/audio-service.cjs:68"
     ],
     "context": "if (job.written !== job.size) throw messageError(new Error(''), 'desktop.audioService.errors.audioUploadIsIncomplete', {});"
   },
   "desktop.audioService.errors.decodedAudioExceedsTheOneHourLimit": {
     "locations": [
-      "desktop/audio-service.cjs:82"
+      "desktop/audio-service.cjs:80"
     ],
     "context": "if (size < 44 || size > MAX_OUTPUT) throw messageError(new Error(''), 'desktop.audioService.errors.decodedAudioExceedsTheOneHourLimit', {});"
   },
@@ -7934,19 +7934,20 @@
   },
   "desktop.audioService.errors.lipSyncFailedStderr": {
     "locations": [
-      "desktop/audio-service.cjs:96"
+      "desktop/audio-service.cjs:95"
     ],
     "context": "late: 'desktop.audioService.errors.lipSyncTookTooLong', failed: 'desktop.audioService.errors.lipSyncFailedStderr',"
   },
   "desktop.audioService.errors.lipSyncHearsUpToTenMinutes": {
     "locations": [
-      "desktop/audio-service.cjs:93"
+      "desktop/audio-service.cjs:91",
+      "desktop/audio-service.cjs:97"
     ],
     "context": "if (size > (MAX_SPEECH_SECONDS + .5) * SPEECH_RATE * 2) throw messageError(new Error(''), 'desktop.audioService.errors.lipSyncHearsUpToTenMinutes', {});"
   },
   "desktop.audioService.errors.lipSyncTookTooLong": {
     "locations": [
-      "desktop/audio-service.cjs:96"
+      "desktop/audio-service.cjs:95"
     ],
     "context": "late: 'desktop.audioService.errors.lipSyncTookTooLong', failed: 'desktop.audioService.errors.lipSyncFailedStderr',"
   },
@@ -7958,14 +7959,14 @@
   },
   "desktop.audioService.errors.theLipSyncProgramIsMissing": {
     "locations": [
-      "desktop/audio-service.cjs:91",
-      "desktop/audio-service.cjs:95"
+      "desktop/audio-service.cjs:89",
+      "desktop/audio-service.cjs:94"
     ],
     "context": "if (!this.lipSyncPath) throw messageError(new Error(''), 'desktop.audioService.errors.theLipSyncProgramIsMissing', {});"
   },
   "desktop.audioService.errors.theLocalAudioDecoderIsUnavailableRebuildTheBundledVideoEncoder": {
     "locations": [
-      "desktop/audio-service.cjs:74"
+      "desktop/audio-service.cjs:72"
     ],
     "context": "missing: 'desktop.audioService.errors.theLocalAudioDecoderIsUnavailableRebuildTheBundledVideoEncoder',"
   },
@@ -7977,7 +7978,7 @@
   },
   "desktop.audioService.errors.thisRecordingCouldNotBeDecodedStderr": {
     "locations": [
-      "desktop/audio-service.cjs:75"
+      "desktop/audio-service.cjs:73"
     ],
     "context": "late: 'desktop.audioService.errors.audioDecodingTimedOut', failed: 'desktop.audioService.errors.thisRecordingCouldNotBeDecodedStderr',"
   },
