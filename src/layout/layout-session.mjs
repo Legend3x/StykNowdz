@@ -39,6 +39,9 @@ export const LAYOUT_VIEWS = Object.freeze({front: [0, 0], side: [90, 0], top: [0
 export const CAMERA_EASING = Object.freeze({interpolation: 'auto'});
 /** Layout view's own camera's field of view (vertical, radians) when it is not looking through the scene camera. */
 export const VIEW_FOV = .7;
+/** A zoom straight ahead (Lock camera to view) comes no nearer the point it circles than this, and then pushes the point
+ * on in steps as if it were this far off. */
+const CLOSEST = .05, PUSH = .1;
 
 /** The 3D figures of the frame at the playhead, as layoutScene takes them: each object whose figure has a 3D model, with
  * its layer, root and how far its model reaches from its root (scaled by the object's scale). */
@@ -351,9 +354,28 @@ export function createLayoutSession({editor, onChange = () => {}}) {
       view.target = view.target.map((v, i) => v - right[i] * dx + up[i] * dy);
       moved();
     },
-    zoom(factor) {
-      view.dist = Math.max(.05, Math.min(200, view.dist * factor));
+    /** Zooms Layout view's camera: to `to` (`{target, dist}`, layout-navigate.mjs zoomed) when the pointer says where, else
+     * straight ahead by `factor`; there, close to the point it circles, it takes that point along rather than stop. */
+    zoom(factor, to = null) {
+      if (to && !locked) Object.assign(view, {target: to.target, dist: to.dist});
+      else {
+        const next = view.dist * factor;
+        if (next < CLOSEST && factor < 1) {
+          const cp = Math.cos(view.pitch), back = [Math.sin(view.yaw) * cp, Math.sin(view.pitch), Math.cos(view.yaw) * cp];
+          view.target = view.target.map((v, i) => v - back[i] * PUSH * (1 - factor));
+        }
+        view.dist = Math.max(CLOSEST, Math.min(200, next));
+      }
       moved();
+    },
+    /** Looks at the box `{centre, size}` (layout-navigate.mjs boxAround) from the angle the view has, all of it in sight
+     * (Blender's View Selected). Like the other views, it leaves the camera's view and its lock. */
+    look({centre, size}) {
+      if (!active || drag) return false;
+      Object.assign(view, {through: false, fov: VIEW_FOV, target: centre.slice(), dist: Math.max(CLOSEST, Math.min(200, size * 2.2))});
+      locked = false;
+      changed();
+      return true;
     },
     /** Whether the locked move in progress was held to the camera's limits. */
     get held() { return Boolean(drag?.navigate && drag.held); },

@@ -6,7 +6,7 @@ export default Object.freeze({
   "layoutView.top": "Top",
   "layoutView.angle": "Angled",
   "layoutView.views": "Views",
-  "layoutView.hint": "Right-drag or Alt-drag to orbit, Shift + right-drag to pan, scroll to zoom, 0 to look through the camera. Drag a layer nearer or farther, the camera to swing it (Shift: dolly), its frame to slide it. Click a 3D figure, then G to move it, R to turn it, S to size it (X, Y or Z: one axis; Y is nearer and farther). Click the camera, then G to move it anywhere or R to aim it (Y: roll it). Click a 3D joint, then turn it with its rings.",
+  "layoutView.hint": "Right-drag or Alt-drag to orbit, Shift + right-drag to pan, scroll to zoom to the pointer, the . key to go to the selected figure, 0 to look through the camera. Drag a layer nearer or farther, the camera to swing it (Shift: dolly), its frame to slide it. Click a 3D figure, then G to move it, R to turn it, S to size it (X, Y or Z: one axis; Y is nearer and farther). Click the camera, then G to move it anywhere or R to aim it (Y: roll it). Click a 3D joint, then turn it with its rings.",
   "layoutView.locked": "{name} is locked.",
   "layoutView.cameraLocked": "The camera is locked.",
   "layoutView.figureLocked": "This figure can’t be posed: its layer is locked.",

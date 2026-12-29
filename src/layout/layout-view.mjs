@@ -19,6 +19,7 @@ import {createLayoutPictures, TURN_STEP} from './layout-pictures.mjs';
 import {createDepthPass, vertexBatch} from '../modeler/depth-pass.mjs';
 import {meshDefinition, placeMatrix, multiply, affine, meshTriangles, pictureQuad, meshBox, createTextureCache} from './layout-meshes.mjs';
 import {previewPoint, turnAngle} from './layout-transform.mjs';
+import {pointerRay, surfaceUnder, gripDepth, zoomed, boxAround} from './layout-navigate.mjs';
 import {createSpatialGizmo, drawRotationGizmo, startRotationGizmo, rotateGizmo} from '../spatial-gizmo.mjs';
 import {spatialControlMode} from '../spatial-controls.mjs';
 import {distanceText} from '../layer-distance.mjs';
@@ -112,6 +113,8 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
   // Where the pointer is over the canvas (a transform starts from there), and a figure just placed: it shows where it went
   // until the engine's pose of it there comes (`settling`: its transform, its place before, the revision it made).
   let hover = null, settling = null;
+  // What was drawn, as places: what a zoom and a pan find under the pointer (layout-navigate.mjs).
+  let drawn = {meshes: [], quads: []}, probe = null;
   const session = createLayoutSession({editor, onChange: () => { dirty = true; }});
   // The camera's path over the animation: the engine samples its shot at each tick (trails.rs, `shot`).
   const path = new MotionTrails(editor, {budgetMs: PATH_BUDGET});
@@ -183,9 +186,10 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     const shown = new Set(), picked = [], srcs = new Set();
     // With WebGL, pictures and meshes go to the depth pass (`runs`), and what is drawn over them waits until they are
     // laid on (`over`); without it, each is drawn in its turn, back to front.
-    const clip = frame.clip(), gl = !depth.unavailable, runs = [], over = [], posed = new Map();
+    const clip = frame.clip(), gl = !depth.unavailable, runs = [], over = [], posed = new Map(), places = {meshes: [], quads: []};
     const then = draw => gl ? over.push(draw) : draw();
     const lay = (bitmap, corners, opacity) => {
+      places.quads.push({corners, solid: (u, v) => showsAt(bitmap, u, v)});
       if (!gl) { drawImagePlane(ctx, frame, bitmap, corners, opacity); return; }
       const batch = pictureQuad(corners, frame, w, h, opacity, vertexBatch);
       if (batch) runs.push({image: bitmap, batch, blend: true});
@@ -224,6 +228,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
             runs.push({image: textures.get(src), batch: run.batch, matrix, parity});
           }
           posed.set(figure.uid, true);
+          places.meshes.push({uid: figure.uid, points: mesh.points, indices: definition.indices, place, parity});
           const box = meshBox(mesh.points, matrix, w, h);
           if (box) picked.push({kind: 'figure', uid: figure.uid, layer: figure.layer, points: box, depth: item.depth});
           if (box && editor.selectedUid === figure.uid) then(() => strokePolygon(box.map(p => ({x: p.x, y: p.y})), COLORS.selected, 1.5, [5, 4]));
@@ -246,11 +251,12 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
         if (box && editor.selectedUid === figure.uid) then(() => strokePolygon(box, COLORS.selected, 1.5, [5, 4]));
       }
     }
+    drawn = places;
     pictures.keep(shown);
     textures.keep(srcs);
     if (gl) {
-      const drawn = runs.length ? depth.draw(canvas.width, canvas.height, vertexBatch().done(), null, runs) : null;
-      if (drawn) ctx.drawImage(drawn, 0, 0, w, h);
+      const laid = runs.length ? depth.draw(canvas.width, canvas.height, vertexBatch().done(), null, runs) : null;
+      if (laid) ctx.drawImage(laid, 0, 0, w, h);
       // WebGL turned out not to work: next time, everything is drawn without it.
       else if (runs.length) dirty = true;
       for (const draw of over) draw();
@@ -357,6 +363,30 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     return picked.reverse();
   }
 
+  /** Whether a picture shows anything at `u`, `v` across and down it (a layer's picture is clear where nothing is drawn). */
+  function showsAt(bitmap, u, v) {
+    probe ??= Object.assign(doc.createElement('canvas'), {width: 1, height: 1}).getContext('2d', {willReadFrequently: true});
+    if (!probe) return true;
+    try {
+      probe.clearRect(0, 0, 1, 1);
+      probe.drawImage(bitmap, Math.min(bitmap.width - 1, Math.floor(u * bitmap.width)), Math.min(bitmap.height - 1, Math.floor(v * bitmap.height)), 1, 1, 0, 0, 1, 1);
+      return probe.getImageData(0, 0, 1, 1).data[3] > 8;
+    } catch { return false; } // a picture let go of since it was drawn
+  }
+
+  /** What is under the pointer at `x`, `y`: `{frame, ray, surface}`, `surface` its place, or null over nothing. */
+  function under(x, y) {
+    const frame = cameraFrame(session.view, canvas.clientWidth, canvas.clientHeight), ray = pointerRay(frame, session.view.fov, x, y);
+    return {frame, ray, surface: surfaceUnder(ray, drawn)};
+  }
+
+  /** Looks at the selected 3D figure (., Blender's View Selected), close enough to fill the view. */
+  function lookAtSelected() {
+    const uid = editor.selectedUid, mesh = drawn.meshes.find(m => m.uid === uid), figure = session.scene().figures.find(f => f.uid === uid);
+    const box = mesh ? boxAround(mesh.points, mesh.place) : figure ? {centre: figure.at, size: 2 * figure.half} : null;
+    if (box) session.look(box); else note(interfaceText('layoutView.selectFigure'));
+  }
+
   /** What the pointer at `x`, `y` is over: a point of the camera's path first, then the camera, then a joint, the camera's frame by its edge, the nearest 3D
    * figure, and the nearest card. */
   function hitAt(x, y) {
@@ -432,7 +462,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     path.clear(); pathMissing = '';
     if (frameRequest) globalThis.cancelAnimationFrame(frameRequest);
     frameRequest = 0;
-    hits = [];
+    hits = []; drawn = {meshes: [], quads: []};
     syncButton();
     if (doc.activeElement === root || root.contains(doc.activeElement)) stage.focus({preventScroll: true});
     return true;
@@ -560,6 +590,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
         if (!session.path.beginPoint(press.hit.id, press.hit.index)) { refusal(); press.mode = 'none'; }
       } else if (press.mode === 'orbit' || press.mode === 'pan') {
         // With Lock camera to view on, the move takes the scene camera along: one edit when it ends.
+        if (press.mode === 'pan') { const grip = under(press.x, press.y); press.depth = gripDepth(grip.frame, session.view, grip.surface); }
         const how = session.beginNavigate();
         if (how === 'camera' && isPlaying()) pause();
         if (how === 'locked' || how === 'riding') refusal();
@@ -569,7 +600,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     if (['none', 'figure', 'joint', 'path'].includes(press.mode)) return;
     if (press.mode === 'pathpoint') { session.path.movePoint(drawnAt(x, y, press.plane)); return; }
     if (press.mode === 'orbit') session.orbit(-dx * ORBIT, dy * ORBIT);
-    else if (press.mode === 'pan') { const k = frame.unitsPerPixel(session.view.target); session.pan(dx * k, dy * k, frame.right, frame.up); }
+    else if (press.mode === 'pan') { const k = press.depth * 2 * Math.tan(session.view.fov / 2) / frame.h; session.pan(dx * k, dy * k, frame.right, frame.up); }
     else if (press.mode === 'swing' || press.mode === 'dolly') {
       session.moveCamera(x - press.x, y - press.y, press.mode === 'dolly');
       const c = session.scene().cam;
@@ -653,7 +684,10 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
       if (how === 'locked' || how === 'riding') { refusal(); return; }
       if (how === 'camera' && isPlaying()) pause();
     }
-    session.zoom(Math.exp(event.deltaY * .0015));
+    // To what is under the pointer; the locked camera goes straight ahead.
+    const factor = Math.exp(Math.max(-1, Math.min(1, event.deltaY * .0015)));
+    if (session.locked) session.zoom(factor);
+    else { const {frame, ray, surface} = under(...pointer(event)); session.zoom(factor, zoomed(session.view, frame, factor, ray, surface)); }
     if (session.dragging === 'camera') {
       clearTimeout(wheelTimer);
       wheelTimer = setTimeout(() => {
@@ -767,6 +801,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
       return;
     }
     const own = {Escape: () => { if (!session.cancel()) { if (session.path.selected) session.path.select(null); else close(); } press = null; }, Digit0: () => session.lookThrough(), Numpad0: () => session.lookThrough(),
+      Period: lookAtSelected, NumpadDecimal: lookAtSelected,
       Digit1: () => session.setView('front'), Digit3: () => session.setView('side'),
       Digit7: () => session.setView('top'), Digit5: () => session.setView('angle'), Numpad1: () => session.setView('front'), Numpad3: () => session.setView('side'),
       Numpad7: () => session.setView('top'), Numpad5: () => session.setView('angle')}[event.code];

@@ -44,7 +44,7 @@
     white-space: nowrap;
     pointer-events: none;
   }
-  .layout-hint { inset-block-end: var(--space-2, 8px); max-inline-size: min(92%, 720px); white-space: normal; text-align: center; inline-size: max-content; }
+  .layout-hint { border-radius: 16px; padding-block: 4px; inset-block-end: var(--space-2, 8px); max-inline-size: min(92%, 720px); white-space: normal; text-align: center; inline-size: max-content; }
   .layout-readout { inset-block-end: calc(var(--space-2, 8px) + 52px); color: var(--text-1); }
   .layout-readout:empty { display: none; }
 }

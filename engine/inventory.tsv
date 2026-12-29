@@ -370,6 +370,7 @@ src/layer-sheet.mjs	engine	styk-eval	partial	Rust: sampling and editing the shee
 src/layer-timeline.mjs	ui	-	stays	
 src/layers.mjs	engine	styk-eval	partial	Rust: layer order and membership (applyLayerOrder); layer commands and validation still JS
 src/layout/layout-meshes.mjs	ui	-	stays	StykNowdz: Layout view's 3D figures in 3D, their posed meshes drawn with a depth buffer (docs/LAYOUT-VIEW.md)
+src/layout/layout-navigate.mjs	ui	-	stays	StykNowdz: Layout view's zoom to what is under the pointer (docs/LAYOUT-VIEW.md, no DOM)
 src/layout/layout-path.mjs	ui	-	stays	StykNowdz: drawing and changing the camera's path in Layout view (no DOM)
 src/layout/layout-pictures.mjs	ui	-	stays	StykNowdz: Layout view's pictures of each layer and 3D figure, and 3D figures' poses, brought by the engine's preview worker (docs/LAYOUT-VIEW.md)
 src/layout/layout-scene.mjs	ui	-	stays	StykNowdz: Layout view's scene, the camera, layers and 3D figures placed in 3D (docs/LAYOUT-VIEW.md)

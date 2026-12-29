@@ -23,6 +23,8 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 ### Changed
 
+- Scrolling in Layout view now zooms to what is under the pointer, right up to a character's face, and no longer slows to a stop; a pan keeps what you grabbed under the pointer.
+- Press . in Layout view to go to the selected 3D character.
 - Layout view no longer draws an empty border for a layer that holds only 3D models.
 - A 3D Nowdz model can now hold 64 textures instead of 32.
 

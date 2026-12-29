@@ -562,6 +562,7 @@ Interface: stays in JS.
 | `src/layer-distance.mjs` |  | stays | Distance from camera as a parallax response (StykNowdz) |
 | `src/layer-timeline.mjs` |  | stays |  |
 | `src/layout/layout-meshes.mjs` |  | stays | StykNowdz: Layout view's 3D figures in 3D, their posed meshes drawn with a depth buffer (docs/LAYOUT-VIEW.md) |
+| `src/layout/layout-navigate.mjs` |  | stays | StykNowdz: Layout view's zoom to what is under the pointer (docs/LAYOUT-VIEW.md, no DOM) |
 | `src/layout/layout-path.mjs` |  | stays | StykNowdz: drawing and changing the camera's path in Layout view (no DOM) |
 | `src/layout/layout-pictures.mjs` |  | stays | StykNowdz: Layout view's pictures of each layer and 3D figure, and 3D figures' poses, brought by the engine's preview worker (docs/LAYOUT-VIEW.md) |
 | `src/layout/layout-scene.mjs` |  | stays | StykNowdz: Layout view's scene, the camera, layers and 3D figures placed in 3D (docs/LAYOUT-VIEW.md) |

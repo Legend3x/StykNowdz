@@ -23,8 +23,9 @@ The mouse works as in 3D Nowdz: the right or middle button, or Alt with the left
 | Action | How | What it changes |
 | --- | --- | --- |
 | Orbit | Right-drag, middle-drag or Alt-drag | Layout view's own camera (the scene camera too with Lock camera to view) |
-| Pan | Shift + right-drag (or middle, or Alt) | The same |
-| Zoom | Scroll | The same |
+| Pan | Shift + right-drag (or middle, or Alt): what is under the pointer stays under it | The same |
+| Zoom | Scroll: toward what is under the pointer, or away from it | The same |
+| Go to the selected 3D figure | . (or . on the number pad) | Layout view's own camera only |
 | Views | Camera (0), Angled (5), Camera angle (1), Side (3), Top (7) | Layout view's own camera only |
 | Camera to view | Ctrl+Alt+0, or the toolbar | The camera, keyed at the playhead |
 | Lock camera to view | The toolbar | Nothing by itself: moving Layout view's camera then moves the scene camera |
@@ -55,6 +56,15 @@ After Blender's transform modes (`transform_mode_translate.cc`, `_rotate.cc`, `_
 - Axes are Blender's: **X** to the right, **Y** away from the camera at rest (nearer and farther), **Z** up. Pressing one keeps the move or turn to it; pressing it again frees it. A free move goes across the view, so from the side it changes depth too. Along an axis, the figure follows the pointer along the axis as it shows on screen; an axis seen end on (Y from the camera's angle) goes along with the pointer going up and back with it going down. A turn follows the pointer round the figure's root bone when its axis points at the eye, and the pointer going across when the axis lies across the view. A size is how far the pointer is from the figure's root, against where it started.
 - **Depth.** A figure can stand nearer to or farther from the camera than its layer: its depth (`_stykDepth` on the pose, in Distance, ±16, 0 on its layer). On the stage it then moves with the camera, and grows with a push-in, as a layer at its own Distance would, from its layer's reference (`styk_eval::parallax::resolve`, `deepened`; baked into Pivot exports alike), and a figure joined to it goes with it. Layout view places it as a card at that Distance would be. It tweens between keys as the figure's place does. Moving a figure nearer or farther keeps where it is and how big it is in the scene, as in Blender (`placement`): its root on the stage and its size are worked out again for its new Distance, so seen through the camera it comes nearer and grows.
 - **The edit** is one undo step keyed at the playhead on the figure's layer (`keyedEdit`): on a layer timeline without Auto key the layer first gets a key there holding everything as it is (`sheetInsertKey`), then a move or size is `scaleSelection` about its root, `moveSelection` and `setPoseProperty('figure_depth')`, and a turn is `setSpatialPose` of its root 3D bone with `wholeFigure` (as the 3D rig panel's Rotate figure), the pose worked out from two vectors across the axis in the bone's parent's space (`turnedPose`). A layer key's easing stays as it is: it is the layer's other figures' too. A note says "Figure keyed at frame N". The figure shows where it went until the engine's pose of it there comes. A figure on a locked layer is not placed, and one without 3D bones is not turned; Layout view says so.
+
+## Moving the view
+
+Layout view's camera circles a point ahead of it, as Blender's does. A zoom toward that point slows to nothing beside it, however far off the things to look at are, so the zoom goes elsewhere (`src/layout/layout-navigate.mjs`), as Blender's with Zoom to mouse position and Auto depth on:
+
+- **Zoom** finds the place under the pointer (`surfaceUnder`: the faces of the 3D figures' posed meshes that are drawn, and the pictures of layers and figures where they show something) and goes a share of the way to it (`zoomed`), so that place stays under the pointer. The view then circles a point as deep as that place. A step is never smaller than it is .04 Layout units off, so the zoom goes on through a leaf or a wall to what is behind it. Over nothing, it goes toward the point the view circles, then flies on.
+- **Pan** moves at the pace of the place under the pointer when it began (`gripDepth`).
+- **.** looks at the selected 3D figure, all of it in sight, from the angle the view has (`look`).
+- **Lock camera to view**: the zoom goes straight ahead, so scrolling does not slide the shot sideways; close to the point the camera circles, it takes that point along.
 
 ## Animating the camera
 
