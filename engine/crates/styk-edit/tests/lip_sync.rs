@@ -33,7 +33,7 @@ fn project() -> Editor {
     }
     let audio = recording("audio.document.json").path(&["_styk", "audio"]).cloned().unwrap();
     tree.get_mut("_styk").unwrap().make_obj().unwrap().set("audio", audio);
-    Editor::new(report, Options { property_channels: true, layer_timeline: true, auto_key: false })
+    Editor::new(report, Options { property_channels: false, layer_timeline: false, auto_key: false })
 }
 
 /// The mouth state of figure 1's object in the frame on show at `tick`, and in the frame that plays there.

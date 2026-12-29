@@ -951,10 +951,6 @@ mod tests {
         assert_eq!(call(&mut editor, "setLipSync", &[Value::str("clip-1"), lips.clone()]), Value::Bool(true));
         assert_eq!(editor.state().undo_label, "Lip sync");
         assert_eq!(clip_of(&editor, "clip-1").get("lipSync"), Some(&lips));
-        // Cut in two, both parts keep the whole recording's cues: their trims say which are heard.
-        draws(&mut editor, &["right"]);
-        call(&mut editor, "splitAudioClip", &[Value::str("clip-1"), Value::Num(0.5)]);
-        assert_eq!(clip_of(&editor, "clip-right").get("lipSync"), Some(&lips));
         // A change of what is said where changes the frames; one of the sound alone does not.
         let said = |before: &Value, after: &Value| audio_details("x", before, after).iter().any(|(key, _)| *key == "lipSync");
         let before = state(&editor);
@@ -963,6 +959,10 @@ mod tests {
         assert!(!said(&before, &quieter));
         call(&mut editor, "setAudioClip", &[Value::str("clip-1"), parse(r#"{"start":0.1}"#)]);
         assert!(said(&quieter, &state(&editor)));
+        // Cut in two, both parts keep the whole recording's cues: their trims say which are heard.
+        draws(&mut editor, &["right"]);
+        call(&mut editor, "splitAudioClip", &[Value::str("clip-1"), Value::Num(0.5)]);
+        assert_eq!(clip_of(&editor, "clip-right").get("lipSync"), Some(&lips));
         for _ in 0..4 {
             call(&mut editor, "undo", &[]);
         }

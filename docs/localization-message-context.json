@@ -2432,8 +2432,7 @@
   "audioTimeline.dropMusicDialogueOrSoundEffects": {
     "locations": [
       "src/audio-timeline.mjs:39",
-      "src/audio-timeline.mjs:407",
-      "src/audio-timeline.mjs:439"
+      "src/audio-timeline.mjs:407"
     ],
     "context": "this.hint = translatedElement(el('span', this.toolbar, 'audio-hint', interfaceText(\"audioTimeline.dropMusicDialogueOrSoundEffects\")), \"audioTimeline.dropMusicDi"
   },
@@ -2550,9 +2549,10 @@
   },
   "audioTimeline.listening": {
     "locations": [
+      "src/audio-timeline.mjs:273",
       "src/audio-timeline.mjs:431"
     ],
-    "context": "if (!heard) { this.cancelImportButton.hidden = false; this.hint.hidden = false; localizedText(this.hint, 'audioTimeline.listening', {name: asset.name}); localiz"
+    "context": "node.style.left = `${a}px`; node.style.width = `${Math.max(2, b - a)}px`; node.style.top = `${top + 3}px`; node.dataset.selected = String(value.id === this.sele"
   },
   "audioTimeline.m": {
     "locations": [

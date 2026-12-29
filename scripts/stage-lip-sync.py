@@ -20,8 +20,8 @@ VERSION = "1.14.0"
 RELEASES = "https://github.com/DanielSWolf/rhubarb-lip-sync/releases"
 SYSTEMS = {"Windows": ("win32", "rhubarb.exe"), "Linux": ("linux", "rhubarb")}
 SHA256 = {
-    "Windows": "",
-    "Linux": "",
+    "Windows": "62fa416a8d5e382a3828ee4bef358ce520d0b4cabdeaea75a7ac266d098d1fe3",
+    "Linux": "a9a9074862cff47b2d59b8bf399a678a3b0b74f9452ad6ad94cb292913dd8667",
 }
 
 
