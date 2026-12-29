@@ -7,12 +7,12 @@ import {drawingSelection} from './movieclip-drawings.mjs';
 /** Animator controls are a view of native pose channels, not a second rig state. */
 import {spatialBone,spatialPoint} from './rig-spatial.mjs';
 import {propSet,looseCopy,choosePropPlace} from './prop-let-go.mjs';
-import {gripHandleShown,heldProps,setHeldProp,isGripJoint} from './prop-grip.mjs';
+import {heldProps,setHeldProp} from './prop-grip.mjs';
 import {ikChain} from './ik.mjs';
 import {limbHandles,limbsWithoutIK,limbsStretchy} from './spatial-limbs.mjs';
 import {icon} from './icons.mjs';
 import {poseChoiceGroups} from './rig-pose-choices.mjs';
-import {rigControlIsDetail,rigDetailsShown,setRigDetailsShown,rigControlIsFace,rigFaceShown,setRigFaceShown} from './rig-control-details.mjs';
+import {gripHandleShown,isGripJoint,rigControlIsDetail,rigDetailsShown,setRigDetailsShown,rigControlIsFace,rigFaceShown,setRigFaceShown} from './rig-control-details.mjs';
 import {propertyToggle} from './property-toggle.mjs';
 import {createSpatialGizmo,drawRotationGizmo,startRotationGizmo,rotateGizmo} from './spatial-gizmo.mjs';
 import {findFigureType} from './figure-types.mjs';

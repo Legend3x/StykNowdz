@@ -26,3 +26,22 @@ export function validateControlMetadata(segment) {
       Object.keys(control).some(key => key !== 'level') || !['detail', 'face'].includes(control.level))
     throw messageError(new Error(''), 'errors.rigConstraints.invalidRigBehavior', {});
 }
+
+/** Whether a joint is one of a held prop's grip (StykNowdz, prop-grip.mjs). */
+export const isGripJoint = segment => Boolean(segment?._stykGrip);
+
+/** How long joint `i` is in a pose, and whether the choice it is (`_stykPoseChoice`) is the one shown. */
+export const gripLength = (figure, object, i) => object.len_flag ? Number(object.lengths?.[i]) : Number(figure.segments[i].length);
+export const gripPlaceShown = (figure, object, i) => { const c = figure.segments[i]._stykPoseChoice; return !c || Math.abs(gripLength(figure, object, i) - c.shown) < 1e-5; };
+
+/** What a joint's own handle on the stage is for: false for a place's bone that has a `hold` to turn instead, and for
+ * the joints of a prop's grip while the hand does not hold it. */
+export function gripHandleShown(figure, object, index) {
+  const s = figure?.segments[index], own = s?._stykGrip ?? s?._stykAttachment;
+  if (!own) return true;
+  if (own.part && own.part !== 'hold') return false;
+  const same = x => x && x.prop === own.prop && x.place === own.place;
+  if (!s._stykGrip) return !figure.segments.some(x => x._stykGrip?.part === 'hold' && same(x._stykGrip));
+  const place = figure.segments.findIndex(x => same(x._stykAttachment));
+  return place >= 0 && gripPlaceShown(figure, object, place);
+}

@@ -24,7 +24,7 @@
  * drag); leaving Layout view, Escape or a lost pointer drops it (`cancelDrag` puts a pose back). A click on a card or a
  * 3D figure makes its layer the active layer, as the Layers panel does; a click on a joint selects it, as on the stage.
  */
-import {gripHandleShown} from '../prop-grip.mjs';
+import {gripHandleShown} from '../rig-control-details.mjs';
 import {layoutScene, sceneCamera, placeCamera, layerDistance, cameraDrag, viewThrough, cameraFromView, cameraSlide, cameraMovedBy, cameraAimedBy, jointPoints} from './layout-scene.mjs';
 import {beginTransform, updateTransform, toggleAxis, unchanged, placement, turnedPose, turnAngle, AXES} from './layout-transform.mjs';
 import {createLayoutPath} from './layout-path.mjs';

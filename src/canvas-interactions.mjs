@@ -2,8 +2,7 @@
  * See artifacts/native-static/{joined-handle-routing,handle-size}.md.
  * Joined origins do not exist as handles: the parent's endpoint owns the joint.
  */
-import {rigControlIsDetail,rigControlIsFace} from './rig-control-details.mjs';
-import {gripHandleShown} from './prop-grip.mjs';
+import {gripHandleShown,rigControlIsDetail,rigControlIsFace} from './rig-control-details.mjs';
 import {isStatic} from './pivot/read-view.mjs';
 export const PIVOT_HANDLE_COLORS = Object.freeze({
   segment: '#ff0000', origin: '#ff8800', unselected: '#0000ff', unselectedOrigin: '#0080ff',

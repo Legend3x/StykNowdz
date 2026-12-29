@@ -7,7 +7,8 @@ import {addFolder, moveToFolder} from '../src/modeler/layers.mjs';
 import {attachmentsOf, attachmentPlaces} from '../src/modeler/attachments.mjs';
 import {handFit, gripFit, handleRadius} from '../src/modeler/grip.mjs';
 import {modelToFigure} from '../src/modeler/export-figure.mjs';
-import {heldProps, setHeldProp, handsFor, gripHandleShown} from '../src/prop-grip.mjs';
+import {heldProps, setHeldProp, handsFor} from '../src/prop-grip.mjs';
+import {gripHandleShown} from '../src/rig-control-details.mjs';
 import {engineBuilt} from './support/engine-node.mjs';
 
 const near = (a, b, e = 1e-6, m) => assert.ok(Math.abs(a - b) <= e, `${m ?? ''} ${a} is not ${b}`);
