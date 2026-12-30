@@ -16,8 +16,12 @@ test('release verification rejects wrong versions, corrupt installers and incomp
     await writeFile(path.join(directory, name), 'corrupt');
     await assert.rejects(verifyReleaseAssets(directory, '0.5.0', 'win32'), /checksum/);
     await writeFile(path.join(directory, name), 'fixture');
-    await rm(path.join(directory, `${name}.blockmap`));
+    // A test build is Setup alone; a release needs Portable too.
+    await rm(path.join(directory, 'StykAnimate-0.5.0-Portable-x64.exe'));
     await assert.rejects(verifyReleaseAssets(directory, '0.5.0', 'win32'));
+    assert.equal((await verifyReleaseAssets(directory, '0.5.0', 'win32', {portable: false})).length, 3);
+    await rm(path.join(directory, `${name}.blockmap`));
+    await assert.rejects(verifyReleaseAssets(directory, '0.5.0', 'win32', {portable: false}));
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
 test('StykNowdz builds update from StykNowdz’s own releases, and nothing private is published', async () => {
