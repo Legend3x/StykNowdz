@@ -123,11 +123,13 @@ jobs:
           STYK_ENGINE_ROOT="release/$APP_VERSION/win-unpacked/resources/blender-engine" node scripts/blender-engine-check.mjs "$RUNNER_TEMP/engine.json"
       # The installed app reads its feed from resources/app-update.yml: StykNowdz's releases, never StykAnimate's.
       - name: The app updates from StykNowdz's releases
+        env:
+          NO_PORTABLE: ${{ !(startsWith(github.ref, 'refs/tags/') || inputs.publish) && '--no-portable' || '' }}
         run: |
           cat "release/$APP_VERSION/win-unpacked/resources/app-update.yml"
           grep -qx 'owner: Legend3x' "release/$APP_VERSION/win-unpacked/resources/app-update.yml"
           grep -qx 'repo: StykNowdz' "release/$APP_VERSION/win-unpacked/resources/app-update.yml"
-          node scripts/release-assets.mjs "release/$APP_VERSION" --platform=win32 --product=StykNowdz "--version=$APP_VERSION"
+          node scripts/release-assets.mjs "release/$APP_VERSION" --platform=win32 --product=StykNowdz "--version=$APP_VERSION" $NO_PORTABLE
       # An older Setup from this same commit, installed on the runner and updated to this build through the real
       # updater and installer: the update downloads, restarts, keeps the open project and opens the new version.
       - name: Package an older Setup to update from
