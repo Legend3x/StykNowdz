@@ -581,6 +581,17 @@ fn a_model_casts_its_shadow_on_the_models_of_its_layer_along_the_light_of_the_on
     assert_eq!(shaded(&again, 0), shaded(&together, 0));
     let moved = styk_eval::geometry::build_remembering(&back.doc, &frame_of(&back, 0.0, FAR), &mut memory);
     assert_eq!(shaded(&moved, 0), shaded(&apart, 0));
+    // Dragged past it step by step, the one that keeps still is not posed again, only its shadows: each step is what a build
+    // of that frame alone gives.
+    let faces = |scene: &styk_eval::geometry::Scene| -> Vec<(Vec<f32>, Vec<u32>, Vec<u16>)> { scene.meshes.iter().map(|m| (m.positions.clone(), m.triangles.clone(), m.materials.clone())).collect() };
+    let mut seen = std::collections::HashSet::new();
+    for step in 0..12 {
+        let frame = frame_of(&back, 0.0, f64::from(step) * 7.0 - 40.0);
+        let kept = styk_eval::geometry::build_remembering(&back.doc, &frame, &mut memory);
+        assert_eq!(faces(&kept), faces(&build(&back.doc, &frame)), "step {step}");
+        seen.insert(faces(&kept)[0].1.len());
+    }
+    assert!(seen.len() > 1, "the shadow on it moves");
 }
 
 /// Sway (StykNowdz, `sway.rs`) on a 3D bone: the lower arm of the skinned mesh swings behind the upper arm as it lifts and

@@ -10,7 +10,7 @@
 
 use crate::cast::{Ground, Mark, Part, Print, CORNER};
 use crate::spatial::Faces;
-use std::collections::HashMap;
+use styk_doc::fast::FastMap;
 use styk_doc::Value;
 
 /// How far a rim light brightens a colour toward white (StykNowdz `RIM_LIFT`, src/toon-shading.mjs).
@@ -118,6 +118,21 @@ fn grouped(mesh: &Value, toon: &Value, key: &str, triangles: usize) -> Vec<bool>
     on
 }
 
+/// The lightness cut-offs of a plan ([`ToonPlan::levels`]), read as a list: asked for at every point, so kept off the heap.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Levels {
+    cuts: [f64; 4],
+    count: usize,
+}
+
+impl std::ops::Deref for Levels {
+    type Target = [f64];
+
+    fn deref(&self) -> &[f64] {
+        &self.cuts[..self.count]
+    }
+}
+
 impl ToonPlan {
     /// Reads a mesh's `toon` (checked where the figure is loaded): `index_of` finds the light's control bone.
     pub(crate) fn compile(mesh: &Value, triangles: usize, vertices: usize, index_of: &dyn Fn(u32) -> Option<u32>) -> Option<ToonPlan> {
@@ -186,10 +201,10 @@ impl ToonPlan {
     }
 
     /// The lightness cut-offs from lit down to shadow: the cut-off, or with a soft edge its four steps.
-    pub fn levels(&self) -> Vec<f64> {
+    pub fn levels(&self) -> Levels {
         match self.soft {
-            Some(w) => vec![self.threshold + w / 2.0, self.threshold + w / 6.0, self.threshold - w / 6.0, self.threshold - w / 2.0],
-            None => vec![self.threshold],
+            Some(w) => Levels { cuts: [self.threshold + w / 2.0, self.threshold + w / 6.0, self.threshold - w / 6.0, self.threshold - w / 2.0], count: 4 },
+            None => Levels { cuts: [self.threshold; 4], count: 1 },
         }
     }
 
@@ -302,6 +317,7 @@ impl Tones {
 
 /// Each mesh point's distances past the toon lines this frame: its lightness (how much it faces the light, its painted
 /// shadow added), and for a rim light and a shine how far past their cut-offs it is.
+#[derive(Debug)]
 pub(crate) struct Lightness {
     pub(crate) light: Vec<f64>,
     pub(crate) rim: Option<Vec<f64>>,
@@ -362,15 +378,18 @@ pub(crate) const KEY_NEAR: u32 = 7;
 const KEY_CAST: u32 = 16;
 /// The most grid cells a face's cast-shadow lookup walks before it checks every caster instead.
 const MAX_CELLS: u64 = 4096;
+/// The most grid cells a casting triangle is listed in before every face weighs it instead.
+const CASTER_CELLS: u64 = 1024;
 
 /// Cutting one face into toon tones: the face's corners, and where cuts go.
 pub(crate) struct BandCuts<'a> {
     pub(crate) faces: &'a mut Faces,
-    pub(crate) cut_from: &'a mut HashMap<u32, (usize, usize, f64)>,
-    pub(crate) inside: &'a mut HashMap<u32, [f64; 3]>,
+    pub(crate) cut_from: &'a mut FastMap<u32, (usize, usize, f64)>,
+    pub(crate) inside: &'a mut FastMap<u32, [f64; 3]>,
     /// Cuts on the mesh's edges by edge and line: made once, so both faces of an edge share it.
-    pub(crate) shared: &'a mut HashMap<(usize, usize, u32), u32>,
+    pub(crate) shared: &'a mut FastMap<(usize, usize, u32), u32>,
     pub(crate) corners: [usize; 3],
+    pub(crate) room: &'a mut crate::cast::Room,
     /// Where a point of the face with these weights on its corners shows through a perspective camera: x, y, its depth and
     /// its divisor (halfway along an edge is not halfway on screen). None without one, where the weights hold on screen too.
     pub(crate) place: Option<&'a dyn Fn([f64; 3]) -> [f64; 4]>,
@@ -449,7 +468,7 @@ impl BandCuts<'_> {
 
     /// The vertices of a part cast.rs cut: the face's corners, the cuts on its edges (shared with the face beyond) and those
     /// inside it (`made`: this face's so far, by their weights, as the parts beside one another meet there).
-    fn points(&mut self, part: &[Mark], made: &mut HashMap<[u64; 3], u32>) -> Vec<BandPoint> {
+    fn points(&mut self, part: &[Mark], made: &mut FastMap<[u64; 3], u32>) -> Vec<BandPoint> {
         part.iter()
             .map(|mark| {
                 let w = mark.weights;
@@ -496,8 +515,13 @@ impl BandCuts<'_> {
         let [a, b, c] = self.corners;
         let at = |v: &Vec<f64>, offset: f64| [v[a] - offset, v[b] - offset, v[c] - offset];
         let mut out = Vec::new();
-        let (free, cast) = if casts.is_empty() { (vec![part], Vec::new()) } else { crate::cast::shaded(part, casts, |line| KEY_CAST + line) };
-        let mut made = HashMap::new();
+        let (free, cast) = if casts.is_empty() {
+            (vec![part], Vec::new())
+        } else if casts.iter().any(Print::covers_face) {
+            (Vec::new(), vec![part])
+        } else { crate::cast::shaded(part, casts, self.room, |line| KEY_CAST + line)
+        };
+        let mut made = FastMap::default();
         let mut placed = |parts: Vec<Part>| -> Vec<Vec<BandPoint>> { parts.iter().map(|part| self.points(part, &mut made)).collect() };
         let (free, cast) = (placed(free), placed(cast));
         if flat {
@@ -568,12 +592,16 @@ pub(crate) struct Casters {
     /// The casting triangle (its key: the mesh's own triangle, or past them another model's, [`Casters::with`]), its
     /// corners ([`NO_CORNERS`] for another model's), and where they are.
     tris: Vec<(usize, [usize; 3], [[f64; 3]; 3])>,
-    /// The least and greatest of each across the light (two directions), and how far toward the light it reaches.
+    /// The least and greatest of each across the light (two directions), and how far toward the light it reaches: the nearest to it
+    /// first, as in `tris` and in each cell.
     boxes: Vec<[f64; 5]>,
-    /// Across the light: two unit directions, and the grid's cells (`size` wide) holding the casters over them.
+    /// Across the light: two unit directions, and the grid's cells (`size` wide): those of cell `i` are `held[first[i]..first[i + 1]]`,
+    /// row after row from the first cell of `filled`. A caster over more than [`CASTER_CELLS`] of them is in `wide` instead.
     across: [[f64; 3]; 2],
     size: f64,
-    cells: HashMap<(i64, i64), Vec<u32>>,
+    first: Vec<u32>,
+    held: Vec<u32>,
+    wide: Vec<u32>,
     /// The first and last cells that hold a caster, and how far toward the light the nearest of them reaches: a face
     /// beyond either is in no shadow, and one far bigger than the casters is looked up only where they are.
     filled: ((i64, i64), (i64, i64)),
@@ -608,7 +636,6 @@ impl Casters {
         };
         let w = cross(light, u);
         let mut tris = Vec::new();
-        let mut span = 0.0f64;
         let own = (0..toon.casts.len()).filter(|&t| toon.casts[t]).map(|t| {
             let corners = [indices[t * 3] as usize, indices[t * 3 + 1] as usize, indices[t * 3 + 2] as usize];
             (t, corners, corners.map(at))
@@ -623,33 +650,84 @@ impl Casters {
                 continue;
             }
             tris.push((key, corners, p));
-            for k in 0..3 {
-                span = span.max(styk_math::norm(&sub(p[k], p[(k + 1) % 3])));
-            }
         }
         if tris.is_empty() {
             return None;
         }
-        let size = if span > 0.0 { span } else { 1.0 };
-        let mut cells: HashMap<(i64, i64), Vec<u32>> = HashMap::new();
-        let mut filled = ((i64::MAX, i64::MAX), (i64::MIN, i64::MIN));
-        let mut reach = f64::NEG_INFINITY;
-        let boxes: Vec<[f64; 5]> = tris.iter().map(|&(_, _, p)| Self::reach_of(p, [u, w], light).0).collect();
-        for (i, &(_, _, p)) in tris.iter().enumerate() {
-            let (lo, hi) = Self::extent(p, u, w, size);
-            // The grid's cells are as wide as the longest caster's side, so a caster covers a few of them at most.
-            if Self::cells_across(lo, hi) > MAX_CELLS {
-                continue;
+        // Only over the mesh itself: another model's casters may reach far past it, and a grid of all they cover would put
+        // the whole mesh in a few cells.
+        let mut over = [f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY];
+        for p in points.chunks_exact(3) {
+            let (x, y) = (dot([p[0], p[1], p[2]], u), dot([p[0], p[1], p[2]], w));
+            over = [over[0].min(x), over[1].max(x), over[2].min(y), over[3].max(y)];
+        }
+        let mut boxes: Vec<[f64; 5]> = Vec::with_capacity(tris.len());
+        tris.retain(|&(_, _, p)| {
+            let b = Self::reach_of(p, [u, w], light).0;
+            let falls = !(b[1] < over[0] || b[0] > over[1] || b[3] < over[2] || b[2] > over[3]);
+            if falls {
+                boxes.push(b);
             }
-            filled = ((filled.0.0.min(lo.0), filled.0.1.min(lo.1)), (filled.1.0.max(hi.0), filled.1.1.max(hi.1)));
-            reach = p.iter().fold(reach, |r, &q| r.max(dot(q, light)));
-            for x in lo.0..=hi.0 {
-                for y in lo.1..=hi.1 {
-                    cells.entry((x, y)).or_default().push(i as u32);
+            falls
+        });
+        if tris.is_empty() {
+            return None;
+        }
+        // Those nearest the light first, in every cell too, so a face stops at the first behind it (`on`).
+        let mut order: Vec<u32> = (0..boxes.len() as u32).collect();
+        order.sort_unstable_by(|&a, &b| boxes[b as usize][4].total_cmp(&boxes[a as usize][4]).then(a.cmp(&b)));
+        let tris: Vec<_> = order.iter().map(|&i| tris[i as usize]).collect();
+        let boxes: Vec<[f64; 5]> = order.iter().map(|&i| boxes[i as usize]).collect();
+        // Cells as wide as most casters are: beside a few big ones (a plate, a coat) a model's thousands of small ones would
+        // otherwise all share a handful of cells, and every face be weighed against all of them.
+        let mut widths: Vec<f64> = boxes.iter().map(|b| (b[1] - b[0]).max(b[3] - b[2])).collect();
+        let most = widths.len() * 3 / 4;
+        let usual = *widths.select_nth_unstable_by(most, f64::total_cmp).1;
+        let mut size = if usual > 0.0 && usual.is_finite() { usual } else { 1.0 };
+        let all = boxes.iter().fold([f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY], |a, b| [a[0].min(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].max(b[3])]);
+        let all = [all[0].max(over[0]), all[1].min(over[1]), all[2].max(over[2]), all[3].min(over[3])];
+        // And no more of them than a few a caster, so the grid costs what the casters do.
+        let area = (all[1] - all[0]) * (all[3] - all[2]);
+        if area.is_finite() {
+            size = size.max((area / (boxes.len() * 4 + 64) as f64).sqrt());
+        }
+        let cell = |v: f64| (v / size).floor() as i64;
+        let filled = ((cell(all[0]), cell(all[2])), (cell(all[1]), cell(all[3])));
+        let extent = |b: &[f64; 5]| ((cell(b[0]).max(filled.0.0), cell(b[2]).max(filled.0.1)), (cell(b[1]).min(filled.1.0), cell(b[3]).min(filled.1.1)));
+        let reach = boxes[0][4];
+        let count = Self::cells_across(filled.0, filled.1);
+        let (mut first, mut held, mut wide) = (Vec::new(), Vec::new(), Vec::new());
+        if count > (boxes.len() as u64 * 16 + 4096) {
+            // Casters too far apart for a grid (or without a place): each is weighed.
+            wide.extend(0..boxes.len() as u32);
+        } else {
+            let across = (filled.1.0 - filled.0.0 + 1) as usize;
+            let cells_of = |b: &[f64; 5]| {
+                let (lo, hi) = extent(b);
+                (lo.1..=hi.1).flat_map(move |y| (lo.0..=hi.0).map(move |x| (y - filled.0.1) as usize * across + (x - filled.0.0) as usize))
+            };
+            let is_wide = |b: &[f64; 5]| { let (lo, hi) = extent(b); Self::cells_across(lo, hi) > CASTER_CELLS };
+            first = vec![0u32; count as usize + 1];
+            for (i, b) in boxes.iter().enumerate() {
+                if is_wide(b) {
+                    wide.push(i as u32);
+                } else {
+                    cells_of(b).for_each(|c| first[c + 1] += 1);
                 }
             }
+            for c in 1..first.len() {
+                first[c] += first[c - 1];
+            }
+            held = vec![0u32; first[count as usize] as usize];
+            let mut next = first.clone();
+            for (i, b) in boxes.iter().enumerate().filter(|(_, b)| !is_wide(b)) {
+                cells_of(b).for_each(|c| {
+                    held[next[c] as usize] = i as u32;
+                    next[c] += 1;
+                });
+            }
         }
-        Some(Casters { tris, boxes, across: [u, w], size, cells, filled, light, reach, twin: toon.twin.clone() })
+        Some(Casters { tris, boxes, across: [u, w], size, first, held, wide, filled, light, reach, twin: toon.twin.clone() })
     }
 
     /// A triangle's box across the light with how far toward it it reaches, and how far it reaches at least.
@@ -668,21 +746,9 @@ impl Casters {
         side(lo.0, hi.0).saturating_mul(side(lo.1, hi.1))
     }
 
-    /// The grid cells a triangle's corners span across the light.
-    fn extent(points: [[f64; 3]; 3], u: [f64; 3], w: [f64; 3], size: f64) -> ((i64, i64), (i64, i64)) {
-        let dot = |p: [f64; 3], q: [f64; 3]| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
-        let (mut lo, mut hi) = ((i64::MAX, i64::MAX), (i64::MIN, i64::MIN));
-        for p in points {
-            let (x, y) = ((dot(p, u) / size).floor() as i64, (dot(p, w) / size).floor() as i64);
-            lo = (lo.0.min(x), lo.1.min(y));
-            hi = (hi.0.max(x), hi.1.max(y));
-        }
-        (lo, hi)
-    }
-
     /// The shadows that fall on triangle `t` (corners `corners`), or on its plane beside it: of each casting triangle over it
-    /// across the light that shares no corner with it (a back point counting as its twin).
-    pub(crate) fn on(&self, t: usize, corners: [usize; 3], points: &[f64]) -> Vec<Print> {
+    /// across the light that shares no corner with it (a back point counting as its twin). `seen` is any list, taken over.
+    pub(crate) fn on(&self, t: usize, corners: [usize; 3], points: &[f64], seen: &mut Vec<u32>) -> Vec<Print> {
         let at = |v: usize| [points[v * 3], points[v * 3 + 1], points[v * 3 + 2]];
         let p = corners.map(at);
         let ([left, right, low, high, _], least) = Self::reach_of(p, self.across, self.light);
@@ -690,44 +756,54 @@ impl Casters {
         if least > self.reach {
             return Vec::new();
         }
-        let (lo, hi) = Self::extent(p, self.across[0], self.across[1], self.size);
+        let cell = |v: f64| (v / self.size).floor() as i64;
         let (first, last) = self.filled;
-        let (lo, hi) = ((lo.0.max(first.0), lo.1.max(first.1)), (hi.0.min(last.0), hi.1.min(last.1)));
+        let (lo, hi) = ((cell(left).max(first.0), cell(low).max(first.1)), (cell(right).min(last.0), cell(high).min(last.1)));
         if lo.0 > hi.0 || lo.1 > hi.1 {
             return Vec::new();
         }
-        let Some(ground) = Ground::of(p, self.light) else { return Vec::new() };
-        let mut seen: Vec<u32> = Vec::new();
+        // Beside the face, or farther from the light than all of it, a caster shades none of it.
+        let reaches = |&i: &u32| {
+            let near = &self.boxes[i as usize];
+            !(near[1] < left || near[0] > right || near[3] < low || near[2] > high || near[4] < least)
+        };
+        seen.clear();
         if Self::cells_across(lo, hi) > MAX_CELLS {
             // A face over far more cells than that: every caster, rather than walk the cells.
-            seen.extend(0..self.tris.len() as u32);
+            seen.extend((0..self.tris.len() as u32).filter(reaches));
         } else {
-            for x in lo.0..=hi.0 {
+            seen.extend(self.wide.iter().copied().filter(reaches));
+            // One in several of the cells is taken in the first of them the face is in too.
+            let cell_of = |i: &u32| { let b = &self.boxes[*i as usize]; (cell(b[0]).max(lo.0), cell(b[2]).max(lo.1)) };
+            if !self.first.is_empty() {
+                let across = (last.0 - first.0 + 1) as usize;
                 for y in lo.1..=hi.1 {
-                    if let Some(list) = self.cells.get(&(x, y)) {
-                        seen.extend_from_slice(list);
+                    for x in lo.0..=hi.0 {
+                        let at = (y - first.1) as usize * across + (x - first.0) as usize;
+                        seen.extend(self.held[self.first[at] as usize..self.first[at + 1] as usize].iter().copied().take_while(|&i| self.boxes[i as usize][4] >= least).filter(|i| reaches(i) && (lo == hi || cell_of(i) == (x, y))));
                     }
                 }
             }
         }
-        if (lo, hi) != (lo, lo) {
-            seen.sort_unstable();
-            seen.dedup();
+        if seen.is_empty() {
+            return Vec::new();
         }
+        let Some(ground) = Ground::of(p, self.light) else { return Vec::new() };
         let mut out = Vec::new();
         let same = |v: usize| self.twin.get(v).map_or(v, |&w| w as usize);
         let own = corners.map(same);
-        for i in seen {
-            // Beside the face, or farther from the light than all of it.
-            let near = self.boxes[i as usize];
-            if near[1] < left || near[0] > right || near[3] < low || near[2] > high || near[4] < least {
-                continue;
-            }
+        for &mut i in seen {
             let (caster, cast_corners, triangle) = &self.tris[i as usize];
             if *caster == t || (*cast_corners != NO_CORNERS && cast_corners.iter().any(|&c| own.contains(&same(c)))) {
                 continue;
             }
-            out.extend(ground.print(*caster, *triangle));
+            if let Some(print) = ground.print(*caster, *triangle) {
+                // One that covers the face puts all of it in shadow, whatever the others do.
+                if print.covers_face() {
+                    return vec![print];
+                }
+                out.push(print);
+            }
         }
         out
     }
@@ -756,17 +832,20 @@ mod tests {
         let mut shaded = 0;
         for k in 0..400 {
             let points = small([6.0, 60.0, 600.0, 6000.0][k % 4]).concat();
-            let casters = Casters::with(&ToonPlan::default(), &[0, 1, 2], &points, light, &foreign).expect("they cast");
-            let found = casters.on(0, [0, 1, 2], &points);
+            // Those whose shadow falls beside the whole mesh are left out; with all of them there, there are none to look for.
+            let casters = Casters::with(&ToonPlan::default(), &[0, 1, 2], &points, light, &foreign);
+            let found = casters.map(|casters| casters.on(0, [0, 1, 2], &points, &mut Vec::new())).unwrap_or_default();
+            // One that covers the face stands for them all.
+            let covered = found.len() == 1 && found[0].covers_face();
             for i in 0..=12 {
                 for j in 0..=12 - i {
                     let (u, v) = (f64::from(i) / 12.0, f64::from(j) / 12.0);
                     let p: [f64; 3] = std::array::from_fn(|k| points[k] * (1.0 - u - v) + points[3 + k] * u + points[6 + k] * v);
-                    for (key, _, triangle) in &casters.tris {
+                    for (i, triangle) in foreign.iter().enumerate() {
                         // Clearly on the point's way to the light.
                         if crate::cast::covers(*triangle, p, light) > 1e-6 {
                             shaded += 1;
-                            assert!(found.iter().any(|print| print.caster == *key), "face {k}: the shadow of caster {key} falls on it");
+                            assert!(covered || found.iter().any(|print| print.caster == 1 + i), "face {k}: the shadow of caster {i} falls on it");
                         }
                     }
                 }
@@ -776,8 +855,8 @@ mod tests {
         // A face beside them all, and one nearer the light than all of them.
         for away in [[4000.0, -3000.0, 0.0], [360.0, 480.0, 800.0]] {
             let points: Vec<f64> = [[0.0, 0.0, 0.0], [900.0, 0.0, 0.0], [0.0, 900.0, 0.0]].iter().flat_map(|p| [p[0] + away[0], p[1] + away[1], p[2] + away[2]]).collect();
-            let casters = Casters::with(&ToonPlan::default(), &[0, 1, 2], &points, light, &foreign).expect("they cast");
-            assert!(casters.on(0, [0, 1, 2], &points).is_empty());
+            let casters = Casters::with(&ToonPlan::default(), &[0, 1, 2], &points, light, &foreign);
+            assert!(casters.is_none_or(|casters| casters.on(0, [0, 1, 2], &points, &mut Vec::new()).is_empty()));
         }
     }
 
