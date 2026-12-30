@@ -104,6 +104,8 @@ pub fn is_member(figure: &Figure) -> bool {
 pub struct Shadows<'a> {
     pub space: SceneSpace,
     pub falling: &'a [[[f64; 3]; 3]],
+    /// The model as posed already for this build or the one before it, where only its faces are left to make.
+    pub posed: Option<&'a std::sync::Arc<crate::spatial::Posed>>,
     /// Only what the model brings to the shadows is wanted ([`ShadowShare`]), none of its faces.
     pub only: bool,
 }

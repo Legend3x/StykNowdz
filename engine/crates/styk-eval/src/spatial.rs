@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use styk_doc::Value;
+use styk_doc::fast::FastMap;
 use styk_math::{atan2, cos, sin};
 
 use crate::doc::{Object, SpatialCamera, SpatialPose, SpatialShape, Surface};
@@ -329,6 +330,8 @@ pub struct MeshGeometry {
     /// StykNowdz, shadows across models: what this model brings to the shadows its layer's models cast on each other, in
     /// their shared world ([`MeshContext::shadows`]). `None` for a mesh that shares no shadows.
     pub shares: Option<Arc<crate::scene::ShadowShare>>,
+    /// With [`MeshGeometry::shares`], the pose its faces were made from, for the build to keep ([`Posed`]); not part of the scene.
+    pub posed: Option<Arc<Posed>>,
 }
 
 /// [`MeshGeometry::images`] of a face drawn in its colour.
@@ -565,6 +568,7 @@ impl Faces {
             parity: 0.0,
             scene: None,
             shares: None,
+            posed: None,
             bounds: visible.then_some(self.bounds),
             z_min: self.range[0],
             z_max: self.range[1],
@@ -1039,19 +1043,69 @@ pub struct MeshContext<'a> {
     pub shadows: Option<crate::scene::Shadows<'a>>,
 }
 
+/// Where a pose's skin puts its mesh's cloth, and the body it stays out of ([`crate::cloth`]).
+fn cloth_on(cloth: &crate::cloth::ClothPlan, plan: &MeshPlan, bones: &[Bone], root: [f64; 2], scale: f64) -> Arc<crate::cloth::ClothTick> {
+    let points: Vec<[f64; 3]> = cloth.vertices.iter().map(|&v| skinned(plan, bones, v as usize)).collect();
+    // Each body bone from its start to its end (its bind length along its axis, stretched as it is).
+    let capsules: Vec<([f64; 3], [f64; 3], f64)> = cloth.colliders.iter().filter_map(|&(ordinal, radius)| {
+        let bone = bones.get(ordinal as usize)?;
+        let tip = [bone.origin[0] + bone.axis[0] * bone.length, bone.origin[1] + bone.axis[1] * bone.length, bone.origin[2] + bone.axis[2] * bone.length];
+        Some((bone.point(bone.origin), bone.point(tip), radius))
+    }).collect();
+    Arc::new(crate::cloth::ClothTick { points: points.into(), capsules: capsules.into(), root, scale })
+}
+
+/// The cloth of [`evaluate_mesh`] alone ([`MeshGeometry::cloth`]), without posing the rest of the mesh. `None` without cloth or
+/// when a bone was not evaluated.
+pub fn cloth_tick(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, root: [f64; 2], scale: f64) -> Option<Arc<crate::cloth::ClothTick>> {
+    let cloth = plan.cloth.as_ref()?;
+    Some(cloth_on(cloth, plan, &Bone::all(plan, frame)?, root, scale))
+}
+
 /// `evaluateSpatialMeshSteps(plan, frames, context)`: skins and projects the
 /// vertices, then keeps the faces that look at the viewer, clipped against the
 /// near plane. `frame(i)` is the spatial frame of segment `i`. `None` when a
 /// bone was not evaluated.
 pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, context: MeshContext<'_>) -> Option<MeshGeometry> {
-    let MeshContext { root, scale, figure_angle, mirror, camera, joint, colors, face, squash, swing, time, puffs, cloth, keep_points, shadows } = context;
+    match context.shadows.as_ref().and_then(|s| s.posed) {
+        Some(posed) => faces_of(plan, frame, context, posed.clone()),
+        None => {
+            let posed = Arc::new(pose(plan, frame, &context)?);
+            faces_of(plan, frame, context, posed)
+        }
+    }
+}
+
+/// A mesh's vertices skinned, projected and lit: all of a pose but its faces ([`faces_of`]). A model whose layer shares shadows
+/// is posed once, to find what it casts, and its faces made from that; and while only the shadows falling on it change (a
+/// character dragged past a set), its faces alone are made again ([`crate::scene::Shadows::posed`]).
+#[derive(Debug, Default)]
+pub struct Posed {
+    positions: Vec<f32>,
+    depth: Vec<f32>,
+    /// Each vertex's perspective divisor, for a textured mesh.
+    divisors: Vec<f32>,
+    /// With a camera, each vertex before its perspective.
+    raw: Vec<f64>,
+    /// With [`MeshContext::keep_points`], as [`MeshGeometry::points`].
+    points: Vec<f32>,
+    /// With toon shading: each vertex in view space, how lit it is, and the light.
+    view: Vec<f64>,
+    values: Option<crate::toon::Lightness>,
+    light: Option<[f64; 3]>,
+    parity: f64,
+    cloth: Option<Arc<crate::cloth::ClothTick>>,
+    shares: Option<Arc<crate::scene::ShadowShare>>,
+}
+
+fn pose(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, context: &MeshContext<'_>) -> Option<Posed> {
+    let &MeshContext { root, scale, figure_angle, mirror, camera, joint, ref squash, swing, time, puffs, cloth, keep_points, ref shadows, .. } = context;
     let bones = Bone::all(plan, frame)?;
     let (o, bx, by) = (joint(plan.basis[0]), joint(plan.basis[1]), joint(plan.basis[2]));
     let n = plan.vertices;
     let (cs, sn) = (cos(figure_angle), sin(figure_angle));
     let sign = if mirror { -1.0 } else { 1.0 };
     let base = plan.base;
-    let near = camera.map_or(f64::INFINITY, |c| c.near());
     let stride = plan.views * 3;
     let mut positions = vec![0f32; n * 2];
     let mut depth = vec![0f32; n];
@@ -1073,16 +1127,7 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
     let mut view = if toon.is_some() { vec![0f64; n * 3] } else { Vec::new() };
     let mut custom_view = if custom.is_some() { vec![0f64; n * 3] } else { Vec::new() };
     // Cloth: where its skin puts each cloth point on this tick (what the tick before it reads), and where it hangs now.
-    let cloth_tick = plan.cloth.as_ref().map(|c| {
-        let points: Vec<[f64; 3]> = c.vertices.iter().map(|&v| skinned(plan, &bones, v as usize)).collect();
-        // Each body bone from its start to its end (its bind length along its axis, stretched as it is).
-        let capsules: Vec<([f64; 3], [f64; 3], f64)> = c.colliders.iter().filter_map(|&(ordinal, radius)| {
-            let bone = bones.get(ordinal as usize)?;
-            let tip = [bone.origin[0] + bone.axis[0] * bone.length, bone.origin[1] + bone.axis[1] * bone.length, bone.origin[2] + bone.axis[2] * bone.length];
-            Some((bone.point(bone.origin), bone.point(tip), radius))
-        }).collect();
-        Arc::new(crate::cloth::ClothTick { points: points.into(), capsules: capsules.into(), root, scale })
-    });
+    let cloth_tick = plan.cloth.as_ref().map(|c| cloth_on(c, plan, &bones, root, scale));
     let hanging: Option<Vec<[f64; 3]>> = match (plan.cloth.as_ref(), cloth_tick.as_ref(), cloth) {
         (Some(plan_cloth), Some(now), Some(history)) => Some(crate::cloth::simulate(plan_cloth, history, now, mirror)),
         _ => None,
@@ -1232,25 +1277,13 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
         (Some(o), Some(_), Some(by)) => js_sign(dx * (by[1] - o[1]) - dy * (by[0] - o[0])),
         _ => 0.0,
     };
-    let mut faces = Faces::new(positions, depth, plan.triangles);
-    if textured {
-        faces = faces.textured(divisors, plan.triangles);
-    }
     // Toon shading: a face turned from the light takes its colour's shadow twin (`shadow_at` on). Its outward normal is
     // the view-space cross product signed like the on-screen winding test, so it agrees with which faces show; smooth
     // vertex normals (area-weighted face normals, or custom ones) give a clean shadow edge across small faces.
-    let mut colors = colors;
-    // The light now (a keyed light turns with its control bone), and every tone's colours after the palette's.
+    // The light now (a keyed light turns with its control bone).
     let light = toon.map(|toon| toon.light_now(|i| frame(i).map(|f| f.stretch)));
     // StykNowdz, shadows across models: what this one brings to its layer's; alone when no more is asked for.
     let shares = shadows.as_ref().zip(toon).zip(light).filter(|_| parity == 1.0 || parity == -1.0).map(|((s, toon), light)| Arc::new(crate::scene::ShadowShare::of(s.space, toon, &plan.indices, &view, light)));
-    if shadows.as_ref().is_some_and(|s| s.only) {
-        let mut share = Faces::new(Vec::new(), Vec::new(), 0).finish(Vec::new());
-        share.shares = shares;
-        return Some(share);
-    }
-    let tones = toon.map(|toon| crate::toon::Tones::build(toon, &mut colors));
-    let shadow_at = tones.as_ref().map_or(colors.len() as u16, |tones| tones.palette);
     let normals: Option<Vec<f64>> = toon.filter(|_| parity == 1.0 || parity == -1.0).map(|_| {
         let mut normals = vec![0.0; n * 3];
         for t in 0..plan.triangles {
@@ -1272,12 +1305,45 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
         }
         normals
     });
-    // Each point's lightness (and rim and shine distances) this frame, and the shadows cast onto the mesh.
+    // Each point's lightness (and rim and shine distances) this frame.
     let values = toon.zip(normals.as_ref()).zip(light).map(|((toon, normals), light)| crate::toon::Lightness::of(toon, normals, light));
+    Some(Posed { positions, depth, divisors, raw, points, view, values, light, parity, cloth: cloth_tick, shares })
+}
+
+/// The faces of a posed mesh that look at the viewer, shaded, clipped and textured.
+fn faces_of(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, context: MeshContext<'_>, posed: Arc<Posed>) -> Option<MeshGeometry> {
+    let MeshContext { scale, camera, colors, face, keep_points, shadows, .. } = context;
+    if shadows.as_ref().is_some_and(|s| s.only) {
+        let mut share = Faces::new(Vec::new(), Vec::new(), 0).finish(Vec::new());
+        share.shares = posed.shares.clone();
+        share.posed = Some(posed);
+        return Some(share);
+    }
+    let n = plan.vertices;
+    let base = plan.base;
+    let near = camera.map_or(f64::INFINITY, |c| c.near());
+    let textured = !plan.texture_slots.is_empty();
+    let toon = plan.toon.as_ref();
+    // Kept for the next build where the layer shares shadows, else its own to take.
+    let kept = shadows.is_some().then(|| posed.clone());
+    let (positions, depth, divisors, points, posed) = match Arc::try_unwrap(posed) {
+        Ok(mut posed) => (std::mem::take(&mut posed.positions), std::mem::take(&mut posed.depth), std::mem::take(&mut posed.divisors), std::mem::take(&mut posed.points), Arc::new(posed)),
+        Err(posed) => (posed.positions.clone(), posed.depth.clone(), posed.divisors.clone(), posed.points.clone(), posed),
+    };
+    let Posed { raw, view, values, light, parity, .. } = &*posed;
+    let (light, parity) = (*light, *parity);
+    let mut faces = Faces::new(positions, depth, plan.triangles);
+    if textured {
+        faces = faces.textured(divisors, plan.triangles);
+    }
+    let mut colors = colors;
+    // Every tone's colours after the palette's.
+    let tones = toon.map(|toon| crate::toon::Tones::build(toon, &mut colors));
+    let shadow_at = tones.as_ref().map_or(colors.len() as u16, |tones| tones.palette);
     // StykNowdz, shadows across models: the triangles the layer's other models cast that may fall here, in this mesh's
     // view space, cast along its own light as its own shadows are.
     let foreign: Vec<[[f64; 3]; 3]> = shadows.as_ref().map(|s| s.falling.iter().map(|t| t.map(|p| s.space.view(p))).collect()).unwrap_or_default();
-    let casters = toon.zip(light).filter(|_| values.is_some() && !keep_points).and_then(|(toon, light)| crate::toon::Casters::with(toon, &plan.indices, &view, light, &foreign));
+    let casters = toon.zip(light).filter(|_| values.is_some() && !keep_points).and_then(|(toon, light)| crate::toon::Casters::with(toon, &plan.indices, view, light, &foreign));
     // Whether a face needs more than the plain lit/shadow cut: further tones or cast shadows.
     let banded = toon.is_some_and(|toon| !toon.extra_tones().is_empty()) || casters.is_some();
     // The lightness a face is in shadow below.
@@ -1288,10 +1354,10 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
     // at points shared by neighbouring faces so nothing cracks.
     let side: Option<Vec<f64>> = toon.zip(values.as_ref()).map(|(toon, values)| values.light.iter().map(|l| l - toon.threshold).collect());
     // Cuts inside a face (where two lines' cuts meet), each with its weights on the face's corners, for its texture.
-    let mut inside: std::collections::HashMap<u32, [f64; 3]> = std::collections::HashMap::new();
-    let mut band_cuts: std::collections::HashMap<(usize, usize, u32), u32> = std::collections::HashMap::new();
-    let mut cuts: std::collections::HashMap<(usize, usize), u32> = std::collections::HashMap::new();
-    let mut cut_from: std::collections::HashMap<u32, (usize, usize, f64)> = std::collections::HashMap::new();
+    let mut inside: FastMap<u32, [f64; 3]> = FastMap::default();
+    let mut band_cuts: FastMap<(usize, usize, u32), u32> = FastMap::default();
+    let mut cuts: FastMap<(usize, usize), u32> = FastMap::default();
+    let mut cut_from: FastMap<u32, (usize, usize, f64)> = FastMap::default();
     // Triangle `t`'s corner texture coordinates and the picture it shows.
     let corner_uvs = |t: usize| -> [f32; 6] { if textured { plan.uvs[t * 6..t * 6 + 6].try_into().unwrap() } else { [0.0; 6] } };
     let image_of = |t: usize| -> u32 {
@@ -1303,6 +1369,7 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
         let q = camera.divisor(z);
         [camera.root[0] + (x - camera.root[0]) / q, camera.root[1] + (y - camera.root[1]) / q, base + camera.depth(z, q) / camera.scale, q]
     };
+    let (mut room, mut seen) = (crate::cast::Room::default(), Vec::new());
     let mut used = vec![false; n];
     // Which triangles show (ink lines draw beside them).
     let mut shown = vec![false; if plan.ink.is_empty() { 0 } else { plan.triangles }];
@@ -1315,7 +1382,7 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
                 let at = if plan.indices[t * 3] as usize == v { 0 } else if plan.indices[t * 3 + 1] as usize == v { 1 } else { 2 };
                 corner_uvs(t)[at * 2 + k] as f64
             };
-            let uv_of = |v: u32, k: usize, cut_from: &std::collections::HashMap<u32, (usize, usize, f64)>, inside: &std::collections::HashMap<u32, [f64; 3]>| -> f32 {
+            let uv_of = |v: u32, k: usize, cut_from: &FastMap<u32, (usize, usize, f64)>, inside: &FastMap<u32, [f64; 3]>| -> f32 {
                 if (v as usize) < n {
                     return corner(v as usize, k) as f32;
                 }
@@ -1325,7 +1392,7 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
                 }
                 cut_from.get(&v).map_or(0.0, |&(lo, hi, s)| (corner(lo, k) + (corner(hi, k) - corner(lo, k)) * s) as f32)
             };
-            let emit = |faces: &mut Faces, cut_from: &std::collections::HashMap<u32, (usize, usize, f64)>, inside: &std::collections::HashMap<u32, [f64; 3]>, [p, q, r]: [u32; 3], m: u16| {
+            let emit = |faces: &mut Faces, cut_from: &FastMap<u32, (usize, usize, f64)>, inside: &FastMap<u32, [f64; 3]>, [p, q, r]: [u32; 3], m: u16| {
                 let z = (faces.depth[p as usize] as f64 + faces.depth[q as usize] as f64 + faces.depth[r as usize] as f64) / 3.0;
                 faces.push(p, q, r, m, z);
                 if textured {
@@ -1340,7 +1407,7 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
             let shell = toon.is_some_and(|toon| toon.shells.get(t).copied().unwrap_or(false));
             // Nor does a face wholly turned from the light, in its own shadow whatever falls on it.
             let dark = !flat_face && darkest.zip(values.as_ref()).is_some_and(|(level, values)| [a, b, c].iter().all(|&v| values.light[v] < level));
-            let falling = || if banded && !shell && !dark { casters.as_ref().map(|casters| casters.on(t, [a, b, c], &view)).unwrap_or_default() } else { Vec::new() };
+            let mut falling = || if banded && !shell && !dark { casters.as_ref().map(|casters| casters.on(t, [a, b, c], view, &mut seen)).unwrap_or_default() } else { Vec::new() };
             // Where a point of the face with these weights on its corners shows.
             let place = camera.as_ref().map(|camera| {
                 let raw = &raw;
@@ -1370,7 +1437,7 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
                         if falling.is_empty() && first == tone(b) && first == tone(c) {
                             emit(&mut faces, &cut_from, &inside, [a as u32, b as u32, c as u32], tones.of(first, m));
                         } else {
-                            let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut band_cuts, corners: [a, b, c], place };
+                            let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut band_cuts, corners: [a, b, c], room: &mut room, place };
                             let parts = cutter.tones(crate::cast::whole(), toon, values, shiny, flat_face, &falling);
                             for (polygon, tone) in parts {
                                 for i in 1..polygon.len().saturating_sub(1) {
@@ -1386,7 +1453,7 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
                         } else {
                             // Turned so `p` is the corner alone on its side, keeping the winding.
                             let (p, q, r, lit) = if la != lb && la != lc { (a, b, c, la) } else if lb != la && lb != lc { (b, c, a, lb) } else { (c, a, b, lc) };
-                            let mut cut = |faces: &mut Faces, cut_from: &mut std::collections::HashMap<u32, (usize, usize, f64)>, p: usize, q: usize| -> u32 {
+                            let mut cut = |faces: &mut Faces, cut_from: &mut FastMap<u32, (usize, usize, f64)>, p: usize, q: usize| -> u32 {
                                 let (lo, hi) = (p.min(q), p.max(q));
                                 if let Some(&at) = cuts.get(&(lo, hi)) {
                                     return at;
@@ -1445,7 +1512,7 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
                 let falling = falling();
                 if !flat_face || !falling.is_empty() {
                     let (left, _) = crate::cast::split(&crate::cast::whole(), [a, b, c].map(|v| near - raw[v * 3 + 2]), crate::toon::KEY_NEAR);
-                    let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut band_cuts, corners: [a, b, c], place };
+                    let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut band_cuts, corners: [a, b, c], room: &mut room, place };
                     for (polygon, tone) in cutter.tones(left, toon, values, shiny, flat_face, &falling) {
                         for i in 1..polygon.len() - 1 {
                             emit(&mut faces, &cut_from, &inside, [polygon[0].0, polygon[i].0, polygon[i + 1].0], tones.of(tone, m));
@@ -1552,8 +1619,9 @@ pub fn evaluate_mesh(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFra
         Some(Arc::new(crate::face::FaceDraw { image, decals: crate::face::decals(plan_face, face, &aims) }))
     });
     // Glowing marks: as much as the control bone is stretched past its rest length.
-    geometry.cloth = cloth_tick;
-    geometry.shares = shares;
+    geometry.cloth = posed.cloth.clone();
+    geometry.shares = posed.shares.clone();
+    geometry.posed = kept;
     geometry.glow = plan.glow.as_ref().and_then(|glow| {
         let strength = crate::glow::strength(frame(glow.control).map_or(1.0, |f| f.stretch));
         crate::glow::draw(glow, &plan.texture_images, strength).map(Arc::new)
@@ -2026,7 +2094,7 @@ mod tests {
     fn a_cut_inside_a_face_lies_where_its_weights_say() {
         let mut faces = Faces::new(vec![0.0, 0.0, 10.0, 0.0, 0.0, 10.0], vec![0.1, 0.2, 0.3], 1);
         let (mut cut_from, mut inside, mut shared) = Default::default();
-        let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut shared, corners: [0, 1, 2], place: None };
+        let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut shared, corners: [0, 1, 2], room: &mut Default::default(), place: None };
         let whole = vec![(0, [1.0, 0.0, 0.0]), (1, [0.0, 1.0, 0.0]), (2, [0.0, 0.0, 1.0])];
         // Corner 2 is in shadow; the rim line runs from the middle of one shadow cut to the other.
         let (lit, dark) = cutter.split(&whole, [1.0, 1.0, -1.0], 0);
@@ -2149,11 +2217,11 @@ mod tests {
         let plain = ToonPlan { threshold: 0.0, flat: vec![false; 2], casts: vec![true, false], ..Default::default() };
         let light = [0.3, 0.2, -1.0];
         let without = crate::toon::Casters::of(&plain, &indices, &points, light).expect("the face casts");
-        assert_eq!(without.on(1, [3, 5, 4], &points).len(), 1, "without twins the face shades its back");
+        assert_eq!(without.on(1, [3, 5, 4], &points, &mut Vec::new()).len(), 1, "without twins the face shades its back");
         // With the back's points twinned to the face's, they count as the same corners: no shadow.
         let twinned = ToonPlan { twin: vec![0, 1, 2, 0, 1, 2], ..plain };
         let with = crate::toon::Casters::of(&twinned, &indices, &points, light).expect("the face casts");
-        assert!(with.on(1, [3, 5, 4], &points).is_empty());
+        assert!(with.on(1, [3, 5, 4], &points, &mut Vec::new()).is_empty());
     }
 
     #[test]
@@ -2163,13 +2231,13 @@ mod tests {
         let toon = ToonPlan { threshold: 0.0, flat: vec![false; 2], casts: vec![false, true], ..Default::default() };
         let indices = [0, 1, 2, 3, 4, 5];
         let casters = crate::toon::Casters::of(&toon, &indices, &points, [0.0, 0.0, 1.0]).expect("one caster");
-        let falling = casters.on(0, [0, 1, 2], &points);
+        let falling = casters.on(0, [0, 1, 2], &points, &mut Vec::new());
         assert_eq!(falling.len(), 1);
-        assert!(casters.on(1, [3, 4, 5], &points).is_empty(), "not on itself");
+        assert!(casters.on(1, [3, 4, 5], &points, &mut Vec::new()).is_empty(), "not on itself");
         let positions: Vec<f32> = points.chunks(3).flat_map(|p| [p[0] as f32, p[1] as f32]).collect();
         let mut faces = Faces::new(positions, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2);
         let (mut cut_from, mut inside, mut shared) = Default::default();
-        let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut shared, corners: [0, 1, 2], place: None };
+        let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut shared, corners: [0, 1, 2], room: &mut Default::default(), place: None };
         let values = crate::toon::Lightness { light: vec![1.0; 6], rim: None, shine: None };
         let parts = cutter.tones(crate::cast::whole(), &toon, &values, false, false, &falling);
         let place = |v: u32| [faces.positions[v as usize * 2] as f64, faces.positions[v as usize * 2 + 1] as f64];
@@ -2183,19 +2251,19 @@ mod tests {
         assert!((lit + shadowed - 50.0).abs() < 1e-6);
         // From behind the receiver, the caster's shadow falls away from it.
         let behind = crate::toon::Casters::of(&toon, &indices, &points, [0.0, 0.0, -1.0]).unwrap();
-        let falling = behind.on(0, [0, 1, 2], &points);
+        let falling = behind.on(0, [0, 1, 2], &points, &mut Vec::new());
         let mut faces = Faces::new(points.chunks(3).flat_map(|p| [p[0] as f32, p[1] as f32]).collect(), vec![0.0; 6], 2);
         let (mut cut_from, mut inside, mut shared) = Default::default();
-        let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut shared, corners: [0, 1, 2], place: None };
+        let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut shared, corners: [0, 1, 2], room: &mut Default::default(), place: None };
         assert!(cutter.tones(crate::cast::whole(), &toon, &values, false, false, &falling).iter().all(|(_, tone)| *tone == crate::toon::Tone::Lit));
         // Shadows off on both (a face picture, a bang of flat paint): the caster still casts, and the receiver takes
         // its shadow, evenly lit everywhere else, even where it turns from the light.
         let flat = ToonPlan { flat: vec![true; 2], ..toon.clone() };
         let casters = crate::toon::Casters::of(&flat, &indices, &points, [0.0, 0.0, 1.0]).expect("a part with Shadows off casts");
-        let falling = casters.on(0, [0, 1, 2], &points);
+        let falling = casters.on(0, [0, 1, 2], &points, &mut Vec::new());
         let mut faces = Faces::new(points.chunks(3).flat_map(|p| [p[0] as f32, p[1] as f32]).collect(), vec![0.0; 6], 2);
         let (mut cut_from, mut inside, mut shared) = Default::default();
-        let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut shared, corners: [0, 1, 2], place: None };
+        let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut shared, corners: [0, 1, 2], room: &mut Default::default(), place: None };
         let turned = crate::toon::Lightness { light: vec![-1.0; 6], rim: Some(vec![1.0; 6]), shine: None };
         let parts = cutter.tones(crate::cast::whole(), &flat, &turned, false, true, &falling);
         let place = |v: u32| [faces.positions[v as usize * 2] as f64, faces.positions[v as usize * 2 + 1] as f64];

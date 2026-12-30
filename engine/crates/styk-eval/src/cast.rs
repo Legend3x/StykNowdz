@@ -135,6 +135,11 @@ impl Ground {
 }
 
 impl Print {
+    /// Whether it covers the whole face: every corner of the face well inside each of its edges.
+    pub(crate) fn covers_face(&self) -> bool {
+        self.edges().all(|(p, q, _)| [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]].iter().all(|&corner| side(p, q, corner) > 0.0))
+    }
+
     /// Its edges, each with the key of its line among the casting triangles' (four a triangle).
     fn edges(&self) -> impl Iterator<Item = (Spot, Spot, u32)> + '_ {
         (0..self.count).map(|i| (self.corners[i].0, self.corners[(i + 1) % self.count].0, self.caster as u32 * 4 + self.corners[i].1 as u32))
@@ -151,27 +156,45 @@ struct Edge {
     line: u32,
 }
 
-/// The outline of the prints together: their edges but those two of them share from either side.
-fn outline(prints: &[Print]) -> Vec<Edge> {
+/// The outline of the prints together: their edges but those two of them share from either side. `slots` is any list, taken over.
+fn outline(prints: &[Print], slots: &mut Vec<u32>) -> Vec<Edge> {
     let order = |p: Spot, q: Spot| p[0].total_cmp(&q[0]).then(p[1].total_cmp(&q[1]));
-    let mut edges: Vec<Edge> = prints
-        .iter()
-        .flat_map(Print::edges)
-        .filter_map(|(p, q, line)| match order(p, q) {
-            std::cmp::Ordering::Less => Some(Edge { from: p, to: q, turns: 1, line }),
-            std::cmp::Ordering::Greater => Some(Edge { from: q, to: p, turns: -1, line }),
-            std::cmp::Ordering::Equal => None,
-        })
-        .collect();
-    edges.sort_unstable_by(|a, b| order(a.from, b.from).then(order(a.to, b.to)).then(a.line.cmp(&b.line)));
-    let mut out: Vec<Edge> = Vec::new();
-    for edge in edges {
-        match out.last_mut() {
-            Some(last) if last.from == edge.from && last.to == edge.to => last.turns += edge.turns,
-            _ => out.push(edge),
+    // Edges of the same ends meet in a table (`slots`: one past an edge's index, open addressing), as nearly all of them are
+    // shared: only the outline's few are then put in order.
+    let mut out: Vec<Edge> = Vec::with_capacity(prints.len() * 4);
+    slots.clear();
+    slots.resize((prints.len() * 8).next_power_of_two(), 0);
+    for (p, q, line) in prints.iter().flat_map(Print::edges) {
+        // Beside the face to its left, below it or above it an edge neither cuts it nor lies to the right of any of it (`turns`).
+        if (p[0] <= 0.0 && q[0] <= 0.0) || (p[1] <= 0.0 && q[1] <= 0.0) || (p[1] >= 1.0 && q[1] >= 1.0) {
+            continue;
+        }
+        let (from, to, turns) = match order(p, q) {
+            std::cmp::Ordering::Less => (p, q, 1),
+            std::cmp::Ordering::Greater => (q, p, -1),
+            std::cmp::Ordering::Equal => continue,
+        };
+        let mut at = [from[0], from[1], to[0], to[1]].iter().fold(0u64, |h, &v| (h.rotate_left(5) ^ (v + 0.0).to_bits()).wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        at ^= at >> 32;
+        loop {
+            at &= slots.len() as u64 - 1;
+            let slot = &mut slots[at as usize];
+            if *slot == 0 {
+                out.push(Edge { from, to, turns, line });
+                *slot = out.len() as u32;
+                break;
+            }
+            let edge = &mut out[*slot as usize - 1];
+            if edge.from == from && edge.to == to {
+                edge.turns += turns;
+                edge.line = edge.line.min(line);
+                break;
+            }
+            at += 1;
         }
     }
     out.retain(|edge| edge.turns != 0);
+    out.sort_unstable_by(|a, b| order(a.from, b.from).then(order(a.to, b.to)));
     out
 }
 
@@ -227,9 +250,8 @@ pub(crate) fn split(part: &[Mark], values: [f64; 3], line: u32) -> (Part, Part) 
     (left, right)
 }
 
-/// The pieces that lie in a convex part.
-fn within(part: &[Mark], pieces: &[Piece]) -> Vec<Piece> {
-    let mut out = Vec::with_capacity(pieces.len());
+/// Adds the pieces that lie in a convex part to `out`.
+fn within(part: &[Mark], pieces: &[Piece], out: &mut Vec<Piece>) {
     'pieces: for piece in pieces {
         let (mut a, mut b) = (0.0f64, 1.0f64);
         for i in 0..part.len() {
@@ -249,7 +271,6 @@ fn within(part: &[Mark], pieces: &[Piece]) -> Vec<Piece> {
             out.push(Piece { from: if a > 0.0 { at(a) } else { piece.from }, to: if b < 1.0 { at(b) } else { piece.to }, edge: piece.edge });
         }
     }
-    out
 }
 
 /// How many times the outline goes round a point: the edges a ray from it toward greater first weights crosses.
@@ -271,11 +292,22 @@ fn turns(p: Spot, edges: &[Edge], rays: &[u32]) -> i32 {
     all
 }
 
-/// What is left to do for a part: cut it along the outline's pieces in it (`rays`: the edges a ray from it may cross), or put it
-/// back whole when all of it turned out lit, or all of it in shadow (`lit`, `dark`: how many parts of each there were before).
+/// What is left to do for a part: cut it along the outline's pieces in it (`rays`: where in the list of [`shaded`] the edges a ray
+/// from it may cross are), or put it back whole when all of it turned out lit, or all of it in shadow (`lit`, `dark`: how many parts of each there were before).
 enum Step {
-    Cut { part: Part, pieces: Vec<Piece>, rays: Vec<u32> },
+    Cut { part: Part, pieces: Vec<Piece>, rays: (usize, usize) },
     Join { part: Part, lit: usize, dark: usize },
+}
+
+/// The lists [`shaded`] works in, kept from one face to the next: a character's shadows are cut face by face, thousands a frame.
+#[derive(Default)]
+pub(crate) struct Room {
+    slots: Vec<u32>,
+    reach: Vec<[f64; 3]>,
+    rays: Vec<u32>,
+    steps: Vec<Step>,
+    /// Lists of pieces done with.
+    spare: Vec<Vec<Piece>>,
 }
 
 /// How many edges are weighed for the next cut.
@@ -283,9 +315,10 @@ const TRIES: usize = 8;
 
 /// `part` of a face cut into what is in the light and what the prints put in shadow. Every part is convex, and `key` gives a
 /// line's key among the face's from its key among the casting triangles'.
-pub(crate) fn shaded(part: Part, prints: &[Print], key: impl Fn(u32) -> u32) -> (Vec<Part>, Vec<Part>) {
+pub(crate) fn shaded(part: Part, prints: &[Print], room: &mut Room, key: impl Fn(u32) -> u32) -> (Vec<Part>, Vec<Part>) {
+    let Room { slots, reach, rays, steps, spare } = room;
     let (mut lit, mut dark) = (Vec::new(), Vec::new());
-    let edges = outline(prints);
+    let edges = outline(prints, slots);
     // Closer than this is on the line: a ten-billionth of the shadow's size on the face.
     let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
     for p in edges.iter().flat_map(|e| [e.from, e.to]) {
@@ -295,11 +328,23 @@ pub(crate) fn shaded(part: Part, prints: &[Print], key: impl Fn(u32) -> u32) -> 
         }
     }
     let near = 1e-10 * (hi[0] - lo[0]).max(hi[1] - lo[1]).clamp(1e-9, 1.0);
-    let all: Vec<Piece> = edges.iter().enumerate().map(|(i, e)| Piece { from: e.from, to: e.to, edge: i as u32 }).collect();
-    let pieces = within(&part, &all);
-    let mut steps = vec![Step::Cut { part, pieces, rays: (0..edges.len() as u32).collect() }];
+    let mut all = spare.pop().unwrap_or_default();
+    all.clear();
+    all.extend(edges.iter().enumerate().map(|(i, e)| Piece { from: e.from, to: e.to, edge: i as u32 }));
+    let mut pieces = spare.pop().unwrap_or_default();
+    pieces.clear();
+    within(&part, &all, &mut pieces);
+    spare.push(all);
+    // How far right each edge reaches, and how low and how high it is.
+    reach.clear();
+    reach.extend(edges.iter().map(|e| [e.from[0].max(e.to[0]), e.from[1].min(e.to[1]), e.from[1].max(e.to[1])]));
+    // The edges a ray from each part being cut may cross, the whole's first, each part's own picked out of those of the part it is of.
+    rays.clear();
+    rays.extend(0..edges.len() as u32);
+    steps.clear();
+    steps.push(Step::Cut { part, pieces, rays: (0, edges.len()) });
     while let Some(step) = steps.pop() {
-        let (part, pieces, rays) = match step {
+        let (part, mut pieces, (start, end)) = match step {
             Step::Join { part, lit: were_lit, dark: were_dark } => {
                 if lit.len() == were_lit {
                     dark.truncate(were_dark);
@@ -318,15 +363,19 @@ pub(crate) fn shaded(part: Part, prints: &[Print], key: impl Fn(u32) -> u32) -> 
             low = low.min(p[1]);
             high = high.max(p[1]);
         }
-        let rays: Vec<u32> = rays
-            .into_iter()
-            .filter(|&i| {
-                let (p, q) = (edges[i as usize].from, edges[i as usize].to);
-                p[0].max(q[0]) >= left && p[1].max(q[1]) >= low && p[1].min(q[1]) <= high
-            })
-            .collect();
+        // What stood past them was of a part done with.
+        rays.truncate(end);
+        for at in start..end {
+            let i = rays[at];
+            let [right, bottom, top] = reach[i as usize];
+            if right >= left && top >= low && bottom <= high {
+                rays.push(i);
+            }
+        }
+        let own = (end, rays.len());
         if pieces.is_empty() {
-            if turns(middle(&part), &edges, &rays) > 0 { dark.push(part) } else { lit.push(part) }
+            if turns(middle(&part), &edges, &rays[own.0..own.1]) > 0 { dark.push(part) } else { lit.push(part) }
+            spare.push(pieces);
             continue;
         }
         // Along the edge, of a few, whose line cuts the fewest others and parts them most evenly.
@@ -356,19 +405,22 @@ pub(crate) fn shaded(part: Part, prints: &[Print], key: impl Fn(u32) -> u32) -> 
         };
         let edge = (0..tries).map(|k| pieces[(2 * k + 1) * pieces.len() / (2 * tries)].edge).min_by_key(|&edge| cost(edge)).expect("there is a piece");
         let from = distances(edge);
-        let rest: Vec<Piece> = pieces.iter().filter(|p| p.edge != edge && !(from(p.from).abs() <= near && from(p.to).abs() <= near)).copied().collect();
+        pieces.retain(|p| p.edge != edge && !(from(p.from).abs() <= near && from(p.to).abs() <= near));
         let (past, short) = split(&part, [from([0.0, 0.0]), from([1.0, 0.0]), from([0.0, 1.0])], key(edges[edge as usize].line));
         let some = |part: &Part| part.len() >= 3 && area(part) > near * near;
         if !some(&past) || !some(&short) {
             // Its line only grazes the part.
-            steps.push(Step::Cut { part, pieces: rest, rays });
+            steps.push(Step::Cut { part, pieces, rays: own });
             continue;
         }
         steps.push(Step::Join { part, lit: lit.len(), dark: dark.len() });
         for half in [short, past] {
-            let pieces = within(&half, &rest);
-            steps.push(Step::Cut { part: half, pieces, rays: rays.clone() });
+            let mut its = spare.pop().unwrap_or_default();
+            its.clear();
+            within(&half, &pieces, &mut its);
+            steps.push(Step::Cut { part: half, pieces: its, rays: own });
         }
+        spare.push(pieces);
     }
     (lit, dark)
 }
@@ -431,7 +483,7 @@ mod tests {
             for (f, face) in faces.iter().enumerate() {
                 let ground = Ground::of(*face, light).unwrap();
                 let prints: Vec<Print> = triangles.iter().enumerate().filter_map(|(i, &t)| ground.print(i, t)).collect();
-                let (lit, dark) = shaded(whole(), &prints, |line| line);
+                let (lit, dark) = shaded(whole(), &prints, &mut Room::default(), |line| line);
                 let sum: f64 = lit.iter().chain(&dark).map(|p| area(p)).sum();
                 assert!((sum - 1.0).abs() < 1e-9, "cast {c} on face {f}: the parts cover the face: {sum}");
                 let (mut lo, mut hi) = ([1.0f64; 2], [0.0f64; 2]);
@@ -469,7 +521,7 @@ mod tests {
         let parts = |rings: usize, around: usize| {
             let prints: Vec<Print> = ball(rings, around, [0.0, -60.0, 0.0], 20.0, 0.0).into_iter().enumerate().filter_map(|(i, t)| ground.print(i, t)).collect();
             assert!(prints.len() > rings * around, "it casts: {}", prints.len());
-            let (lit, dark) = shaded(whole(), &prints, |line| line);
+            let (lit, dark) = shaded(whole(), &prints, &mut Room::default(), |line| line);
             lit.len() + dark.len()
         };
         // Four times the triangles, twice the outline: 720 and 2,976 of them, about 40 and 80 parts.

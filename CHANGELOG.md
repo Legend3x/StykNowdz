@@ -12,6 +12,10 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 - Lip sync misheard a name? Choose Fix the words under Lip sync, type what is said, and it listens again.
 - Fix any sound yourself: stop on it and pick another mouth in the character's Face panel.
 
+### Fixed
+
+- Moving and playing 3D characters that cast shadows is much faster, most of all for characters with cloth.
+
 ## [1.8.0]
 
 3D scenes, a camera that goes anywhere, and hands that hold props
