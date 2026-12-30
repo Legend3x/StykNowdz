@@ -12,7 +12,12 @@ const along = (p, d, t) => [p[0] + d[0] * t, p[1] + d[1] * t, p[2] + d[2] * t];
 /** What is nearer than this is not drawn (viewport.mjs), so it is not what the pointer is over. */
 const DRAWN = .02;
 /** A zoom's steps are never smaller than they are this far from what it goes to: closing in, and backing off. */
-const CLOSE = .04, OFF = .15;
+const CLOSE = .1, OFF = .15;
+/** How much faster than the last a zoom's step may be, by how far it zooms (a notch closer: half as fast again; out: a fifth):
+ * when the pointer slips off a character close by onto the sky, the view gathers speed rather than leap there. */
+const GATHER = {in: 2.7, out: 1.2};
+/** A pan's grip is at most this many times as far off as the point the view circles. */
+const GRIP = 2;
 /** With nothing under the pointer, a zoom flies on as if something were at least this far ahead. */
 const AHEAD = .3;
 /** The point Layout view circles stays between these far from its eye. */
@@ -78,19 +83,21 @@ export function surfaceUnder(ray, {meshes = [], quads = []}) {
 }
 
 /** How far ahead of the eye of `frame` a pan's grip is: what is under the pointer (`surface`), else the point the view
- * circles, never so near that the pan stands still. */
-export const gripDepth = (frame, view, surface) => surface ? view.dist - frame.toCamera(surface)[2] : Math.max(AHEAD, view.dist);
+ * circles, never so near that the pan stands still, nor so far that what the view is at flies off. */
+export const gripDepth = (frame, view, surface) => surface ? Math.max(CLOSE, Math.min(view.dist - frame.toCamera(surface)[2], GRIP * Math.max(AHEAD, view.dist))) : Math.max(AHEAD, view.dist);
 
 /**
  * `view` (Layout view's camera) zoomed by `factor` (below 1: closer) along `ray` (pointerRay) toward `surface`, the place
  * under the pointer (surfaceUnder), which stays under it; or on past the point the view circles when there is none. The
- * view then circles a point straight ahead as deep as what it zoomed to. Answers `{target, dist}`.
+ * view then circles a point straight ahead as deep as what it zoomed to, or on the way there while it gathers speed
+ * (`GATHER`). Answers `{target, dist}`.
  */
 export function zoomed(view, frame, factor, ray, surface) {
   const {back, eye} = frame, least = surface ? (factor < 1 ? CLOSE : OFF) : AHEAD;
   const reach = surface ? Math.hypot(...sub(surface, eye)) : view.dist / Math.max(1e-6, -dot(ray.way, back));
-  const next = along(eye, ray.way, Math.max(least, reach) * (1 - factor));
-  let dist = surface ? dot(sub(next, surface), back) : view.dist > AHEAD || factor > 1 ? Math.max(Math.min(AHEAD, view.dist), view.dist * factor) : view.dist;
+  const most = Math.max(least, view.dist) * Math.exp(Math.abs(Math.log(factor)) * (factor < 1 ? GATHER.in : GATHER.out));
+  const next = along(eye, ray.way, Math.min(Math.max(least, reach), surface ? most : Infinity) * (1 - factor));
+  let dist = surface ? Math.min(dot(sub(next, surface), back), factor < 1 ? most : most * factor) : view.dist > AHEAD || factor > 1 ? Math.max(Math.min(AHEAD, view.dist), view.dist * factor) : view.dist;
   // Through what it went to: what is ahead now is found again at the next step.
   dist = Math.max(NEAREST, dist);
   if (dist > FARTHEST) return {target: view.target.slice(), dist: view.dist};

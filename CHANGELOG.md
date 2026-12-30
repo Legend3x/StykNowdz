@@ -15,6 +15,7 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 ### Fixed
 
 - Moving and playing 3D characters that cast shadows is much faster, most of all for characters with cloth.
+- Zooming and panning in Layout view keep an even pace: the view no longer crawls beside a character, then leaps away when the pointer slips onto the sky.
 
 ## [1.8.0]
 

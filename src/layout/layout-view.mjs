@@ -109,7 +109,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
   const canvas = root.querySelector('canvas'), readout = root.querySelector('.layout-readout'), hint = root.querySelector('.layout-hint');
   const ctx = canvas.getContext('2d');
 
-  let shownKey = '', dirty = true, frameRequest = 0, hits = [], press = null, gizmo = null, wheelTimer = 0, noteTimer = 0, pathMissing = '';
+  let shownKey = '', dirty = true, frameRequest = 0, hits = [], press = null, gizmo = null, wheelTimer = 0, noteTimer = 0, pathMissing = '', turned = null;
   // Where the pointer is over the canvas (a transform starts from there), and a figure just placed: it shows where it went
   // until the engine's pose of it there comes (`settling`: its transform, its place before, the revision it made).
   let hover = null, settling = null;
@@ -414,6 +414,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     if (!session.active) return;
     if (!allowed()) { close(); return; }
     place();
+    zoomTurned();
     // Looking through the camera follows it (the playhead moved, an undo): before the key, so a move draws.
     session.setAspect(canvas.width / Math.max(1, canvas.height));
     if (session.follow()) dirty = true;
@@ -454,7 +455,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
   function close() {
     if (!session.active) return false;
     press = null;
-    clearTimeout(wheelTimer); wheelTimer = 0;
+    clearTimeout(wheelTimer); wheelTimer = 0; turned = null;
     session.leave();
     root.hidden = true;
     pictures.close();
@@ -678,6 +679,15 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
   canvas.addEventListener('wheel', event => {
     event.preventDefault();
     if (press) return;
+    // Once a frame, however many turns of the wheel came: each looks for what is under the pointer.
+    turned = {by: (turned?.by ?? 0) + event.deltaY, at: pointer(event)};
+  }, {passive: false});
+  /** Zooms by what the wheel turned since the last frame. */
+  function zoomTurned() {
+    if (!turned) return;
+    const {by, at} = turned;
+    turned = null;
+    if (press) return;
     // With Lock camera to view on, the zoom dollies the scene camera: one edit once the wheel is still.
     if (session.locked && session.dragging !== 'camera') {
       const how = session.beginNavigate();
@@ -685,9 +695,9 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
       if (how === 'camera' && isPlaying()) pause();
     }
     // To what is under the pointer; the locked camera goes straight ahead.
-    const factor = Math.exp(Math.max(-1, Math.min(1, event.deltaY * .0015)));
+    const factor = Math.exp(Math.max(-1, Math.min(1, by * .0015)));
     if (session.locked) session.zoom(factor);
-    else { const {frame, ray, surface} = under(...pointer(event)); session.zoom(factor, zoomed(session.view, frame, factor, ray, surface)); }
+    else { const {frame, ray, surface} = under(...at); session.zoom(factor, zoomed(session.view, frame, factor, ray, surface)); }
     if (session.dragging === 'camera') {
       clearTimeout(wheelTimer);
       wheelTimer = setTimeout(() => {
@@ -697,7 +707,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
         if (edited === 'camera') { keyedNote(held); onEdit(edited); }
       }, WHEEL_SETTLE);
     }
-  }, {passive: false});
+  }
 
   /** G, R or S: starts placing the selected 3D figure from where the pointer is, as Blender's transform modes do. */
   function startTransform(kind) {

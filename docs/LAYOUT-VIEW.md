@@ -61,8 +61,8 @@ After Blender's transform modes (`transform_mode_translate.cc`, `_rotate.cc`, `_
 
 Layout view's camera circles a point ahead of it, as Blender's does. A zoom toward that point slows to nothing beside it, however far off the things to look at are, so the zoom goes elsewhere (`src/layout/layout-navigate.mjs`), as Blender's with Zoom to mouse position and Auto depth on:
 
-- **Zoom** finds the place under the pointer (`surfaceUnder`: the faces of the 3D figures' posed meshes that are drawn, and the pictures of layers and figures where they show something) and goes a share of the way to it (`zoomed`), so that place stays under the pointer. The view then circles a point as deep as that place. A step is never smaller than it is .04 Layout units off, so the zoom goes on through a leaf or a wall to what is behind it. Over nothing, it goes toward the point the view circles, then flies on.
-- **Pan** moves at the pace of the place under the pointer when it began (`gripDepth`).
+- **Zoom** finds the place under the pointer (`surfaceUnder`: the faces of the 3D figures' posed meshes that are drawn, and the pictures of layers and figures where they show something) and goes a share of the way to it (`zoomed`), so that place stays under the pointer. The view then circles a point as deep as that place. A step is never smaller than it is .1 Layout units off, so the zoom goes on through a leaf or a wall to what is behind it; nor more than half as big again as the last (`GATHER`), so when the pointer slips from a character close by onto the sky the view gathers speed instead of leaping there. The wheel is read once a frame. Over nothing, it goes toward the point the view circles, then flies on.
+- **Pan** moves at the pace of the place under the pointer when it began (`gripDepth`), at most twice as far off as the point the view circles.
 - **.** looks at the selected 3D figure, all of it in sight, from the angle the view has (`look`).
 - **Lock camera to view**: the zoom goes straight ahead, so scrolling does not slide the shot sideways; close to the point the camera circles, it takes that point along.
 

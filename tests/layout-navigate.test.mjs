@@ -72,7 +72,16 @@ test('scrolling goes to what is under the pointer, which stays under it, and nev
   assert.ok(steps < 60, 'it goes through');
   const before = frameOf(view).eye;
   view = scroll(view, .86, at, deep);
-  assert.ok(away(frameOf(view).eye, before) > 1, 'and on at the pace of what is ahead now');
+  const step = away(frameOf(view).eye, before);
+  assert.ok(step > .01 && step < .1, `on toward what is ahead now, without a leap: ${step}`);
+  let last = step, eye = frameOf(view).eye;
+  for (let i = 0; i < 30; i++) {
+    view = scroll(view, .86, at, deep);
+    const next = frameOf(view).eye, gone = away(next, eye);
+    assert.ok(gone < last * 1.6, 'gathering speed evenly');
+    last = gone; eye = next;
+  }
+  assert.ok(eye[2] < -19, `and it gets there: ${eye[2]}`);
 });
 
 test('scrolling out backs off from what is under the pointer; over nothing the view flies on', () => {
@@ -98,6 +107,7 @@ test('scrolling out backs off from what is under the pointer; over nothing the v
 test('a pan grips what is under the pointer', () => {
   const view = start(), frame = frameOf(view), p = [.4, .2, -3];
   near(gripDepth(frame, view, p), frame.project(p).w, 1e-9);
+  assert.equal(gripDepth(frame, view, [0, 0, -40]), 5.2, 'the sky far behind does not carry off what the view is at');
   assert.equal(gripDepth(frame, view, null), 2.6);
   assert.equal(gripDepth(frame, {...view, dist: .05}, null), .3, 'and never stands still');
 });
