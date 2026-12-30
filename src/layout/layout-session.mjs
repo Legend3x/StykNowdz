@@ -25,6 +25,7 @@
  * 3D figure makes its layer the active layer, as the Layers panel does; a click on a joint selects it, as on the stage.
  */
 import {gripHandleShown} from '../rig-control-details.mjs';
+import {boneTree} from '../canvas-interactions.mjs';
 import {layoutScene, sceneCamera, placeCamera, layerDistance, cameraDrag, viewThrough, cameraFromView, cameraSlide, cameraMovedBy, cameraAimedBy, jointPoints} from './layout-scene.mjs';
 import {beginTransform, updateTransform, toggleAxis, unchanged, placement, turnedPose, turnAngle, AXES} from './layout-transform.mjs';
 import {createLayoutPath} from './layout-path.mjs';
@@ -89,12 +90,12 @@ export function figureJoints(editor, uid) {
   const g = geometryOf(editor, uid);
   if (!g?.obj || !g.fig) return null;
   const shown = figureScreen(g.fig, g.obj), byId = new Map(g.fig.segments.map((s, i) => [s.segment_id, i]));
-  const joints = [];
+  const joints = [], bones = boneTree(g.fig.segments);
   g.segments.forEach((s, joint) => {
-    const rest = s?.seg?._stykRig?.spatial?.origin;
+    const {origin: rest, tip} = s?.seg?._stykRig?.spatial ?? {};
     if (!s?.spatialFrame || !Array.isArray(rest) || s.static || !gripHandleShown(g.fig, g.obj, joint)) return;
     const parent = byId.get(s.seg._stykRig.spatial.parent);
-    joints.push({joint, origin: shown.screen(spatialPoint(s.spatialFrame, rest)), parent: parent ?? -1});
+    joints.push({joint, name: s.seg.name, origin: shown.screen(spatialPoint(s.spatialFrame, rest)), tip: shown.screen(spatialPoint(s.spatialFrame, Array.isArray(tip) ? tip : rest)), parent: parent ?? -1, ...bones[joint]});
   });
   return joints.length ? {object: g.obj, joints} : null;
 }

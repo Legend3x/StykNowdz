@@ -20,8 +20,9 @@ import {createDepthPass, vertexBatch} from '../modeler/depth-pass.mjs';
 import {meshDefinition, placeMatrix, multiply, affine, meshTriangles, pictureQuad, meshBox, createTextureCache} from './layout-meshes.mjs';
 import {previewPoint, turnAngle} from './layout-transform.mjs';
 import {pointerRay, surfaceUnder, gripDepth, zoomed, boxAround} from './layout-navigate.mjs';
-import {createSpatialGizmo, drawRotationGizmo, startRotationGizmo, rotateGizmo} from '../spatial-gizmo.mjs';
+import {createSpatialGizmo, drawNameTag, drawRotationGizmo, startRotationGizmo, rotateGizmo} from '../spatial-gizmo.mjs';
 import {spatialControlMode} from '../spatial-controls.mjs';
+import {jointChoices} from '../canvas-interactions.mjs';
 import {distanceText} from '../layer-distance.mjs';
 import {t as interfaceText} from '../localization.mjs';
 
@@ -33,6 +34,10 @@ const COLORS = Object.freeze({background: '#1d2027', grid: 'rgba(255,255,255,.06
 const TRANSFORM_KEYS = Object.freeze({KeyG: 'move', KeyR: 'rotate', KeyS: 'scale'}), AXIS_KEYS = Object.freeze({KeyX: 'x', KeyY: 'y', KeyZ: 'z'});
 /** A joint is picked within this many pixels. */
 const JOINT_PICK = 8;
+/** Another joint wins over the rings of the selected one within this many pixels, unless the pointer is this near their middle. */
+const JOINT_OVER_RINGS = 7, RINGS_MIDDLE = 12;
+/** A click on a joint within this many pixels and after this many milliseconds of the last takes the next one that shares its place. */
+const SAME_CLICK = 5, NEXT_CLICK = 350;
 /** A press moves this many pixels before it is a drag (less is a click). */
 const CLICK = 4;
 /** Orbit speed: radians a pixel. */
@@ -113,6 +118,8 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
   // Where the pointer is over the canvas (a transform starts from there), and a figure just placed: it shows where it went
   // until the engine's pose of it there comes (`settling`: its transform, its place before, the revision it made).
   let hover = null, settling = null;
+  // The joint under the pointer (its hit, for its name), and the last click that took one.
+  let hoverJoint = null, jointClick = null;
   // What was drawn, as places: what a zoom and a pan find under the pointer (layout-navigate.mjs).
   let drawn = {meshes: [], quads: []}, probe = null;
   const session = createLayoutSession({editor, onChange: () => { dirty = true; }});
@@ -270,8 +277,11 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
       // Turned exactly as Layout view looks at a figure drawn in 3D; in the pictures' steps on a picture.
       const inThreeD = posed.has(figure.uid), turn = inThreeD ? [session.view.yaw, session.view.pitch].map(a => a * 180 / Math.PI) : pictureTurn(session.view);
       const scale = found.object.scale ?? 1;
-      let places = inThreeD ? jointPoints({figure, unit: scene.cam.unit, joints: found.joints, scale})
-        : jointPlaces({figure, unit: scene.cam.unit, joints: found.joints, scale, turn, right: frame.right, up: frame.up});
+      const placed = joints => inThreeD ? jointPoints({figure, unit: scene.cam.unit, joints, scale})
+        : jointPlaces({figure, unit: scene.cam.unit, joints, scale, turn, right: frame.right, up: frame.up});
+      let places = placed(found.joints);
+      // Where each bone ends, so a click beside a joint takes the bone that runs that way.
+      const tips = placed(found.joints.map(j => ({...j, origin: j.tip}))).map(p => project(p.at));
       // A figure being placed shows its joints where it goes; no rings meanwhile.
       const live = session.transform?.uid === figure.uid ? session.transform : null;
       if (live) places = places.map(p => ({...p, at: previewPoint(live, p.at)}));
@@ -281,19 +291,21 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
         const a = at.get(p.joint), b = at.get(p.parent);
         if (a?.ok && b?.ok) { ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(a.x, a.y); ctx.stroke(); }
       }
-      for (const p of places) {
-        const a = at.get(p.joint);
+      for (const [i, p] of places.entries()) {
+        const a = at.get(p.joint), {parent, chain, count, name} = found.joints[i];
         if (!a?.ok) continue;
         const selected = editor.selectedUid === figure.uid && editor.selectedJoint === p.joint;
         ctx.fillStyle = selected ? COLORS.jointSelected : COLORS.joint;
         ctx.beginPath(); ctx.arc(a.x, a.y, selected ? 5.5 : 3.5, 0, Math.PI * 2); ctx.fill();
-        picked.push({kind: 'joint', uid: figure.uid, joint: p.joint, layer: figure.layer, point: a, depth: Infinity});
+        picked.push({kind: 'joint', uid: figure.uid, joint: p.joint, layer: figure.layer, point: a, depth: Infinity, name, bone: {joint: p.joint, parent, chain, count, handle: a, from: a, to: tips[i].ok ? tips[i] : a}});
         if (selected && !live && editor.getSpatialPose?.())
           gizmo = createSpatialGizmo(editor, null, {turn: v => turnVector(turn, v), unturn: v => unturnVector(turn, v), center: {x: a.x, y: a.y}});
       }
       ctx.restore();
     }
     if (gizmo) drawRotationGizmo(ctx, gizmo);
+    const named = !press && hoverJoint && picked.find(hit => hit.kind === 'joint' && hit.uid === hoverJoint.uid && hit.joint === hoverJoint.joint);
+    if (named?.name && !(gizmo && editor.selectedUid === named.uid && editor.selectedJoint === named.joint)) drawNameTag(ctx, named.name, named.point.x + 12, named.point.y - 10);
     // The camera's path: where its eye is at each tick, a dot on each of its keys.
     const trail = path.peek(SHOT);
     if (trail?.points.size > 1) {
@@ -387,6 +399,26 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     if (box) session.look(box); else note(interfaceText('layoutView.selectFigure'));
   }
 
+  /** The joint a click at `x`, `y` means (canvas-interactions.mjs jointChoices), or null. Clicked there again, the one the last click took;
+   * `next` takes the one after it that shares the place. */
+  function jointAt(x, y, {next = false} = {}) {
+    const joints = hits.filter(hit => hit.kind === 'joint').map(hit => ({hit, d: Math.hypot(hit.point.x - x, hit.point.y - y)})).filter(({d}) => d <= JOINT_PICK).sort((a, b) => a.d - b.d);
+    if (!joints.length) return null;
+    const {uid} = joints[0].hit, own = hits.filter(hit => hit.kind === 'joint' && hit.uid === uid), choices = jointChoices({x, y}, own.map(hit => hit.bone), {radius: JOINT_PICK + .5});
+    const again = jointClick?.uid === uid && editor.selectedUid === uid && editor.selectedJoint === jointClick.joint && Math.hypot(jointClick.x - x, jointClick.y - y) <= SAME_CLICK ? choices.indexOf(jointClick.joint) : -1;
+    const joint = again < 0 ? choices[0] : choices[next ? (again + 1) % choices.length : again];
+    return own.find(hit => hit.joint === joint) ?? joints[0].hit;
+  }
+
+  /** A click took the joint at `x`, `y`: at once after another there, the same one (a double-click), and later, the next that shares its place. */
+  function clickJoint(x, y, time) {
+    const hit = jointAt(x, y, {next: Boolean(jointClick) && time - jointClick.time > NEXT_CLICK});
+    if (!hit) return;
+    if (session.selectJoint(hit.uid, hit.joint)) { session.pick(hit.layer); onLayer(hit.layer); }
+    jointClick = {uid: hit.uid, joint: hit.joint, x, y, time};
+    dirty = true;
+  }
+
   /** What the pointer at `x`, `y` is over: a point of the camera's path first, then the camera, then a joint, the camera's frame by its edge, the nearest 3D
    * figure, and the nearest card. */
   function hitAt(x, y) {
@@ -395,8 +427,8 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     if (point) return point;
     const camera = hits.find(hit => hit.kind === 'camera' && Math.hypot(hit.point.x - x, hit.point.y - y) <= 14);
     if (camera) return camera;
-    const joint = hits.filter(hit => hit.kind === 'joint').map(hit => ({hit, d: Math.hypot(hit.point.x - x, hit.point.y - y)})).filter(({d}) => d <= JOINT_PICK).sort((a, b) => a.d - b.d)[0];
-    if (joint) return joint.hit;
+    const joint = jointAt(x, y);
+    if (joint) return joint;
     const frame = hits.find(hit => hit.kind === 'frame' && hit.points.some((p, i) => edgeDistance(p, hit.points[(i + 1) % hit.points.length], x, y) <= FRAME_PICK));
     if (frame) return frame;
     // The camera's path, and the step of it the pointer is over (`step`).
@@ -528,7 +560,10 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     }
     canvas.setPointerCapture?.(event.pointerId);
     // The selected joint's rings come first, as on the stage: a press on them turns the joint at once.
-    const rings = event.button === 0 && gizmo ? startRotationGizmo(gizmo, {x, y}) : null;
+    // Another joint there is taken instead, but in their middle.
+    const other = event.button === 0 && gizmo && Math.hypot(gizmo.center.x - x, gizmo.center.y - y) > RINGS_MIDDLE
+      && hits.some(hit => hit.kind === 'joint' && !(hit.uid === editor.selectedUid && hit.joint === editor.selectedJoint) && Math.hypot(hit.point.x - x, hit.point.y - y) < JOINT_OVER_RINGS);
+    const rings = event.button === 0 && gizmo && !other ? startRotationGizmo(gizmo, {x, y}) : null;
     if (rings) {
       if (isPlaying()) pause();
       if (session.beginPose()) {
@@ -564,6 +599,9 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
       if (session.dragging === 'transform') {
         session.moveTransform(hover, cameraFrame(session.view, canvas.clientWidth, canvas.clientHeight), {precise: event.shiftKey, snap: event.ctrlKey || event.metaKey});
         transformReadout();
+      } else {
+        const joint = jointAt(...hover);
+        if (joint?.uid !== hoverJoint?.uid || joint?.joint !== hoverJoint?.joint) { hoverJoint = joint; dirty = true; }
       }
       return;
     }
@@ -571,6 +609,8 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     const [x, y] = pointer(event), dx = x - press.last[0], dy = y - press.last[1];
     press.last = [x, y];
     if (press.mode === 'pose') {
+      press.turned ||= Math.hypot(x - press.x, y - press.y) > SAME_CLICK / 2;
+      if (!press.turned) return;
       session.movePose(rotateGizmo(press.rings, {x, y}, event.shiftKey), spatialControlMode(editor) === 'figure');
       return;
     }
@@ -653,11 +693,9 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
       dirty = true;
       return;
     }
-    if (!done.moved && commit && done.mode === 'joint') {
-      if (session.selectJoint(done.hit.uid, done.hit.joint)) { session.pick(done.hit.layer); onLayer(done.hit.layer); }
-      dirty = true;
-      return;
-    }
+    if (!done.moved && commit && done.mode === 'joint') { clickJoint(done.x, done.y, event.timeStamp); return; }
+    // A press on the rings that turned nothing is a click: in their middle, on the joint.
+    if (done.mode === 'pose' && !done.turned && commit) { session.cancel(); clickJoint(done.x, done.y, event.timeStamp); return; }
     if (!done.moved && commit && (done.mode === 'card' || done.mode === 'figure')) {
       // A click on a 3D figure selects it (for G, R and S), as a click on it on the stage does.
       if (done.mode === 'figure' && done.hit.uid !== undefined) session.selectFigure(done.hit.uid);

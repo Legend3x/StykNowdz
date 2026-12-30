@@ -44,6 +44,12 @@ export function createSpatialGizmo(editor,project,view=null){
  }else rings=axes.map((_,i)=>({axis:i,color:['#ee727c','#65d7a0','#74adff'][i],u:screen(quatRotate(world,axes[(i+1)%3])),v:screen(quatRotate(world,axes[(i+2)%3]))}));
  return {center:view?.center??project(shape.start),radius:RADIUS,pose:motion?{bend:motion.value,turn:0,pitch:0}:pose,q,fromScreen,rings,...(motion?{motion}:{}),label:shape.seg?.name||interfaceText('errors.validationLabels.jointRotation')};
 }
+/** A joint's name on a dark tag, from `x`, centred on `y`. */
+export function drawNameTag(ctx,name,x,y){
+ ctx.save();ctx.font=canvasFont('11px');ctx.textAlign='left';ctx.textBaseline='middle';
+ const width=Math.min(220,ctx.measureText(name).width+12);
+ ctx.fillStyle='rgba(25,34,52,.92)';ctx.fillRect(x,y-9,width,18);ctx.fillStyle='#fff';ctx.fillText(name,x+6,y+.5,width-12);ctx.restore();
+}
 export const ringPoint=(ring,t,radius=RADIUS)=>ring.u.map((v,i)=>(v*Math.cos(t)+ring.v[i]*Math.sin(t))*radius);
 export function drawRotationGizmo(ctx,gizmo){
  if(!gizmo)return;const {center,rings,radius}=gizmo;
