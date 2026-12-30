@@ -48,6 +48,8 @@
   .layout-view:has(.layout-preview:not([hidden])) .layout-hint { max-inline-size: min(44%, 720px); }
   .layout-readout { inset-block-end: calc(var(--space-2, 8px) + 52px); color: var(--text-1); }
   .layout-readout:empty { display: none; }
+  /* What is being done takes the hint's place. */
+  .layout-view:has(.layout-readout:not(:empty)) .layout-hint { visibility: hidden; }
   /* What the scene camera sees, in the corner; clicks go through it. */
   .layout-preview {
     position: absolute;

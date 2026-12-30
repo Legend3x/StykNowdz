@@ -308,8 +308,8 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
       ctx.restore();
     }
     if (gizmo) drawRotationGizmo(ctx, gizmo);
-    const named = !press && hoverJoint && picked.find(hit => hit.kind === 'joint' && hit.uid === hoverJoint.uid && hit.joint === hoverJoint.joint);
-    if (named?.name && !(gizmo && editor.selectedUid === named.uid && editor.selectedJoint === named.joint)) drawNameTag(ctx, named.name, named.point.x + 12, named.point.y - 10);
+    const named = !press && hover && hoverJoint && picked.find(hit => hit.kind === 'joint' && hit.uid === hoverJoint.uid && hit.joint === hoverJoint.joint);
+    if (named?.name && !(gizmo && editor.selectedUid === named.uid && editor.selectedJoint === named.joint)) drawNameTag(ctx, named.name, hover[0] + 12, hover[1] - 12);
     // The camera's path: where its eye is at each tick, a dot on each of its keys.
     const trail = path.peek(SHOT);
     if (trail?.points.size > 1) {
