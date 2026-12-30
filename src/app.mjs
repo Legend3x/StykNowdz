@@ -1535,7 +1535,7 @@ function overlayRender(geometry) {
   if (state.handles) drawConnectorGuides(ctx,geometry(),editor,screenPoint);
   if (state.handles && builderMode?.active) drawRigGuides(ctx,geometry(),editor,screenPoint);
   if(state.handles&&!builderMode?.active)drawSpatialGizmo(ctx,editor,screenPoint);
-  if(state.handles&&!builderMode?.active&&!state.drag&&state.hoverHandle)drawJointName(ctx,editor,state.hoverHandle,screenPoint);
+  if(state.handles&&!builderMode?.active&&!state.drag&&state.hoverHandle)drawJointName(ctx,editor,state.hoverHandle);
   if(state.handles&&!builderMode?.active)drawFaceBadges(ctx,editor,screenPoint,{hidden:effectiveHidden()});
   if(builderMode?.active) {
     const g=editor.geometry.objects.get(editor.selectedSlot);
@@ -2715,6 +2715,7 @@ const moveCanvasPointer = guarded((e) => {
             joint: handle.joint,
             id: handle.id,
             static: handle.static,
+            at: screenPoint(worldPoint(e)),
           }
         : null;
       if (named?.joint !== state.hoverHandle?.joint || named?.uid !== state.hoverHandle?.uid) requestOverlayRender();

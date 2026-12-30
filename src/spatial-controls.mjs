@@ -122,13 +122,12 @@ function spatialGizmo(editor,project){return spatialControlMode(editor)!=='pose'
 export function drawSpatialGizmo(ctx,editor,project){
  drawRotationGizmo(ctx,spatialGizmo(editor,project));
 }
-/** The name of the 3D joint under the pointer (`hover`: its figure and joint), beside its handle, so it is known before it is clicked.
+/** The name of the 3D joint under the pointer (`hover`: its figure, its joint and where the pointer came `at` it), so it is known before it is clicked.
  * None on the selected joint while its rings, which name it, are shown. */
-export function drawJointName(ctx,editor,hover,project){
+export function drawJointName(ctx,editor,hover){
  const g=[...editor.geometry.objects.values()].find(g=>g?.obj.unique_id===hover.uid),s=g?.segments[hover.joint],name=s?.spatialFrame&&s.seg?.name;
  if(!name||spatialControlMode(editor)!=='pose'&&hover.uid===editor.selectedUid&&hover.joint===editor.selectedJoint)return;
- const at=project(spatialControlMode(editor)!=='pose'&&hover.uid===editor.selectedUid?s.start:s.handle??s.end);
- drawNameTag(ctx,name,at.x+12,at.y-10);
+ drawNameTag(ctx,name,hover.at.x+12,hover.at.y-12);
 }
 export function spatialGizmoDrag(editor,point,project){
  const gizmo=spatialGizmo(editor,project);if(!gizmo)return null;
