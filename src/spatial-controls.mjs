@@ -14,7 +14,7 @@ import {icon} from './icons.mjs';
 import {poseChoiceGroups} from './rig-pose-choices.mjs';
 import {gripHandleShown,isGripJoint,rigControlIsDetail,rigDetailsShown,setRigDetailsShown,rigControlIsFace,rigFaceShown,setRigFaceShown} from './rig-control-details.mjs';
 import {propertyToggle} from './property-toggle.mjs';
-import {createSpatialGizmo,drawRotationGizmo,startRotationGizmo,rotateGizmo} from './spatial-gizmo.mjs';
+import {createSpatialGizmo,drawNameTag,drawRotationGizmo,startRotationGizmo,rotateGizmo} from './spatial-gizmo.mjs';
 import {findFigureType} from './figure-types.mjs';
 const DEG=180/Math.PI,esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
@@ -118,6 +118,14 @@ const depthHintMessage=key=>key?{messageKey:'spatialControls.depthHint',messageP
 function spatialGizmo(editor,project){return spatialControlMode(editor)!=='pose'?createSpatialGizmo(editor,project):null;}
 export function drawSpatialGizmo(ctx,editor,project){
  drawRotationGizmo(ctx,spatialGizmo(editor,project));
+}
+/** The name of the 3D joint under the pointer (`hover`: its figure and joint), beside its handle, so it is known before it is clicked.
+ * None on the selected joint while its rings, which name it, are shown. */
+export function drawJointName(ctx,editor,hover,project){
+ const g=[...editor.geometry.objects.values()].find(g=>g?.obj.unique_id===hover.uid),s=g?.segments[hover.joint],name=s?.spatialFrame&&s.seg?.name;
+ if(!name||spatialControlMode(editor)!=='pose'&&hover.uid===editor.selectedUid&&hover.joint===editor.selectedJoint)return;
+ const at=project(spatialControlMode(editor)!=='pose'&&hover.uid===editor.selectedUid?s.start:s.handle??s.end);
+ drawNameTag(ctx,name,at.x+12,at.y-10);
 }
 export function spatialGizmoDrag(editor,point,project){
  const gizmo=spatialGizmo(editor,project);if(!gizmo)return null;

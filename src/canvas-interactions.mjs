@@ -422,6 +422,65 @@ export function pickCanvasHandle(geometry, point, options = {}) {
   return best;
 }
 
+/** Handles this near each other (screen pixels) are one place, and a click this far off its centre means a bone that leaves it that way. */
+const SAME_PLACE = 3, OFF_CENTRE = 4;
+/** Lines whose distances from the pointer are this near are as near. */
+const AS_NEAR = 1.5;
+const boneTrees = new WeakMap();
+/** The bones of a figure's definition (`segments`) by index: each bone's parent, how long the longest chain from it is, and how many
+ * bones hang from it. */
+export function boneTree(segments) {
+  let tree = boneTrees.get(segments);
+  if (tree) return tree;
+  const at = new Map(segments.map((s, i) => [Number(s.segment_id), i]));
+  tree = segments.map(s => ({parent: at.get(Number(s._stykRig?.spatial?.parent ?? s.parent_id)) ?? -1, chain: 1, count: 1}));
+  tree.forEach((_, i) => {
+    for (let child = i, chain = 2, parent = tree[i].parent, steps = 0; parent >= 0 && parent !== child && steps < segments.length; child = parent, parent = tree[parent].parent, chain++, steps++) {
+      tree[parent].chain = Math.max(tree[parent].chain, chain); tree[parent].count++;
+    }
+  });
+  boneTrees.set(segments, tree);
+  return tree;
+}
+/**
+ * The joints a click at `point` may mean, likeliest first; none when it is on no handle. A 3D character's joints share places: at the
+ * waist start the spine and every plate of a skirt, at the chest the neck and both shoulders. `bones`: `{joint, parent, chain, count
+ * (boneTree), handle, from, to}`, its handle and its ends on the screen. On the place itself, the bone the body goes on by (the spine);
+ * where it parts into limbs, the one they all hang from. Off its centre, the bone that runs that way.
+ */
+export function jointChoices(point, bones, {radius = 8} = {}) {
+  const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  let node = null, off = radius;
+  for (const bone of bones) { const d = far(point, bone.handle); if (d < off) { off = d; node = bone.handle; } }
+  if (!node) return [];
+  const main = (a, b) => b.chain - a.chain || b.count - a.count || a.joint - b.joint;
+  const here = bones.filter(b => far(b.handle, node) <= SAME_PLACE).sort(main);
+  const into = bones.filter(b => !here.includes(b) && far(b.to, node) <= SAME_PLACE && here.some(h => h.parent === b.joint)).sort(main);
+  if (off >= OFF_CENTRE) {
+    const away = new Map([...here, ...into].map(({joint, from, to}) => {
+      const dx = to.x - from.x, dy = to.y - from.y, long = dx * dx + dy * dy, t = long ? clamp(((point.x - from.x) * dx + (point.y - from.y) * dy) / long, 0, 1) : 0;
+      return [joint, Math.hypot(point.x - from.x - t * dx, point.y - from.y - t * dy)];
+    }));
+    const least = Math.min(...away.values()) + AS_NEAR, near = b => away.get(b.joint) <= least;
+    const all = [...here, ...into];
+    return [...all.filter(near).sort(main), ...all.filter(b => !near(b)).sort((a, b) => away.get(a.joint) - away.get(b.joint))].map(b => b.joint);
+  }
+  // The body goes on by one bone where the next is a trimming: half as long a chain, or a shorter one with half as many bones on it.
+  const [first, next] = here, parts = into.length && next && next.chain * 2 > first.chain && !(next.chain < first.chain && next.count * 2 <= first.count);
+  return (parts ? [...into, ...here] : [...here, ...into]).map(b => b.joint);
+}
+/** What of `handles` a click at `point` on the 3D character's joint `hit` (pickCanvasHandle) means (jointChoices): `{handle, choices}`.
+ * `hit` itself for anything else. */
+export function pickedJoint(handles, hit, point, {project, minRadius = 8} = {}) {
+  const alone = {handle: hit, choices: [hit?.joint]};
+  if (!hit || hit.joint < 0 || !hit.g.segments[hit.joint]?.spatialFrame || !hit.g.fig?.segments) return alone;
+  const own = handles.filter(h => h.uid === hit.uid && h.joint >= 0 && hit.g.segments[h.joint]?.spatialFrame), tree = boneTree(hit.g.fig.segments);
+  const choices = jointChoices(project(point), own.map(h => ({joint: h.joint, ...tree[h.joint], handle: project(h.point),
+    from: project(hit.g.segments[h.joint].start), to: project(hit.g.segments[h.joint].end)})), {radius: Math.max(minRadius, hit.screenRadius ?? 0)});
+  const handle = own.find(h => h.joint === choices[0]);
+  return handle ? {handle: {...handle, distanceSquared: hit.distanceSquared}, choices} : alone;
+}
+
 /** Click-only expansion of movable line targets. Reuse evaluated curves and
  * handle permissions; the endpoint remains the pose target even at mid-segment.
  * A painted body can restrict the search to its owner to avoid picking through it.

@@ -1,5 +1,5 @@
 import { CanvasHandleOverlay } from './canvas-handle-overlay.mjs';
-import { getPivotHandles, rescalePivotHandles, frameHandleCount, denseHandles, definitionHandleCount, selectedOriginsOnly } from './canvas-interactions.mjs';
+import { getPivotHandles, rescalePivotHandles, frameHandleCount, denseHandles, pickedJoint, definitionHandleCount, selectedOriginsOnly } from './canvas-interactions.mjs';
 import { findFigureType } from './figure-types.mjs';
 import { spatialControlMode } from './spatial-controls.mjs';
 import { rigDetailsShown, rigFaceShownUids } from './rig-control-details.mjs';
@@ -174,9 +174,27 @@ export function createCanvasHandles(app) {
     if (drawn.settle) handleSettleTimer = setTimeout(() => { handlesResting = true; app.requestOverlayRender(); }, zooming ? Math.max(0, ZOOM_REST_MS - (now - scaleChanged)) + 1 : 150);
   }
 
+  /** The last click that took a joint: which, where on the screen and when. */
+  let click = null;
+  /** Where joints of a 3D character share a place, which of them the click that hit `hit` at `p` means (pickedJoint). Clicked there
+   * again, the joint the last click took, so it can be dragged; `next` takes the one after it instead. */
+  function jointAt(p, hit, {next = false} = {}) {
+    if (!hit || hit.joint < 0 || app.builderMode()?.active) return hit;
+    const shown = handles(editor.geometry), {handle, choices} = pickedJoint(shown, hit, p, {project: app.project});
+    const at = app.project(p), index = choices.indexOf(editor.selectedJoint);
+    if (index < 0 || !click || click.uid !== hit.uid || editor.selectedUid !== hit.uid || click.joint !== editor.selectedJoint || Math.hypot(at.x - click.x, at.y - click.y) > 5) return handle;
+    const joint = choices[next ? (index + 1) % choices.length : index];
+    return joint === handle.joint ? handle : {...shown.find(h => h.uid === hit.uid && h.joint === joint), distanceSquared: hit.distanceSquared};
+  }
+
   return {
     handles,
     draw,
+    jointAt,
+    /** A click (not a drag) took `joint` at `p`: another click there takes the next joint that shares the place. */
+    jointClicked(p, uid, joint, time) { click = {uid, joint, time, ...app.project(p)}; },
+    /** Whether the press `event` comes after the last click on a joint, not as its double-click. */
+    clickedBefore: event => Boolean(click) && event.timeStamp - click.time > 350,
     /** Forgets the painted joints, so the next draw paints them afresh. */
     repaint: () => overlay.clear(),
     /** Forgets the joints' descriptors after a change to figures' definitions or structure; a new document also forgets

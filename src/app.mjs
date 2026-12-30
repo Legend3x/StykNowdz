@@ -6,7 +6,7 @@ import {errorText, presentError} from './error-presentation.mjs';
 import {t as interfaceText, loadLocale} from './localization.mjs';
 
 import {madeIn3D} from './spatial-projection.mjs';
-import {installSpatialControls,drawSpatialGizmo,spatialGizmoDrag,updateSpatialGizmo,spatialControlMode} from './spatial-controls.mjs';
+import {installSpatialControls,drawJointName,drawSpatialGizmo,spatialGizmoDrag,updateSpatialGizmo,spatialControlMode} from './spatial-controls.mjs';
 import {rigDetailsShown,rigFaceShownUids} from './rig-control-details.mjs';
 import {drawFaceBadges,pickFaceBadge,toggleFaceControls,faceMenuItems,faceBadges} from './face-badges.mjs';
 import {drawingBarrier,drawingResourcesFor} from './drawing-resources.mjs';
@@ -1531,6 +1531,7 @@ function overlayRender(geometry) {
   if (state.handles) drawConnectorGuides(ctx,geometry(),editor,screenPoint);
   if (state.handles && builderMode?.active) drawRigGuides(ctx,geometry(),editor,screenPoint);
   if(state.handles&&!builderMode?.active)drawSpatialGizmo(ctx,editor,screenPoint);
+  if(state.handles&&!builderMode?.active&&!state.drag&&state.hoverHandle)drawJointName(ctx,editor,state.hoverHandle,screenPoint);
   if(state.handles&&!builderMode?.active)drawFaceBadges(ctx,editor,screenPoint,{hidden:effectiveHidden()});
   if(builderMode?.active) {
     const g=editor.geometry.objects.get(editor.selectedSlot);
@@ -2204,7 +2205,7 @@ function pick(p, {preferSelected = false, artwork = false} = {}) {
     nearest: true,
     preferredUid: preferSelected ? editor.selectedUid : undefined,
   };
-  const hit = pickCanvasHandle(geometry, p, {...options, handles: canvasHandles(geometry)});
+  const hit = canvasHandleView.jointAt(p, pickCanvasHandle(geometry, p, {...options, handles: canvasHandles(geometry)}));
   // Visible handles keep priority. Hidden static endpoints are selection-only
   // fallback targets, prepared lazily on clicks, never on pointer hover.
   if (hit || builderMode?.active || !['select', 'pose', 'tweener'].includes(state.tool)) return hit;
@@ -2481,7 +2482,9 @@ overlay.addEventListener(
       requestRender();
       return;
     }
-    const hit = pick(p, {preferSelected: e.altKey && !state.handleEditHeld && !builderMode?.active, artwork: true});
+    let hit = pick(p, {preferSelected: e.altKey && !state.handleEditHeld && !builderMode?.active, artwork: true});
+    // A joint that is only selected (Rotate) takes its turn at the press; one that may be dragged, when it is let go of where it was.
+    if (hit?.action === 'select' && hit.joint >= 0 && e.button === 0 && canvasHandleView.clickedBefore(e)) hit = canvasHandleView.jointAt(p, hit, {next: true});
     if (!hit && e.button === 0 && builderMode?.active && ['select','rig'].includes(state.tool)) {
       const polygon=pickFigureFill(editor.geometry.objects.get(editor.selectedSlot),p);
       if(polygon){releaseCanvasPointer();editor.selectPolygon(editor.selectedUid,polygon.index);return;}
@@ -2551,6 +2554,7 @@ function beginFigurePointerDrag(hit, p, e, {duplicate = false} = {}) {
   if (
     hit.action === 'select' && !figureTransform
   ) {
+    if (hit.joint >= 0) canvasHandleView.jointClicked(p, hit.uid, hit.joint, e.timeStamp);
     releaseCanvasPointer();
     return;
   }
@@ -2692,14 +2696,15 @@ const moveCanvasPointer = guarded((e) => {
       const geometry = editor.geometry;
       const handle =
         state.handles && !state.hoverCameraHandle
-          ? pickCanvasHandle(geometry, worldPoint(e), {
+          ? canvasHandleView.jointAt(worldPoint(e), pickCanvasHandle(geometry, worldPoint(e), {
               handles: canvasHandles(geometry),
               project: screenPoint,
               projectionScale: !state.playing&&!state.previewing?state.view.scale:undefined,
               minRadius: 8,
               nearest: true,
-            })
+            }))
           : null;
+      const named = state.hoverHandle;
       state.hoverHandle = handle
         ? {
             uid: handle.uid,
@@ -2708,6 +2713,7 @@ const moveCanvasPointer = guarded((e) => {
             static: handle.static,
           }
         : null;
+      if (named?.joint !== state.hoverHandle?.joint || named?.uid !== state.hoverHandle?.uid) requestOverlayRender();
       return;
     }
     if (drag.kind === "pan") {
@@ -2906,6 +2912,7 @@ function releaseCanvasPointer() {
     overlay.releasePointerCapture(id);
 }
 function endDrag(event, {keepPointer = false} = {}) {
+  let clickedJoint = null;
   flushPoseMove();
   // A pointer release may carry a newer position than its final move event.
   // Publish that target before the editor snapshots the one history entry.
@@ -2920,6 +2927,7 @@ function endDrag(event, {keepPointer = false} = {}) {
   state.drag = null;
   if (!keepPointer) releaseCanvasPointer();
   if (!drag) return;
+  if (event?.type === 'pointerup' && event.button === 0 && ['pose', 'spatial'].includes(drag.kind) && !drag.moved && !drag.pastSlop) clickedJoint = worldPoint(event);
   viewport.classList.remove("dragging");
   if (drag.kind === "pan") continuePan();
   if (drag.kind === "maybe-bend" && drag.contextMenuOnPress && event) {
@@ -2982,6 +2990,11 @@ function endDrag(event, {keepPointer = false} = {}) {
       } else if (!drag.ikLive) editor.moveSelection(delta.x, delta.y, { fromStart: true, movePins: drag.movePins });
     }
     editor.commitDrag();
+    if (clickedJoint) {
+      const hit = pickCanvasHandle(editor.geometry, clickedJoint, {project: screenPoint, minRadius: 8, nearest: true, handles: canvasHandles(editor.geometry)});
+      const joint = hit?.uid === editor.selectedUid && canvasHandleView.clickedBefore(event) ? canvasHandleView.jointAt(clickedJoint, hit, {next: true})?.joint : editor.selectedJoint;
+      if (joint >= 0) { if (joint !== editor.selectedJoint) editor.select(editor.selectedUid, joint); canvasHandleView.jointClicked(clickedJoint, editor.selectedUid, joint, event.timeStamp); }
+    }
   }
   queueUI();
 }

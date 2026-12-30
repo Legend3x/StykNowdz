@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { figureIntersectsMarquee, getPivotHandles, getPivotHandleRadius, invalidatePivotHandleTopology, pickCanvasHandle, pickCanvasSegment, pivotHandleColor } from '../src/canvas-interactions.mjs';
+import { boneTree, figureIntersectsMarquee, getPivotHandles, getPivotHandleRadius, invalidatePivotHandleTopology, jointChoices, pickCanvasHandle, pickCanvasSegment, pivotHandleColor } from '../src/canvas-interactions.mjs';
 import { createDemo } from '../src/demo.mjs';
 import {ownedEditorFor} from './support/owned-editor.mjs';
 
@@ -281,4 +281,25 @@ test('Alt handle preference resolves overlapping attached figures without changi
   assert.equal(pickCanvasHandle(scene, {x:20,y:0}, {...options, preferredUid:1}).uid, 1);
   assert.equal(pickCanvasHandle(scene, {x:100,y:0}, {...options, preferredUid:1}).uid, 2);
   assert.equal(pickCanvasHandle(scene, {x:40,y:0}, {...options, preferredUid:1}), null);
+});
+test('a click where several joints of a 3D character share a place takes the body there, or the bone that runs that way', () => {
+  // Emerald's waist and chest, on the screen (y down), as the stage shows them while rotating: each handle where its bone starts.
+  const bone = (id, name, parent, from, to) => ({segment_id: id, name, parent_id: parent, from: {x: from[0], y: from[1]}, to: {x: to[0], y: to[1]}});
+  const body = [bone(1, 'Hips', 0, [0, -40], [0, -60]), bone(2, 'Spine', 1, [0, -60], [0, -120]), bone(3, 'Neck', 2, [0, -120], [0, -145]), bone(4, 'Head', 3, [0, -145], [0, -200]),
+    bone(5, 'Hair', 4, [0, -200], [0, -220]), bone(6, 'Shoulder.L', 2, [0, -120], [30, -120]), bone(7, 'UpperArm.L', 6, [30, -120], [80, -120]), bone(8, 'LowerArm.L', 7, [80, -120], [130, -120]),
+    bone(9, 'Hand.L', 8, [130, -120], [150, -120]), bone(10, 'Front', 1, [0, -60], [0, -20]), bone(11, 'Front2', 10, [0, -20], [0, 0]), bone(12, 'Front3', 11, [0, 0], [0, 20]), bone(13, 'Side', 1, [0, -60], [30, -30])];
+  const tree = boneTree(body), bones = body.map((s, joint) => ({joint, ...tree[joint], handle: s.from, from: s.from, to: s.to}));
+  const names = (x, y) => jointChoices({x, y}, bones).map(i => body[i].name);
+  assert.deepEqual(names(1, -60), ['Spine', 'Front', 'Side', 'Hips'], 'the waist is the spine, not a plate drawn over it');
+  assert.equal(names(0, -119)[0], 'Spine', 'at the chest, the spine the neck and the shoulders hang from');
+  assert.deepEqual(new Set(names(0, -119)), new Set(['Spine', 'Neck', 'Shoulder.L']), 'and the others are a click away');
+  assert.equal(names(0, -126)[0], 'Neck', 'off its centre, the bone that runs that way');
+  assert.equal(names(6, -120)[0], 'Shoulder.L');
+  assert.equal(names(5, -55)[0], 'Side');
+  assert.equal(names(80, -120)[0], 'LowerArm.L', 'an elbow turns the lower arm');
+  assert.equal(names(30, -121)[0], 'UpperArm.L');
+  assert.deepEqual(names(60, -90), []);
+  // Posing, each handle is where its bone ends: the joint at the chest is the spine's.
+  const ends = bones.map(b => ({...b, handle: b.to}));
+  assert.equal(body[jointChoices({x: 0, y: -120}, ends)[0]].name, 'Spine');
 });
