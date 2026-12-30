@@ -6,6 +6,7 @@
  * playhead through the later keys that showed the same place.
  */
 import {quaternionPose} from './rig-spatial.mjs';
+import {swungView} from './spatial-gizmo.mjs';
 import {animationRotation} from './animation-origin.mjs';
 import {createObject} from './demo.mjs';
 import {handsFor} from './prop-grip.mjs';
@@ -58,7 +59,9 @@ export async function looseProp(editor, group) {
   // Seen in perspective (a 3D Nowdz model through the scene camera, docs/LAYOUT-VIEW.md), the hand stands nearer or
   // farther than the holder's root by its depth `z`, so all round it shows 1 / (1 - k z) as big: the loose prop's root is
   // the hand as drawn, and it is that much bigger, so it shows as it did in the hand. It stands at the holder's depth.
-  const camera = editor.geometry?.objects?.get(editor.selectedSlot)?.camera, z = shape.start.rawPoint?.[2] ?? 0;
+  // Through a swung camera, that is as the camera sees the hand.
+  const group3D = editor.geometry.objects.get(editor.selectedSlot), camera = group3D.camera, raw = shape.start.rawPoint, view = swungView(group3D.swing);
+  const z = !raw ? 0 : view ? view.turn([raw[0] - group3D.root.x, raw[1] - group3D.root.y, raw[2]])[2] : raw[2];
   const shown = camera && Number.isFinite(camera.k) ? 1 / Math.max(PERSPECTIVE_NEAR, 1 - camera.k * z) : 1;
   object.scale = holder.scale * shown;
   if (holder._stykDepth) object._stykDepth = holder._stykDepth;

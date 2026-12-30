@@ -41,3 +41,13 @@ test('local axis and view rings retain repeated revolutions and finite edge-on d
 test('opposite trackball vectors produce a valid half-turn',()=>{
  const q=betweenVectors([1,0,0],[-1,0,0]);sameRotation(q,[0,0,1,0]);
 });
+test('through a swung camera the rings turn with the figure, and a drag turns the joint as it is seen',()=>{
+ // The camera swung a quarter round to the right: x goes to z, z to -x.
+ const e=fixture({pose:{bend:.4,pitch:.3,turn:.8}});e.geometry.objects.get(0).swing=[0,0,1,0,1,0,-1,0,0];
+ const flat=createSpatialGizmo(fixture({pose:{bend:.4,pitch:.3,turn:.8}}),p=>p),g=createSpatialGizmo(e,p=>p);
+ g.rings.forEach((ring,i)=>{const was=flat.rings[i].u;[-was[2],was[1],was[0]].forEach((v,k)=>near(ring.u[k],v));});
+ const v=[.3,-.2,.5];g.fromScreen([-v[2],v[1],v[0]]).forEach((n,i)=>near(n,flat.fromScreen(v)[i]));
+ const view=startRotationGizmo(g,{x:159,y:150}),result=quaternion(rotateGizmo(view,{x:100,y:209}));
+ // A quarter turn on the screen: about the way the camera looks, which is the figure's own x.
+ sameRotation(result,quatMultiply([Math.SQRT1_2,0,0,Math.SQRT1_2],g.q));
+});

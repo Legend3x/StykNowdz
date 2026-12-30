@@ -182,9 +182,11 @@ function layoutOf(w, start, length) {
   const startRawsAt = at + 1, startRawsLength = w[at];
   at = startRawsAt + startRawsLength;
   // The pose's perspective (StykNowdz: a 3D Nowdz model's scene camera): the centre it is about and its strength.
-  const cameraLength = w[at], camera = cameraLength === 3 ? {x: fin(w[at + 1]), y: fin(w[at + 2]), k: fin(w[at + 3])} : null;
+  const cameraLength = w[at], camera = cameraLength >= 3 && w[at + 3] !== 0 ? {x: fin(w[at + 1]), y: fin(w[at + 2]), k: fin(w[at + 3])} : null;
+  // Through a swung camera, where it turns x, y and z.
+  const swing = cameraLength === 12 ? Array.from(w.subarray(at + 4, at + 13)) : null;
   at += 1 + cameraLength;
-  return {flags, root, camera, layout: {endsAt, endsLength, rawsAt, rawsLength, startRawsAt, startRawsLength, rowsAt: at, from: start, to: start + length}};
+  return {flags, root, camera, swing, layout: {endsAt, endsLength, rawsAt, rawsLength, startRawsAt, startRawsLength, rowsAt: at, from: start, to: start + length}};
 }
 
 function hydrate(w, start, length, slot, frame, report, defs, eager, source) {
@@ -202,7 +204,7 @@ function hydrate(w, start, length, slot, frame, report, defs, eager, source) {
     if (flags & DRAWN) group.drawn = true;
     return group;
   }
-  const {flags, root, camera, layout} = layoutOf(w, start, length);
+  const {flags, root, camera, swing, layout} = layoutOf(w, start, length);
   const at = layout.rowsAt;
   let group;
   if (isMovieclip(fig)) {
@@ -224,6 +226,9 @@ function hydrate(w, start, length, slot, frame, report, defs, eager, source) {
   // A 3D pose's perspective, `{x, y, k}`: a point `z` toward the viewer before perspective shows `1 / (1 - k z)` as far from
   // (x, y). Absent without one.
   if (camera) group.camera = camera;
+  // A 3D figure seen through a swung camera: the camera turns its directions x, y and z to these (three numbers each). Its joints are
+  // where the camera shows them; its bones' frames are as posed.
+  if (swing) group.swing = swing;
   return group;
 }
 

@@ -492,6 +492,28 @@ impl Swing {
         [u * rc - v * rs, u * rs + v * rc, z]
     }
 
+    /// [`Swing::turn`] undone: a direction as the swung camera sees it, in the world.
+    pub fn back(&self, [x, y, z]: [f64; 3]) -> [f64; 3] {
+        let [rs, rc] = self.roll;
+        let (u, v) = (x * rc + y * rs, -x * rs + y * rc);
+        let [ps, pc] = self.pitch;
+        let (v, z) = (v * pc - z * ps, v * ps + z * pc);
+        let [ys, yc] = self.yaw;
+        let (u, z) = (u * yc + z * ys, -u * ys + z * yc);
+        [u * rc - v * rs, u * rs + v * rc, z]
+    }
+
+    /// [`Swing::turn`] as a rotation (x, y, z, w).
+    pub fn quaternion(&self) -> [f64; 4] {
+        let half = |[sin, cos]: [f64; 2]| {
+            let angle = styk_math::atan2(sin, cos) / 2.0;
+            [styk_math::sin(angle), styk_math::cos(angle)]
+        };
+        let (roll, yaw, pitch) = (half(self.roll), half(self.yaw), half(self.pitch));
+        let then = crate::rig::quat_multiply;
+        then([0.0, 0.0, roll[0], roll[1]], then([-pitch[0], 0.0, 0.0, pitch[1]], then([0.0, -yaw[0], 0.0, yaw[1]], [0.0, 0.0, -roll[0], roll[1]])))
+    }
+
     /// Where `point` (x and y in the world, z toward the viewer) shows through the camera swung round `centre`, standing
     /// `distance` from it (the camera's distance from the stage over its push-in), in the world as the camera's view draws
     /// it (the view takes the camera's place, size and turn), and how much bigger things there show than on the stage at

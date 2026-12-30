@@ -16,6 +16,9 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 - Moving and playing 3D characters that cast shadows is much faster, most of all for characters with cloth.
 - Zooming and panning in Layout view keep an even pace: the view no longer crawls beside a character, then leaps away when the pointer slips onto the sky.
+- A 3D character's joints stay on the character on the stage when the camera is swung or tilted, and you can drag and rotate them from that angle.
+- A 3D character no longer seems to turn when you let go of it after moving it: it is drawn in 3D while you drag.
+- Dragging a joint that starts away from its parent, such as a shoulder or hip, turns it about its own start.
 
 ## [1.8.0]
 

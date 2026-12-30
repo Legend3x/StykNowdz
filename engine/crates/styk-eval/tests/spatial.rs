@@ -994,3 +994,34 @@ fn a_camera_rides_its_path_looking_ahead_or_at_a_model() {
     assert!(apart(half, there) > 1.0 && apart(half, there) < apart(stance(&camera(0.0)).0, there), "on its way at frame 2");
     assert!(apart(on, stance(&ahead.evaluate(5.0).camera.unwrap()).0) < 1e-6, "on the path once it has");
 }
+
+/// StykNowdz: through a swung camera, a 3D figure's joints are shown where its skin is (`ObjectSpatial::seen`, what the interface
+/// is sent): the skin's own points, taken there as a joint is, land on it, and the swing is undone by `back`.
+#[test]
+fn joints_seen_through_a_swung_camera_turn_with_the_skin() {
+    use styk_eval::parallax::Swing;
+    let swing = Swing::of(&styk_eval::doc::Camera { swing: 50.0, tilt: -25.0, angle: 0.3, ..Default::default() }).expect("swung");
+    let v = [0.3, -1.2, 0.7];
+    let near = |a: &[f64], b: &[f64], e: f64| a.iter().zip(b).all(|(a, b)| (a - b).abs() <= e);
+    assert!(near(&swing.back(swing.turn(v)), &v, 1e-12));
+    assert!(near(&styk_eval::rig::quat_rotate(swing.quaternion(), v), &swing.turn(v), 1e-12));
+    let mut checked = 0;
+    for name in ["mesh-skinned", "mesh-instances"] {
+        let prepared = styk_eval::prepare(open(name));
+        for tick in [0.0, 7.0] {
+            let frame = prepared.evaluate(tick);
+            let scene = styk_eval::geometry::build_turned(&prepared.doc, &frame, Some(swing));
+            for item in scene.items.iter().filter(|item| item.kind == ItemKind::Mesh) {
+                let object = &scene.objects[item.slot as usize];
+                let (Some(mesh), Some(posed), Some(spatial)) = (scene.mesh_of(item), styk_eval::geometry::posed_mesh(&prepared.doc, &frame, item.slot as usize), object.spatial.as_ref()) else { continue };
+                for (at, p) in posed.points.chunks_exact(3).enumerate() {
+                    let seen = spatial.seen(object.root, [f64::from(p[0]), f64::from(p[1]), f64::from(p[2])]).expect("seen through a swung camera");
+                    assert!(near(&seen, &[f64::from(mesh.positions[at * 2]), f64::from(mesh.positions[at * 2 + 1])], 2e-3), "{name} tick {tick} point {at}: {seen:?}");
+                    checked += 1;
+                }
+                assert!(spatial.depths.iter().zip(&object.ends).filter(|(depth, _)| depth.raw.is_some()).any(|(depth, end)| !near(&spatial.seen(object.root, depth.raw.unwrap()).unwrap(), end, 1.0)), "{name}: the swing moves its joints");
+            }
+        }
+    }
+    assert!(checked > 20, "{checked} points");
+}

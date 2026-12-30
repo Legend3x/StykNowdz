@@ -13,9 +13,11 @@
 //! - `root` (x, y);
 //! - `ends`: a count, then the joint of each segment of the figure, `x0, y0, x1, y1, …` (NaN where it was not built);
 //! - `raws` and `startRaws`: each a count (0 for none), then triples (x, y, z) before perspective, NaN where there is none;
-//! - `camera`: a count (0 for none, else 3), then the pose's perspective (StykNowdz: its own, or a 3D Nowdz model's scene camera,
-//!   [`crate::scene`]): the centre it is about and its strength, a point `z` toward the viewer before perspective showing `1 / (1 - k z)`
-//!   as far from that centre;
+//! - `camera`: a count (0 for none, else 3 or 12), then the pose's perspective (StykNowdz: its own, or a 3D Nowdz model's scene camera,
+//!   [`crate::scene`]): the centre it is about and its strength (0 for none), a point `z` toward the viewer before perspective showing
+//!   `1 / (1 - k z)` as far from that centre; then, for a 3D figure seen through a swung camera, where it turns the directions x, y
+//!   and z of the figure as it stands (three each). `ends` and the rows then have its joints where the camera shows them, turned as its
+//!   skin is; `raws` and the bones' frames are as it is posed;
 //! - `segs`: a count of rows, then the rows ([`segment`]);
 //! - `polys`: a count, then the polygons ([`poly`]);
 //! - when `flags` say so, `solved` (a count and the angles, then, for [`SOLVED_LENGTHS`], a count and the lengths) and `bounds`
@@ -101,19 +103,27 @@ fn raws(out: &mut Vec<f64>, points: impl ExactSizeIterator<Item = Option<[f64; 3
 /// starts when that is not where its parent ends (`START`: x, y), where it is drawn to when that is not its joint (`END`: x, y;
 /// a connector's joint is its slider), its curve (`POINTS`: a count, then `x0, y0, …`) and the 3D frame of a bone (`SPATIAL`:
 /// [`SPATIAL_WORDS`] words).
-fn segment(out: &mut Vec<f64>, scene: &Scene, slot: usize, fig: &Figure, item: &Item) {
+///
+/// `seen`: the figure's joints as a swung camera shows them ([`seen_ends`]), when it does.
+fn segment(out: &mut Vec<f64>, scene: &Scene, slot: usize, fig: &Figure, item: &Item, seen: Option<&[[f64; 2]]>) {
     let object = &scene.objects[slot];
     let index = item.index as usize;
-    let parent = fig.plan.parent.get(index).copied().filter(|&parent| parent != u32::MAX).map(|parent| object.ends[parent as usize]).filter(|end| !end[0].is_nan());
+    let ends = seen.unwrap_or(&object.ends);
+    let parent = fig.plan.parent.get(index).copied().filter(|&parent| parent != u32::MAX).map(|parent| ends[parent as usize]).filter(|end| !end[0].is_nan());
     let origin = parent.unwrap_or(object.root);
     let connector = object.rig.as_ref().and_then(|rig| rig.get(index)).is_some_and(|joint| joint.connector);
-    let points = scene.points_of(item);
+    // A bone seen through a swung camera is straight from where it starts to its joint.
+    let turned = seen.and_then(|_| object.spatial.as_ref()).and_then(|spatial| spatial.seen(object.root, spatial.start_raws.get(index).copied().flatten()?));
+    let (start, end, points): (_, _, &[[f64; 2]]) = match turned {
+        Some(start) => (start, ends[index], &[]),
+        None => (item.start, item.end, scene.points_of(item)),
+    };
     let frame = object.spatial.as_ref().and_then(|spatial| spatial.frames.get(index)).and_then(Option::as_ref);
     let mut flags = 0;
-    if !same(item.start, origin) {
+    if !same(start, origin) {
         flags |= START;
     }
-    if !same(item.end, object.ends[index]) {
+    if !same(end, ends[index]) {
         flags |= END;
     }
     if !points.is_empty() {
@@ -127,10 +137,10 @@ fn segment(out: &mut Vec<f64>, scene: &Scene, slot: usize, fig: &Figure, item: &
     }
     out.extend_from_slice(&[index as f64, item.angle, item.bend, item.length, item.thickness, item.z, item.rgb[0] as f64, item.rgb[1] as f64, item.rgb[2] as f64, item.alpha, item.opacity, flags as f64]);
     if flags & START != 0 {
-        out.extend_from_slice(&item.start);
+        out.extend_from_slice(&start);
     }
     if flags & END != 0 {
-        out.extend_from_slice(&item.end);
+        out.extend_from_slice(&end);
     }
     if flags & POINTS != 0 {
         flat(out, points);
@@ -138,6 +148,12 @@ fn segment(out: &mut Vec<f64>, scene: &Scene, slot: usize, fig: &Figure, item: &
     if let Some(frame) = frame {
         spatial_frame(out, frame);
     }
+}
+
+/// The joints of `object` where a swung camera shows them (StykNowdz; [`super::ObjectSpatial::seen`]), or none when it is not seen so.
+fn seen_ends(object: &super::ObjectGeometry) -> Option<Vec<[f64; 2]>> {
+    let spatial = object.spatial.as_ref().filter(|spatial| spatial.swing.is_some())?;
+    Some(object.ends.iter().enumerate().map(|(i, &end)| spatial.depths.get(i).and_then(|depth| spatial.seen(object.root, depth.raw?)).unwrap_or(end)).collect())
 }
 
 /// One polygon: its `index`, `points` (a count, then `x0, y0, …`), `z`, `r`, `g`, `b`, `alpha`, `opacity` and `flags`; with
@@ -250,8 +266,9 @@ pub fn pack_groups_with(scene: &Scene, slots: &[usize], bounds: &[Option<[f64; 4
         out.push(flags as f64);
         out.extend_from_slice(&object.root);
         // Where each segment's joint is, by place in the figure (NaN: the segment was not built).
+        let seen = seen_ends(object);
         count(out, object.ends.len() * 2);
-        for end in &object.ends {
+        for end in seen.as_deref().unwrap_or(&object.ends) {
             out.extend_from_slice(end);
         }
         // What a 3D bone's joint and start are before perspective (`rawPoint`, `start.rawPoint`), where the pose has a camera.
@@ -265,12 +282,16 @@ pub fn pack_groups_with(scene: &Scene, slots: &[usize], bounds: &[Option<[f64; 4
             None => count(out, 0),
         }
         // The perspective the pose is seen through, so what the interface places in 3D lands where it is drawn.
-        match spatial.and_then(|spatial| spatial.camera) {
-            Some(camera) => {
-                count(out, 3);
-                out.extend_from_slice(&[camera.root[0], camera.root[1], camera.k]);
+        let camera = spatial.and_then(|spatial| spatial.camera).map(|camera| [camera.root[0], camera.root[1], camera.k]);
+        let swing = spatial.and_then(|spatial| spatial.swing);
+        count(out, if swing.is_some() { 12 } else if camera.is_some() { 3 } else { 0 });
+        if camera.is_some() || swing.is_some() {
+            out.extend_from_slice(&camera.unwrap_or([object.root[0], object.root[1], 0.0]));
+        }
+        if let Some(swing) = swing {
+            for axis in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] {
+                out.extend_from_slice(&swing.turn(axis));
             }
-            None => count(out, 0),
         }
         if fig.movieclip.is_some() {
             // A movieclip instance is its handle: forty units from the root along its angle.
@@ -279,7 +300,7 @@ pub fn pack_groups_with(scene: &Scene, slots: &[usize], bounds: &[Option<[f64; 4
         } else {
             count(out, shapes.len());
             for item in &shapes {
-                segment(out, scene, slot, fig, item);
+                segment(out, scene, slot, fig, item, seen.as_deref());
             }
         }
         count(out, items.iter().filter(|item| item.kind == ItemKind::Poly).count());

@@ -101,7 +101,21 @@ impl Editor {
         } else {
             context.as_ref().and_then(|c| c.raw(handle)).map(|r| r[2]).or(spatial_depth).unwrap_or(0.0)
         };
-        let [x, y] = context.as_ref().map_or([x, y], |c| c.unproject_at([x, y], depth));
+        // Seen through a swung camera, the target goes where the pointer is as far from the camera as it was, its depth too.
+        let swung = context.as_ref().filter(|c| c.swing.is_some()).and_then(|c| {
+            let at = if truthy(&shown, "pinned") {
+                let at = |key: &str| shown.path(&["target", key]).and_then(Value::as_f64);
+                [at("x")?, at("y")?, depth]
+            } else {
+                c.raw(handle)?
+            };
+            Some(c.under([x, y], at))
+        });
+        let [x, y] = match swung {
+            Some([x, y, _]) => [x, y],
+            None => context.as_ref().map_or([x, y], |c| c.unproject_at([x, y], depth)),
+        };
+        let toward = swung.map(|at| at[2]);
         let mut graph_evaluation = None;
         let graph = if self.drag.is_some() && !truthy(&shown, "pinned") {
             self.in_assembly_with(slot, Some(&mut graph_evaluation))?
@@ -114,7 +128,7 @@ impl Editor {
         self.object_edit("Move IK target", move |editor| {
             let current = editor.frame_objects().get(slot).and_then(|o| o.path(&["_stykIK", &key]).cloned()).unwrap_or(Value::Null);
             if !truthy(&current, "pinned") {
-                return if graph { editor.pose_graph(slot, handle, x, y, graph_evaluation.as_ref()) } else { editor.bake_unpinned(slot, handle, x, y, evaluation.as_ref()) };
+                return if graph { editor.pose_graph(slot, handle, x, y, graph_evaluation.as_ref()) } else { editor.bake_unpinned(slot, handle, [x, y], toward, evaluation.as_ref()) };
             }
             // A pinned target persists where it is put; geometry solves the limb to it.
             let mut next = current.as_obj().cloned().unwrap_or_default();
@@ -126,7 +140,9 @@ impl Editor {
             if !graph && let Some(spatial) = current.get("spatialTarget").filter(|s| s.truthy()).and_then(crate::spatial_ik::parse_spatial_target) {
                 let length = current.get("chainLength").and_then(Value::as_f64).unwrap_or(f64::NAN).max(0.0).min(u32::MAX as f64) as u32;
                 let bend = current.get("bendDirection").and_then(Value::as_f64).unwrap_or(f64::NAN);
-                if let Some(pole) = editor.flat_spatial_ik_pole(slot, handle, length, bend, [x, y], &spatial)? {
+                if let Some(depth) = toward {
+                    next.set("spatialTarget", crate::spatial_ik::merged(current.get("spatialTarget").unwrap(), &[("depth", Value::Num(depth))]));
+                } else if let Some(pole) = editor.flat_spatial_ik_pole(slot, handle, length, bend, [x, y], &spatial)? {
                     next.set("spatialTarget", crate::spatial_ik::merged(current.get("spatialTarget").unwrap(), &[("pole", Value::nums(&pole))]));
                 }
             }
@@ -581,7 +597,7 @@ impl Editor {
     /// the captured controller pinned at the pointer (`solveObjectIK`), keep the solved
     /// angles (and stretched lengths) in the pose, and remember the followers and the
     /// bend in the controller. Unpinned IK is a posing tool: the target does not persist.
-    fn bake_unpinned(&mut self, slot: usize, handle: u32, x: f64, y: f64, evaluation: Option<&(std::sync::Arc<Prepared>, Frame, Scene, HashMap<u32, Solved>)>) -> Result<(), EditError> {
+    fn bake_unpinned(&mut self, slot: usize, handle: u32, [x, y]: [f64; 2], toward: Option<f64>, evaluation: Option<&(std::sync::Arc<Prepared>, Frame, Scene, HashMap<u32, Solved>)>) -> Result<(), EditError> {
         let unported = |what: &str| EditError::Unported(format!("posing an IK target {what}"));
         let owned;
         let (prepared, frame, scene, captured_solved) = match evaluation {
@@ -640,7 +656,10 @@ impl Editor {
         let mut spatial_target = captured.spatial_target.clone().or_else(|| controller.spatial_target.clone());
         if let Some(spatial) = spatial_target.as_mut() {
             let bend = current.get("bendDirection").and_then(Value::as_f64).unwrap_or(f64::NAN);
-            if let Some(pole) = self.flat_spatial_ik_pole(slot, handle, controller.chain_length, bend, [x, y], spatial)? {
+            if let Some(depth) = toward {
+                spatial.depth = depth;
+                spatial_value = spatial_value.map(|v| crate::spatial_ik::merged(&v, &[("depth", Value::Num(depth))]));
+            } else if let Some(pole) = self.flat_spatial_ik_pole(slot, handle, controller.chain_length, bend, [x, y], spatial)? {
                 spatial.pole = pole;
                 spatial_value = spatial_value.map(|v| crate::spatial_ik::merged(&v, &[("pole", Value::nums(&pole))]));
             }

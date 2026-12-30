@@ -146,6 +146,7 @@ impl<'a> RigContext<'a> {
                         lengths: group.object.lengths.as_deref(),
                         // Inverse kinematics solves before perspective (`project: false`).
                         camera: None,
+                        swung: false,
                         shape: group.object.spatial.as_ref().and_then(|s| s.shape.as_ref()),
                         squash: None,
                     };
@@ -166,6 +167,7 @@ impl<'a> RigContext<'a> {
                         len_flag: pose.lengths.is_some(),
                         lengths: pose.lengths,
                         camera: None,
+                        swung: false,
                         shape: pose.shape,
                         squash: None,
                     };

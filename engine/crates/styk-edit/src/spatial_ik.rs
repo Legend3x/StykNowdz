@@ -427,8 +427,8 @@ impl Editor {
             return Err(EditError::Invalid("errors.editorSpatial.chooseAFiniteIkPolePosition".into()));
         }
         let Some(context) = self.spatial_context()? else { return Ok(false) };
-        let p = context.unproject_at([x, y], depth);
-        let v = [p[0] - pole.center[0], p[1] - pole.center[1], depth - pole.center[2]];
+        let p = context.under([x, y], [pole.point[0], pole.point[1], depth]);
+        let v = [p[0] - pole.center[0], p[1] - pole.center[1], p[2] - pole.center[2]];
         let n = norm(&v);
         if n < 1e-6 {
             return Ok(false);

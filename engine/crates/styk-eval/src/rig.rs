@@ -711,6 +711,9 @@ pub struct Context<'a> {
     pub lengths: Option<&'a [f64]>,
     /// The pose's perspective (`projection(object, root)`); inverse kinematics evaluates without it.
     pub camera: Option<crate::spatial::Camera>,
+    /// Whether the scene camera is swung ([`crate::parallax::Swing`]): a joint then says where it is in 3D (`raw_point`), as with
+    /// a perspective, since the camera sees it turned ([`crate::geometry::ObjectSpatial::seen`]).
+    pub swung: bool,
     /// The pose's part proportions by bone handle (`_stykSpatial.shape`).
     pub shape: Option<&'a std::collections::BTreeMap<u32, crate::doc::SpatialShape>>,
     /// The whole figure's squash and stretch on screen (StykNowdz); inverse kinematics evaluates without it.
@@ -1008,7 +1011,7 @@ fn evaluate_spatial(ctx: &Context, states: &[Option<State>], sp: &Spatial, seg: 
         };
         match &ctx.camera {
             Some(camera) => (camera.project([flat[0], flat[1], p[2] * scale]), Some([unsquashed[0], unsquashed[1], p[2] * scale])),
-            None => (flat, None),
+            None => (flat, ctx.swung.then_some([unsquashed[0], unsquashed[1], p[2] * scale])),
         }
     };
     let mut start = input.start;

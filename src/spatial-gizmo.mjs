@@ -19,6 +19,10 @@ export function figureScreen(figure,object){
  const angle=animationRotation(figure,object),cs=Math.cos(angle),sn=Math.sin(angle),mirror=object.image_text_flags?-1:1,sign=object.scale<0?-1:1;
  return {screen:v=>[(v[0]*cs-v[1]*mirror*sn)*sign,(v[0]*sn+v[1]*mirror*cs)*sign,v[2]],back:v=>[(v[0]*cs+v[1]*sn)*sign,(-v[0]*sn+v[1]*cs)*sign*mirror,v[2]]};
 }
+/** How a camera swung round the stage sees a direction, from where it turns x, y and z (`swing`, a geometry group's), and back; null unswung. */
+export function swungView(swing){
+ return swing?{turn:v=>[0,1,2].map(i=>v[0]*swing[i]+v[1]*swing[3+i]+v[2]*swing[6+i]),unturn:v=>[0,1,2].map(k=>v[0]*swing[k*3]+v[1]*swing[k*3+1]+v[2]*swing[k*3+2])}:null;
+}
 /** The rotation rings of the selected 3D joint, centred where `project` puts it. Layout view (src/layout/) passes `view`:
  * the figure turned to its angle (`turn`, `unturn`: a vector seen from there and back) and the joint's place on its
  * canvas (`center`). */
@@ -29,6 +33,7 @@ export function createSpatialGizmo(editor,project,view=null){
  const axis=normalize(editor.figure.segments[editor.selectedJoint]?._stykRig?.spatial?.motion?.axis??axes[2]);
  const q=motion?spatialAxisQuaternion(axis,motion.applied):spatialQuaternion(pose.bend,pose.turn,pose.pitch),world=shape.spatialFrame.q,parent=quatMultiply(world,inverse(q));
  const shown=figureScreen(editor.figure,editor.object);
+ view??=swungView(editor.geometry.objects.get(editor.selectedSlot)?.swing);
  const screen=view?v=>view.turn(shown.screen(v)):shown.screen;
  const fromScreen=v=>quatRotate(inverse(parent),shown.back(view?view.unturn(v):v));
  let rings;
