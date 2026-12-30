@@ -39,7 +39,8 @@ const exec = promisify(execFile);
 // Setup carries Blender's engine: give a silent install time to copy it.
 const run = (file, args) => exec(file, args, {env, windowsHide: true, timeout: 600000, maxBuffer: 5 * 1024 * 1024});
 const powershell = command => run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command]);
-const requests = [], allowed = new Set((await verifyReleaseAssets(directory, version, 'win32', {product})).map(file => path.basename(file)));
+// A test build is Setup alone (.github/workflows/build-windows.yml): STYK_NO_PORTABLE says so.
+const requests = [], allowed = new Set((await verifyReleaseAssets(directory, version, 'win32', {product, portable: !process.env.STYK_NO_PORTABLE})).map(file => path.basename(file)));
 // The installed app asks for latest.yml (or its own channel's, beta.yml): either is the candidate's feed.
 const feedFile = feedName(version, 'win32');
 const server = createServer(async (request, response) => {
