@@ -296,6 +296,7 @@ group('tools', [
   ['tool-circle', english["commands.toolCircle"], 'circle', {labelKey: "commands.toolCircle", ...build}],
   ['tool-polygon', english["commands.toolPolygon"], 'polygon', {labelKey: "commands.toolPolygon", ...build, keywords: ['fill', 'shape']}],
   ['tool-rig', english["commands.toolRig"], 'nodes', {labelKey: "commands.toolRig", ...build}],
+  ['rotate-joints', english["commands.rotateJoints"], 'rotate', {labelKey: "commands.rotateJoints", requires: ['figure'], keywords: ['rings', '3D', 'turn']}],
   ['handle-edit-hold', english["commands.handleEditHold"], 'nodes', {...internal, labelKey: "commands.handleEditHold"}],
   ['isolate-hold', english["commands.isolateHold"], 'eye', {labelKey: "commands.isolateHold", aliasOf: 'toggle-isolate', palette: false}],
   ['depth-hold', english["commands.depthHold"], 'rotate', {...internal, labelKey: "commands.depthHold"}],

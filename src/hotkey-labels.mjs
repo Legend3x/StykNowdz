@@ -96,6 +96,9 @@ const commands = {
   "add-text": {
     "key": "hotkeyCaptions.command.addText"
   },
+  "rotate-joints": {
+    "key": "commands.rotateJoints"
+  },
   "handle-edit-hold": {
     "key": "commands.handleEditHold"
   },
@@ -495,6 +498,9 @@ export const hotkeyScopeMessages = {
   },
   "hover": {
     "key": "hotkeyCaptions.scope.hover"
+  },
+  "spatial": {
+    "key": "hotkeyCaptions.scope.spatial"
   },
   "builder": {
     "key": "hotkeyCaptions.scope.builder"

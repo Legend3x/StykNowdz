@@ -379,6 +379,8 @@ export function createLayoutSession({editor, onChange = () => {}}) {
       changed();
       return true;
     },
+    /** The scene camera's record while a drag moves it, before the document has it; null otherwise. */
+    get movingCamera() { return (drag?.kind === 'camera' || drag?.camera) && drag.values ? shownCamera() : null; },
     /** Whether the locked move in progress was held to the camera's limits. */
     get held() { return Boolean(drag?.navigate && drag.held); },
 

@@ -11,12 +11,16 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 - Auto lip sync: right-click a voice clip on the audio timeline, choose Lip sync and pick who speaks, and the character's 2D mouth follows the words. The mouths move with the clip, and it all happens on your computer.
 - Lip sync misheard a name? Choose Fix the words under Lip sync, type what is said, and it listens again.
 - Fix any sound yourself: stop on it and pick another mouth in the character's Face panel.
+- Camera preview in Layout view: a picture in the corner shows what the camera sees while you pose and animate from any angle. Turn it on or off with Camera preview in the bar.
+- Press R with a 3D character selected to rotate the whole character or the selected joint, and R again to go back to posing.
+- 3D joints show their names under the pointer.
 
 ### Fixed
 
 - Moving and playing 3D characters that cast shadows is much faster, most of all for characters with cloth.
 - Zooming and panning in Layout view keep an even pace: the view no longer crawls beside a character, then leaps away when the pointer slips onto the sky.
 - A 3D character's joints stay on the character on the stage when the camera is swung or tilted, and you can drag and rotate them from that angle.
+- Clicking a 3D joint picks the one you mean, even where several share a spot: the spine at the waist, not a skirt plate. Click again for the next one there.
 - A 3D character no longer seems to turn when you let go of it after moving it: it is drawn in 3D while you drag.
 - Dragging a joint that starts away from its parent, such as a shoulder or hip, turns it about its own start.
 

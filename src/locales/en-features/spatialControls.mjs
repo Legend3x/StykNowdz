@@ -56,6 +56,7 @@ export default Object.freeze({
   "spatialControls.turnTilt": "Turn / tilt",
   "spatialControls.pose": "Pose",
   "spatialControls.rotate": "Rotate",
+  "spatialControls.rotateKey": "{key} switches between Pose and Rotate.",
   "spatialControls.articulation": "Articulation",
   "spatialControls.moveWholeCharacter": "Move whole character",
   "spatialControls.resetPose": "Reset pose",

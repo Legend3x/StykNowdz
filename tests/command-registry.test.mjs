@@ -65,7 +65,7 @@ test('no two commands claim the same shortcut', () => {
   // Across scopes, in each workspace: a shortcut is shown on the command it runs there, never on two.
   const registry = new CommandRegistry({actions: Object.fromEntries([...ACTIONS].map(id => [id, () => {}])), runHotkey: () => {},
     requirements: everyRequirement(), formatBinding: binding => formatBinding(binding, false), hotkeys: {mac: false}});
-  const transient = new Set(['canvas', 'hover', 'polygon', 'timeline', 'simple', 'library']);   // focus- and pointer-dependent scopes
+  const transient = new Set(['canvas', 'hover', 'spatial', 'polygon', 'timeline', 'simple', 'library']);   // focus-, pointer- and selection-dependent scopes
   for (const mode of ['animate', 'draw', 'rig']) {
     const shownBy = new Map();
     for (const entry of COMMAND_CATALOG) {

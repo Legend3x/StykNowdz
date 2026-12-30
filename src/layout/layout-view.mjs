@@ -86,10 +86,12 @@ export function hiddenLayoutView(button = null) {
  * @param {() => boolean} [options.allowed] whether Layout view may show (the Animate workspace, no dialog in the way)
  * @param {(kind: string) => void} [options.onEdit] Layout view edited the document (draw the app again)
  * @param {(id: string) => void} [options.onPath] a camera path was drawn or clicked (show it in Camera → Motion)
+ * @param {object} [options.preview] the camera preview: `shown()` whether it is on, `show(on)`, and `picture(camera, {width, height, zoom, signal})`,
+ *   the frame on show as a camera of its own sees it (an ImageBitmap or null)
  * @param {(message: string) => void} [options.toast]
  * @param {boolean} [options.ready] whether Layout view is offered (LAYOUT_VIEW_READY)
  */
-export function createLayoutView({stage, button = null, editor, pictureSource, isPlaying = () => false, pause = () => {}, allowed = () => true, onEdit = () => {}, onLayer = () => {}, onPath = () => {}, toast = () => {}, ready = LAYOUT_VIEW_READY}) {
+export function createLayoutView({stage, button = null, editor, pictureSource, isPlaying = () => false, pause = () => {}, allowed = () => true, onEdit = () => {}, onLayer = () => {}, onPath = () => {}, preview = null, toast = () => {}, ready = LAYOUT_VIEW_READY}) {
   if (!ready) return hiddenLayoutView(button);
   const doc = stage.ownerDocument;
   const root = doc.createElement('section');
@@ -106,8 +108,10 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
       <button type="button" class="ui-button" data-variant="ghost" data-size="sm" data-layout-to-view title="Ctrl+Alt+0">${interfaceText('layoutView.toView')}</button>
       <button type="button" class="ui-button" data-variant="ghost" data-size="sm" data-layout-lock aria-pressed="false">${interfaceText('layoutView.lock')}</button>
       <button type="button" class="ui-button" data-variant="ghost" data-size="sm" data-layout-path aria-pressed="false">${interfaceText('layoutView.drawPath')}</button>
+      ${preview ? `<button type="button" class="ui-button" data-variant="ghost" data-size="sm" data-layout-preview aria-pressed="false" title="${interfaceText('layoutView.previewHint')}">${interfaceText('layoutView.preview')}</button>` : ''}
       <button type="button" class="ui-button" data-variant="outline" data-size="sm" data-layout-back>${interfaceText('layoutView.back')}</button>
     </div>
+    <div class="layout-preview" hidden aria-hidden="true"><canvas></canvas><span>${interfaceText('layoutView.camera')}</span></div>
     <p class="layout-hint">${interfaceText('layoutView.hint')}</p>
     <output class="layout-readout" aria-live="polite"></output>`;
   stage.after(root);
@@ -451,6 +455,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     session.setAspect(canvas.width / Math.max(1, canvas.height));
     if (session.follow()) dirty = true;
     syncToolbar();
+    syncPreview();
     // The camera path is sampled a little each frame until it is whole (and again once the document changes).
     // Without an engine session (none holds the document) there is no path, and nothing is asked again until it changes.
     const pathStamp = `${editor.revision}|${editor.layerRevision}`;
@@ -492,6 +497,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     root.hidden = true;
     pictures.close();
     textures.clear(); depth.release();
+    livePicture?.abort(); liveKey = '';
     path.clear(); pathMissing = '';
     if (frameRequest) globalThis.cancelAnimationFrame(frameRequest);
     frameRequest = 0;
@@ -500,6 +506,59 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     if (doc.activeElement === root || root.contains(doc.activeElement)) stage.focus({preventScroll: true});
     return true;
   }
+
+  // The camera preview: what the scene camera sees, in a corner. The app draws it with the engine's camera monitor (`paintPreview`);
+  // while a drag moves the camera, which the document does not have yet, it is drawn through that camera instead.
+  const previewBox = root.querySelector('.layout-preview'), previewCanvas = previewBox.querySelector('canvas');
+  let previewDraft = null, livePicture = null, liveKey = '';
+  /** Whether the preview shows: on, and not looking through the camera, which shows the same. */
+  const previewShown = () => Boolean(preview && session.active && preview.shown() && !session.through);
+  /** The preview's size in device pixels, and the engine's pixels per stage unit there. */
+  function previewSize() {
+    const {canvas_width: w, canvas_height: h} = editor.report, k = Math.min(globalThis.devicePixelRatio || 1, 2);
+    const width = Math.max(1, Math.round(previewCanvas.clientWidth * k)), height = Math.max(1, Math.round(width * h / w));
+    if (previewCanvas.width !== width || previewCanvas.height !== height) { previewCanvas.width = width; previewCanvas.height = height; }
+    return {width, height, zoom: width / w, dpr: k};
+  }
+  function syncPreview() {
+    root.querySelector('[data-layout-preview]')?.setAttribute('aria-pressed', String(Boolean(preview?.shown())));
+    const shown = previewShown();
+    if (previewBox.hidden === shown) { previewBox.hidden = !shown; if (shown) onEdit('preview'); }
+    if (shown) previewBox.style.aspectRatio = `${editor.report.canvas_width} / ${editor.report.canvas_height}`;
+    const camera = shown ? session.movingCamera : null;
+    if (camera) void drawLive(camera);
+    // Let go of, or put back: the camera monitor draws it again.
+    else if (liveKey) { liveKey = ''; livePicture?.abort(); onEdit('preview'); }
+  }
+  /** Draws the preview through a camera being dragged: one picture at a time, the next through where the camera is by then. */
+  async function drawLive(camera) {
+    const key = JSON.stringify(camera);
+    if (livePicture || key === liveKey) return;
+    liveKey = key;
+    const request = livePicture = new AbortController();
+    try {
+      const size = previewSize(), bitmap = await preview.picture(camera, {...size, signal: request.signal});
+      if (bitmap && !request.signal.aborted) { const target = previewCanvas.getContext('2d'); target.clearRect(0, 0, size.width, size.height); target.drawImage(bitmap, 0, 0); }
+      bitmap?.close();
+    } catch (error) { if (error?.name !== 'AbortError') console.warn('The camera preview could not be drawn', error); }
+    finally { if (livePicture === request) livePicture = null; }
+  }
+  /** Draws the preview with the engine's camera monitor: `draw(target, view, painted)` (engine-stage.mjs drawCameraMonitor), which paints only
+   * once it has the picture, so the last one stays until then. Answers whether the preview shows. */
+  function paintPreview(draw) {
+    if (!previewShown() || previewBox.hidden || !previewCanvas.clientWidth) return false;
+    if (session.movingCamera) return true;
+    const size = previewSize();
+    previewDraft ??= doc.createElement('canvas');
+    if (previewDraft.width !== size.width || previewDraft.height !== size.height) { previewDraft.width = size.width; previewDraft.height = size.height; }
+    const target = previewDraft.getContext('2d');
+    let painted = false;
+    target.setTransform(1, 0, 0, 1, 0, 0); target.clearRect(0, 0, size.width, size.height);
+    draw(target, {...size, panX: 0, panY: 0, behind: true}, () => { painted = true; });
+    if (painted) { const shown = previewCanvas.getContext('2d'); shown.clearRect(0, 0, size.width, size.height); shown.drawImage(previewDraft, 0, 0); }
+    return true;
+  }
+  root.querySelector('[data-layout-preview]')?.addEventListener('click', () => { preview.show(!preview.shown()); syncPreview(); });
 
   const toggle = () => session.active ? close() : open();
   button?.addEventListener('click', () => toggle());
@@ -861,7 +920,15 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
   });
 
   return {
-    open, close, toggle, session,
+    open, close, toggle, session, paintPreview,
+    /** Shows the preview's picture on `target`, the camera inspector's own monitor. */
+    copyPreview(target) {
+      if (!target?.clientWidth || !target.clientHeight) return;
+      const k = Math.min(globalThis.devicePixelRatio || 1, 2), w = Math.round(target.clientWidth * k), h = Math.round(target.clientHeight * k);
+      if (target.width !== w || target.height !== h) { target.width = w; target.height = h; }
+      const at = target.getContext('2d'), fit = Math.min(w / previewCanvas.width, h / previewCanvas.height), [pw, ph] = [previewCanvas.width * fit, previewCanvas.height * fit];
+      at.setTransform(1, 0, 0, 1, 0, 0); at.clearRect(0, 0, w, h); at.drawImage(previewCanvas, (w - pw) / 2, (h - ph) / 2, pw, ph);
+    },
     get active() { return session.active; },
     /** Opens Layout view for the camera's path (Camera → Motion): ready to draw one, or with path `id` there to change. */
     drawPath(id) { open(); if (session.active) { if (id) session.selectPath(id); else drawPath(true); } },

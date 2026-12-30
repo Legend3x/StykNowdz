@@ -562,13 +562,13 @@ export async function createStage(canvas, options = {}, load = loadEngine) {
      * `target` (the monitor's 2D context) at its device-pixel size `width × height`, `zoom` device
      * pixels per scene unit, the scene's origin at `panX, panY`. False when the engine did not
      * draw the last frame or cannot present to a second canvas whose pictures reach the page
-     * (WebGL2): the caller draws it.
+     * (WebGL2): the caller draws it. `behind`: while the frame keeps changing, show the last picture drawn, a little late.
      */
-    drawCameraMonitor(target, {width, height, zoom, panX, panY, dpr = 1}, afterSourcePaint) {
+    drawCameraMonitor(target, {width, height, zoom, panX, panY, dpr = 1, behind = false}, afterSourcePaint) {
       if (!engineShown || side.failed) { side.workerMonitor?.destroy(); side.workerMonitor = null; return false; }
       if (side.engine.threaded) {
         side.workerMonitor ??= new EngineCameraMonitor(side.stage, {invalidate: () => options.onMonitorPicture?.()});
-        return side.workerMonitor.draw(target, {width, height, zoom, panX, panY, dpr}, afterSourcePaint);
+        return side.workerMonitor.draw(target, {width, height, zoom, panX, panY, dpr}, afterSourcePaint, {behind});
       }
       if (side.monitor === undefined) {
         side.monitorCanvas = new OffscreenCanvas(Math.max(1, width), Math.max(1, height));

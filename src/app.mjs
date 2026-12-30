@@ -6,7 +6,7 @@ import {errorText, presentError} from './error-presentation.mjs';
 import {t as interfaceText, loadLocale} from './localization.mjs';
 
 import {madeIn3D} from './spatial-projection.mjs';
-import {installSpatialControls,drawJointName,drawSpatialGizmo,spatialGizmoDrag,updateSpatialGizmo,spatialControlMode} from './spatial-controls.mjs';
+import {installSpatialControls,drawJointName,drawSpatialGizmo,setSpatialMode,spatialSelected,spatialGizmoDrag,updateSpatialGizmo,spatialControlMode} from './spatial-controls.mjs';
 import {rigDetailsShown,rigFaceShownUids} from './rig-control-details.mjs';
 import {drawFaceBadges,pickFaceBadge,toggleFaceControls,faceMenuItems,faceBadges} from './face-badges.mjs';
 import {drawingBarrier,drawingResourcesFor} from './drawing-resources.mjs';
@@ -49,7 +49,7 @@ import {hasPinnedIK} from './ik.mjs';
 import { OnionControls } from "./onion-controls.mjs";
 import { OnionController } from "./onion-controller.mjs";
 import { createThumbnailRenderer } from "./engine/engine-thumbnails.mjs";
-import { EnginePoses } from "./engine/engine-pictures.mjs";
+import { EnginePoses, placement } from "./engine/engine-pictures.mjs";
 import { BackgroundDialog } from "./background-dialog.mjs";
 import { ImportClient } from "./import-client.mjs";
 import { browserCodecHost, codecProfile } from "./codec-web-host.mjs";
@@ -1772,10 +1772,14 @@ function loop(now) {
 /** The camera inspector's readouts and monitor, for the frame on show. */
 function paintCameraMonitor() {
   // A dense scene's scrub reads no frame: the monitor follows on release, as the inspector does.
+  // Layout view's camera preview is the monitor while it shows (the engine keeps one picture): the inspector shows a copy of it.
+  const layout = window.styk?.layout, preview = layout?.paintPreview?.((...view) => state.renderer?.drawCameraMonitor?.(...view));
   if (state.inspectorContext !== 'camera' || scrubPreview.active) return;
   const frame = currentFrame();
   syncCameraControls($('inspector'), frame, {activeKey:propertyControls?.activeKey,guides:state.cameraGuides,report:editor.report});
-  drawCameraMonitor($('inspector').querySelector('[data-camera-monitor]'), {
+  const monitor = $('inspector').querySelector('[data-camera-monitor]');
+  if (preview) return layout.copyPreview(monitor);
+  drawCameraMonitor(monitor, {
     onError:error=>stats.problem(error),onInvalidate:requestRender,
     stage:state.renderer,report:editor.report,frame,
   });
@@ -4577,6 +4581,13 @@ const actions = {
     onionController.sync();
     requestRender();
   },
+  'rotate-joints': () => {
+    if (!spatialSelected(editor)) return;
+    finishCurrentEdit();
+    setSpatialMode(editor, spatialControlMode(editor) === 'pose' ? 'rotate' : 'pose');
+    if (!['select', 'pose'].includes(state.tool)) setTool('select');
+    queueUI(); requestRender();
+  },
   "toggle-isolate": () => {
     flushPoseMove(); state.isolateMode = !state.isolateMode;
     document.querySelectorAll('[data-action="toggle-isolate"]').forEach((button) => {
@@ -5073,6 +5084,7 @@ function hotkeyScopes(event) {
     if (state.hoverHandle || state.hoverCameraHandle) scopes.push('hover');
     scopes.push('canvas');
   }
+  if (!builderMode?.active && !drawingController?.active && spatialSelected(editor)) scopes.push('spatial');
   if (isBuilderContext(state.tool) || builderMode?.active) scopes.push('builder');
   if (event.target.closest?.('.layer-timeline')) scopes.push('timeline');
   if (state.settings.timelineMode === 'simple') scopes.push('simple');
@@ -6166,7 +6178,8 @@ async function init() {
   window.styk.drawing=drawingController;
   // Layout view (StykNowdz, docs/LAYOUT-VIEW.md): the scene in 3D over the stage until Back to stage; it edits only at the end of a drag.
   window.styk.layout=createLayoutView({stage:viewport,button:$('layout-button'),editor,toast,isPlaying:()=>Boolean(state.playing),pause:()=>pause(),onEdit:()=>{requestRender();queueUI();},onLayer:()=>queueUI(),onPath:id=>{Object.assign(editor,{_selectedCameraMotion:id,_cameraInspectorTab:'motion',_cameraMotionAdding:false});Object.assign(state,{selectedTrackId:'camera',inspectorContext:'camera',inspectorTab:'design'});queueUI();},
-    allowed:()=>!state.home&&!drawingController?.active&&!builderMode?.active,pictureSource:{document:(report,revision,check)=>engineDocument({stage:state.renderer,report,revision,check}),engine:()=>state.renderer?.engineSide?.engine,current:()=>({report:editor.report,revision:editor.revision,tick:editor.tick,document:editor._documentToken})}});
+    allowed:()=>!state.home&&!drawingController?.active&&!builderMode?.active,pictureSource:{document:(report,revision,check)=>engineDocument({stage:state.renderer,report,revision,check}),engine:()=>state.renderer?.engineSide?.engine,current:()=>({report:editor.report,revision:editor.revision,tick:editor.tick,document:editor._documentToken})},
+    preview:{shown:()=>state.settings.layoutCameraPreview,show:on=>editorSettings.commit({layoutCameraPreview:on}),picture:(camera,{width,height,zoom,signal})=>posePictures.picture({...editor.evaluatedFrame,camera},{width,height,placement:placement.camera(zoom,0,0),signal})}});
   // Draw's quick bar is the stage header's tool options until Draw declares option descriptors (M7b): the same
   // element, re-parented once out of #viewport with its handlers and sliders.
   stageHead.adopt(drawingController.quickBar);

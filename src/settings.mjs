@@ -33,6 +33,8 @@ export const DEFAULT_EDITOR_SETTINGS = Object.freeze({
   replaceKeyframesOnDrop: true,
   showHandles: true,
   showCamera: false,
+  // Layout view's picture of what the scene camera sees (docs/LAYOUT-VIEW.md, "Camera preview").
+  layoutCameraPreview: true,
   showUnselectedHandles: true,
   canvasGrid: false,
   canvasZoomGesture: "ctrl-scroll",
@@ -133,6 +135,7 @@ export function normalizeEditorSettings(value = {}) {
     "replaceKeyframesOnDrop",
     "showHandles",
     "showCamera",
+    "layoutCameraPreview",
     "showUnselectedHandles",
     "canvasGrid", "canvasGuideVertical", "canvasGuideHorizontal", "canvasGuidesLocked",
     "motionPaths",

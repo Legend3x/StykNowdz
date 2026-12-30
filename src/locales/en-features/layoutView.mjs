@@ -18,6 +18,8 @@ export default Object.freeze({
   "layoutView.toView": "Camera to view",
   "layoutView.lock": "Lock camera to view",
   "layoutView.drawPath": "Draw path",
+  "layoutView.preview": "Camera preview",
+  "layoutView.previewHint": "Show what the camera sees in the corner",
   "layoutView.pathHint": "Drag over the scene to draw where the camera goes, starting where it should set off. It is drawn level with the camera; from the Side view (3) it can rise and drop. Esc to stop.",
   "layoutView.pathEditHint": "Drag a point of the path to move it, or press G (X, Y or Z: one axis; Z is up and down). Ctrl + click the line to add a point, Delete to remove one. Click the line, then Delete, to remove the whole path.",
   "layoutView.pathDrawn": "The camera rides this path. Choose what it looks at in Camera → Motion.",

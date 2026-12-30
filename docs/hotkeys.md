@@ -16,6 +16,8 @@ one axis and can combine with Shift. Motion-path origins with pinned IK use the
 same modifiers; other trail points retain Shift for axis locking. These pointer
 modifiers do not register global commands or change custom shortcut bindings.
 
+**R** with a 3D character selected switches between Pose and Rotate, as the buttons in the Pose panel do: Rotate shows the selected joint's rings, or with no joint selected those of the whole character. For other figures R stays Hold to edit handles.
+
 In Build mode, **Ctrl+D** starts placement of a copy of the selected segment,
 and **Shift+H / Shift+V** flip the selected segment horizontally / vertically.
 These shortcuts use the selected branch or the persistent **Branch** toggle

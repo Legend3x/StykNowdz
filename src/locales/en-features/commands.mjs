@@ -185,6 +185,7 @@ export default Object.freeze({
   "commands.toolCircle": "Circle",
   "commands.toolPolygon": "Polygon",
   "commands.toolRig": "Edit shared rig",
+  "commands.rotateJoints": "Rotate a 3D character or its joints / back to Pose",
   "commands.handleEditHold": "Hold to edit handles",
   "commands.isolateHold": "Hold to isolate joint",
   "commands.depthHold": "Hold to pose 3D parts in depth",

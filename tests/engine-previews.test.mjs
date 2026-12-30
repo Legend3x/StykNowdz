@@ -287,6 +287,33 @@ test('the camera monitor shares the displayed pose, keeps one pending request an
   assert.equal(monitor.draw(target, view), false);
 });
 
+test('a monitor that may be a little late shows each picture while the pose keeps changing', async () => {
+  let version = 1;
+  const requests = [], bitmaps = [];
+  const stage = {monitor_version: () => version, monitor_address: () => version, forget_monitor() {}};
+  const worker = {usable: true, request(message, options) { return new Promise(resolve => requests.push({sent: message(), options, resolve})); }};
+  const monitor = new EngineCameraMonitor(stage, {previews: async () => worker});
+  const target = {save() {}, restore() {}, setTransform() {}, drawImage: bitmap => bitmaps.push(bitmap)};
+  const view = {width: 320, height: 180, zoom: .5, panX: 0, panY: 0}, turn = () => new Promise(resolve => setImmediate(resolve));
+  const picture = name => ({name, closed: 0, close() { this.closed++; }});
+  const draw = () => monitor.draw(target, view, undefined, {behind: true});
+  draw(); await turn();
+  // A drag: the pose is another by the time the first is drawn.
+  version = 2; draw();
+  assert.equal(requests[0].options.signal.aborted, false, 'the one under way is finished');
+  const first = picture('first'); requests[0].resolve({bitmap: first}); await turn();
+  version = 3; draw(); await turn();
+  assert.deepEqual(bitmaps.map(b => b.name), ['first'], 'and shown, a little late');
+  assert.equal(requests[1].sent.address, 3, 'the next is of the pose there is by then');
+  const last = picture('last'); requests[1].resolve({bitmap: last}); await turn();
+  draw();
+  assert.deepEqual([bitmaps.at(-1).name, first.closed, requests.length], ['last', 1, 2], 'at rest it is the pose on show');
+  // Another size is another picture: the old one is not stretched over it.
+  monitor.draw(target, {...view, width: 640}, undefined, {behind: true}); await turn();
+  assert.deepEqual(bitmaps.map(b => b.name), ['first', 'last']);
+  monitor.destroy();
+});
+
 test('camera monitor cancellation before sending creates no ticket and disposal closes late bitmaps', async () => {
   let resolveWorker, addresses = 0;
   const stage = {monitor_version: () => 1, monitor_address: () => ++addresses};

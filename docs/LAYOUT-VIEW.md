@@ -66,6 +66,14 @@ Layout view's camera circles a point ahead of it, as Blender's does. A zoom towa
 - **.** looks at the selected 3D figure, all of it in sight, from the angle the view has (`look`).
 - **Lock camera to view**: the zoom goes straight ahead, so scrolling does not slide the shot sideways; close to the point the camera circles, it takes that point along.
 
+## Camera preview
+
+A picture in the bottom right corner of what the scene camera sees, at the frame on show, in playback too, so a character can be posed from any side while watching the shot. **Camera preview** in the bar turns it on and off (`layoutCameraPreview` in the settings, on at first). It hides while Layout view looks through the camera, which shows the same. It is the engine's camera monitor (`engine-previews.mjs` `EngineCameraMonitor`, drawn on its own thread, by the app's paint through `paintPreview`), so shadows, effects and flat layers are as an export has them; while things move it may be a frame or two late (`behind`). While a drag moves the camera, before the document has the move, it is drawn through that camera (`drawLive`). The camera inspector's own monitor shows a copy of it meanwhile, as the engine keeps one monitor picture.
+
+## Picking joints
+
+Joints of a character often share a place: at the waist start the spine and every plate of a skirt, at the chest the neck and both shoulders. A click there takes the bone the body goes on by, or where it parts into limbs the one they hang from; a little off the place's centre, the bone that runs that way; clicked again (after the double-click time), the next that shares the place (`canvas-interactions.mjs` `jointChoices`, on the stage too). The joint under the pointer shows its name. A joint next to the selected one's rings is taken rather than the rings.
+
 ## Animating the camera
 
 After Blender's 3D viewport (`ED_view3d_from_object`, `ED_view3d_to_object`, `ED_view3d_camera_lock_sync` in its source), with the scene camera always looking at a point on the stage (`layout-scene.mjs`, tested in `tests/layout-view.test.mjs`):

@@ -81,6 +81,7 @@ export default {
   "hotkeyCaptions.scope.global": "Editor",
   "hotkeyCaptions.scope.canvas": "Canvas focused",
   "hotkeyCaptions.scope.hover": "Handle hovered",
+  "hotkeyCaptions.scope.spatial": "3D character selected",
   "hotkeyCaptions.scope.builder": "Figure builder",
   "hotkeyCaptions.scope.timeline": "Advanced timeline focused",
   "hotkeyCaptions.scope.simple": "Simple timeline mode",

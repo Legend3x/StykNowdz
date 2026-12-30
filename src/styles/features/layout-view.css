@@ -1,7 +1,7 @@
 /* Layout view (src/layout/layout-view.mjs, docs/LAYOUT-VIEW.md): the scene in 3D, laid over the stage (#viewport) at its
  * place and size, which the script keeps; the stage underneath stays as it is. A bar of views, the camera's tools and
  * Back to stage on top,
- * a hint at the bottom. */
+ * a hint at the bottom, and what the camera sees in the corner beside it. */
 @layer features {
   .layout-view {
     position: absolute;
@@ -45,6 +45,23 @@
     pointer-events: none;
   }
   .layout-hint { border-radius: 16px; padding-block: 4px; inset-block-end: var(--space-2, 8px); max-inline-size: min(92%, 720px); white-space: normal; text-align: center; inline-size: max-content; }
+  .layout-view:has(.layout-preview:not([hidden])) .layout-hint { max-inline-size: min(44%, 720px); }
   .layout-readout { inset-block-end: calc(var(--space-2, 8px) + 52px); color: var(--text-1); }
   .layout-readout:empty { display: none; }
+  /* What the scene camera sees, in the corner; clicks go through it. */
+  .layout-preview {
+    position: absolute;
+    inset-block-end: var(--space-3, 12px);
+    inset-inline-end: var(--space-3, 12px);
+    inline-size: clamp(180px, 26%, 420px);
+    overflow: hidden;
+    border: 2px solid var(--line-2);
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: var(--shadow-thumb);
+    pointer-events: none;
+  }
+  .layout-preview[hidden] { display: none; }
+  .layout-preview canvas { display: block; inline-size: 100%; block-size: 100%; }
+  .layout-preview span { position: absolute; inset-block-start: 4px; inset-inline-start: 4px; padding: 0 6px; border-radius: 999px; font-size: 11px; color: var(--text-2); background: var(--surface-raised); }
 }

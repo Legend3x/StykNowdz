@@ -176,6 +176,9 @@ export function enginePreviews() {
   return shared ??= loadEngine().then(engine => engine.threaded ? new EnginePreviewWorker(engine) : null, () => null);
 }
 
+/** Whether two keys of the camera monitor (its pose's version, then its view) are of the same view. */
+const sameView = (a, b) => a.slice(a.indexOf(',')) === b.slice(b.indexOf(','));
+
 /**
  * One pending camera-monitor frame and one retained bitmap. Captures the stage's
  * displayed pose only when the existing preview worker sends it; camera/parallax
@@ -195,7 +198,9 @@ export class EngineCameraMonitor {
     this.stats = {requests: 0, drawn: 0, lastMs: 0, captureMs: 0, backend: null, cpu: false, gpuRefusal: null};
   }
 
-  draw(target, view, afterSourcePaint) {
+  /** `behind` (Layout view's camera preview): while a drag or playback changes the pose faster than it is drawn, each picture is
+   * finished and shown, a little late, and the next is of the pose by then; otherwise only a picture of the pose on show is. */
+  draw(target, view, afterSourcePaint, {behind = false} = {}) {
     if (this.disposed || this.refused) return false;
     const version = this.stage.monitor_version();
     if (!version) {
@@ -217,9 +222,10 @@ export class EngineCameraMonitor {
       this._paint(target, afterSourcePaint);
       return true;
     }
-    if (this.pending && this.pending.key !== key) this.pending.controller.abort();
+    if (behind && this.picture && sameView(this.picture.key, key)) this._paint(target, afterSourcePaint);
+    if (this.pending && this.pending.key !== key && !(this.pending.behind && sameView(this.pending.key, key))) this.pending.controller.abort();
     if (!this.pending) {
-      const request = this.pending = {key, controller: new AbortController()};
+      const request = this.pending = {key, behind, controller: new AbortController()};
       const {signal} = request.controller;
       void this._render(request, view, version, signal);
     }
@@ -240,15 +246,22 @@ export class EngineCameraMonitor {
     afterSourcePaint?.(Boolean(this.picture.gpuSource));
   }
 
+  /** Whether the picture `request` asks for is still wanted: of the pose and view on show, or of the view alone for one that may come late. */
+  _wants(request, signal) {
+    return !signal.aborted && !this.disposed && (this.key === request.key || Boolean(request.behind && this.key) && sameView(this.key, request.key));
+  }
+
   async _render(request, view, version, signal) {
     let bitmap;
     const started = performance.now();
     try {
       const worker = await this.previews();
       if (!worker?.usable) { this.refused = true; return; }
-      if (signal.aborted || this.disposed || this.key !== request.key) return;
+      if (!this._wants(request, signal)) return;
       const answer = await worker.request(() => {
-        if (signal.aborted || this.disposed || this.key !== request.key || this.stage.monitor_version() !== version) throw abortError();
+        // One that may come late is of the pose there is now.
+        if (request.behind && this._wants(request, signal)) { request.key = this.key; version = this.stage.monitor_version(); }
+        if (!this._wants(request, signal) || this.stage.monitor_version() !== version) throw abortError();
         const capturing = performance.now(), address = this.stage.monitor_address();
         this.stats.captureMs = performance.now() - capturing;
         this.stats.requests++;
@@ -257,7 +270,7 @@ export class EngineCameraMonitor {
       }, {signal, discard: message => this.stage.forget_monitor(message.address)});
       bitmap = answer.bitmap;
       if (worker.stats) Object.assign(this.stats, {backend: worker.stats.backend, cpu: worker.stats.cpu, gpuRefusal: worker.stats.gpuRefusal});
-      if (signal.aborted || this.disposed || this.key !== request.key || this.stage.monitor_version() !== version) return;
+      if (!this._wants(request, signal) || !request.behind && this.stage.monitor_version() !== version) return;
       if (answer.refused) { if (answer.refused !== 'stale') this.refused = true; return; }
       if (!bitmap) { this.refused = true; return; }
       this.picture?.bitmap.close();
