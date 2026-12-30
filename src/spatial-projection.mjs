@@ -15,6 +15,9 @@ export const spatialPerspectiveAvailable = (objects, object, figures) => !object
 export function validateSpatialJoins(frame,figures){
   for(const o of frame.objects)if(o.join&&(o._stykSpatial?.camera?.strength||frame.objects[o.join.target_object_slot]?._stykSpatial?.camera?.strength&&!projectedDrawing(frame.objects,o,figures)))throw messageError(new Error(''), "errors.spatialProjection.perspectiveRequiresASingleSpatialFigureOrA", {});
 }
+/** Whether a figure is a 3D Nowdz model (or a prop let go of one), which the scene camera sees in perspective: where it stands changes
+ * the side of it that shows (styk_eval::scene `made_in_3d_nowdz`). */
+export const madeIn3D = figure => Boolean(figure?._styk?.modelSource || figure?._styk?.looseProp);
 const NEAR = .05;
 
 export function validateSpatialPose(object, figure) {

@@ -276,6 +276,22 @@ pub struct ObjectSpatial {
     pub authored: Vec<f64>,
     /// Per segment index: a spatial bone's start before perspective (`start.rawPoint`).
     pub start_raws: Vec<Option<[f64; 3]>>,
+    /// StykNowdz: the camera's swing the figure is seen through ([`crate::parallax::swing_at`]), which turns its skin about its
+    /// root, and the figure's squash. Its joints are kept as they are without the swing, for what builds on them.
+    pub swing: Option<crate::parallax::Swing>,
+    pub squash: Option<crate::squash::SquashMap>,
+}
+
+impl ObjectSpatial {
+    /// Where a point of the figure (`raw`, before perspective) shows through a swung camera, as its skin does: turned about the
+    /// figure's `root`, squashed, then through its perspective. `None` when the camera is not swung.
+    pub fn seen(&self, root: [f64; 2], raw: [f64; 3]) -> Option<[f64; 2]> {
+        let [x, y, z] = self.swing?.turn([raw[0] - root[0], raw[1] - root[1], raw[2]]);
+        let flat = [root[0] + x, root[1] + y];
+        let flat = self.squash.map_or(flat, |squash| squash.map(flat));
+        let [x, y] = self.camera.map_or(flat, |camera| camera.project([flat[0], flat[1], z]));
+        Some([fround(x), fround(y)])
+    }
 }
 
 impl ObjectGeometry {
@@ -913,6 +929,7 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
                 len_flag: obj.lengths.is_some(),
                 lengths: obj.lengths.as_deref(),
                 camera,
+                swung: swing.is_some(),
                 shape,
                 squash,
             };
@@ -1037,7 +1054,7 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
     // Shape queries keep the same segment arithmetic and curve samples. Polygon
     // points, colors and drawable ordering do not change the joints just built.
     if !render_output {
-        let spatial = (has_spatial && measure == Measure::Bones).then(|| Arc::new(ObjectSpatial { frames, depths, figure_angle, mirror: obj.image_text_flags, camera, authored, start_raws }));
+        let spatial = (has_spatial && measure == Measure::Bones).then(|| Arc::new(ObjectSpatial { frames, depths, figure_angle, mirror: obj.image_text_flags, camera, authored, start_raws, swing, squash }));
         let mut built = Built::new(ObjectGeometry { slot: slot as u32, uid: obj.uid, figure: fig.id, root, scale, ends, starts, lengths, raw_segments, opacity, resolved: true, spatial, rig: None, extent: None, angles, solution: None });
         built.points = kept(points);
         return built;
@@ -1380,7 +1397,7 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
     }
     sort_items(&mut items, by_depth);
     let _ = doc;
-    let spatial = has_spatial.then(|| Arc::new(ObjectSpatial { frames, depths, figure_angle, mirror: obj.image_text_flags, camera, authored, start_raws }));
+    let spatial = has_spatial.then(|| Arc::new(ObjectSpatial { frames, depths, figure_angle, mirror: obj.image_text_flags, camera, authored, start_raws, swing, squash }));
     let rig = rig_plan.is_some().then(|| {
         rig_states
             .iter()

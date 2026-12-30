@@ -5,6 +5,7 @@ import {errorText, presentError} from './error-presentation.mjs';
 
 import {t as interfaceText, loadLocale} from './localization.mjs';
 
+import {madeIn3D} from './spatial-projection.mjs';
 import {installSpatialControls,drawSpatialGizmo,spatialGizmoDrag,updateSpatialGizmo,spatialControlMode} from './spatial-controls.mjs';
 import {rigDetailsShown,rigFaceShownUids} from './rig-control-details.mjs';
 import {drawFaceBadges,pickFaceBadge,toggleFaceControls,faceMenuItems,faceBadges} from './face-badges.mjs';
@@ -2592,7 +2593,8 @@ function beginFigurePointerDrag(hit, p, e, {duplicate = false} = {}) {
   if (state.drag.kind === "rig" && builderMode?.active) construction.beginRig();
   if (hit.joint < 0 && !handleEdit) {
     const uids = editor.resolveTranslationSelection().affectedUids;
-    state.drag.ikLive = editor._drag.before.some(o=>hasPinnedIK(o)||o._stykSpatial?.camera?.strength);
+    // A 3D Nowdz model is seen through the scene camera: where it goes changes the side it shows, so it is drawn there, not slid.
+    state.drag.ikLive = editor._drag.before.some(o=>hasPinnedIK(o)||o._stykSpatial?.camera?.strength||madeIn3D(findFigureType(editor.report.figure_types,o.figure_type_id)));
     if (!state.drag.ikLive) {
       state.drag.geometry = editor.geometry;
       state.drag.translations = new Map([...uids].map((uid) => [uid, { x: 0, y: 0 }]));

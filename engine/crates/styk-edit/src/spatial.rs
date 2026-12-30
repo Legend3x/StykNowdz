@@ -92,6 +92,9 @@ pub(crate) struct Context {
     pub shape: Option<std::collections::BTreeMap<u32, styk_eval::doc::SpatialShape>>,
     /// The whole figure's squash and stretch on screen (StykNowdz `_stykSquash`).
     pub squash: Option<styk_eval::squash::SquashMap>,
+    /// The scene camera's swing the figure is seen through, which turns it about its root on the stage (StykNowdz): joints are
+    /// dragged as they are seen ([`Context::seen`]).
+    pub swing: Option<styk_eval::parallax::Swing>,
 }
 
 /// A 3D bone drag from its fixed start (`_spatialGesture(kind)`), or a mechanism's track.
@@ -139,10 +142,11 @@ pub(crate) struct MechanismGesture {
     mirror: bool,
     scale: f64,
     root: [f64; 2],
+    swing: Option<styk_eval::parallax::Swing>,
 }
 
 impl MechanismGesture {
-    /// `along(p)`: where the moving end is at travel `p`, in the scene.
+    /// `along(p)`: where the moving end is at travel `p`, in the scene as it is seen.
     fn along(&self, p: f64) -> [f64; 3] {
         let d = p - self.value;
         let local = if self.slide {
@@ -151,8 +155,15 @@ impl MechanismGesture {
             let turned = quat_rotate(axis_quaternion(self.axis, d), [self.tip[0] - self.pivot[0], self.tip[1] - self.pivot[1], self.tip[2] - self.pivot[2]]);
             [turned[0] + self.pivot[0], turned[1] + self.pivot[1], turned[2] + self.pivot[2]]
         };
-        world_point(local, self.figure_angle, self.mirror, self.scale, self.root)
+        seen_from(self.swing.as_ref(), self.root, world_point(local, self.figure_angle, self.mirror, self.scale, self.root))
     }
+}
+
+/// A point of the scene, before perspective, as a camera swung round the figure's `root` sees it.
+fn seen_from(swing: Option<&styk_eval::parallax::Swing>, root: [f64; 2], p: [f64; 3]) -> [f64; 3] {
+    let Some(swing) = swing else { return p };
+    let [x, y, z] = swing.turn([p[0] - root[0], p[1] - root[1], p[2]]);
+    [root[0] + x, root[1] + y, z]
 }
 
 /// `spatialAxisQuaternion(axis, angle)`.
@@ -278,12 +289,14 @@ impl Editor {
         let geometry = scene.objects.iter().find(|g| g.uid == id && g.resolved);
         let frames = geometry.and_then(|g| g.spatial.as_ref()).map(|s| s.frames.clone()).unwrap_or_default();
         let root = geometry.map_or(evaluated.root, |g| g.root);
-        // The start of each segment before perspective (its parent joint's raw point).
+        // The start of each segment before perspective.
         let starts = (0..figure.segments.len())
             .map(|i| {
                 let drawn = geometry.and_then(|g| g.starts.get(i).copied()).unwrap_or([f64::NAN; 2]);
+                // A bone may start away from its parent's joint (an arm at the chest's side): where it says itself, else there.
+                let own = geometry.and_then(|g| g.spatial.as_ref()).and_then(|s| s.start_raws.get(i).copied().flatten());
                 let parent = figure.plan.parent.get(i).copied().filter(|&p| p != u32::MAX);
-                let raw = parent.and_then(|p| geometry.and_then(|g| g.spatial.as_ref()).and_then(|s| s.depths.get(p as usize)).and_then(|d| d.raw));
+                let raw = own.or_else(|| parent.and_then(|p| geometry.and_then(|g| g.spatial.as_ref()).and_then(|s| s.depths.get(p as usize)).and_then(|d| d.raw)));
                 raw.map_or(drawn, |r| [r[0], r[1]])
             })
             .collect();
@@ -293,6 +306,7 @@ impl Editor {
         let ends = geometry.map(|g| g.ends.clone()).unwrap_or_default();
         let raws = (0..figure.segments.len()).map(|i| geometry.and_then(|g| g.spatial.as_ref()).and_then(|s| s.depths.get(i)).and_then(|d| d.raw)).collect();
         let shape = evaluated.spatial.as_ref().and_then(|s| s.shape.clone());
+        let swing = geometry.and_then(|g| g.spatial.as_ref()).and_then(|s| s.swing);
         let mirror = object.get("image_text_flags").is_some_and(Value::truthy);
         let figure_angle = styk_eval::ik::figure_angle(&figure, evaluated);
         let squash = evaluated.squash.map(|q| styk_eval::squash::SquashMap::new(&q, root, styk_eval::squash::figure_box(&figure), figure_angle, scale, mirror));
@@ -326,6 +340,7 @@ impl Editor {
             ends,
             raws,
             shape,
+            swing,
         })
     }
 
@@ -674,6 +689,34 @@ impl Context {
     pub(crate) fn world(&self, p: [f64; 3]) -> [f64; 3] {
         world_point(p, self.figure_angle, self.mirror, self.scale, self.root)
     }
+
+    /// A point of the scene, before perspective, as the camera sees it: turned about the figure by its swing.
+    pub(crate) fn seen(&self, p: [f64; 3]) -> [f64; 3] {
+        seen_from(self.swing.as_ref(), self.root, p)
+    }
+
+    /// A bone's orientation in the scene as the camera sees it, and back (`inverse`): turned by its swing.
+    fn seen_orientation(&self, world: [f64; 4], inverse: bool) -> [f64; 4] {
+        match &self.swing {
+            Some(swing) if inverse => quat_multiply(inverse_quaternion(swing.quaternion()), world),
+            Some(swing) => quat_multiply(swing.quaternion(), world),
+            None => world,
+        }
+    }
+
+    /// The place in the scene, before perspective, under the pointer `p`, as far from the camera as `through` is. Unswung, that is
+    /// at its depth.
+    pub(crate) fn under(&self, p: [f64; 2], through: [f64; 3]) -> [f64; 3] {
+        let depth = self.seen(through)[2];
+        let [x, y] = self.unproject(p, depth);
+        match &self.swing {
+            Some(swing) => {
+                let [dx, dy, z] = swing.back([x - self.root[0], y - self.root[1], depth]);
+                [self.root[0] + dx, self.root[1] + dy, z]
+            }
+            None => [x, y, depth],
+        }
+    }
 }
 
 impl Editor {
@@ -786,8 +829,9 @@ impl Editor {
         let bone = bone(&context.figure, index).ok_or_else(unported)?;
         let frame = context.frames.get(index).copied().flatten().ok_or_else(unported)?;
         let start = context.starts[index];
-        let origin = [start[0], start[1], context.world(spatial_point(&frame, bone.origin))[2]];
-        let tip = context.world(spatial_point(&frame, bone.tip));
+        // The gesture is worked out as the camera sees the bone, and undone where it is stored (`set_spatial_world_orientation`).
+        let origin = context.seen([start[0], start[1], context.world(spatial_point(&frame, bone.origin))[2]]);
+        let tip = context.seen(context.world(spatial_point(&frame, bone.tip)));
         let vector = [tip[0] - origin[0], tip[1] - origin[1], tip[2] - origin[2]];
         let length = norm(&vector);
         let before = Self::spatial_pose(context, index).ok_or_else(unported)?;
@@ -804,7 +848,7 @@ impl Editor {
             root_frame = parent_frame;
             at = p;
         }
-        let front = quat_rotate(spatial_world_quaternion(root_frame.q, context.figure_angle, context.mirror, false), [0.0, 0.0, 1.0])[2];
+        let front = quat_rotate(context.seen_orientation(spatial_world_quaternion(root_frame.q, context.figure_angle, context.mirror, false), false), [0.0, 0.0, 1.0])[2];
         let depth = if length > 1e-9 { vector[2] / length } else { 0.0 };
         let gesture = BoneGesture {
             origin,
@@ -812,7 +856,7 @@ impl Editor {
             length,
             direction: if length > 1e-9 { [vector[0] / length, vector[1] / length, vector[2] / length] } else { [1.0, 0.0, 0.0] },
             side: if depth.abs() > 0.04 { sign(depth) } else if front < -0.2 { -1.0 } else { 1.0 },
-            world: spatial_world_quaternion(frame.q, context.figure_angle, context.mirror, false),
+            world: context.seen_orientation(spatial_world_quaternion(frame.q, context.figure_angle, context.mirror, false), false),
             parent: quat_multiply(frame.q, inverse_quaternion(local)),
             start: None,
             grab: None,
@@ -832,8 +876,9 @@ impl Editor {
     }
 
     /// `_setSpatialWorldOrientation(world, gesture, label, edit)`: the bone's channels for a
-    /// world orientation.
+    /// world orientation, as the camera sees it.
     fn set_spatial_world_orientation(&mut self, context: &Context, index: usize, world: [f64; 4], gesture: &BoneGesture, label: &str, length: Option<f64>) -> Result<bool, EditError> {
+        let world = context.seen_orientation(world, true);
         let before = Self::spatial_pose(context, index).ok_or_else(|| EditError::Unported("posing a 3D bone without a pose".into()))?;
         let bone = bone(&context.figure, index).unwrap();
         let mut pose = quaternion_pose(quat_multiply(inverse_quaternion(gesture.parent), spatial_world_quaternion(world, context.figure_angle, context.mirror, true)), before);
@@ -1012,6 +1057,7 @@ impl Editor {
                     mirror: context.mirror,
                     scale: context.scale,
                     root: context.root,
+                    swing: context.swing,
                 };
                 gesture.start = gesture.along(motion.value);
                 gesture.grab = anchor.map_or([gesture.start[0], gesture.start[1]], |a| context.unproject(a, gesture.start[2]));
@@ -1102,6 +1148,90 @@ mod same_call_context_tests {
         editor.set_counters(counter("layerRevision"), counter("nextFrameIdentity"), counter("nextUid"));
         editor.set_selection_metadata(state).unwrap();
         (editor, reference)
+    }
+
+    /// StykNowdz: with the scene camera swung, a joint is dragged where it is seen: a bone's end stays on the way from where the
+    /// bone starts to the pointer, and a limb's target goes under the pointer (its depth too).
+    #[test]
+    fn joints_are_dragged_where_a_swung_camera_shows_them() {
+        let mut total = [0, 0];
+        for name in ["ik-spatial-perspective-target-sheet", "ik-spatial-free-sheet", "ik-spatial-mirrored-sheet", "ik-spatial-sheet", "spatial-reset-sheet"] {
+            for swung in [false, true] {
+                let (editor, reference) = recorded_editor(name);
+                let first = reference.get("steps").unwrap().item(0).unwrap();
+                let mut report = styk_doc::json::parse(first.get("document").unwrap().as_str().unwrap().as_bytes()).unwrap();
+                if swung {
+                    let camera = r#"{"is_default":false,"x":0,"y":0,"scale":1,"angle_rad":0.2,"_stykSwing":40,"_stykTilt":15}"#;
+                    let camera = styk_doc::json::parse(camera.as_bytes()).unwrap();
+                    let count = report.get("keyframes").and_then(Value::array_len).unwrap();
+                    let frames = report.make_obj().unwrap().get_mut("keyframes").unwrap().make_arr().unwrap();
+                    (0..count).for_each(|k| { frames[k].make_obj().unwrap().set("camera", camera.clone()); });
+                }
+                let count = editor.object().unwrap().unwrap().1.get("angles").and_then(Value::array_len).unwrap();
+                let (mut bones, mut limbs) = (0, 0);
+                for joint in 0..count {
+                    let mut e = Editor::new(report.clone(), Options { property_channels: true, layer_timeline: true, auto_key: false });
+                    let state = first.get("state").unwrap();
+                    let counter = |key: &str| state.get(key).and_then(Value::as_f64).unwrap_or(0.0) as u64;
+                    e.set_counters(counter("layerRevision"), counter("nextFrameIdentity"), counter("nextUid"));
+                    e.call("select", &[Value::Num(editor.selection.uid.unwrap() as f64), Value::Num(joint as f64)]).unwrap();
+                    let context = e.spatial_context().unwrap().unwrap();
+                    assert_eq!(context.swing.is_some(), swung, "{name}: the camera is swung");
+                    let handle = context.figure.segments[joint].id;
+                    let at = |context: &Context, raw: [f64; 3]| context.project(context.seen(raw));
+                    let frame = context.frames[joint];
+                    let (Some(bone), Some(frame)) = (bone(&context.figure, joint), frame) else { continue };
+                    if bone.motion.is_some() || keeps_shared_controls(&context.figure, joint) {
+                        continue;
+                    }
+                    let from = at(&context, context.world(spatial_point(&frame, bone.origin)));
+                    let p = at(&context, context.world(spatial_point(&frame, bone.tip)));
+                    let limb = context.object.path(&["_stykIK", &handle.to_string(), "enabled"]).is_some_and(Value::truthy);
+                    let length = hypot(p[0] - from[0], p[1] - from[1]);
+                    if length < 12.0 || planted_limb_end(&context, joint).is_some() {
+                        continue;
+                    }
+                    // A tenth of a turn round where the bone starts, as seen.
+                    let (sin, cos) = (sin(0.35), cos(0.35));
+                    let to = [from[0] + (p[0] - from[0]) * cos - (p[1] - from[1]) * sin, from[1] + (p[0] - from[0]) * sin + (p[1] - from[1]) * cos];
+                    e.call("beginDrag", &[]).unwrap();
+                    let mut anchor = styk_doc::Obj::new();
+                    anchor.set("x", Value::Num(p[0]));
+                    anchor.set("y", Value::Num(p[1]));
+                    let mut options = styk_doc::Obj::new();
+                    options.set("anchor", Value::object(anchor));
+                    if e.call("poseJoint", &[Value::Num(to[0]), Value::Num(to[1]), Value::object(options)]).ok() != Some(Value::Bool(true)) {
+                        continue;
+                    }
+                    let after = e.spatial_context().unwrap().unwrap();
+                    let tip = at(&after, after.world(spatial_point(&after.frames[joint].unwrap(), bone.tip)));
+                    let label = format!("{name}, swung {swung}, joint {joint}: {p:?} to {to:?}, now {tip:?}");
+                    if limb {
+                        // It reaches as near to its target, under the pointer, as it is long.
+                        let own = after.object.path(&["_stykIK", &handle.to_string()]).unwrap();
+                        let number = |path: &[&str]| own.path(path).and_then(Value::as_f64).unwrap_or(0.0);
+                        let target = at(&after, [number(&["target", "x"]), number(&["target", "y"]), number(&["spatialTarget", "depth"])]);
+                        let pinned = own.get("pinned").is_some_and(Value::truthy);
+                        assert!(hypot(tip[0] - to[0], tip[1] - to[1]) < 0.5 || pinned && hypot(target[0] - to[0], target[1] - to[1]) < 0.01, "{label}, its target {target:?}");
+                        limbs += 1;
+                    } else if after.camera.is_none() {
+                        let turned = atan2(tip[1] - from[1], tip[0] - from[0]) - atan2(to[1] - from[1], to[0] - from[0]);
+                        assert!(cos_near(turned), "{label}");
+                        bones += 1;
+                    } else {
+                        assert!(hypot(tip[0] - to[0], tip[1] - to[1]) < 0.2 * hypot(p[0] - to[0], p[1] - to[1]) + 0.5, "{label}");
+                        bones += 1;
+                    }
+                }
+                println!("{name} swung {swung}: {bones} bones, {limbs} limbs");
+                total[usize::from(swung)] += bones + limbs;
+            }
+        }
+        assert!(total.iter().all(|&n| n > 6), "dragged unswung and swung: {total:?}");
+    }
+
+    fn cos_near(angle: f64) -> bool {
+        (1.0 - cos(angle)).abs() < 1e-5
     }
 
     fn context_bits(context: &Context) -> String {
