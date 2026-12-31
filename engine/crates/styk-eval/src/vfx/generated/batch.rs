@@ -314,7 +314,7 @@ pub fn has_generators(doc: &Document) -> bool {
 }
 
 /// Effect `index` of `clip` with its keys sampled at `tick` (the clip's own envelope left out).
-fn sample_effect(clip: &Clip, index: usize, tick: f64) -> Arc<Effect> {
+pub(super) fn sample_effect(clip: &Clip, index: usize, tick: f64) -> Arc<Effect> {
     let effect = &clip.effects[index];
     let age = clip.time(tick);
     let mut result: Option<Effect> = None;
@@ -434,7 +434,7 @@ pub fn clip_tail(clip: &Clip) -> f64 {
     tail
 }
 
-fn time_scale(p: &Params) -> f64 {
+pub(super) fn time_scale(p: &Params) -> f64 {
     let ts = p.time_scale();
     if ts.is_finite() { ts.clamp(0.1, 4.0) } else { 1.0 }
 }
@@ -910,7 +910,7 @@ struct OutlineBlock {
 }
 
 /// The stepped tick of a layer: held on twos or threes, counted from its clip's start.
-fn stepped(tick: f64, clip_start: f64, step: f64) -> f64 {
+pub(super) fn stepped(tick: f64, clip_start: f64, step: f64) -> f64 {
     if step > 1.0 { clip_start + ((tick - clip_start) / step).floor() * step } else { tick }
 }
 
@@ -1252,9 +1252,9 @@ fn tints(layers: &[Layer<'_>]) -> Vec<Tint> {
         seen = *id;
         let Some(uid) = l.uid else { continue };
         let amount = thrown * l.alpha.min(1.0);
-        // A charged body goes nearly white, as what lights it does.
+        // A charged body goes nearly white, as what lights it does; so does any that asks for a pale tint.
         let color = match &l.effect.params {
-            Params::Lightning(p) if p.style == crate::vfx::registry::LightningStyle::Volt => paint_color(color).map(|v| v + (1.0 - v) * 0.55),
+            Params::Lightning(p) if p.pale || p.style == crate::vfx::registry::LightningStyle::Volt => paint_color(color).map(|v| v + (1.0 - v) * 0.55),
             _ => paint_color(color),
         };
         let tint = Tint { uid, color, amount };

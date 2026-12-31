@@ -15,7 +15,7 @@ the old module is deleted; **stays** not engine logic. Shares are of the engine 
 | `styk-drawing` | 36 | 169 KiB | 9 | 7 | 8 | 0 | 12 | 27 % | 23 % | 4 % |
 | `styk-edit` | 96 | 613 KiB | 22 | 14 | 1 | 4 | 55 | 66 % | 11 % | 62 % |
 | `styk-engine` | 24 | 31 KiB | 6 | 0 | 0 | 0 | 18 | 56 % | 0 % | 56 % |
-| `styk-eval` | 86 | 389 KiB | 16 | 32 | 2 | 2 | 34 | 27 % | 52 % | 15 % |
+| `styk-eval` | 86 | 389 KiB | 16 | 32 | 2 | 2 | 34 | 27 % | 52 % | 14 % |
 | `styk-export` | 16 | 80 KiB | 10 | 2 | 0 | 0 | 4 | 0 % | 6 % | 0 % |
 | `styk-formats` | 56 | 727 KiB | 21 | 7 | 1 | 22 | 5 | 66 % | 8 % | 7 % |
 | `styk-render` | 52 | 82 KiB | 5 | 1 | 0 | 0 | 46 | 32 % | 27 % | 32 % |
@@ -751,6 +751,7 @@ Interface: stays in JS.
 | `src/vfx-preset-preview.mjs` |  | stays |  |
 | `src/vfx-preset-ui.mjs` |  | stays |  |
 | `src/vfx-style-picker.mjs` |  | stays | The VFX panel's visual picker of a look or a style: rendered stills of each option |
+| `src/vfx-surge.mjs` |  | stays | Which parts of a 3D model an aura or lightning moves as hair and cape: by name, picked, and as saved |
 | `src/web-support.js` |  | stays |  |
 | `src/wind-gizmo.mjs` |  | stays | the scene wind's fan on the stage, dragged to aim it or move its spot |
 

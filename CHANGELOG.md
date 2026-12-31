@@ -14,6 +14,8 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 - An aura can come from one part of a character, such as a fist: choose it under Comes from.
 - Two new presets: Charge up and Magic aura.
 - New Lightning effect with three looks: Dark impact, black lightning that rips across the scene when a punch lands; Dread, heavy bolts that crack the air around a character; and Volt, bright bolts that leap around a character and light it up.
+- Turn on Move hair and cape, and a 3D character's hair and cape react to an aura or lightning: they float in a calm aura, stand and stream in an angry one and whip about in a berserk one.
+- Pale tint gives any lightning the nearly white light Volt throws on a character, in any color.
 - Impact frames: the scene snaps to black and white the moment lightning strikes.
 - Auras and lightning have a Power tab of their own when you add an effect.
 - Auto lip sync: right-click a voice clip on the audio timeline, choose Lip sync and pick who speaks, and the character's 2D mouth follows the words. The mouths move with the clip, and it all happens on your computer.

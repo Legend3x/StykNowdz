@@ -22,6 +22,8 @@ pub mod parse;
 pub mod registry;
 pub(crate) mod retained;
 
+pub use generated::moving::{moves_hair, moving_hair, Moving};
+
 use std::sync::Arc;
 
 pub use clips::{Channel, Clip, Clips, Field, Key, Target};

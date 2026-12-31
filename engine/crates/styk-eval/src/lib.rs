@@ -20,6 +20,7 @@ pub mod glow;
 pub mod sway;
 pub mod bendy;
 pub mod billow;
+pub mod surge;
 pub mod puffs;
 pub mod cloth;
 pub mod hair;

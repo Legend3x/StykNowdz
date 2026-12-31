@@ -411,6 +411,8 @@ pub struct Object {
     pub puffs: Option<Arc<crate::puffs::Puffs>>,
     /// The cloth of this pose's figure on the ticks before it ([`crate::cloth`]): set as each frame is finished.
     pub cloth: Option<Arc<crate::cloth::ClothHistory>>,
+    /// What an aura or lightning does with the hair and cape of this pose's model ([`crate::surge`]): set as each frame is finished.
+    pub surge: Option<Arc<crate::surge::Surge>>,
     /// The pose's angles before its sway was added, for a figure whose swaying bones stay out of the body
     /// ([`crate::hair`]): set as each frame is finished.
     pub unswayed: Option<Arc<[f64]>>,

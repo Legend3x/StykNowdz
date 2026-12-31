@@ -201,6 +201,21 @@ fn lightning_strikes_as_its_style_does() {
     assert!(bolts(&batch).iter().filter(|p| p.start).any(|p| (p.p0[0] - from).abs() < 1.0), "from its place on the stage, {from}: {:?}", bolts(&batch).first());
 }
 
+/// Volt lights its figure nearly white in any colour, by the same amount; Pale tint gives the other lightnings the same.
+#[test]
+fn a_pale_tint_is_volts_in_every_colour() {
+    let tint = |style: &str, color: u32, pale: &str| batch_at(&stage(Clip::new(Some(1), "lightning").set("style", style).set("color", &color.to_string()).set("tint", "0.75").set("pale", pale).set("impact", "0").timed(10.0, Some(60.0))), 13.0).unwrap().tints[0].color;
+    for color in [0x5a7cff, 0xff2020, 0x20e050, 0xffffff] {
+        let own = [16, 8, 0].map(|shift| f64::from(color >> shift & 255) / 255.0);
+        let volt = tint("2", color, "0");
+        assert!(volt.iter().zip(own).all(|(v, c)| (v - (c + (1.0 - c) * 0.55)).abs() < 1e-9), "{color:x}: {volt:?}");
+        for style in ["0", "1"] {
+            assert_eq!(tint(style, color, "1"), volt, "style {style}, pale");
+            assert!(tint(style, color, "0").iter().zip(own).all(|(t, c)| (t - c).abs() < 1e-9), "style {style}, in its own colour");
+        }
+    }
+}
+
 /// A great bolt swells at some corners and runs thin between them, comes to a point at both ends, and strikes only now and
 /// then: some moments have several times as much of it as others.
 #[test]

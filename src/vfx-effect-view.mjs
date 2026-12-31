@@ -22,6 +22,7 @@ import {vfxIcon} from './vfx-icons.mjs';
 const ENV = {icon: (name, className) => (name === 'dice' ? vfxIcon('dice') : icon(name, className))};
 import {findFigureType} from './figure-types.mjs';
 import {presentEffect, labelKey, helpKey, sectionKey, optionLabel, optionRetired, PRESENTATION} from './vfx-presentation.mjs';
+import {PART_AUTO, PART_NONE, partKey, targetParts} from './vfx-surge.mjs';
 
 /** The key of a clip's keys at or before `tick` (binary search over the sorted ticks). */
 export const keyIndex = (clip, keys, tick) => { let low = 0, high = keys.length - 1; const time = clipTime(clip, tick); while (low < high) { const mid = (low + high + 1) >>> 1; if (keys[mid].tick <= time) low = mid; else high = mid - 1; } return low; };
@@ -124,6 +125,12 @@ function paramHTML(host, ctx, item) {
     const paint = vfxPaint(value), solid = paint.type === 'solid', stop = paint.stops[0], hex = `#${stop.color.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
     const caption = solid ? `${hex.slice(1).toUpperCase()}${stop.opacity < 1 ? ` · ${Math.round(stop.opacity * 100)}%` : ''}` : interfaceText('vfxInspector.gradient');
     row = {kind: 'color', picker: 'paint', owned: true, showLabel: true, ...n, value: hex, paint: solid ? undefined : paintCSS(paint), caption, captionKey: solid ? undefined : 'vfxInspector.gradient', data: {'vfx-paint': key}, disabled};
+  } else if (control === 'part') {
+    // The parts of the target's model, by their own names; one the model no longer has stays picked and says so.
+    const parts = targetParts(host.editor, ctx.target), choice = key => ({value: key === 'vfxPanel.part.auto' ? PART_AUTO : PART_NONE, label: interfaceText(key), labelKey: key});
+    const options = [choice('vfxPanel.part.auto'), choice('vfxPanel.part.none'), ...parts.map(name => ({value: partKey(name), label: name}))];
+    if (!options.some(option => option.value === value)) options.push({value, label: interfaceText('vfxPanel.part.missing'), labelKey: 'vfxPanel.part.missing'});
+    return valueWrap(host, key, binding, choiceHTML({kind: 'select', ...n, id: `vfx-field-${key}`, value, data: {'vfx-choice': key}, options, disabled, trail}, ENV));
   } else if (control === 'switch') {
     row = {kind: 'field-switch', ...n, id: `vfx-field-${key}`, checked: Boolean(value), data: {'vfx-toggle': key}, disabled};
   } else if (control === 'segments' || control === 'menu' || control === 'picker') {

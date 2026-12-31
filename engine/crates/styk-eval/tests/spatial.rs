@@ -735,6 +735,36 @@ fn a_cloth_mesh_hangs_from_its_pins_and_is_the_same_at_the_same_tick() {
     assert_eq!(skin(&clothed(), 12), now, "the same at the same tick");
 }
 
+/// An aura that moves hair and cape (`surge.rs`): off, the document is drawn as without it; on, a cape set as cloth is the
+/// effect's while it lasts and hangs on its own again after it.
+#[test]
+fn an_aura_takes_hold_of_a_cape_and_lets_go_of_it() {
+    use styk_eval::vfx::generated::stage::{Clip, Stage};
+    // The fixture's figure in cloth, its triangles named a cape, with an aura from tick 4 to 16.
+    let caped = |on: &str| {
+        let cloth = cloth_mesh(false);
+        let mut document = with_figures((*cloth.doc).clone(), &|figure| {
+            if let Some(mesh) = figure.mesh.as_mut() {
+                let mesh = Arc::make_mut(mesh);
+                mesh.parts = vec![styk_eval::surge::Part { name: "Cape".into(), start: 0, count: mesh.triangles as u32 }];
+            }
+        });
+        let uid = cloth.evaluate(0.0).objects[0].uid;
+        let clip = Clip::new(Some(uid), "aura").set("style", "8").set("startup", "1").set("hair", on).timed(4.0, Some(12.0));
+        document.vfx_clips = Stage::new(60.0).clip(clip).prepare().doc.vfx_clips.clone();
+        styk_eval::prepare(document)
+    };
+    let skin = |prepared: &styk_eval::eval::Prepared, tick: u32| build(&prepared.doc, &prepared.evaluate(f64::from(tick))).meshes.iter().flat_map(|m| m.positions.iter().copied()).collect::<Vec<f32>>();
+    let (on, off, plain) = (caped("1"), caped("0"), cloth_mesh(false));
+    for tick in [2, 10, 20] {
+        assert_eq!(skin(&off, tick), skin(&plain, tick), "off, tick {tick}");
+    }
+    assert_eq!(skin(&on, 2), skin(&plain, 2), "before it");
+    assert_ne!(skin(&on, 12), skin(&plain, 12), "while it lasts");
+    assert_eq!(skin(&on, 12), skin(&caped("1"), 12), "the same however it is reached");
+    assert_eq!(skin(&on, 38), skin(&plain, 38), "after it");
+}
+
 /// A cloth that billows too (a cloud of hair set as cloth): its free part hangs as the cloth puts it and churns about
 /// there by at most the billow's amount, so neither setting turns the other off.
 #[test]

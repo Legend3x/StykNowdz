@@ -24,9 +24,9 @@ test('every value an effect saves has exactly one home, on a figure and on the s
       // A shadow's distance and angle are views of its offsets (never saved), which keep their own home under Offset.
       const shown = itemsOf(view).filter(item => item.kind !== 'derived').flatMap(paramsOf);
       assert.equal(new Set(shown).size, shown.length, `${type}: a value shows twice (${shown})`);
-      // Every value that does something here is reachable: what is left out is hidden, scene-only off the scene, or waits on a choice.
+      // Every value that does something here is reachable: what is left out is hidden, scene-only off the scene or a figure's on it, or waits on a choice.
       for (const [param, d] of Object.entries(VFX_REGISTRY[type].params)) {
-        if (shown.includes(param) || d.hidden || (d.sceneOnly && !scene) || ['aimUid', 'aimHandle'].includes(param)) continue;
+        if (shown.includes(param) || d.hidden || (d.sceneOnly && !scene) || (d.figureOnly && scene) || ['aimUid', 'aimHandle'].includes(param)) continue;
         const waits = d.when || PRESENTATION[type]?.params?.[param]?.when || Object.values(PRESENTATION[type]?.pairs ?? {}).some(pair => pair.params.includes(param) && pair.when) || Object.values(PRESENTATION[type]?.pairs ?? {}).some(pair => pair.link === param);
         assert.ok(waits, `${type}.${param} has no home (scene ${scene}, group ${group})`);
       }
@@ -97,6 +97,16 @@ test('the controls the filters and generated effects gained sit where a person l
   assert.deepEqual(place('aura', 'mood'), ['primary', 'segments']);
   assert.deepEqual(place('aura', 'width'), ['primary', 'value']);
   for (const name of ['startup', 'sky', 'tint', 'darken', 'electricity', 'mini']) assert.equal(place('aura', name)[0], 'power', name);
+  // Hair and cape: one switch, and the parts of the model it moves once it is on; not on the scene, which has none.
+  for (const type of ['aura', 'lightning']) {
+    assert.deepEqual(place(type, 'hair'), ['power', 'switch'], type);
+    assert.deepEqual(place(type, 'hairPart'), [null, null], type);
+    for (const param of ['hairPart', 'capePart']) assert.deepEqual(place(type, param, {...defaults(type), hair: 1}), ['power', 'part'], type);
+    assert.deepEqual(place(type, 'hair', defaults(type), {scene: true}), [null, null], type);
+  }
+  // Volt's tint is pale already.
+  assert.deepEqual(place('lightning', 'pale'), ['power', 'switch']);
+  assert.deepEqual(place('lightning', 'pale', {...defaults('lightning'), style: 2}), [null, null]);
   assert.deepEqual(place('aura', 'layer'), ['shape', 'menu']);
   assert.deepEqual(place('explosion', 'layer'), ['emitter', 'menu']);
   assert.deepEqual(place('smoke', 'direction'), ['motion', 'angle']);

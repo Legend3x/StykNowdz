@@ -680,6 +680,9 @@ pub struct MeshPlan {
     pub puffs: Vec<crate::puffs::PuffPlan>,
     /// Cloth (StykNowdz `cloth`; [`crate::cloth`]).
     pub cloth: Option<Arc<crate::cloth::ClothPlan>>,
+    /// StykNowdz: the model's parts (`groups`), and how their hair and capes move in an effect ([`crate::surge`]).
+    pub parts: Vec<crate::surge::Part>,
+    pub surges: crate::surge::Plans,
     /// StykNowdz: swaying bones that stay out of the body ([`crate::hair`]).
     pub hair: Option<Arc<crate::hair::HairPlan>>,
     /// Bendy bones (StykNowdz segment `_stykBendy`; [`crate::bendy`]), set where the document is loaded.
@@ -793,6 +796,8 @@ impl MeshPlan {
             cloth: None,
             hair: mesh.get("hair").and_then(|hair| crate::hair::HairPlan::compile(hair, index_of)),
             bendy: Vec::new(),
+            parts: crate::surge::parts(mesh),
+            surges: Default::default(),
             scene: false,
             puffs: mesh.get("puffs").and_then(Value::numbers).map(|p| crate::puffs::PuffPlan::compile(&p, vertices)).unwrap_or_default(),
             billow: mesh.get("billow").and_then(Value::numbers).filter(|b| b.len() == vertices * 3 && b.iter().any(|&a| a > 0.0)).map(|b| b.into_iter().map(|v| v as f32).collect()),
@@ -1035,6 +1040,8 @@ pub struct MeshContext<'a> {
     pub puffs: Option<&'a crate::puffs::Puffs>,
     /// StykNowdz: the cloth's ticks before this one ([`crate::cloth`]); without them the cloth is as its skin puts it.
     pub cloth: Option<&'a crate::cloth::ClothHistory>,
+    /// StykNowdz: what an aura or lightning does with the model's hair and cape ([`crate::surge`]).
+    pub surge: Option<&'a crate::surge::Surge>,
     /// StykNowdz, Layout view: each vertex as posed ([`MeshGeometry::points`], [`MeshGeometry::lightness`]) in place of the
     /// faces, which it draws itself.
     pub keep_points: bool,
@@ -1099,7 +1106,7 @@ pub struct Posed {
 }
 
 fn pose(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, context: &MeshContext<'_>) -> Option<Posed> {
-    let &MeshContext { root, scale, figure_angle, mirror, camera, joint, ref squash, swing, time, puffs, cloth, keep_points, ref shadows, .. } = context;
+    let &MeshContext { root, scale, figure_angle, mirror, camera, joint, ref squash, swing, time, puffs, cloth, surge, keep_points, ref shadows, .. } = context;
     let bones = Bone::all(plan, frame)?;
     let (o, bx, by) = (joint(plan.basis[0]), joint(plan.basis[1]), joint(plan.basis[2]));
     let n = plan.vertices;
@@ -1134,8 +1141,15 @@ fn pose(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, context:
     };
     let cloth_slot = |v: usize| plan.cloth.as_ref().and_then(|c| c.slot.get(v).copied()).filter(|&s| s != u32::MAX);
     let followed: std::collections::HashMap<u32, u32> = plan.cloth.as_ref().map(|c| c.follow.iter().copied().collect()).unwrap_or_default();
+    // An aura's or lightning's hold on the hair and cape: how far each point is moved as modelled, and how much of a cloth is
+    // the effect's rather than the cloth's own.
+    let blown = surge.map(|s| (s.plan.offsets(&s.now, n), crate::vfx::generated::particle::smoothstep(0.0, 0.25, s.now.strength())));
     for v in 0..n {
         let (mut px, mut py, mut pz) = (plan.positions[v * 3], plan.positions[v * 3 + 1], plan.positions[v * 3 + 2]);
+        if let Some((moves, _)) = blown.as_ref() {
+            let [mx, my, mz] = moves[v];
+            (px, py, pz) = (px + mx, py + my, pz + mz);
+        }
         if let Some(billow) = plan.billow.as_deref() {
             let [ox, oy, oz] = crate::billow::offset([billow[v * 3] as f64, billow[v * 3 + 1] as f64, billow[v * 3 + 2] as f64], [px, py, pz], time);
             (px, py, pz) = (px + ox, py + oy, pz + oz);
@@ -1156,6 +1170,7 @@ fn pose(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, context:
         } else {
             blended(plan, &bones, v, [px, py, pz])
         };
+        let posed = point;
         // A cloth point hangs where the cloth put it (a billowing cloth churns about there, as its skin would have it);
         // an outline's point keeps its place beside it.
         let point = match (hanging.as_ref(), cloth_slot(v), followed.get(&(v as u32))) {
@@ -1172,6 +1187,11 @@ fn pose(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, context:
                 let (from, to) = (cloth_tick.as_ref().map_or([0.0; 3], |t| t.points[s as usize]), hanging[s as usize]);
                 [point[0] + to[0] - from[0], point[1] + to[1] - from[1], point[2] + to[2] - from[2]]
             }
+            _ => point,
+        };
+        // Hair or a cape set as cloth is let go of as the effect takes it, and hangs again as it lets go.
+        let point = match blown.as_ref() {
+            Some(&(ref moves, hold)) if point != posed && moves[v] != [0.0; 3] => std::array::from_fn(|k| point[k] + (posed[k] - point[k]) * hold),
             _ => point,
         };
         // The point in view space (the figure's turn and mirror, unscaled), turned by the camera's swing.
@@ -1952,7 +1972,7 @@ mod tests {
         };
         let identity = frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0);
         let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
-        evaluate_mesh(&plan, &|_| Some(identity), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing, time: 0.0, puffs: None, cloth: None, keep_points: false, shadows: None }).unwrap()
+        evaluate_mesh(&plan, &|_| Some(identity), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing, time: 0.0, puffs: None, cloth: None, surge: None, keep_points: false, shadows: None }).unwrap()
     }
 
     #[test]
@@ -2405,7 +2425,7 @@ mod tests {
         let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
         let glow = |stretch: f64| {
             let (still, control) = (frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0), frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], stretch));
-            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing: None, time: 0.0, puffs: None, cloth: None, keep_points: false, shadows: None };
+            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing: None, time: 0.0, puffs: None, cloth: None, surge: None, keep_points: false, shadows: None };
             evaluate_mesh(&plan, &|i| Some(if i == 1 { control } else { still }), context).unwrap().glow
         };
         assert!(glow(1.0).is_none(), "at rest length nothing glows");
@@ -2442,7 +2462,7 @@ mod tests {
         let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
         let still = frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0);
         let place = |puffs: Option<&crate::puffs::Puffs>| {
-            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing: None, time: 0.0, puffs, cloth: None, keep_points: false, shadows: None };
+            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing: None, time: 0.0, puffs, cloth: None, surge: None, keep_points: false, shadows: None };
             evaluate_mesh(&plan, &|_| Some(still), context).unwrap().positions
         };
         let points = |p: &[f32]| (3..9).map(|v| [p[v * 2], p[v * 2 + 1]]).collect::<Vec<_>>();

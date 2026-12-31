@@ -1267,6 +1267,7 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
             time: obj.billow_time,
             puffs: obj.puffs.as_deref(),
             cloth: obj.cloth.as_deref(),
+            surge: obj.surge.as_deref(),
             keep_points: measure == Measure::Points,
             // Shadows across models: where it stands in the world its layer's models share, seen through the scene camera.
             shadows: falling.zip(scene).and_then(|(falling, (camera, depth))| Some(crate::scene::Shadows { space: crate::scene::SceneSpace::of(&camera, depth.as_ref()?, root, scale)?, falling: falling.triangles, posed: falling.posed, only: measure == Measure::Shares })),

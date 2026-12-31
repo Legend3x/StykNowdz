@@ -18,6 +18,7 @@ pub mod batch;
 pub mod fastmath;
 pub mod flame;
 pub mod layers;
+pub mod moving;
 pub mod particle;
 pub mod stage;
 pub mod styles;

@@ -128,6 +128,8 @@ pub struct Prepared {
     /// first use, taken with one attempt like the caches above.
     cloth: std::collections::HashSet<u32>,
     cloth_ticks: std::sync::Mutex<HashMap<(u32, u32), Option<Arc<crate::cloth::ClothTick>>>>,
+    /// StykNowdz: an aura or lightning of the document may move a figure's hair and cape ([`crate::surge`]).
+    surging: bool,
     /// StykNowdz: a Scene key (or a pose) sets its own wind ([`Prepared::wind_on`]), and whether no wind blows at all
     /// (what bakes are worked out with, [`Prepared::without_wind`]).
     keyed_wind: bool,
@@ -861,9 +863,10 @@ impl Prepared {
         let billow = doc.figures.iter().filter(|figure| figure.mesh.as_ref().is_some_and(|mesh| mesh.billow.is_some())).map(|figure| figure.id).collect();
         let puffs = doc.figures.iter().filter(|figure| figure.mesh.as_ref().is_some_and(|mesh| !mesh.puffs.is_empty())).map(|figure| figure.id).collect();
         let cloth = doc.figures.iter().filter(|figure| figure.mesh.as_ref().is_some_and(|mesh| mesh.cloth.is_some())).map(|figure| figure.id).collect();
+        let surging = doc.vfx_clips.as_ref().is_some_and(|clips| clips.clips.iter().any(|clip| clip.enabled && crate::vfx::moves_hair(clip)));
         let keyed_wind = doc.keyframes.iter().chain(doc.frame_sources.values()).any(|frame| frame.wind.is_some());
         let mut prepared = Prepared { doc, native, rows, total_ticks, has_vfx, tracks, imported, patches, patch_index, patch_seqs: Default::default(), presence: HashMap::new(), follow, channels, source,
-            sway, sway_history: Default::default(), billow, puffs, cloth, cloth_ticks: Default::default(), keyed_wind, calm: false, wind_ticks: Default::default() };
+            sway, sway_history: Default::default(), billow, puffs, cloth, cloth_ticks: Default::default(), surging, keyed_wind, calm: false, wind_ticks: Default::default() };
         prepared.presence = prepared.presence_index();
         prepared
     }
@@ -1274,6 +1277,28 @@ impl Prepared {
         true
     }
 
+    /// Gives each pose of a 3D model what an aura or lightning on it does with its hair and cape now ([`crate::surge`]): the
+    /// strongest, where it has several.
+    fn apply_surge(&self, frame: &mut Frame, tick: f64) {
+        let Some(clips) = self.doc.vfx_clips.as_ref() else { return };
+        for slot in 0..frame.objects.len() {
+            let object = &frame.objects[slot];
+            let mut strongest: Option<crate::vfx::Moving> = None;
+            for clip in clips.of(object.uid).filter(|clip| clip.enabled) {
+                for moving in crate::vfx::moving_hair(clip, tick) {
+                    if strongest.as_ref().is_none_or(|s| s.now.strength() < moving.now.strength()) {
+                        strongest = Some(moving);
+                    }
+                }
+            }
+            let Some(moving) = strongest.filter(|m| m.now.strength() > 1e-4) else { continue };
+            let figure = object.figure_override.as_ref().or_else(|| self.doc.figure(object.figure));
+            let Some(plan) = figure.and_then(|f| f.mesh.as_ref()).and_then(|mesh| mesh.surges.of(mesh, moving.hair, moving.cape)) else { continue };
+            let now = crate::surge::Now { phase: moving.now.phase + object.uid as f64 * 0.7, ..moving.now };
+            Arc::make_mut(&mut frame.objects[slot]).surge = Some(Arc::new(crate::surge::Surge { plan, now }));
+        }
+    }
+
     /// What the swaying figures were keyed to on `tick`, from the cache or evaluated; `None` when cancelled.
     fn sway_tick(&self, tick: u32, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<SwayTick> {
         if let Some(held) = styk_doc::lock::once(&self.sway_history).and_then(|history| history.get(&tick).cloned()) {
@@ -1337,6 +1362,7 @@ impl Prepared {
         // another tick is reused for it.
         if !fractional && !self.puffs.is_empty() && !self.apply_puffs(&mut frame, tick, cancelled) { return None; }
         if !fractional && !self.cloth.is_empty() && !self.apply_cloth(&mut frame, tick, cancelled) { return None; }
+        if self.surging { self.apply_surge(&mut frame, tick); }
         if !self.billow.is_empty() {
             let time = tick / if self.doc.fps.is_finite() && self.doc.fps > 0.0 { self.doc.fps } else { 24.0 };
             for object in frame.objects.iter_mut().filter(|o| self.billow.contains(&o.figure)) {

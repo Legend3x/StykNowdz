@@ -738,6 +738,7 @@ src/vfx-preset-ui.mjs	ui	-	stays
 src/vfx-presets.mjs	engine	styk-eval::vfx	partial	Rust: byte-verifiable 13-preset catalogue and recorded stack/group commands; existing JS UI/oracle catalogue callers remain
 src/vfx-preview.mjs	engine	styk-eval::vfx	removed	deleted with the JavaScript renderer: the engine stage and playback draw and prepare every frame
 src/vfx-power-catalogue.mjs	ui	-	stays	The Power tab of the effects catalogue: auras and lightning, a card a style
+src/vfx-surge.mjs	ui	-	stays	Which parts of a 3D model an aura or lightning moves as hair and cape: by name, picked, and as saved
 src/vfx-registry.mjs	engine	styk-eval::vfx	ported	effect model, clips, sampling. Rust: vfx::registry (every type, parameters, scene and generator flags)
 src/vfx-scene.mjs	engine	styk-render::vfx	removed	Deleted: nothing in the app draws with the JavaScript painter any more; a click on artwork asks the engine (styk_export::pick), the stage and exports draw with the engine.
 src/vfx-shaders.mjs	engine	styk-render::vfx	removed	Deleted: nothing in the app draws with the JavaScript painter any more; a click on artwork asks the engine (styk_export::pick), the stage and exports draw with the engine.

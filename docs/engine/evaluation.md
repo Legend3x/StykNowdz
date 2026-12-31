@@ -60,6 +60,8 @@ the JavaScript keeps only what a document stores (the validation of its records,
    document's, as much of it as reaches where the figure stood when it blows from a spot.
    Poses of figures with billowing mesh parts (`spatialMesh.billow`, `billow.rs`) are given the frame's time
    (`billow_time`, seconds), so each tick's churn is drawn fresh; the mesh moves those vertices before skinning.
+   Poses of 3D models under an aura or lightning that moves hair and cape (`surge.rs`; docs/engine/vfx.md, "Hair and
+   capes") are given what it does on the tick (`surge`), a function of the clip alone; the mesh moves those vertices too.
    Poses of figures whose meshes shed puffs (`spatialMesh.puffs`, `puffs.rs`) are given where the figure stood on
    the ticks before (`puffs`, from the same per-tick cache as sway); the mesh places each puff blob from that.
    Poses of figures with cloth (`spatialMesh.cloth`, `cloth.rs`) are given their cloth as skinned on the 48 ticks

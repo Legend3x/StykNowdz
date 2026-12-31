@@ -30,6 +30,8 @@ const CLOCK = {timeScale: {scale: 'log', knee: .1}};
 // Its randomness: the pattern, and whether every copy of the effect plays a pattern of its own.
 const VARIATION = ['seed', 'unique'];
 const SCENE_POSITION = ['x', 'y'];
+// The parts of the target's 3D model that an effect moves: a menu of the model's own parts (vfx-surge.mjs).
+const MODEL_PARTS = {hairPart: {control: 'part'}, capePart: {control: 'part'}};
 
 /** Per effect type: `primary` (three to five values, in the order a person thinks of them), `sections` ([id, params]),
  * and per parameter: `control`, `scale` (log, pow), `knee`, `exponent`, `unit` (shown), `when`. */
@@ -141,14 +143,14 @@ export const PRESENTATION = Object.freeze({
   aura: {
     primary: ['style', 'color', 'mood', 'intensity', 'height', 'width'],
     sections: [
-      ['power', ['startup', 'sky', 'tint', 'darken', 'electricity', 'sparkColor', 'mini']],
+      ['power', ['startup', 'sky', 'tint', 'darken', 'electricity', 'sparkColor', 'mini', 'hair', 'hairPart', 'capePart']],
       ['shape', ['density', 'turbulence', 'layer']],
       ['layers', ['flames', 'glow', 'embers', 'trail', 'dust']],
       ['blend', ['blend', 'effectStrength']],
       ['rhythm', GENERATOR_TIMING],
       ['variation', VARIATION],
     ],
-    params: {style: {control: 'picker'}, ...CLOCK},
+    params: {style: {control: 'picker'}, ...MODEL_PARTS, ...CLOCK},
   },
   beam: {
     primary: ['style', 'color', 'width', 'aim', 'intensity'],
@@ -191,13 +193,13 @@ export const PRESENTATION = Object.freeze({
   lightning: {
     primary: ['style', 'color', 'coreColor', 'size', 'density', 'width'],
     sections: [
-      ['power', ['impact', 'tint', 'darken', 'flash', 'sparks']],
+      ['power', ['impact', 'tint', 'pale', 'darken', 'hair', 'hairPart', 'capePart', 'flash', 'sparks']],
       ['emitter', ['layer', 'position']],
       ['blend', ['glow', 'effectStrength']],
       ['rhythm', BURST_TIMING],
       ['variation', VARIATION],
     ],
-    params: {style: {control: 'picker'}, ...CLOCK},
+    params: {style: {control: 'picker'}, ...MODEL_PARTS, ...CLOCK},
     pairs: {position: {params: SCENE_POSITION}},
   },
 });
@@ -263,7 +265,7 @@ export function presentEffect(type, params, {scene = false, group = false, regis
   const descriptors = definition.params, used = new Set(['aimUid', 'aimHandle']);
   const usable = param => {
     const d = descriptors[param];
-    return d && !d.hidden && (!d.sceneOnly || scene) && shown(d.when, params) && shown(ownParams[param]?.when, params);
+    return d && !d.hidden && (!d.sceneOnly || scene) && !(d.figureOnly && scene) && shown(d.when, params) && shown(ownParams[param]?.when, params);
   };
   const item = name => {
     if (name === 'aim') {

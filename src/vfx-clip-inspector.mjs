@@ -15,6 +15,7 @@ import {savePresetFromClip} from './vfx-preset-ui.mjs';
 import {effectSettingsHTML,keyIndex,currentKey,derivedOffsets,choiceHTML} from './vfx-effect-view.mjs';
 import {seeded} from './vfx-presentation.mjs';
 import {hasSource,sourceChoices,sourceOf,clipsOf} from './vfx-clip-parts.mjs';
+import {findsNothingToMove} from './vfx-surge.mjs';
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clipNameMessage=c=>c.name||{messageKey:effectMessages[c.effects[0]?.type]?.nameKey||'vfxClipInspector.effects'};
@@ -37,6 +38,8 @@ function notices(host,c,effect){
  const list=[...(host.effectNotices?.get(c.id)??[])].filter(notice=>!notice.effect||notice.effect===effect.id);
  // A beam locked onto a figure that is not in this frame aims at its stage point: say so.
  if(effect.type==='beam'&&effect.params.aimUid&&!host.editor.evaluatedFrame?.objects.some(o=>o.unique_id===effect.params.aimUid))list.push({key:'vfxPanel.notice.aimMissing',tone:'warning'});
+ // Hair and cape to move, and the model has neither (or the figure is no 3D model).
+ if(findsNothingToMove(host.editor,c.target,effect.params))list.push({key:'vfxPanel.notice.noHair',tone:'warning'});
  return list;
 }
 

@@ -980,6 +980,19 @@ export const effectMessages = Object.freeze({
           "vfxCatalog.parameter.aura.mini.option.off",
           "vfxCatalog.parameter.aura.mini.option.on"
         ]
+      },
+      "hair": {
+        "labelKey": "vfxCatalog.parameter.aura.hair.label",
+        "optionKeys": [
+          "vfxCatalog.parameter.aura.hair.option.off",
+          "vfxCatalog.parameter.aura.hair.option.on"
+        ]
+      },
+      "hairPart": {
+        "labelKey": "vfxCatalog.parameter.aura.hairPart.label"
+      },
+      "capePart": {
+        "labelKey": "vfxCatalog.parameter.aura.capePart.label"
       }
     }
   },
@@ -1275,6 +1288,26 @@ export const effectMessages = Object.freeze({
       },
       "darken": {
         "labelKey": "vfxCatalog.parameter.lightning.darken.label"
+      },
+      "pale": {
+        "labelKey": "vfxCatalog.parameter.lightning.pale.label",
+        "optionKeys": [
+          "vfxCatalog.parameter.lightning.pale.option.off",
+          "vfxCatalog.parameter.lightning.pale.option.on"
+        ]
+      },
+      "hair": {
+        "labelKey": "vfxCatalog.parameter.lightning.hair.label",
+        "optionKeys": [
+          "vfxCatalog.parameter.lightning.hair.option.off",
+          "vfxCatalog.parameter.lightning.hair.option.on"
+        ]
+      },
+      "hairPart": {
+        "labelKey": "vfxCatalog.parameter.lightning.hairPart.label"
+      },
+      "capePart": {
+        "labelKey": "vfxCatalog.parameter.lightning.capePart.label"
       },
       "impact": {
         "labelKey": "vfxCatalog.parameter.lightning.impact.label",

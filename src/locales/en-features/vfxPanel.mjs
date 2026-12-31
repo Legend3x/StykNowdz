@@ -306,6 +306,9 @@ export default Object.freeze({
   "vfxPanel.help.aura.electricity": "Lightning crackles over the aura.",
   "vfxPanel.help.aura.sparkColor": "The color of the lightning.",
   "vfxPanel.help.aura.mini": "Little flames circle the figure.",
+  "vfxPanel.help.aura.hair": "A 3D character's hair and cape float, rise or whip about, as the mood and the start-up do.",
+  "vfxPanel.help.common.hairPart": "The part of the model that is its hair. Auto finds it by its name.",
+  "vfxPanel.help.common.capePart": "The part of the model that is its cape or coat tail. Auto finds it by its name.",
   "vfxPanel.help.aura.height": "How tall the aura rises above the figure.",
   "vfxPanel.help.aura.width": "How far the aura reaches out to the sides.",
   "vfxPanel.help.aura.density": "How thick the aura is.",
@@ -356,6 +359,8 @@ export default Object.freeze({
   "vfxPanel.help.lightning.width": "How thick the bolts are.",
   "vfxPanel.help.lightning.glow": "How strong the light around the bolts is.",
   "vfxPanel.help.lightning.tint": "How much the figure takes on the lightning's color.",
+  "vfxPanel.help.lightning.pale": "Tints the figure nearly white, as Volt does.",
+  "vfxPanel.help.lightning.hair": "A 3D character's hair and cape react as the lightning strikes.",
   "vfxPanel.help.lightning.darken": "Dims the scene, so the lightning stands out.",
   "vfxPanel.help.lightning.impact": "Snaps the scene to black and white as it strikes, a fast flash that can bother light-sensitive viewers.",
   "vfxPanel.help.lightning.flash": "A flash of light, and rings that rush outward.",
@@ -374,6 +379,11 @@ export default Object.freeze({
   "vfxPanel.help.explosion.ring": "A ring that rushes outward.",
   "vfxPanel.help.explosion.fireball": "The bright blast at the middle.",
   "vfxPanel.help.explosion.layer": "Draw each part where the style puts it, or all of the explosion behind or in front of its target.",
+
+  // Which part of a 3D model an effect moves.
+  "vfxPanel.part.auto": "Auto",
+  "vfxPanel.part.none": "None",
+  "vfxPanel.part.missing": "Missing part",
 
   // The open effect's actions and the value's menu.
   "vfxPanel.combine": "Combine",
@@ -403,6 +413,7 @@ export default Object.freeze({
   // Notices on an effect, short and quiet.
   "vfxPanel.notice.reduced": "Drawn with fewer particles here, to keep the frame within its limits.",
   "vfxPanel.notice.aimMissing": "Its target is not in this frame, so it aims at a point on the stage.",
+  "vfxPanel.notice.noHair": "No hair or cape was found on this character. Pick its parts under Power.",
   "vfxPanel.notice.connectedDepth": "Effects apply to this part only: joined figures nest more than {count} deep.",
   "vfxPanel.notice.ownerMissing": "Effects apply to this part only: the figure they belong to is missing."
 });
