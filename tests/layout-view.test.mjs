@@ -1268,8 +1268,8 @@ test('a joint dragged in Layout view follows the pointer from any angle, as one 
     assert.equal(session.cancel(), true);
     assert.deepEqual(e.serialize(), before.document); assert.equal(e._undo.length, before.undo);
   }
-  const root = joints.find(j => j.parent < 0);
-  assert.equal(session.beginJoint({uid, joint: root.joint, at: place(root.joint)}), 'figure', 'the root moves the figure');
+  const hips = joints.find(j => j.name === 'Hips');
+  assert.equal(session.beginJoint({uid, joint: hips.joint, at: place(hips.joint)}), 'figure', 'the hips move the figure');
   e.setLayerLocked(layer, true);
   assert.equal(session.beginJoint({uid, joint: hand.joint, at: place(hand.joint)}), 'locked');
   session.leave();
