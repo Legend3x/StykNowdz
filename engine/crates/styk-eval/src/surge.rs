@@ -29,13 +29,18 @@ pub struct Part {
     /// Its first triangle, and how many it has.
     pub start: u32,
     pub count: u32,
+    /// Its ink outline: a shell around it, a little outside each of its points.
+    pub outline: bool,
 }
 
 /// The model's parts of a mesh's `groups`. A part's outline and inside are part of it.
 pub fn parts(mesh: &styk_doc::Value) -> Vec<Part> {
     use styk_doc::Value;
     let whole = |g: &Value, key: &str| g.get(key).and_then(Value::as_f64).filter(|n| n.fract() == 0.0 && (0.0..=u32::MAX as f64).contains(n)).map(|n| n as u32);
-    mesh.get("groups").and_then(Value::elements).into_iter().flatten().filter_map(|g| Some(Part { name: base_name(g.get("name").and_then(Value::as_str)?).into(), start: whole(&g, "start")?, count: whole(&g, "count")? })).collect()
+    mesh.get("groups").and_then(Value::elements).into_iter().flatten().filter_map(|g| {
+        let name = g.get("name").and_then(Value::as_str)?;
+        Some(Part { name: base_name(name).into(), start: whole(&g, "start")?, count: whole(&g, "count")?, outline: name.ends_with(" outline") })
+    }).collect()
 }
 
 /// A group's name without what the export adds for a part's shells (src/modeler/export-figure.mjs).
@@ -89,6 +94,9 @@ struct Strand {
     long: f64,
     phase: f64,
     tuft: bool,
+    /// A lock before the face, which turns as one piece and keeps its front to the front: it is often a flat sheet, and the back
+    /// of that is only its outline.
+    bangs: bool,
 }
 
 /// A point of the hair: how far along its strand (0 the root, 1 the tip) and how much it goes with it.
@@ -120,6 +128,8 @@ struct Fold {
     across: f64,
     /// 1 in front of the body, where a coat swings forward rather than back.
     front: f64,
+    /// A point of the outline: how far down and back it is from the point of the part it goes with, which it keeps to as that turns.
+    beside: [f64; 2],
 }
 
 /// What a model's hair and cape do in an effect. See the module.
@@ -130,10 +140,11 @@ pub struct Plan {
     falls: Vec<Fall>,
 }
 
-/// Points of the parts chosen, the same place once, with the mesh vertices at each.
+/// Points of the parts chosen, the same place once, with the mesh vertices at each and those of its outline beside it (where they
+/// are from it).
 struct Surface {
     points: Vec<V3>,
-    vertices: Vec<Vec<u32>>,
+    vertices: Vec<Vec<(u32, V3)>>,
     next: Vec<Vec<u32>>,
 }
 
@@ -148,7 +159,7 @@ fn surface(mesh: &MeshPlan, chosen: &dyn Fn(&Part) -> bool) -> Surface {
     let mut out = Surface { points: Vec::new(), vertices: Vec::new(), next: Vec::new() };
     let mut at: HashMap<[i64; 3], u32> = HashMap::new();
     let mut of: HashMap<u32, u32> = HashMap::new();
-    for part in mesh.parts.iter().filter(|p| chosen(p)) {
+    for part in mesh.parts.iter().filter(|p| !p.outline && chosen(p)) {
         let (from, to) = (part.start as usize * 3, (part.start as usize + part.count as usize) * 3);
         for t in mesh.indices.get(from..to).unwrap_or(&[]).as_chunks::<3>().0 {
             let ids = t.map(|v| {
@@ -160,7 +171,7 @@ fn surface(mesh: &MeshPlan, chosen: &dyn Fn(&Part) -> bool) -> Surface {
                         out.next.push(Vec::new());
                         out.points.len() as u32 - 1
                     });
-                    out.vertices[id as usize].push(v);
+                    out.vertices[id as usize].push((v, [0.0; 3]));
                     id
                 })
             });
@@ -170,6 +181,23 @@ fn surface(mesh: &MeshPlan, chosen: &dyn Fn(&Part) -> bool) -> Surface {
                     if !out.next[b as usize].contains(&a) { out.next[b as usize].push(a); }
                 }
             }
+        }
+    }
+    // The outline goes with the nearest point of the part, so it stays around it however far that turns.
+    if out.points.is_empty() {
+        return out;
+    }
+    for part in mesh.parts.iter().filter(|p| p.outline && chosen(p)) {
+        let (from, to) = (part.start as usize * 3, (part.start as usize + part.count as usize) * 3);
+        for &v in mesh.indices.get(from..to).unwrap_or(&[]) {
+            if of.contains_key(&v) {
+                continue;
+            }
+            let p: V3 = std::array::from_fn(|k| mesh.positions[v as usize * 3 + k]);
+            let away = |q: V3| { let d = sub(p, q); dot(d, d) };
+            let near = (0..out.points.len()).min_by(|&a, &b| away(out.points[a]).total_cmp(&away(out.points[b]))).expect("it has points");
+            of.insert(v, near as u32);
+            out.vertices[near].push((v, sub(p, out.points[near])));
         }
     }
     out
@@ -184,7 +212,7 @@ fn main_bone(mesh: &MeshPlan, v: usize) -> u32 {
 fn head(mesh: &MeshPlan, hair: &Surface) -> (V3, f64) {
     let mut votes: HashMap<u32, usize> = HashMap::new();
     let mut in_hair = vec![false; mesh.vertices];
-    for &v in hair.vertices.iter().flatten() {
+    for &(v, _) in hair.vertices.iter().flatten() {
         in_hair[v as usize] = true;
         *votes.entry(main_bone(mesh, v as usize)).or_default() += 1;
     }
@@ -265,11 +293,13 @@ fn hair(mesh: &MeshPlan, hair: &Surface, plan: &mut Plan) {
         let length = longest * r;
         let folds = (0..n).filter(|&i| way[i] < f64::MAX && way[i] > 0.0).flat_map(|i| {
             let p = hair.points[i];
-            let fold = Fold { vertex: 0, down: way[i] / longest, across: (p[0] - c[0]) / length, front: smoothstep(0.2, 0.9, from_centre[i][2]) };
-            hair.vertices[i].iter().map(move |&vertex| Fold { vertex, ..fold })
+            let fold = Fold { vertex: 0, down: way[i] / longest, across: (p[0] - c[0]) / length, front: smoothstep(0.2, 0.9, from_centre[i][2]), beside: [0.0; 2] };
+            hair.vertices[i].iter().map(move |&(vertex, off)| Fold { vertex, beside: [off[1], -off[2]], ..fold })
         }).collect();
         plan.falls.push(Fall { length, lean: 0.1, lift: 1.4, folds });
     }
+    // Locks that hang before the middle of the face all sweep one way: the way most of them hang.
+    let parting = if (0..n).filter(|&i| way[i] > 0.0 && way[i] < f64::MAX && from_centre[i][2] > 0.45 * length(from_centre[i])).map(|i| from_centre[i][0]).sum::<f64>() < 0.0 { -1.0 } else { 1.0 };
     for &i in &tips {
         if longest > LONG && way[i] > 1.0 && way[i] < f64::MAX {
             continue;
@@ -283,7 +313,9 @@ fn hair(mesh: &MeshPlan, hair: &Surface, plan: &mut Plan) {
         let root = add(base, scaled(unit(sub(c, base)), 0.3 * r));
         let d = sub(tip, root);
         let reach = length(d);
-        if reach < 0.25 * r {
+        let bangs = from_centre[i][2] > 0.45 * length(from_centre[i]);
+        // A lock has one tip: another corner of it is not a lock of its own.
+        if reach < 0.25 * r || bangs && plan.strands.iter().any(|s| s.bangs && length(sub(s.root, root)) < 0.1 * r && dot(s.along, d) > 0.3 * reach) {
             continue;
         }
         let long = reach / r;
@@ -293,8 +325,10 @@ fn hair(mesh: &MeshPlan, hair: &Surface, plan: &mut Plan) {
         let (ox, oz) = if flat > 0.15 * r { (dx / flat, dz / flat) } else { (0.0, -1.0) };
         let high = (c[1] - base[1]) / r;
         let up = clamp(0.78 + high, 0.04, 1.5);
-        // Bangs turn right over; the hair of the back only so far that it does not fold over itself.
-        push_strand(plan, Strand { root, reach, along: scaled(d, 1.0 / reach), aim: unit([ox, -up, oz]), turn: 0.0, axis: [0.0; 3], longer: 1.05 + 0.7 * clamp((1.5 - long) / 0.6, 0.0, 1.0), long, phase: 0.0, tuft: false }, if from_centre[i][2] > 0.45 * length(from_centre[i]) { 2.7 } else { 1.25 });
+        // Bangs sweep up to their side, across the brow. The hair of the back turns only so far that it does not fold over itself.
+        let side = if (tip[0] - c[0]).abs() > 0.3 * r { (tip[0] - c[0]).signum() } else { parting };
+        let aim = if bangs { unit([side * (0.45 + 0.5 * ox.abs()), -up, 0.12]) } else { unit([ox, -up, oz]) };
+        push_strand(plan, Strand { root, reach, along: scaled(d, 1.0 / reach), aim, turn: 0.0, axis: [0.0; 3], longer: 1.05 + 0.7 * clamp((1.5 - long) / 0.6, 0.0, 1.0), long, phase: 0.0, tuft: false, bangs }, if bangs { 2.7 } else { 1.25 });
     }
     let locks = plan.strands.len();
     // Tufts of the crown, spread over the top of the head where no lock grows, the highest first.
@@ -308,7 +342,7 @@ fn hair(mesh: &MeshPlan, hair: &Surface, plan: &mut Plan) {
             // Alternately leaning, so they do not stand like a brush.
             let lean = if tufts.len().is_multiple_of(2) { 0.35 } else { -0.2 };
             let reach = 0.45 * r;
-            push_strand(plan, Strand { root: sub(hair.points[i], scaled(along, reach)), reach, along, aim: unit([along[0] * 1.3 + lean * 0.4, along[1] - 0.5, along[2] * 0.9 - 0.15 + lean * 0.3]), turn: 0.0, axis: [0.0; 3], longer: 1.9 + 0.5 * lean, long: 0.4, phase: 0.0, tuft: true }, 1.2);
+            push_strand(plan, Strand { root: sub(hair.points[i], scaled(along, reach)), reach, along, aim: unit([along[0] * 1.3 + lean * 0.4, along[1] - 0.5, along[2] * 0.9 - 0.15 + lean * 0.3]), turn: 0.0, axis: [0.0; 3], longer: 2.2 + 0.6 * lean, long: 0.4, phase: 0.0, tuft: true, bangs: false }, 1.2);
         }
     }
     // Which strands each point goes with: as far along one as it is, less the further beside it.
@@ -318,12 +352,16 @@ fn hair(mesh: &MeshPlan, hair: &Surface, plan: &mut Plan) {
             let d = sub(p, s.root);
             let (along, share) = if s.tuft {
                 let away = length(sub(p, add(s.root, scaled(s.along, s.reach)))) / (0.44 * r);
-                (1.0, 1.0 - away)
+                (1.0, (1.0 - away).max(0.0).powi(2))
             } else {
                 let along = dot(d, s.along) / s.reach;
                 let beside = length(sub(d, scaled(s.along, along * s.reach))) / r;
                 let wide = 0.5 + 0.18 * clamp(s.long - 1.0, 0.0, 3.0);
-                (clamp(along, 0.0, 1.05), smoothstep(wide, 0.12, beside) * smoothstep(0.12, 0.55, along) * if along > 1.3 { 0.0 } else { 1.0 })
+                if s.bangs && !on_head(i) {
+                    (clamp(along, 0.0, 1.05), smoothstep(0.75, 0.4, beside) * smoothstep(-0.05, 0.25, along))
+                } else {
+                    (clamp(along, 0.0, 1.05), smoothstep(wide, 0.12, beside) * smoothstep(0.12, 0.55, along) * if along > 1.3 { 0.0 } else { 1.0 })
+                }
             };
             if share > 0.02 {
                 shares.push((k, along, share));
@@ -340,8 +378,8 @@ fn hair(mesh: &MeshPlan, hair: &Surface, plan: &mut Plan) {
         // On the head it hardly moves but for what sticks out: no skin shows where hair was.
         for &(k, along, share) in &shares {
             let share = share * share / sum * most;
-            let from_root = sub(p, plan.strands[k].root).map(|v| v as f32);
-            plan.locks.extend(hair.vertices[i].iter().map(|&vertex| Lock { vertex, strand: k as u16, along: along as f32, share: share as f32, from_root }));
+            let from_root = sub(p, plan.strands[k].root);
+            plan.locks.extend(hair.vertices[i].iter().map(|&(vertex, off)| Lock { vertex, strand: k as u16, along: along as f32, share: share as f32, from_root: add(from_root, off).map(|v| v as f32) }));
         }
     }
 }
@@ -368,8 +406,8 @@ fn cape(cape: &Surface, plan: &mut Plan) {
     let middle = (middle.0 + middle.1) / 2.0;
     let lean = clamp(atan2(middle.min(mean_z(0.0, 0.25)) - hem, l), 0.0, 0.8);
     let folds = cape.points.iter().enumerate().flat_map(|(i, p)| {
-        let fold = Fold { vertex: 0, down: (p[1] - top) / l, across: (p[0] - (left + right) / 2.0) / l, front: smoothstep(0.02 * l, 0.12 * l, p[2] - middle) };
-        cape.vertices[i].iter().map(move |&vertex| Fold { vertex, ..fold })
+        let fold = Fold { vertex: 0, down: (p[1] - top) / l, across: (p[0] - (left + right) / 2.0) / l, front: smoothstep(0.02 * l, 0.12 * l, p[2] - middle), beside: [0.0; 2] };
+        cape.vertices[i].iter().map(move |&(vertex, off)| Fold { vertex, beside: [off[1], -off[2]], ..fold })
     }).collect();
     plan.falls.push(Fall { length: l, lean, lift: 1.0, folds });
 }
@@ -574,7 +612,14 @@ impl Plan {
                 ];
                 let side = if s.aim[0].abs() > 0.1 { s.aim[0].signum() * 0.8 } else { 0.0 };
                 let aim = unit(add(add(s.aim, tremble), [side * now.wide, 0.35 * now.wide * if s.tuft { 0.3 } else { 1.0 }, 0.0]));
-                let swing = |to: V3, most: f64| { let across = cross(s.along, to); (if length(across) > 1e-6 { unit(across) } else { s.axis }, atan2(length(across), dot(s.along, to)).min(most)) };
+                let swing = |to: V3, most: f64| {
+                    if s.bangs {
+                        // About the way the face looks, round by its side, so the front of the lock stays its front.
+                        let turn = atan2(s.along[0] * to[1] - s.along[1] * to[0], s.along[0] * to[0] + s.along[1] * to[1]);
+                        return ([0.0, 0.0, 1.0], turn.clamp(-most, most));
+                    }
+                    let across = cross(s.along, to); (if length(across) > 1e-6 { unit(across) } else { s.axis }, atan2(length(across), dot(s.along, to)).min(most))
+                };
                 // Floating: part of the way up, drifting.
                 let drift = [sin(t * 0.16 * p + ph) * 0.4, sin(t * 0.11 * p + ph * 1.7) * 0.2, cos(t * 0.13 * p + ph) * 0.4];
                 let up = unit(add([s.aim[0] * 0.6, s.aim[1] * 0.6 - 1.0, s.aim[2] * 0.6], drift));
@@ -587,9 +632,9 @@ impl Plan {
                 let along = f64::from(lock.along);
                 // Long hair does not swing as one: a wave runs down it.
                 let wave = 0.16 * clamp(s.long - 1.4, 0.0, 2.0) * along * sin(t * 0.36 * now.pace - along * 4.2 + s.phase + now.phase) * power.max(0.5 * float).min(1.0);
-                let stand = turned(d, swing.stand.0, swing.stand.1 * (0.5 + 0.5 * along).min(1.0) * power + wave);
+                let stand = turned(d, swing.stand.0, swing.stand.1 * if s.bangs { 1.0 } else { (0.5 + 0.5 * along).min(1.0) } * power + wave);
                 let stand = scaled(stand, 1.0 + swing.grow * power * along);
-                let lifted = turned(d, swing.float.0, swing.float.1 * swing.lifted * along * float + 0.6 * wave);
+                let lifted = turned(d, swing.float.0, swing.float.1 * swing.lifted * if s.bangs { 0.8 } else { along } * float + 0.6 * wave);
                 let lifted = scaled(lifted, 1.0 + 0.2 * float * along);
                 // Standing takes over from floating as the power comes.
                 let k = power.min(1.0);
@@ -609,7 +654,7 @@ impl Plan {
                 const STEPS: usize = 16;
                 let (f, x) = (fold.down, fold.across);
                 let step = f / STEPS as f64;
-                let (mut down, mut back, mut aside) = (0.0, 0.0, 0.0);
+                let (mut down, mut back, mut aside, mut turn) = (0.0, 0.0, 0.0, 0.0);
                 for j in 0..STEPS {
                     let q = (j as f64 + 0.5) * step;
                     let angle = base
@@ -617,14 +662,21 @@ impl Plan {
                         + lift * blown * (0.62 + 0.40 * q) * smoothstep(0.0, 0.35, q)
                         + now.wide * (1.25 - 0.3 * lift) * smoothstep(0.0, 0.35, q)
                         + waves * (0.42 * sin(6.2 * q - t * now.flap_pace + x * 4.3 + now.phase) + 0.13 * sin(11.0 * q - t * now.flap_pace * 2.7 + x * 8.6)) * smoothstep(0.0, 0.5, q);
+                    turn = angle - base;
                     down += cos(angle) * step * (1.0 + 0.16 * blown.min(1.0));
                     back += sin(angle) * step;
                     aside += step * (blown.min(1.2) * (clamp(x / 0.15, -1.0, 1.0) * 0.46 + 0.10 * sin(4.0 * q - t * 0.3 * now.flap_pace / 0.42 + now.phase)) + now.wide * 0.2 * clamp(x / 0.15, -1.0, 1.0));
                 }
                 // At rest the same sums give its place as modelled, so what is left is how far it moved. A coat's front swings forward.
                 let (rest_down, rest_back) = (f * cos(base), f * sin(base));
-                let forward = (back - rest_back) * (1.0 - 1.5 * fold.front);
-                put(fold.vertex, [aside * l, (down - rest_down) * l, -forward * l]);
+                let forward = 1.0 - 1.5 * fold.front;
+                let mut d = [aside * l, (down - rest_down) * l, -(back - rest_back) * forward * l];
+                if fold.beside != [0.0; 2] {
+                    let ([y, z], turn) = (fold.beside, turn * forward);
+                    d[1] += y * (cos(turn) - 1.0) - z * sin(turn);
+                    d[2] -= y * sin(turn) + z * (cos(turn) - 1.0);
+                }
+                put(fold.vertex, d);
             }
         }
     }
@@ -650,7 +702,7 @@ mod tests {
             positions.extend(points.iter().flatten());
             bones.extend(points.iter().map(|_| bone));
             indices.extend(quads.iter().flat_map(|&[a, b, c, d]| [a, b, c, a, c, d]).map(|v| v + first));
-            parts.push(Part { name: base_name(name).into(), start, count: quads.len() as u32 * 2 });
+            parts.push(Part { name: base_name(name).into(), start, count: quads.len() as u32 * 2, outline: name.ends_with(" outline") });
         };
         let ring = |radius: f64, rows: std::ops::Range<i32>| -> Vec<V3> { rows.flat_map(|i| (0..12).map(move |j| { let (a, b) = (f64::from(i) * 0.26, f64::from(j) * std::f64::consts::TAU / 12.0); [radius * a.sin() * b.sin(), -160.0 - radius * a.cos(), radius * a.sin() * b.cos()] })).collect() };
         let mesh = |rows: u32| -> Vec<[u32; 4]> { (0..rows - 1).flat_map(|i| (0..12).map(move |j| [i * 12 + j, i * 12 + (j + 1) % 12, i * 12 + 12 + (j + 1) % 12, i * 12 + 12 + j])).collect() };
@@ -662,9 +714,11 @@ mod tests {
         hair.extend([[4.0, -152.0, 22.0], [-4.0, -152.0, 22.0], [2.0, -140.0, 22.0], [-2.0, -140.0, 22.0], [33.0, -160.0, 0.0], [33.0, -159.0, 0.0]]);
         faces.extend([[60, 61, n, n + 1], [n, n + 1, n + 3, n + 2], [62, 63, n + 4, n + 5]]);
         part("Hair", 0, &hair, &faces);
+        let shell: Vec<V3> = hair.iter().map(|&p| add(p, scaled(unit(sub(p, [0.0, -160.0, 0.0])), 0.7))).collect();
         let cape: Vec<V3> = (0..5).flat_map(|i| (-2..=2).map(move |j| [f64::from(j) * (8.0 + 3.0 * f64::from(i)), -130.0 + 18.0 * f64::from(i), -8.0 - 2.0 * f64::from(i)])).collect();
         let rows: Vec<[u32; 4]> = (0..4).flat_map(|i| (0..4).map(move |j| [i * 5 + j, i * 5 + j + 1, i * 5 + j + 6, i * 5 + j + 5])).collect();
         part("Cape inside", 1, &cape, &rows);
+        part("Hair outline", 0, &shell, &faces);
         let vertices = positions.len() / 3;
         MeshPlan {
             vertices, triangles: indices.len() / 3, positions, indices, parts,
@@ -676,6 +730,7 @@ mod tests {
     const LOCK: usize = HAIR_AT + 72 + 2;
     const SPIKE: usize = HAIR_AT + 72 + 4;
     const CAPE_AT: usize = HAIR_AT + 78;
+    const SHELL_AT: usize = CAPE_AT + 25;
 
     fn at(plan: &Plan, now: Now) -> Vec<V3> {
         plan.offsets(&now, model().vertices)
@@ -694,7 +749,7 @@ mod tests {
         let moves = |hair, cape| {
             let Some(plan) = plan(&mesh, hair, cape) else { return (false, false) };
             let d = at(&plan, Now::lightning(LightningStyle::Volt, 40.0, FOREVER));
-            (d[HAIR_AT..CAPE_AT].iter().any(|&d| d != [0.0; 3]), d[CAPE_AT..].iter().any(|&d| d != [0.0; 3]))
+            (d[HAIR_AT..CAPE_AT].iter().any(|&d| d != [0.0; 3]), d[CAPE_AT..SHELL_AT].iter().any(|&d| d != [0.0; 3]))
         };
         assert_eq!([moves(AUTO, AUTO), moves(NONE, AUTO), moves(AUTO, NONE), moves(NONE, NONE)], [(true, true), (false, true), (true, false), (false, false)]);
         assert_eq!(moves(NONE, part_key("Cape")), (false, true));
@@ -715,6 +770,12 @@ mod tests {
         let hem = d[CAPE_AT + 22];
         assert!(hem[2] < -20.0 && hem[1] < -8.0, "its hem streams out behind: {hem:?}");
         assert_eq!(at(&plan, Now::lightning(LightningStyle::Volt, 45.0, FOREVER)), d, "the same at the same tick");
+        // The outline stays around the hair it goes with.
+        let place = |v: usize| add(std::array::from_fn(|k| model().positions[v * 3 + k]), d[v]);
+        for i in 0..78 {
+            let gap = length(sub(place(SHELL_AT + i), place(HAIR_AT + i)));
+            assert!(gap < 1.6, "point {i} of the outline is {gap} from the hair");
+        }
     }
 
     /// Each state moves them its own way: calm floats and never stands, angry stands after its burst, berserk stands higher and

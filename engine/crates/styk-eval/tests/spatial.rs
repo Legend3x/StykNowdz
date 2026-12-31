@@ -746,7 +746,7 @@ fn an_aura_takes_hold_of_a_cape_and_lets_go_of_it() {
         let mut document = with_figures((*cloth.doc).clone(), &|figure| {
             if let Some(mesh) = figure.mesh.as_mut() {
                 let mesh = Arc::make_mut(mesh);
-                mesh.parts = vec![styk_eval::surge::Part { name: "Cape".into(), start: 0, count: mesh.triangles as u32 }];
+                mesh.parts = vec![styk_eval::surge::Part { name: "Cape".into(), start: 0, count: mesh.triangles as u32, outline: false }];
             }
         });
         let uid = cloth.evaluate(0.0).objects[0].uid;
