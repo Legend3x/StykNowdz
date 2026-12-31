@@ -15,11 +15,11 @@ the old module is deleted; **stays** not engine logic. Shares are of the engine 
 | `styk-drawing` | 36 | 169 KiB | 9 | 7 | 8 | 0 | 12 | 27 % | 23 % | 4 % |
 | `styk-edit` | 96 | 613 KiB | 22 | 14 | 1 | 4 | 55 | 66 % | 11 % | 62 % |
 | `styk-engine` | 24 | 31 KiB | 6 | 0 | 0 | 0 | 18 | 56 % | 0 % | 56 % |
-| `styk-eval` | 86 | 390 KiB | 16 | 32 | 2 | 2 | 34 | 27 % | 52 % | 14 % |
+| `styk-eval` | 86 | 390 KiB | 16 | 32 | 2 | 2 | 34 | 27 % | 51 % | 14 % |
 | `styk-export` | 16 | 80 KiB | 10 | 2 | 0 | 0 | 4 | 0 % | 6 % | 0 % |
 | `styk-formats` | 56 | 727 KiB | 21 | 7 | 1 | 22 | 5 | 66 % | 8 % | 7 % |
 | `styk-render` | 52 | 82 KiB | 5 | 1 | 0 | 0 | 46 | 32 % | 27 % | 32 % |
-| **Total** | 368 | 2111 KiB | 90 | 64 | 12 | 28 | 174 | 51 % | 19 % | 25 % |
+| **Total** | 368 | 2112 KiB | 90 | 64 | 12 | 28 | 174 | 51 % | 19 % | 25 % |
 
 ## Engine modules
 
@@ -562,6 +562,7 @@ Interface: stays in JS.
 | `src/keyframe-easing-view.mjs` |  | stays |  |
 | `src/layer-distance.mjs` |  | stays | Distance from camera as a parallax response (StykNowdz) |
 | `src/layer-timeline.mjs` |  | stays |  |
+| `src/layout/layout-face.mjs` |  | stays | StykNowdz: a 3D figure's 2D face on its texture in Layout view (docs/LAYOUT-VIEW.md) |
 | `src/layout/layout-meshes.mjs` |  | stays | StykNowdz: Layout view's 3D figures in 3D, their posed meshes drawn with a depth buffer (docs/LAYOUT-VIEW.md) |
 | `src/layout/layout-navigate.mjs` |  | stays | StykNowdz: Layout view's zoom to what is under the pointer (docs/LAYOUT-VIEW.md, no DOM) |
 | `src/layout/layout-path.mjs` |  | stays | StykNowdz: drawing and changing the camera's path in Layout view (no DOM) |

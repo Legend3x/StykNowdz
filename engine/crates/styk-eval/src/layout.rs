@@ -57,12 +57,29 @@ pub struct PosedMesh {
     /// Which way round a face turned toward the viewer goes ([`crate::spatial::MeshGeometry::parity`]): the stage shows
     /// only those, and so does Layout view (an ink outline's shell shows only from inside, as on the stage).
     pub parity: f32,
+    /// A 2D face's drawings for the pose, in drawing order ([`crate::face::decals`]): what each is of the figure's face
+    /// (`_styk.spatialMesh.face`), so the interface lays its pictures on the face's texture. Empty without a face.
+    pub face: Vec<FacePicture>,
 }
+
+/// One drawing of a 2D face as Layout view lays it on: which of the face's pictures it shows and is cut to, by
+/// `[feature, part, state]` (`part` 0 an `under` drawing, 1 an `over`, 2 a pupil), and where ([`crate::face::Decal`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FacePicture {
+    pub picture: [u32; 3],
+    pub mask: Option<[u32; 3]>,
+    pub decal: crate::face::Decal,
+}
+
+/// How many numbers [`PosedMesh::packed`] has for each [`FacePicture`].
+const FACE_NUMBERS: usize = 21;
 
 impl PosedMesh {
     /// The mesh as one list of numbers for the interface: the vertex count, whether there is lightness, the colour count,
     /// `shadow_at`, the shadow tint (three), the parity, then the points (three a vertex), the lightness (one a vertex, if any) and the
-    /// colours (three a colour, 0 to 255).
+    /// colours (three a colour, 0 to 255). Last, a 2D face's drawings, when it has any: how many, then for each its
+    /// picture (three), the picture it is cut to (three, -1 for none), its opacity, `box_of` (six), `picture` (four) and
+    /// `mask_picture` (four).
     pub fn packed(&self) -> Vec<f32> {
         let n = self.points.len() / 3;
         let mut out = Vec::with_capacity(8 + self.points.len() + self.lightness.len() + self.colors.len() * 3);
@@ -72,6 +89,16 @@ impl PosedMesh {
         out.extend_from_slice(&self.points);
         out.extend_from_slice(&self.lightness);
         out.extend(self.colors.iter().flat_map(|c| c.map(f32::from)));
+        if !self.face.is_empty() {
+            out.reserve(1 + self.face.len() * FACE_NUMBERS);
+            out.push(self.face.len() as f32);
+            for FacePicture { picture, mask, decal } in &self.face {
+                out.extend(picture.map(|v| v as f32));
+                out.extend(mask.map_or([-1.0; 3], |m| m.map(|v| v as f32)));
+                out.push(decal.opacity);
+                out.extend(decal.box_of.iter().chain(&decal.picture).chain(&decal.mask_picture).map(|&v| v as f32));
+            }
+        }
         out
     }
 }
@@ -84,7 +111,14 @@ pub fn posed_mesh(doc: &Document, frame: &Frame, uid: u32) -> Option<PosedMesh> 
     if mesh.points.is_empty() {
         return None;
     }
+    let object = &frame.objects[slot];
+    let plan = object.figure_override.as_ref().or_else(|| doc.figure(object.figure)).and_then(|figure| figure.mesh.as_ref()?.face.clone());
+    let face = plan.zip(mesh.face.as_ref()).map(|(plan, drawn)| {
+        let named = |image: u32| (image != crate::face::NO_IMAGE).then(|| plan.picture_of(image)).flatten();
+        drawn.decals.iter().filter_map(|decal| Some(FacePicture { picture: named(decal.image)?, mask: named(decal.mask), decal: *decal })).collect()
+    });
     Some(PosedMesh {
+        face: face.unwrap_or_default(),
         points: mesh.points.clone(),
         lightness: mesh.lightness.clone(),
         colors: mesh.colors.clone(),
@@ -96,7 +130,7 @@ pub fn posed_mesh(doc: &Document, frame: &Frame, uid: u32) -> Option<PosedMesh> 
 
 #[cfg(test)]
 mod tests {
-    use super::turn;
+    use super::{turn, FacePicture, PosedMesh};
     use crate::doc::Camera;
 
     #[test]
@@ -107,5 +141,18 @@ mod tests {
         // Seen from behind (180°), a point at the front of a figure is at its back.
         let behind = turn([180.0, 0.0]).unwrap().turn([2.0, 0.0, 10.0]);
         assert!((behind[0] + 2.0).abs() < 1e-9 && (behind[2] + 10.0).abs() < 1e-9, "{behind:?}");
+    }
+
+    #[test]
+    fn a_faces_drawings_come_after_the_mesh_and_a_mesh_without_a_face_says_nothing_of_one() {
+        let bare = PosedMesh { points: vec![1.0, 2.0, 3.0], lightness: Vec::new(), colors: vec![[9, 8, 7]], shadow_at: 1, shadow_tint: [1.0; 3], parity: 1.0, face: Vec::new() };
+        let without = bare.packed();
+        assert_eq!(without.len(), 8 + 3 + 3);
+        let decal = |mask| crate::face::Decal { image: 5, mask, opacity: 0.5, box_of: [1.0, 2.0, 3.0, 4.0, 5.0, 6.0], picture: [7.0, 8.0, 9.0, 10.0], mask_picture: [11.0, 12.0, 13.0, 14.0] };
+        let face = vec![FacePicture { picture: [0, 0, 1], mask: None, decal: decal(crate::face::NO_IMAGE) }, FacePicture { picture: [0, 2, 0], mask: Some([0, 0, 1]), decal: decal(1) }];
+        let with = PosedMesh { face, ..bare }.packed();
+        assert_eq!(with[..14], without[..]);
+        let rest: Vec<f32> = std::iter::once(0.5).chain((1..=14).map(|v| v as f32)).collect();
+        assert_eq!(with[14..], [&[2.0, 0.0, 0.0, 1.0, -1.0, -1.0, -1.0][..], &rest, &[0.0, 2.0, 0.0, 0.0, 0.0, 1.0], &rest].concat());
     }
 }

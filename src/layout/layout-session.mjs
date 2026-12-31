@@ -9,6 +9,8 @@
  *   camera panel sets them).
  * - a 3D figure's joint turned with its rotation rings: its pose (`setSpatialPose` in the editor's drag, as the stage's
  *   rings do, `commitDrag` at the end).
+ * - a 3D figure's joint dragged where it is seen: its bone or limb posed (`poseJoint` in the editor's drag, seen from Layout
+ *   view's camera), as the stage's handles are.
  * - the camera put where Layout view's camera is (Camera to view), moved with it while Lock camera to view is on (one
  *   edit when the move ends), or slid over the stage by its frame: `setCameraValues`, keyed at the playhead (`keyCamera`).
  * - a 3D figure moved (G), turned (R) or sized (S) as in Blender (layout-transform.mjs): its root, size and depth from its
@@ -24,9 +26,9 @@
  * drag); leaving Layout view, Escape or a lost pointer drops it (`cancelDrag` puts a pose back). A click on a card or a
  * 3D figure makes its layer the active layer, as the Layers panel does; a click on a joint selects it, as on the stage.
  */
-import {gripHandleShown} from '../rig-control-details.mjs';
+import {gripHandleShown, rigControlIsDetail, rigControlIsFace, rigDetailsShown, rigFaceShown} from '../rig-control-details.mjs';
 import {boneTree} from '../canvas-interactions.mjs';
-import {layoutScene, sceneCamera, placeCamera, layerDistance, cameraDrag, viewThrough, cameraFromView, cameraSlide, cameraMovedBy, cameraAimedBy, jointPoints} from './layout-scene.mjs';
+import {layoutScene, sceneCamera, placeCamera, layerDistance, cameraDrag, viewThrough, cameraFromView, cameraSlide, cameraMovedBy, cameraAimedBy, jointPoints, turnVector} from './layout-scene.mjs';
 import {beginTransform, updateTransform, toggleAxis, unchanged, placement, turnedPose, turnAngle, AXES} from './layout-transform.mjs';
 import {createLayoutPath} from './layout-path.mjs';
 import {responseOf} from '../layer-distance.mjs';
@@ -86,6 +88,15 @@ function boneOrigin(editor, uid, index) {
   return figureScreen(g.fig, g.obj).screen(spatialPoint(s.spatialFrame, rest));
 }
 
+/** A bone's end is a place of its own when no bone starts within this part of its length from it: a hand's, a head's. */
+const FREE_END = .05;
+
+/** The bones of `figureJoints` that end in the open, where a joint can be dragged by the end (as the stage's handles are). */
+export function freeEnds(joints) {
+  const far = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+  return joints.filter(j => { const long = far(j.origin, j.tip); return long > 1e-6 && !joints.some(k => k.parent === j.joint && far(k.origin, j.tip) <= long * FREE_END); });
+}
+
 export function figureJoints(editor, uid) {
   const g = geometryOf(editor, uid);
   if (!g?.obj || !g.fig) return null;
@@ -94,6 +105,8 @@ export function figureJoints(editor, uid) {
   g.segments.forEach((s, joint) => {
     const {origin: rest, tip} = s?.seg?._stykRig?.spatial ?? {};
     if (!s?.spatialFrame || !Array.isArray(rest) || s.static || !gripHandleShown(g.fig, g.obj, joint)) return;
+    // As on the stage: a glow's and a light's bones are set in the inspector, and detailed and face controls wait to be shown.
+    if (s.seg._stykGlow || s.seg._stykLight || (rigControlIsDetail(s.seg) && !rigDetailsShown(editor)) || (rigControlIsFace(s.seg) && !rigFaceShown(editor, uid))) return;
     const parent = byId.get(s.seg._stykRig.spatial.parent);
     joints.push({joint, name: s.seg.name, origin: shown.screen(spatialPoint(s.spatialFrame, rest)), tip: shown.screen(spatialPoint(s.spatialFrame, Array.isArray(tip) ? tip : rest)), parent: parent ?? -1, ...bones[joint]});
   });
@@ -108,18 +121,20 @@ export function figureJoints(editor, uid) {
 export function createLayoutSession({editor, onChange = () => {}}) {
   let active = false, drag = null, locked = false, aspect = 16 / 9, cameraSelected = false;
   // `through`: looking through the scene camera (Blender's camera view), its frame on show's.
-  const view = {yaw: LAYOUT_VIEWS.angle[0] * DEGREE, pitch: LAYOUT_VIEWS.angle[1] * DEGREE, dist: 2.6, target: [0, 0, 0], fov: VIEW_FOV, ortho: false, through: false};
+  const view = {yaw: LAYOUT_VIEWS.angle[0] * DEGREE, pitch: LAYOUT_VIEWS.angle[1] * DEGREE, dist: 2.6, target: [0, 0, 0], roll: 0, fov: VIEW_FOV, ortho: false, through: false};
   const changed = () => onChange();
   const canvas = () => [editor.report.canvas_width, editor.report.canvas_height];
   const layers = () => editor.getLayers().filter(layer => layer.kind === 'layer');
   const cameraRecord = () => editor.evaluatedFrame?.camera ?? null;
   const path = createLayoutPath({editor, unit: () => sceneCamera(cameraRecord(), canvas()).unit, changed});
-  /** The camera as the frame on show is shot: on the path it rides at the playhead, or else as its keys have it. */
+  /** The camera as the frame on show is shot: with its moves at the playhead (Camera → Motion), or else as its keys have it. */
   let shot = {};
   function seenCamera() {
-    const ride = path.ride, frame = editor.evaluatedFrame;
-    if (!ride || !editor._shown?.shot) return cameraRecord();
-    if (shot.frame !== frame || shot.tick !== editor.tick || shot.ride !== ride || shot.revision !== editor.revision) shot = {frame, tick: editor.tick, ride, revision: editor.revision, camera: editor._shown.shot()};
+    const frame = editor.evaluatedFrame, {tick, revision} = editor;
+    // A move plays from its start to its end (a Follow, a Shake, a path).
+    const moves = (editor.getCameraMotions?.() ?? []).some(clip => clip.enabled && tick >= clip.start && tick < clip.start + clip.duration);
+    if (!moves || !editor._shown?.shot) return cameraRecord();
+    if (shot.frame !== frame || shot.tick !== tick || shot.revision !== revision) shot = {frame, tick, revision, camera: editor._shown.shot()};
     return shot.camera ?? cameraRecord();
   }
   /** Why the camera is not moved by hand: 'locked' (its layer is) or 'riding' (it is on a path); null when it is. */
@@ -148,7 +163,8 @@ export function createLayoutSession({editor, onChange = () => {}}) {
       if (placed) { drag.values = placed.values; drag.held = placed.held; }
       seeThrough();
     } else {
-      view.through = false;
+      // On its own, Layout view's camera stands level.
+      view.through = false; view.roll = 0;
     }
     changed();
   }
@@ -237,11 +253,11 @@ export function createLayoutSession({editor, onChange = () => {}}) {
   function setView(name) {
     const [yaw, pitch] = LAYOUT_VIEWS[name] ?? LAYOUT_VIEWS.angle;
     // Another view leaves the camera's, and with it Lock camera to view (it moves the camera only through it).
-    view.through = false; locked = false; view.fov = VIEW_FOV;
-    const cam = sceneCamera(seenCamera(), canvas());
+    view.through = false; locked = false; view.fov = VIEW_FOV; view.roll = 0;
+    const cam = sceneCamera(seenCamera(), canvas()), placed = placeCamera(cam, canvas());
     view.target = [cam.centre[0] / cam.unit, -cam.centre[1] / cam.unit, 0];
-    view.yaw = (yaw + (name === 'front' ? cam.swing : 0)) * DEGREE;
-    view.pitch = (pitch + (name === 'front' ? cam.tilt : 0)) * DEGREE;
+    view.yaw = name === 'front' ? placed.yaw : yaw * DEGREE;
+    view.pitch = name === 'front' ? placed.pitch : pitch * DEGREE;
     view.dist = name === 'front' ? 1 / cam.push : 2.6;
     changed();
   }
@@ -253,7 +269,7 @@ export function createLayoutSession({editor, onChange = () => {}}) {
     // A transform shows only in Layout view until it ends: dropping it edits nothing.
     const done = drag;
     drag = null;
-    if (done.kind === 'pose') editor.cancelDrag();
+    if (done.kind === 'pose') { editor.cancelDrag(); if (done.flat) editor.select(done.uid, done.joint); }
     // Looking through the camera, the view goes back onto it as it was.
     if (view.through) seeThrough();
     changed();
@@ -283,9 +299,9 @@ export function createLayoutSession({editor, onChange = () => {}}) {
      * called before each drawing. Answers whether it moved. */
     follow() {
       if (!active || !view.through || (drag && drag.kind !== 'camera')) return false;
-      const before = JSON.stringify([view.yaw, view.pitch, view.dist, view.target, view.fov]);
+      const before = JSON.stringify([view.yaw, view.pitch, view.roll, view.dist, view.target, view.fov]);
       seeThrough();
-      return JSON.stringify([view.yaw, view.pitch, view.dist, view.target, view.fov]) !== before;
+      return JSON.stringify([view.yaw, view.pitch, view.roll, view.dist, view.target, view.fov]) !== before;
     },
     /** Lock camera to view on or off. On, Layout view looks through the camera. Refused (false) while the camera is not
      * moved by hand (`refused`). */
@@ -374,7 +390,7 @@ export function createLayoutSession({editor, onChange = () => {}}) {
      * (Blender's View Selected). Like the other views, it leaves the camera's view and its lock. */
     look({centre, size}) {
       if (!active || drag) return false;
-      Object.assign(view, {through: false, fov: VIEW_FOV, target: centre.slice(), dist: Math.max(CLOSEST, Math.min(200, size * 2.2))});
+      Object.assign(view, {through: false, roll: 0, fov: VIEW_FOV, target: centre.slice(), dist: Math.max(CLOSEST, Math.min(200, size * 2.2))});
       locked = false;
       changed();
       return true;
@@ -430,6 +446,8 @@ export function createLayoutSession({editor, onChange = () => {}}) {
       let edited = null;
       if (done?.kind === 'pose') {
         editor.commitDrag();
+        // The joint that was dragged is the one selected, not the bone that turned for it.
+        if (done.flat) editor.select(done.uid, done.joint);
         edited = 'pose';
       } else if (done?.kind === 'card' && done.distance !== undefined && Math.abs(done.distance - done.start) > 1e-9) {
         const response = responseOf(done.distance);
@@ -584,6 +602,38 @@ export function createLayoutSession({editor, onChange = () => {}}) {
       if (drag?.kind !== 'pose' || !pose) return;
       editor.setSpatialPose(pose, {wholeFigure});
       drag.moved = true;
+      changed();
+    },
+    /**
+     * Starts dragging a joint of 3D figure `uid` where it is seen, as the stage's handles are dragged: `joint` is dragged by
+     * its place `at` (Layout space), which the bone it hangs from carries, or with `end` by its own free end. That bone turns
+     * so the place follows the pointer (a planted hand or foot takes its whole limb along). Answers true; 'figure' when it is
+     * the figure itself that such a drag moves (its root, or what hangs straight from it); 'locked' on a locked layer; or
+     * false.
+     */
+    beginJoint({uid, joint, end = false, at}) {
+      if (!active || drag) return false;
+      const figure = scene().figures.find(f => f.uid === uid), segments = geometryOf(editor, uid)?.fig?.segments;
+      if (!figure || !segments) return false;
+      if (editor.getLayer?.(figure.layer)?.locked) return 'locked';
+      const above = index => segments.findIndex(s => s.segment_id === segments[index]?._stykRig?.spatial?.parent);
+      const bone = end ? joint : above(joint);
+      if (bone < 0 || (!end && above(bone) < 0)) return 'figure';
+      cameraSelected = false;
+      path.select(null);
+      editor.select(uid, bone);
+      if (!editor.beginDrag('Pose joint')) { editor.select(uid, joint); return false; }
+      // Seen from where Layout view's camera is now, whatever the scene camera does.
+      const turn = [view.yaw / DEGREE, view.pitch / DEGREE], k = sceneCamera(shownCamera(), canvas()).unit / figure.distance;
+      const flat = p => { const [x, y] = turnVector(turn, [(p[0] - figure.at[0]) * k, -(p[1] - figure.at[1]) * k, (p[2] - figure.at[2]) * k]); return {x: figure.root[0] + x, y: figure.root[1] + y}; };
+      drag = {kind: 'pose', document: editor._documentToken, moved: false, uid, joint, flat, turn, anchor: flat(at)};
+      return true;
+    },
+    /** The dragged joint goes to `to` (Layout space); `stretch` lengthens its bone to reach. */
+    moveJoint(to, {stretch = false} = {}) {
+      if (drag?.kind !== 'pose' || !drag.flat) return;
+      const p = drag.flat(to);
+      if (editor.poseJoint(p.x, p.y, {anchor: drag.anchor, view: drag.turn, stretch, snap: false})) drag.moved = true;
       changed();
     },
     /** A click on a card or a 3D figure: its layer becomes the active layer. */

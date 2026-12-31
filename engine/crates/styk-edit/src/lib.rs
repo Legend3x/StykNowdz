@@ -294,6 +294,9 @@ pub struct Editor {
     pub(crate) selection: Selection,
     pub(crate) selection_metadata: select::SelectionMetadata,
     pub(crate) drag: Option<Drag>,
+    /// StykNowdz, Layout view: the angle (yaw, pitch in degrees) a joint is being dragged from, for the length of one
+    /// `poseJoint` ([`Editor::pose_joint`]).
+    pub(crate) posing_view: Option<[f64; 2]>,
     /// The serial of the last gesture opened (`Drag::serial`); it only grows.
     pub(crate) drag_serial: u64,
     pub(crate) authored: Option<Authored>,
@@ -476,6 +479,7 @@ impl Editor {
             selection: Selection::default(),
             selection_metadata: select::SelectionMetadata::default(),
             drag: None,
+            posing_view: None,
             drag_serial: 0,
             authored: None,
             retained: None,

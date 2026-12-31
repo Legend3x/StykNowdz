@@ -689,6 +689,10 @@ fn tween_object(s: &Sampler, fig: &Figure, o: &Object, next: &Object, recs: &[Op
     if o.depth != 0.0 || next.depth != 0.0 {
         out.depth = s.value(read(&|x| x.depth), false);
     }
+    // StykNowdz: how much its bendy bones bend tweens too, never past straight or whole.
+    if o.bend_amount != 1.0 || next.bend_amount != 1.0 {
+        out.bend_amount = s.value(read(&|x| x.bend_amount), false).clamp(0.0, 1.0);
+    }
     // An animation origin's pivot tweens (its offset too when either key has one); the root
     // follows it once the angles are known ([`correct_origins`]).
     if fig.origin.is_some()

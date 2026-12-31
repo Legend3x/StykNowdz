@@ -62,6 +62,16 @@ export function drawnPath(stroke, least = 0) {
 export const pathToLayout = ([x, y, z], unit) => [x / unit, -y / unit, z / unit];
 export const pathFromLayout = ([x, y, z], unit) => [x * unit, -y * unit, z * unit].map(v => Math.round(v * 100) / 100 || 0);
 
+/** The axes of a camera looking from `yaw` and `pitch` (radians), `back` toward it, its picture turned by `roll` (none when
+ * missing) as a camera's own rotation turns it (viewport.mjs cameraFrame has the same). */
+export function viewAxes({yaw, pitch, roll = 0}) {
+  const back = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)], right = [Math.cos(yaw), 0, -Math.sin(yaw)];
+  const up = [back[1] * right[2] - back[2] * right[1], back[2] * right[0] - back[0] * right[2], back[0] * right[1] - back[1] * right[0]];
+  if (!roll) return {right, up, back};
+  const [s, c] = [Math.sin(roll), Math.cos(roll)];
+  return {right: right.map((v, i) => v * c - up[i] * s), up: up.map((v, i) => v * c + right[i] * s), back};
+}
+
 /** The plane a path is drawn and its points dragged on, through the Layout point `at`: level, as a dolly's track lies; seen
  * nearly edge on (from the side), the one facing the view, so a rise and a drop can be drawn there. */
 export function pathPlane(view, at) {
@@ -72,9 +82,7 @@ export function pathPlane(view, at) {
 /** Where the ray from Layout view's eye through the pixel `x`, `y` of a `w` × `h` view meets `plane` (pathPlane), in Layout
  * space; null when it does not, or only far off by the horizon. */
 export function pointOnPlane(view, w, h, x, y, plane) {
-  const back = [Math.sin(view.yaw) * Math.cos(view.pitch), Math.sin(view.pitch), Math.cos(view.yaw) * Math.cos(view.pitch)];
-  const right = [Math.cos(view.yaw), 0, -Math.sin(view.yaw)];
-  const up = [back[1] * right[2] - back[2] * right[1], back[2] * right[0] - back[0] * right[2], back[0] * right[1] - back[1] * right[0]];
+  const {right, up, back} = viewAxes(view);
   const eye = view.target.map((v, i) => v + back[i] * view.dist), focal = h / (2 * Math.tan(view.fov / 2));
   const dir = [0, 1, 2].map(i => right[i] * (x - w / 2) + up[i] * (h / 2 - y) - back[i] * focal);
   const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

@@ -444,6 +444,17 @@ impl FacePlan {
         }
         Some(FacePlan { slot, size, features, drawn })
     }
+
+    /// Which of the face's pictures document image `image` is, `[feature, part, state]`: `part` 0 a state's `under`
+    /// drawing, 1 its `over`, 2 the pupil (Layout view, [`crate::layout::FacePicture`]). Drawings that share a picture are
+    /// one image, so the first that has it says as much as the rest.
+    pub fn picture_of(&self, image: u32) -> Option<[u32; 3]> {
+        self.drawn.iter().enumerate().find_map(|(feature, drawing)| {
+            let feature = feature as u32;
+            let state = drawing.states.iter().enumerate().find_map(|(state, parts)| parts.iter().position(|&part| part == image).map(|part| [feature, part as u32, state as u32]));
+            state.or_else(|| drawing.pupil.filter(|(pupil, ..)| *pupil == image).map(|_| [feature, 2, 0]))
+        })
+    }
 }
 
 /// A face's drawings for one pose: the document image it is painted on, and its decals in drawing order.
@@ -661,6 +672,13 @@ mod tests {
         let right = FeatureDrawing { x: 0.75, y: 0.75, w: 0.2, h: 0.1, angle: 0.0, states: Vec::new(), pupil: None, layer: false, control: None, stamp: None, bend: [None; 3], mirror_aim: false };
         let blush = FeatureDrawing { x: 0.5, y: 0.5, w: 0.5, h: 0.1, angle: 0.0, states: vec![[NO_IMAGE, 6]], pupil: None, layer: false, control: None, stamp: None, bend: [None; 3], mirror_aim: false };
         FacePlan { slot: 0, size: [100.0, 200.0], features, drawn: vec![eye, right, blush] }
+    }
+
+    #[test]
+    fn a_picture_is_found_by_what_it_is_of_the_face() {
+        let plan = face_plan();
+        assert_eq!([1, 2, 3, 4, 5, 6].map(|image| plan.picture_of(image)), [Some([0, 0, 0]), Some([0, 1, 0]), Some([0, 0, 1]), Some([0, 1, 1]), Some([0, 2, 0]), Some([2, 1, 0])]);
+        assert_eq!(plan.picture_of(7), None);
     }
 
     #[test]

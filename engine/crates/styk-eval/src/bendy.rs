@@ -144,21 +144,23 @@ pub(crate) struct Bend {
 }
 
 /// The curve of `plan`'s bone, whose frame is `frame`, or none when it is straight. `turn` gives another bone's turn, and
-/// `bind` places a point as the bone's proportions and stretch have it, before its turn and move.
-pub(crate) fn bend(plan: &BendyBone, frame: &SpatialFrame, turn: impl Fn(u32) -> Option<[f64; 4]>, bind: impl Fn([f64; 3]) -> [f64; 3]) -> Option<Bend> {
+/// `bind` places a point as the bone's proportions and stretch have it, before its turn and move. `amount` is how much of
+/// the curve the pose has (`styk_eval::doc::Object::bend_amount`): none at 0, all of it at 1.
+pub(crate) fn bend(plan: &BendyBone, amount: f64, frame: &SpatialFrame, turn: impl Fn(u32) -> Option<[f64; 4]>, bind: impl Fn([f64; 3]) -> [f64; 3]) -> Option<Bend> {
     let SpatialFrame { q: own, t, origin, axis, length, .. } = *frame;
-    if length.is_nan() || length <= 1e-9 {
+    if length.is_nan() || length <= 1e-9 || amount <= 0.0 {
         return None;
     }
+    let ease = plan.ease.map(|ease| ease * amount);
     let joint = |other: Option<u32>, ease: f64| other.and_then(&turn).map_or(own, |q| between(own, between(own, q, 0.5), ease.min(1.0)));
-    let (start, end) = (joint(plan.previous, plan.ease[0]), joint(plan.next, plan.ease[1]));
+    let (start, end) = (joint(plan.previous, ease[0]), joint(plan.next, ease[1]));
     if 1.0 - same(own, start).abs() < 1e-12 && 1.0 - same(own, end).abs() < 1e-12 {
         return None;
     }
     let posed = |p: [f64; 3]| add(quat_rotate(own, bind(p)), t, 1.0);
     let (head, tail) = (posed(origin), posed(add(origin, axis, length)));
     let chord = size(sub(tail, head));
-    let (kin, kout) = (HANDLE * plan.ease[0], HANDLE * plan.ease[1]);
+    let (kin, kout) = (HANDLE * ease[0], HANDLE * ease[1]);
     if chord.is_nan() || chord <= 1e-9 {
         return None;
     }
@@ -238,7 +240,7 @@ mod tests {
         let frames = [frame(0.0, about_z(0.0)), frame(100.0, about_z(degrees))];
         let turn = |i: u32| Some(frames[i as usize].q);
         let bone = |bone: u32| BendyBone { bone, segments: 8, ease, previous: (bone == 1).then_some(0), next: (bone == 0).then_some(1) };
-        [0, 1].map(|i| (frames[i], bend(&bone(i as u32), &frames[i], turn, |p| p).expect("it curves")))
+        [0, 1].map(|i| (frames[i], bend(&bone(i as u32), 1.0, &frames[i], turn, |p| p).expect("it curves")))
     }
 
     fn moved(curve: &Bend, p: [f64; 3]) -> [f64; 3] {
@@ -274,9 +276,20 @@ mod tests {
     fn ease_0_keeps_the_joint_sharp_and_a_straight_pair_has_no_curve() {
         let frame = SpatialFrame { q: about_z(0.0), axis: [1.0, 0.0, 0.0], length: 100.0, stretch: 1.0, ..SpatialFrame::default() };
         let bone = |ease: f64| BendyBone { bone: 0, segments: 8, ease: [ease; 2], previous: None, next: Some(1) };
-        assert!(bend(&bone(1.0), &frame, |_| Some(about_z(0.0)), |p| p).is_none());
-        assert!(bend(&bone(0.0), &frame, |_| Some(about_z(90.0)), |p| p).is_none());
-        assert!(bend(&bone(1.0), &frame, |_| Some(about_z(90.0)), |p| p).is_some());
+        assert!(bend(&bone(1.0), 1.0, &frame, |_| Some(about_z(0.0)), |p| p).is_none());
+        assert!(bend(&bone(0.0), 1.0, &frame, |_| Some(about_z(90.0)), |p| p).is_none());
+        assert!(bend(&bone(1.0), 1.0, &frame, |_| Some(about_z(90.0)), |p| p).is_some());
+    }
+
+    #[test]
+    fn a_pose_with_less_of_the_curve_bends_less_and_with_none_of_it_not_at_all() {
+        let frame = SpatialFrame { q: about_z(0.0), axis: [1.0, 0.0, 0.0], length: 100.0, stretch: 1.0, ..SpatialFrame::default() };
+        let bone = BendyBone { bone: 0, segments: 8, ease: [1.0; 2], previous: None, next: Some(1) };
+        // How far the middle of the bone leaves the straight line.
+        let off = |amount: f64| bend(&bone, amount, &frame, |_| Some(about_z(90.0)), |p| p).map_or(0.0, |curve| moved(&curve, [60.0, 0.0, 0.0])[1].abs());
+        assert_eq!(off(0.0), 0.0);
+        let all: Vec<f64> = [0.02, 0.25, 0.5, 0.75, 1.0].map(off).to_vec();
+        assert!(all[0] < 0.1 && all.windows(2).all(|pair| pair[0] < pair[1]), "{all:?}");
     }
 
     #[test]

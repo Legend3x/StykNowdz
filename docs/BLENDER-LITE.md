@@ -1952,6 +1952,9 @@ between, blended as skinning blends bones, so a tube keeps its thickness). 3D
 Nowdz draws a bendy bone as its curve, with a dot at each segment's end. More
 segments need a mesh with enough edge loops along the bone to show.
 
+How much they bend is a value of the pose, too: **Bend** in the 3D rig panel's Bendy bones (`_stykBendAmount`, 0 to 1,
+all of it when missing), keyed and tweened as its size is, so they can be off (0%) in some frames.
+
 On the stage (export-figure.mjs) the bone's segment carries `_stykBendy`, and
 the engine (styk-eval bendy.rs) curves the skin the same way as the Pose
 preview (tests/bendy-bones.test.mjs compares them). An older StykNowdz leaves

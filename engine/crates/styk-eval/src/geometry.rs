@@ -1262,6 +1262,7 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
             joint: &joint,
             colors: fig.mesh_colors.iter().map(|&c| object_rgb(c, obj.color, obj.color_transition.as_deref())).collect(),
             face: obj.face.as_deref(),
+            bend: obj.bend_amount,
             squash,
             swing,
             time: obj.billow_time,
@@ -1292,7 +1293,7 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
         let mesh_frames = kept_out.as_ref().unwrap_or(&frames);
         if measure == Measure::Cloth {
             // Where the skin puts the cloth, and nothing of the rest.
-            let cloth = crate::spatial::cloth_tick(mesh_plan, &|i| mesh_frames.get(i).copied().flatten(), root, scale);
+            let cloth = crate::spatial::cloth_tick(mesh_plan, &|i| mesh_frames.get(i).copied().flatten(), obj.bend_amount, root, scale);
             meshes.push(Arc::new(crate::spatial::MeshGeometry { cloth, ..Default::default() }));
         } else if let Some(mut mesh) = crate::spatial::evaluate_mesh(mesh_plan, &|i| mesh_frames.get(i).copied().flatten(), context) {
             mesh.scene = scene.and_then(|(_, depth)| depth);

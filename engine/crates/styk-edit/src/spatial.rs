@@ -268,7 +268,8 @@ impl Editor {
             self.evaluate_only(Some(&[slot]))?
         };
         let mut kept_solved = evaluation.as_ref().map(|_| HashMap::new());
-        let context = Self::spatial_context_of(slot, object, id, &prepared, &frame, &scene, None, kept_solved.as_mut());
+        let mut context = Self::spatial_context_of(slot, object, id, &prepared, &frame, &scene, None, kept_solved.as_mut());
+        self.look_from(context.as_mut());
         if context.is_some() && let Some(output) = evaluation {
             *output = Some((prepared, frame, scene, kept_solved.unwrap()));
         }
@@ -279,7 +280,18 @@ impl Editor {
     pub(crate) fn spatial_context_from(&self, slot: usize, prepared: &Prepared, frame: &Frame, scene: &Scene, solved: &HashMap<u32, crate::ik::Solved>) -> Result<Option<Context>, EditError> {
         let Some(object) = self.selection_frame()?.get(slot).cloned() else { return Ok(None) };
         let Some(id) = uid(&object) else { return Ok(None) };
-        Ok(Self::spatial_context_of(slot, object, id, prepared, frame, scene, Some(solved), None))
+        let mut context = Self::spatial_context_of(slot, object, id, prepared, frame, scene, Some(solved), None);
+        self.look_from(context.as_mut());
+        Ok(context)
+    }
+
+    /// While Layout view drags a joint ([`Editor::posing_view`]), the figure is seen from there: turned about its root to
+    /// that angle and without perspective, which Layout view has undone in the point it gives.
+    fn look_from(&self, context: Option<&mut Context>) {
+        if let (Some(view), Some(context)) = (self.posing_view, context) {
+            context.swing = styk_eval::layout::turn(view);
+            context.camera = None;
+        }
     }
 
     pub(crate) fn spatial_context_of(slot: usize, object: Value, id: u32, prepared: &Prepared, frame: &Frame, scene: &Scene, solved: Option<&HashMap<u32, crate::ik::Solved>>, keep_solved: Option<&mut HashMap<u32, crate::ik::Solved>>) -> Option<Context> {
@@ -1228,6 +1240,74 @@ mod same_call_context_tests {
             }
         }
         assert!(total.iter().all(|&n| n > 6), "dragged unswung and swung: {total:?}");
+    }
+
+    /// StykNowdz, Layout view: a joint dragged from an angle of its own (`poseJoint`'s `view`) follows the pointer as seen from
+    /// there, whatever camera and perspective the stage has, and the next drag on the stage is the stage's again.
+    #[test]
+    fn joints_are_dragged_as_layout_view_sees_them() {
+        let view = [70.0, 20.0];
+        let swing = styk_eval::layout::turn(view);
+        let options = |anchor: Option<[f64; 2]>| {
+            let mut options = styk_doc::Obj::new();
+            options.set("view", Value::nums(&view));
+            if let Some([x, y]) = anchor {
+                let mut at = styk_doc::Obj::new();
+                at.set("x", Value::Num(x));
+                at.set("y", Value::Num(y));
+                options.set("anchor", Value::object(at));
+            }
+            Value::object(options)
+        };
+        let (mut bones, mut limbs) = (0, 0);
+        for name in ["ik-spatial-perspective-target-sheet", "ik-spatial-free-sheet", "ik-spatial-mirrored-sheet", "ik-spatial-sheet"] {
+            let (editor, reference) = recorded_editor(name);
+            let first = reference.get("steps").unwrap().item(0).unwrap();
+            let count = editor.object().unwrap().unwrap().1.get("angles").and_then(Value::array_len).unwrap();
+            for joint in 0..count {
+                let report = styk_doc::json::parse(first.get("document").unwrap().as_str().unwrap().as_bytes()).unwrap();
+                let mut e = Editor::new(report, Options { property_channels: true, layer_timeline: true, auto_key: false });
+                let counter = |key: &str| first.get("state").unwrap().get(key).and_then(Value::as_f64).unwrap_or(0.0) as u64;
+                e.set_counters(counter("layerRevision"), counter("nextFrameIdentity"), counter("nextUid"));
+                e.call("select", &[Value::Num(editor.selection.uid.unwrap() as f64), Value::Num(joint as f64)]).unwrap();
+                let context = e.spatial_context().unwrap().unwrap();
+                let (Some(bone), Some(frame)) = (bone(&context.figure, joint), context.frames[joint]) else { continue };
+                if bone.motion.is_some() || keeps_shared_controls(&context.figure, joint) || planted_limb_end(&context, joint).is_some() {
+                    continue;
+                }
+                let seen = |context: &Context, p: [f64; 3]| seen_from(swing.as_ref(), context.root, context.world(p));
+                let (from, p) = (seen(&context, spatial_point(&frame, bone.origin)), seen(&context, spatial_point(&frame, bone.tip)));
+                if hypot(p[0] - from[0], p[1] - from[1]) < 12.0 {
+                    continue;
+                }
+                let handle = context.figure.segments[joint].id;
+                let own = context.object.path(&["_stykIK", &handle.to_string()]).cloned().unwrap_or(Value::Null);
+                let (limb, pinned) = (own.get("enabled").is_some_and(Value::truthy), own.get("pinned").is_some_and(Value::truthy));
+                let (sin, cos) = (sin(0.35), cos(0.35));
+                let to = [from[0] + (p[0] - from[0]) * cos - (p[1] - from[1]) * sin, from[1] + (p[0] - from[0]) * sin + (p[1] - from[1]) * cos];
+                e.call("beginDrag", &[]).unwrap();
+                if e.call("poseJoint", &[Value::Num(to[0]), Value::Num(to[1]), options(Some([p[0], p[1]]))]).ok() != Some(Value::Bool(true)) {
+                    continue;
+                }
+                assert!(e.posing_view.is_none(), "the stage's own drags are as they were");
+                let after = e.spatial_context().unwrap().unwrap();
+                let tip = seen(&after, spatial_point(&after.frames[joint].unwrap(), bone.tip));
+                let label = format!("{name}, joint {joint}: {p:?} to {to:?}, now {tip:?}");
+                if limb {
+                    // Under the pointer, or as near to it as the limb is long (a pinned one goes on reaching for it).
+                    let off = hypot(tip[0] - to[0], tip[1] - to[1]);
+                    assert!(off < hypot(p[0] - to[0], p[1] - to[1]) || pinned, "{label}");
+                    limbs += usize::from(off < 0.5);
+                } else {
+                    let turned = atan2(tip[1] - from[1], tip[0] - from[0]) - atan2(to[1] - from[1], to[0] - from[0]);
+                    assert!(cos_near(turned), "{label}");
+                    // About the way it is looked along: as far from the eye as it was.
+                    assert!((tip[2] - p[2]).abs() < 1e-3 * (1.0 + p[2].abs()), "{label}");
+                    bones += 1;
+                }
+            }
+        }
+        assert!(bones > 4 && limbs > 2, "{bones} bones, {limbs} limbs");
     }
 
     fn cos_near(angle: f64) -> bool {
