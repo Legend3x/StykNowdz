@@ -1,4 +1,4 @@
-//! Generated effects on the CPU (`K_PARTICLE`, `K_BEAM`; docs/engine/vfx.md): each
+//! Generated effects on the CPU (`K_PARTICLE`, `K_BEAM`, `K_FLAME`; docs/engine/vfx.md): each
 //! record is expanded into the same quad as the GPU's vertex shader (its corners in
 //! the draw's local units, then the draw's transform, then the layer's), covered by the
 //! GPU's samples, and shaded once a pixel at its centre by the fragment shader's
@@ -282,6 +282,10 @@ fn corner(p: &Prim, q: [f32; 2], px: f32, rows: &Rows) -> ([f32; 2], [f32; 2], [
         let ly = q[1] * halo;
         return ([a[0] + dn[0] * lx + nn[0] * ly, a[1] + dn[1] * lx + nn[1] * ly], [lx, ly], [l, w, p.b[1], p.b[2]]);
     }
+    if kind == K_FLAME {
+        let local = [mix(p.a[0], p.a[2], q[0] * 0.5 + 0.5), mix(p.a[1], p.a[3], q[1] * 0.5 + 0.5)];
+        return (local, local, [0.0; 4]);
+    }
     let shape = particle_shape(p.kind);
     let softness = rows.shape[0];
     if shape == P_SEGMENT {
@@ -556,6 +560,75 @@ fn beam_color(p: &Prim, uv: [f32; 2], prm: [f32; 4], aa: f32, colors: &[[f32; 4]
     over(lit(hot, core * opacity, core_c[3]), out)
 }
 
+/// The brushed line around an ink flame.
+const FLAME_INK_COLOR: [f32; 3] = [0.035, 0.024, 0.063];
+
+/// A flame sheet's premultiplied colour at `uv`, its tile's local units (`flame_color` in prim.wgsl); `aa` is the pixel in
+/// them. The strokes of the tile join into one shape: `d` is how deep inside its outline the pixel is, in the flame's
+/// units (below 0 outside), and `h` how far up the flame.
+fn flame_color(p: &Prim, uv: [f32; 2], aa: f32, row: &dyn Fn(u32) -> [f32; 4]) -> [f32; 4] {
+    let (set, look) = (row(2), row(3));
+    let (unit, style, blend, light) = (set[0].max(1e-6), set[1] as u32, set[2], set[3]);
+    let at = p.b[0] as u32;
+    let (mut sum, mut high) = (0.0f32, 0.0f32);
+    for i in 0..p.b[1] as u32 {
+        let (s, r) = (row(at + i * 2), row(at + i * 2 + 1));
+        let (bx, by) = (s[2] - s[0], s[3] - s[1]);
+        let (qx, qy) = (uv[0] - s[0], uv[1] - s[1]);
+        let t = ((qx * bx + qy * by) / (bx * bx + by * by).max(1e-9)).clamp(0.0, 1.0);
+        let d = mix(r[0], r[1], t) - len(qx - bx * t, qy - by * t);
+        let w = (d / (unit * blend)).clamp(-40.0, 40.0).exp();
+        sum += w;
+        high += w * mix(r[2], r[3], t);
+    }
+    if sum <= 0.0 {
+        return [0.0; 4];
+    }
+    let px = aa / unit;
+    let d = blend * sum.ln();
+    let up = (high / sum / look[3].max(1e-6)).clamp(0.0, 1.0);
+    let k = up * 7.0;
+    let i = k.floor().min(6.0);
+    let (c0, c1) = (row(4 + i as u32), row(5 + i as u32));
+    let c = [0, 1, 2, 3].map(|n| mix(c0[n], c1[n], k - i));
+    let base = [c[0], c[1], c[2]];
+    let opacity = p.c[0] * c[3];
+    let cover = (d / px + 0.5).clamp(0.0, 1.0);
+    let low = 1.0 - up;
+    let white = |k: f32| base.map(|v| mix(v, 1.0, k));
+    if style == FLAME_LIGHT {
+        let a = smooth(0.0, 1.6 + px, d) * (look[0] + look[1] * low) * opacity;
+        return lit(white(look[2]), a, light);
+    }
+    if style == FLAME_INK {
+        // The line is brushed: its width wanders, its edges are rough, and here and there a stroke runs beside it. Each
+        // drawing (`seed`) has strokes of its own.
+        let q = [uv[0] / unit, uv[1] / unit];
+        let off = [p.b[2] * 17.13, p.b[2] * 9.71];
+        let wander = (vnoise(q[0] * 0.055 + off[0], q[1] * 0.055 + off[1]) - 0.5) * 3.6;
+        let rough = (vnoise(q[0] * 0.7 - off[1], q[1] * 0.7 + off[0]) - 0.5) * 0.7;
+        let th = (2.35 + 1.35 * wander).clamp(0.5, 5.8) * look[2];
+        let soft = 1.0 - smooth(3.5, 17.0, d);
+        let fill = lit(white(0.16 * soft), (look[0] + look[1] * low + (0.96 - look[0] - look[1] * low) * soft) * cover * opacity, light);
+        let band = |a: f32, b: f32| ((d - a) / px + 0.5).clamp(0.0, 1.0) * ((b - d) / px + 0.5).clamp(0.0, 1.0);
+        let line = band(-th * 0.8 - rough, th * 0.55 + rough);
+        let beside = smooth(0.70, 0.74, vnoise(q[0] * 0.06 + off[1] + 40.0, q[1] * 0.06 - off[0])) * band(-th * 0.8 - 4.2 * look[2], -th * 0.8 - 2.4 * look[2] + rough);
+        return over(lit(FLAME_INK_COLOR, line.max(beside * 0.8) * 0.96 * p.c[0], 0.0), fill);
+    }
+    let st = |e: f32, s: f32| ((d - e) / s.max(px) * 0.5 + 0.5).clamp(0.0, 1.0);
+    let (bright, hot) = (st(5.2, 0.45), st(8.5, 0.45) * (1.0 - st(11.5, 1.2)));
+    let within = ((d - 10.5) / 9.0).clamp(0.0, 1.0);
+    let body = st(2.0, 0.45);
+    let col = [0, 1, 2].map(|n| {
+        let v = base[n];
+        let v = mix(v * (0.35 + 0.35 * v), v, body);
+        let v = mix(mix(v, mix(base[n], 1.0, 0.58), bright), mix(base[n], 1.0, 0.9), hot);
+        mix(v, base[n], within)
+    });
+    let a = mix(0.92 - 0.12 * bright, look[0] + look[1] * low, within);
+    lit(col, a * cover * opacity, light * mix(0.25, 0.8, ((d - 2.0) / 6.0).clamp(0.0, 1.0)))
+}
+
 /// The part of material particle `p`'s quad, `[qx0, qy0, qx1, qy1]` in its corner coordinates (-1..1), outside which it
 /// draws nothing: where its cell is no denser than its threshold (less half its outline), every sample is no denser
 /// (`atlas::Row::reach`), and `particle_color` gives nothing there. Grown by three pixels, so that a pixel the narrower
@@ -579,7 +652,7 @@ fn material_reach(p: &Prim, rows: &Rows, prm: [f32; 4], extent: [f32; 2]) -> Opt
 pub(crate) fn draw(list: &DrawList, p: &Prim, target: &mut Target, layer: &Layer, clip: [i64; 4], positions: &[[i64; 2]]) {
     let row = |i: u32| list.paints.get((p.paint + i) as usize).copied().unwrap_or([0.0; 4]);
     let (r0, r1) = (row(0), row(1));
-    let beam = p.kind & 255 == K_BEAM;
+    let (beam, flame) = (p.kind & 255 == K_BEAM, p.kind & 255 == K_FLAME);
     let rows = Rows { shape: row(2), shade: r1[3], outline: row(3), erosion: row(4), rim: row(5), shadow: row(6) };
     // The layer's pixel in the draw's local units (`px` in prim.wgsl).
     let px = layer.aa / r1[2].max(1e-12);
@@ -604,7 +677,7 @@ pub(crate) fn draw(list: &DrawList, p: &Prim, target: &mut Target, layer: &Layer
     let width = target.width;
     // A material particle shows only where its cell is denser than its threshold: the pixels it is visited at are those
     // (`material_reach`); the others would give nothing. Every pixel visited is drawn by the whole quad's mapping, as before.
-    let visited = if !beam && particle_shape(p.kind) == P_MATERIAL {
+    let visited = if !beam && !flame && particle_shape(p.kind) == P_MATERIAL {
         match material_reach(p, &rows, prm, [uv1[0], uv2[1]]) {
             Some([qx0, qy0, qx1, qy1]) => [[qx0, qy0], [qx1, qy0], [qx0, qy1], [qx1, qy1]].map(|q| to_target(corner(p, q, px, &rows).0)),
             None => return,
@@ -618,7 +691,13 @@ pub(crate) fn draw(list: &DrawList, p: &Prim, target: &mut Target, layer: &Layer
         let qy = (to_q[1] * cx + to_q[3] * cy + to_q[5]) as f32;
         let (sx, sy) = ((qx + 1.0) * 0.5, (qy + 1.0) * 0.5);
         let uv = [uv0[0] + (uv1[0] - uv0[0]) * sx + (uv2[0] - uv0[0]) * sy, uv0[1] + (uv1[1] - uv0[1]) * sx + (uv2[1] - uv0[1]) * sy];
-        let color = if beam { beam_color(p, uv, prm, px, &colors) } else { particle_color(p, uv, prm, &rows) };
+        let color = if flame {
+            flame_color(p, uv, px, &row)
+        } else if beam {
+            beam_color(p, uv, prm, px, &colors)
+        } else {
+            particle_color(p, uv, prm, &rows)
+        };
         // The fragment shader discards what gives nothing.
         if color[3] <= 0.0 && color[0] <= 0.0 && color[1] <= 0.0 && color[2] <= 0.0 {
             return;

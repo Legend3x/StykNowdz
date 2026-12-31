@@ -151,7 +151,7 @@ fn segment(out: &mut Vec<f64>, scene: &Scene, slot: usize, fig: &Figure, item: &
 }
 
 /// The joints of `object` where a swung camera shows them (StykNowdz; [`super::ObjectSpatial::seen`]), or none when it is not seen so.
-fn seen_ends(object: &super::ObjectGeometry) -> Option<Vec<[f64; 2]>> {
+pub(crate) fn seen_ends(object: &super::ObjectGeometry) -> Option<Vec<[f64; 2]>> {
     let spatial = object.spatial.as_ref().filter(|spatial| spatial.swing.is_some())?;
     Some(object.ends.iter().enumerate().map(|(i, &end)| spatial.depths.get(i).and_then(|depth| spatial.seen(object.root, depth.raw?)).unwrap_or(end)).collect())
 }

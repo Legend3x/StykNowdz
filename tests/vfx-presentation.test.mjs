@@ -94,7 +94,9 @@ test('the controls the filters and generated effects gained sit where a person l
     assert.deepEqual(place(type, 'unique'), ['variation', 'switch'], type);
     if (type !== 'explosion') assert.equal(place(type, 'prefill')[0], 'rhythm', type);
   }
+  assert.deepEqual(place('aura', 'mood'), ['primary', 'segments']);
   assert.deepEqual(place('aura', 'width'), ['primary', 'value']);
+  for (const name of ['startup', 'sky', 'tint', 'darken', 'electricity', 'mini']) assert.equal(place('aura', name)[0], 'power', name);
   assert.deepEqual(place('aura', 'layer'), ['shape', 'menu']);
   assert.deepEqual(place('explosion', 'layer'), ['emitter', 'menu']);
   assert.deepEqual(place('smoke', 'direction'), ['motion', 'angle']);
@@ -215,7 +217,7 @@ test('a preset is a moment with a length or a lasting look', () => {
   assert.deepEqual(presetTiming('Power up', VFX_PRESETS['Power up']), {duration: 36, fadeIn: 3, fadeOut: 8});
   assert.equal(presetTiming('Neon', VFX_PRESETS.Neon), null, 'a look lasts the whole animation');
   // The moments the catalogue lists apart are those with a length, the preset's own.
-  assert.deepEqual(Object.keys(VFX_PRESETS).filter(name => isMoment(name, VFX_PRESETS[name])), ['Hit flash', 'Impact', 'Damage', 'Teleport', 'Power up', 'Shockwave', 'Glitch']);
+  assert.deepEqual(Object.keys(VFX_PRESETS).filter(name => isMoment(name, VFX_PRESETS[name])), ['Hit flash', 'Impact', 'Damage', 'Teleport', 'Power up', 'Charge up', 'Shockwave', 'Glitch']);
   for (const name of Object.keys(VFX_PRESETS)) assert.equal(typeof isMoment(name, VFX_PRESETS[name]), 'boolean');
 });
 

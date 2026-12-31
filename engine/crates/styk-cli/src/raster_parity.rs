@@ -451,7 +451,7 @@ fn library(gpu: &Gpu, checker: &mut Checker, file: &str) -> Result<(), String> {
 /// frames (file ticks) whose draw lists hold it, active, in an effect layer's stack.
 fn census(files: &[String]) -> i32 {
     use std::collections::BTreeMap;
-    use styk_eval::drawlist::{K_BEAM, K_PARTICLE};
+    use styk_eval::drawlist::{K_BEAM, K_FLAME, K_PARTICLE};
     let mut documents: BTreeMap<&'static str, (usize, usize)> = BTreeMap::new();
     let (mut generated, mut frames_total, mut filtered_frames, mut opened) = (0usize, 0usize, 0usize, 0usize);
     for file in files {
@@ -465,7 +465,7 @@ fn census(files: &[String]) -> i32 {
             for tick in 0..(preview.duration.ceil() as u32).min(5000) {
                 let frame = preview.sample(tick as f64, clock);
                 frames_total += 1;
-                particles |= frame.list.prims.iter().any(|p| matches!(p.kind & 255, K_PARTICLE | K_BEAM));
+                particles |= frame.list.prims.iter().any(|p| matches!(p.kind & 255, K_PARTICLE | K_BEAM | K_FLAME));
                 let mut here: Vec<&'static str> = frame.list.layers.iter().flat_map(styk_eval::drawlist::layer_effects).filter(|e| styk_eval::vfx::is_active(e)).map(|e| e.params.kind().name()).collect();
                 here.sort();
                 here.dedup();

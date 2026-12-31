@@ -152,6 +152,16 @@ pub struct Batch {
     pub reduced_clips: Vec<Arc<str>>,
     /// The top-level document's clips that draw particles (not only beams): the draw list's area limit thins exactly these.
     pub particle_clips: Vec<Arc<str>>,
+    /// The figures an aura throws its colour on (`Aura::tint`).
+    pub tints: Vec<Tint>,
+}
+
+/// An aura's colour on the figure it is around.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tint {
+    pub uid: u32,
+    pub color: [f64; 3],
+    pub amount: f64,
 }
 
 impl Batch {
@@ -203,6 +213,11 @@ impl Batch {
                 let pad = s.beam_w * 4.0 + s.arc_amp + 16.0;
                 grow(draw.point[0], draw.point[1], pad);
                 grow(tip[0], tip[1], pad);
+            } else if s.is_sheet() {
+                for stroke in super::flame::sheet(self, draw).iter().flat_map(|sheet| &sheet.strokes) {
+                    grow(stroke.line[0], stroke.line[1], stroke.radius[0].max(0.0) + 12.0);
+                    grow(stroke.line[2], stroke.line[3], stroke.radius[1].max(0.0) + 12.0);
+                }
             } else {
                 let ev = Evaluator::new(self, draw);
                 for i in 0..draw.count {
@@ -336,7 +351,7 @@ fn context_key(ctx: &Context) -> [u64; 10] {
         ctx.start_point[0].to_bits(),
         ctx.start_point[1].to_bits(),
         ctx.prefill as u64,
-        0,
+        ctx.node as u64,
     ]
 }
 
@@ -389,7 +404,7 @@ pub fn clip_tail(clip: &Clip) -> f64 {
             }
             let ts = time_scale(p);
             let t0 = clip.start + delay;
-            let ctx = Context { start: t0, end, window: duration - delay, timed: true, fade_out: 0.0, scene: false, start_point: [0.0, 0.0], prefill: false };
+            let ctx = Context { start: t0, end, window: duration - delay, timed: true, fade_out: 0.0, scene: false, start_point: [0.0, 0.0], prefill: false, node: false };
             for l in styles::compile(p, &ctx) {
                 if !l.is_beam() {
                     let local = l.start + if l.emit_dur > 0.0 { l.emit_dur } else { l.burst_jitter } + l.life_max + l.trail_span();
@@ -640,6 +655,7 @@ fn collect<'a>(prepared: &'a Prepared, frame: &Frame, scene: &Scene, tick: Optio
                     scene: scene_target,
                     start_point: stage_point,
                     prefill,
+                    node: matches!(clip.target, Target::Segment { .. }),
                 };
                 if !scene_target {
                     let a = start_anchor.as_ref().or(current.as_ref());
@@ -1110,6 +1126,11 @@ fn pack(layers: &[Layer<'_>], sampler: Option<&dyn Sampler>, density: f64, budge
             }
             table[o + row::X] = anchor[0] as f32;
             table[o + row::Y] = anchor[1] as f32;
+            if let Some(startup) = s.growth {
+                let (size, shows) = super::flame::growth(startup, l.t0 + (tau - l.t0) * l.time_scale - s.start);
+                emit *= shows;
+                scale *= size;
+            }
             table[o + row::EMIT] = clamp(emit, 0.0, 1.0) as f32;
             if let Some([dir, speed, size]) = &keyed_values {
                 table[o + row::DIR] = (dir.at(tau) * std::f64::consts::PI / 180.0) as f32;
@@ -1128,7 +1149,7 @@ fn pack(layers: &[Layer<'_>], sampler: Option<&dyn Sampler>, density: f64, budge
                 table[o + row::DIR] = super::fastmath::atan2(dy, dx) as f32;
                 table[o + row::SPEED] = (super::fastmath::hypot(dx, dy) / 100.0).max(0.15) as f32;
             }
-            table[o + row::SCALE] = if s.body_scaled { scale as f32 } else { 1.0 };
+            table[o + row::SCALE] = if s.body_scaled { (scale * s.part) as f32 } else { 1.0 };
             table[o + row::GROUND] = ground as f32;
             // The layer as it was keyed at this birth.
             let mut variant = spec_index;
@@ -1194,7 +1215,34 @@ fn pack(layers: &[Layer<'_>], sampler: Option<&dyn Sampler>, density: f64, budge
     let mut particle_clips: Vec<Arc<str>> = plans.iter().filter(|p| !p.beam && layers[p.layer].top).map(|p| layers[p.layer].clip.id.clone()).collect();
     particle_clips.sort();
     particle_clips.dedup();
-    Some(Batch { tick: layers[plans[0].layer].tick, specs, table, draws, particles, incomplete: false, reduced: state.reduced, reduced_clips: Vec::new(), particle_clips })
+    Some(Batch { tick: layers[plans[0].layer].tick, specs, table, draws, particles, incomplete: false, reduced: state.reduced, reduced_clips: Vec::new(), particle_clips, tints: tints(layers) })
+}
+
+/// The colour each aura of `layers` throws on its figure now: as strong as its flame shows, the strongest when a figure has
+/// several.
+fn tints(layers: &[Layer<'_>]) -> Vec<Tint> {
+    let mut out: Vec<Tint> = Vec::new();
+    let mut seen = usize::MAX;
+    for l in layers {
+        let Params::Aura(p) = &l.effect.params else { continue };
+        let Some((id, _)) = &l.current else { continue };
+        if *id == seen || p.tint <= 0.0 || !l.top || !matches!(l.clip.target, Target::Figure { .. }) || l.tick > l.ctx.end {
+            continue;
+        }
+        seen = *id;
+        let Some(uid) = l.uid else { continue };
+        let age = (stepped(l.tick, l.clip.start, l.step) - l.t0) * l.time_scale;
+        let (size, shows) = super::flame::growth(styles::startup(p, &l.ctx), age);
+        let amount = p.tint * l.alpha.min(1.0) * shows * size.min(1.0);
+        let tint = Tint { uid, color: paint_color(&p.color), amount };
+        match out.iter_mut().find(|t| t.uid == uid) {
+            Some(t) if t.amount < amount => *t = tint,
+            Some(_) => {}
+            None if amount > 0.0 => out.push(tint),
+            None => {}
+        }
+    }
+    out
 }
 
 /// An outline resampled to `count` segments, each with the outline's length to its end.

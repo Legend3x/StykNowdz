@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use styk_eval::assets::Assets;
-use styk_eval::drawlist::{F_GLYPH_VECTOR, K_ARC, K_BEAM, K_BOX, K_CAPSULE, K_COMPOSITE, K_DISC, K_IMAGE, K_PARTICLE, K_RING, K_TRI};
+use styk_eval::drawlist::{F_GLYPH_VECTOR, K_ARC, K_BEAM, K_BOX, K_CAPSULE, K_COMPOSITE, K_DISC, K_FLAME, K_IMAGE, K_PARTICLE, K_RING, K_TRI};
 use styk_eval::geometry::build;
 
 fn kind_name(kind: u32) -> String {
@@ -19,6 +19,7 @@ fn kind_name(kind: u32) -> String {
         K_BOX => "box".to_string(),
         K_PARTICLE => format!("particle/shape {}", kind >> 16 & 7),
         K_BEAM => "beam".to_string(),
+        K_FLAME => "flame".to_string(),
         other => format!("kind {other}"),
     };
     if kind & F_GLYPH_VECTOR != 0 { format!("{name} (glyph outline)") } else { name }

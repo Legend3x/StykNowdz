@@ -2,6 +2,7 @@
 //! anatomy each style is built from, stated on the review stage (a stick figure 180 pixels
 //! tall, its hip at `HIP`, its head's top at y 202).
 
+use styk_eval::vfx::generated::flame;
 use styk_eval::vfx::generated::layers::{material, Placement, ARC, BEAM, BEAM_LINE, BEAM_TIP, DISC, POINT};
 use styk_eval::vfx::generated::particle::{self, Evaluator};
 use styk_eval::vfx::generated::stage::{Clip, Stage, HIP};
@@ -152,7 +153,7 @@ fn every_aura_and_beam_style_draws_within_the_limits_at_every_setting() {
     let aura_max = [("height", "3"), ("width", "3"), ("density", "4"), ("intensity", "3"), ("turbulence", "3"), ("dust", "on")];
     let beam_min = [("width", "1"), ("intensity", "0"), ("sparks", "0"), ("arcs", "0"), ("wobble", "0")];
     let beam_max = [("width", "200"), ("intensity", "3"), ("sparks", "4"), ("arcs", "8"), ("wobble", "3"), ("strands", "on")];
-    let cases: [(&str, u32, &[(&str, &str)], &[(&str, &str)]); 2] = [("aura", 8, &aura_min, &aura_max), ("beam", 6, &beam_min, &beam_max)];
+    let cases: [(&str, u32, &[(&str, &str)], &[(&str, &str)]); 2] = [("aura", 11, &aura_min, &aura_max), ("beam", 6, &beam_min, &beam_max)];
     for (kind, styles, min, max) in cases {
         for style in 0..styles {
             for (setting, sets, limit) in [("default", &[][..], 2500), ("minimum", min, 2500), ("maximum", max, 9000)] {
@@ -172,7 +173,8 @@ fn every_aura_and_beam_style_draws_within_the_limits_at_every_setting() {
                     assert!(!batch.reduced, "{kind} style {style} {setting}: a limit thinned it at tick {tick}");
                     let pieces: usize = batch.draws.iter().filter(|d| batch.spec(d).shape == ARC).map(|d| particle::arcs(&batch, d).len()).sum();
                     let beams = batch.draws.iter().filter(|d| batch.spec(d).shape == BEAM && particle::beam(&batch, d).is_some()).count();
-                    most = most.max(live(&batch).len() + pieces + beams);
+                    let strokes: usize = batch.draws.iter().filter(|d| batch.spec(d).is_sheet()).filter_map(|d| flame::sheet(&batch, d)).map(|sheet| sheet.strokes.len()).sum();
+                    most = most.max(live(&batch).len() + pieces + beams + strokes);
                 }
                 assert!(most > 0 && most < limit, "{kind} style {style} {setting}: {most} records");
             }

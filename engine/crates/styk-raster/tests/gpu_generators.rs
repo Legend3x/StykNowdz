@@ -1,4 +1,4 @@
-//! Generated effects on the GPU and the CPU (styk-draw `K_PARTICLE`, `K_BEAM`;
+//! Generated effects on the GPU and the CPU (styk-draw `K_PARTICLE`, `K_BEAM`, `K_FLAME`;
 //! docs/engine/vfx.md): both renderers draw the same particles, shapes, materials
 //! and light.
 //! Skipped where no GPU adapter exists.
@@ -15,11 +15,14 @@ const SIZE: [u32; 2] = [480, 270];
 /// A recorded scene's frame with its generated effects and without them.
 fn lists(name: &str, tick: f64) -> (DrawList, DrawList) {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../styk-eval/tests/fixtures/generators/{name}.json"));
-    let prepared = styk_eval::prepare(styk_eval::open(&path).unwrap());
+    lists_of(&styk_eval::prepare(styk_eval::open(&path).unwrap()), name, tick)
+}
+
+fn lists_of(prepared: &styk_eval::eval::Prepared, name: &str, tick: f64) -> (DrawList, DrawList) {
     let assets = styk_eval::assets::Assets::build(&prepared.doc);
     let frame = prepared.evaluate(tick);
     let scene = styk_eval::geometry::build(&prepared.doc, &frame);
-    let batch = generated::build(&prepared, &frame, &scene, Some(tick), Some(&Evaluate), 1.0).unwrap_or_else(|| panic!("{name} at tick {tick}"));
+    let batch = generated::build(prepared, &frame, &scene, Some(tick), Some(&Evaluate), 1.0).unwrap_or_else(|| panic!("{name} at tick {tick}"));
     let with = encode_with(&prepared.doc, &assets, &scene, &Overrides { generators: Some(&batch), ..Default::default() });
     let without = encode_with(&prepared.doc, &assets, &scene, &Overrides::default());
     (with, without)
@@ -86,6 +89,60 @@ fn beams_draw_on_the_gpu_and_the_cpu_alike() {
     let (with, without) = lists("beams", 11.0);
     assert!(with.prims.iter().filter(|p| p.kind & 255 == styk_draw::K_BEAM).count() >= 2, "the recorded beams fire at tick 11");
     draws_alike(with, without);
+}
+
+/// The flame of every aura that has one, in its moods, with a gradient, reaching the sky and on a hand, with its colour on
+/// the figure and the scene behind dimmed (styk-draw `K_FLAME`).
+#[test]
+fn flames_draw_on_the_gpu_and_the_cpu_alike() {
+    use styk_eval::vfx::generated::stage::{Clip, Stage};
+    let gradient = r#"{"type":"linear","angle":0,"stops":[{"offset":0,"color":[88,188,228],"opacity":1},{"offset":1,"color":[222,90,238],"opacity":1}]}"#;
+    let cases: [(&str, &[(&str, &str)]); 7] = [
+        ("Blaze", &[("style", "8")]),
+        ("Blaze, berserk", &[("style", "8"), ("mood", "2"), ("tint", "0.6"), ("darken", "0.5")]),
+        ("Blaze to the sky", &[("style", "8"), ("sky", "1"), ("mini", "1")]),
+        ("Magic", &[("style", "9"), ("color", gradient)]),
+        ("Magic, calm", &[("style", "9"), ("mood", "0"), ("mini", "1")]),
+        ("Veil", &[("style", "10"), ("color", gradient)]),
+        ("Veil, in light alone", &[("style", "10"), ("blend", "1")]),
+    ];
+    for (name, sets) in cases {
+        let clip = sets.iter().fold(Clip::new(Some(1), "aura").set("dust", "0"), |clip, (param, value)| clip.set(param, value));
+        let (with, without) = lists_of(&Stage::new(60.0).clip(clip).prepare(), name, 40.0);
+        assert!(with.prims.iter().any(|p| p.kind & 255 == styk_draw::K_FLAME), "{name}");
+        println!("{name}");
+        draws_alike(with, without);
+    }
+}
+
+/// A 3D model's textured faces in the light of an aura (styk-draw `wash`), the picture not in yet: the wash of their colour.
+#[test]
+fn an_auras_light_on_a_textured_face_is_alike_on_both_renderers() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../styk-eval/tests/fixtures/picking-construction/spatial-weighted.json");
+    let texture = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    let fields = format!("\"spatialMesh\":{{\"textures\":[{{\"src\":\"{texture}\",\"width\":1,\"height\":1}}],\"uvs\":[{}],\"textureIndex\":[{}],", vec!["0.25"; 120].join(","), vec!["0"; 20].join(","));
+    let text = std::fs::read_to_string(path).unwrap().replace("\"spatialMesh\":{", &fields);
+    let prepared = styk_eval::prepare(styk_eval::open_bytes(text.as_bytes(), "json", "textured").unwrap());
+    let assets = styk_eval::assets::Assets::build(&prepared.doc);
+    let scene = styk_eval::geometry::build(&prepared.doc, &prepared.evaluate(0.0));
+    let without = encode_with(&prepared.doc, &assets, &scene, &Overrides::default());
+    let mut with = without.clone();
+    let row = with.paints.len() as u32;
+    with.paints.push([0.2, 0.4, 1.0, 0.8]);
+    let mut faces = 0;
+    for p in with.prims.iter_mut().filter(|p| styk_draw::texture_row(p).is_some()) {
+        p.kind |= styk_draw::F_TINT;
+        p.paint = row;
+        faces += 1;
+    }
+    assert!(faces > 0, "textured faces");
+    let (a, b) = (both(&with, [960, 540]), both(&without, [960, 540]));
+    let drawn = difference(&a.0, &b.0, 8).1;
+    assert!(drawn > 0.002, "the light shows ({:.2} %)", drawn * 100.0);
+    if let Some(gpu) = a.1 {
+        let (mean, strong) = difference(&gpu, &a.0, 32);
+        assert!(mean < 0.5 && strong < 0.005, "GPU and CPU differ by {mean:.3} levels on average, {:.2} % of pixels by more than 32", strong * 100.0);
+    }
 }
 
 /// Renders `list` of `size` at one pixel a world unit on both renderers (`None` for the GPU without an adapter).

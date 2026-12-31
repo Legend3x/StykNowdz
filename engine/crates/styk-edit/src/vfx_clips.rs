@@ -557,9 +557,17 @@ impl Editor {
     pub(crate) fn set_vfx_clip(&mut self, id: &Value, patch: &Value) -> Result<bool, EditError> {
         let clip = self.vfx_clip(id)?;
         let patch = patch.as_obj().ok_or_else(|| EditError::Unported("an effect clip change that is not an object".into()))?;
-        const KEYS: [&str; 11] = ["name", "start", "duration", "offset", "enabled", "strength", "fadeIn", "fadeOut", "includeAttached", "effects", "keys"];
+        const KEYS: [&str; 12] = ["target", "name", "start", "duration", "offset", "enabled", "strength", "fadeIn", "fadeOut", "includeAttached", "effects", "keys"];
         if patch.keys().any(|k| !KEYS.contains(&&**k)) {
             return Err(invalid("errors.editorVfxClips.unsupportedEffectClipProperty"));
+        }
+        // Another part of the same figure, or all of it: where the effect comes from.
+        if let Some(target) = patch.get("target") {
+            let target = normalize_target(target)?;
+            let same = object_is(target.get("uid"), clip.path(&["target", "uid"])) && matches!(target.get("kind").and_then(Value::as_str), Some("figure" | "segment"));
+            if !same || target.get("uid").is_none() {
+                return Err(invalid("errors.vfxClips.invalidEffectClipTarget"));
+            }
         }
         if patch.get("includeAttached").is_some_and(Value::truthy) {
             self.check_connected_vfx(clip.path(&["target", "uid"]).unwrap_or(&Value::Null))?;

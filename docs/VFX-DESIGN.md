@@ -72,7 +72,7 @@ No effect-cost badges or extra animation modes appear in the panel. Presets inst
 | CRT / scanlines | Scanlines, spacing, curvature, RGB fringe, phase, roll, paint |
 | Turbulent displacement | Amount, scale, evolution, detail, seed, speed |
 
-Generated effects — Particles, Aura, Energy beam, Smoke and Explosion — create artwork rather than filtering it and live only in effect clips. Their style lists keep retired options (still opened, drawn as the option they merged into, left out of the menus), and a control a style ignores is hidden for that style ([engine/vfx.md](engine/vfx.md#generated-effects)).
+Generated effects — Particles, Aura, Energy beam, Smoke and Explosion — create artwork rather than filtering it and live only in effect clips. An aura has a mood (Calm, Angry, Berserk), a start-up, lightning, mini flames, a color it throws on the figure and a dimmed scene behind it, the same for every style. **Comes from** sets whether a generated effect comes from the whole figure or from one part of it, such as a hand; the figure's list shows both. Their style lists keep retired options (still opened, drawn as the option they merged into, left out of the menus), and a control a style ignores is hidden for that style ([engine/vfx.md](engine/vfx.md#generated-effects)).
 
 Every effect also has an animatable **Effect strength** from 0–100%. It mixes the completed effect with its input in premultiplied alpha. Zero strength bypasses filter work; 100% avoids the extra mixing pass. Older saved stacks resolve to 100% without changing their saved data.
 

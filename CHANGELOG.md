@@ -8,6 +8,11 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 ### Added
 
+- New aura styles: Blaze, a glowing flame; Magic, an inked flame with color gradients; and Veil, a thin layer of light over the body. They bend along the figure's path as it dashes, jumps and flips.
+- Every aura has a mood: Calm, Angry or Berserk. Choose how it starts, too, from a slow rise to a burst.
+- Auras can crackle with electricity, reach the sky, light the figure in their color, darken the scene behind it and add mini flames.
+- An aura can come from one part of a character, such as a fist: choose it under Comes from.
+- Two new presets: Charge up and Magic aura.
 - Auto lip sync: right-click a voice clip on the audio timeline, choose Lip sync and pick who speaks, and the character's 2D mouth follows the words. The mouths move with the clip, and it all happens on your computer.
 - Lip sync misheard a name? Choose Fix the words under Lip sync, type what is said, and it listens again.
 - Fix any sound yourself: stop on it and pick another mouth in the character's Face panel.
@@ -17,6 +22,7 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 ### Fixed
 
+- An aura around a 3D character stays behind it and in front of the scenery.
 - Moving and playing 3D characters that cast shadows is much faster, most of all for characters with cloth.
 - Zooming and panning in Layout view keep an even pace: the view no longer crawls beside a character, then leaps away when the pointer slips onto the sky.
 - A 3D character's joints stay on the character on the stage when the camera is swung or tilted, and you can drag and rotate them from that angle.

@@ -34,7 +34,7 @@ fn fixtures() -> Vec<String> {
     names
 }
 
-fn open(name: &str) -> Document {
+pub(crate) fn open(name: &str) -> Document {
     styk_eval::open(&folder().join(format!("{name}.json"))).unwrap_or_else(|e| panic!("{name}: {e}"))
 }
 
@@ -126,7 +126,7 @@ fn every_fixture_evaluates_like_the_editor() {
 // ------------------------------------------------ documents without a feature
 
 /// The document with every figure (also those of nested movieclips) changed by `change`.
-fn with_figures(mut document: Document, change: &dyn Fn(&mut Figure)) -> Document {
+pub(crate) fn with_figures(mut document: Document, change: &dyn Fn(&mut Figure)) -> Document {
     for figure in document.figures.iter_mut() {
         let figure = Arc::make_mut(figure);
         if let Some(clip) = &figure.movieclip {

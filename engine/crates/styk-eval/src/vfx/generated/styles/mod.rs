@@ -14,6 +14,7 @@ mod particles;
 mod smoke;
 
 use aura::aura;
+pub(in crate::vfx::generated) use aura::startup_of as startup;
 use beam::beam;
 use explosion::explosion;
 use particles::particles;
@@ -39,6 +40,8 @@ pub struct Context {
     pub start_point: [f64; 2],
     /// Continuous layers start already running, as if they had emitted for a lifetime.
     pub prefill: bool,
+    /// The effect is on one node of a figure (a hand, a blade), not on the whole of it.
+    pub node: bool,
 }
 
 /// Glow layers: Auto adds light on dark scenes and paints solid colour on light ones.

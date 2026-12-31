@@ -22,6 +22,7 @@ export const VFX_PRESETS={
   keys:[[0,'progress',[key(0,0,'ease-in'),key(16,1)]]]},
  'Power up':{icon:'aura',category:moments,duration:36,fadeIn:3,fadeOut:8,effects:[['aura',{style:0,color:0xffc93c}],['glow',{color:0xffd25a,radius:18,intensity:1.2}]],
   keys:[[1,'intensity',pulse(.5,1.6,4,36)]]},
+ 'Charge up':{icon:'aura',category:moments,duration:96,fadeOut:10,effects:[['aura',{style:8,color:0xffb52e,startup:3,electricity:1,sparkColor:0xfff0a0,tint:.4,darken:.35,dust:1}]]},
  'Shockwave':{icon:'shockwave',category:moments,duration:16,effects:[['shockwave',{radius:120,thickness:36,strength:28,falloff:1.2}]],
   keys:[[0,'radius',[key(0,20,'ease-out'),key(16,520)]],[0,'strength',[key(0,28),key(16,0)]]]},
  'Glitch':{icon:'pixelate',category:moments,duration:12,effects:[['rgbSplit',{amount:10}],['pixelate',{size:6}]],
@@ -30,6 +31,7 @@ export const VFX_PRESETS={
  // Looks: they last the whole animation.
  'Neon':{icon:'glow',category:looks,effects:[['outline',{color:gradient([255,50,150],[70,200,255]),width:3,only:1}],['glow',{color:0xea40ff,radius:16,intensity:1.2}]]},
  'Hologram':{icon:'crt',category:looks,effects:[['tint',{color:0x31dfff,mix:.8}],['rgbSplit',{amount:2}],['noise',{amount:.08,colored:1}],['glow',{color:0x2dcfff,radius:8,intensity:.8}]]},
+ 'Magic aura':{icon:'aura',category:looks,effects:[['aura',{style:9,color:{type:'linear',angle:0,stops:[[88,188,228],[120,136,224],[171,81,216],[222,90,238]].map((color,i)=>({offset:i/3,color,opacity:1}))},step:1}]]},
  'Ice':{icon:'outline',category:looks,effects:[['tint',{color:gradient([60,135,255],[210,255,255]),mix:.8}],['outline',{color:0xbaf5ff,width:2}],['lightSweep',{intensity:.7}]]},
  'Ghost':{icon:'blur',category:looks,effects:[['tint',{color:0x99bbff,mix:.75}],['blur',{radius:2}]]},
  'Golden hour':{icon:'bloom',category:looks,effects:[['grade',{temperature:.5,shadows:.15,highlights:-.1,saturation:.85}],['bloom',{threshold:.7,intensity:.6,color:gradient([255,220,150],[255,160,100])}]]},

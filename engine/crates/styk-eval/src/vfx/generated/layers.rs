@@ -38,6 +38,8 @@ pub const TOON_STAR: u8 = 22;
 pub const BEAM: u8 = 250;
 /// Lightning arcs along a beam, or between its ends.
 pub const ARC: u8 = 251;
+/// A flame sheet: one flame drawn as a whole ([`super::flame`]).
+pub const SHEET: u8 = 252;
 /// Former names: a rock chunk, a sprite of the material atlas.
 pub const CHUNK: u8 = ROCK;
 pub const SPRITE: u8 = MATERIAL;
@@ -428,6 +430,12 @@ pub struct Spec {
     pub core: f64,
     /// A smaller copy of each particle inside it.
     pub inner: Option<Inner>,
+    /// What a [`SHEET`] layer draws.
+    pub flame: Option<super::flame::FlameLook>,
+    /// The aura it belongs to starts so: what is born while it does is smaller and fewer ([`super::flame::growth`]).
+    pub growth: Option<super::flame::Startup>,
+    /// A multiple of the target's size for `body_scaled`: an aura on a hand is smaller than one on the body.
+    pub part: f64,
 }
 
 impl Default for Spec {
@@ -525,6 +533,9 @@ impl Default for Spec {
             strike: 0.0,
             core: 0.0,
             inner: None,
+            flame: None,
+            growth: None,
+            part: 1.0,
         }
     }
 }
@@ -533,6 +544,11 @@ impl Spec {
     /// A beam or its arcs, rather than particles.
     pub fn is_beam(&self) -> bool {
         self.shape == BEAM || self.shape == ARC
+    }
+
+    /// A flame sheet, rather than particles.
+    pub fn is_sheet(&self) -> bool {
+        self.shape == SHEET
     }
 
     /// How long a trail reaches back (frames of the effect's time).

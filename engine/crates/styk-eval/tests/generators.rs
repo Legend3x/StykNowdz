@@ -51,7 +51,7 @@ pub(crate) fn batch_at(prepared: &Prepared, tick: f64) -> Option<Batch> {
 pub(crate) fn live(batch: &Batch) -> Vec<(usize, u32, Particle)> {
     let mut out = Vec::new();
     for (d, draw) in batch.draws.iter().enumerate() {
-        if batch.spec(draw).is_beam() {
+        if batch.spec(draw).is_beam() || batch.spec(draw).is_sheet() {
             continue;
         }
         let ev = Evaluator::new(batch, draw);

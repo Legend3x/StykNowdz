@@ -3,7 +3,8 @@
 //! of a body 200 pixels tall, scaled at each birth by the target's size.
 
 use super::*;
-use crate::vfx::registry::{Aura, EffectPlacement};
+use super::super::flame::{self, FlameLook, Mood, Part, Startup};
+use crate::vfx::registry::{Aura, AuraMood, AuraStartup, AuraStyle, EffectPlacement, Prefill};
 
 // ---------------------------------------------------------------------------
 // Auras. Each style supplies a ground effect, body glow, main layers and
@@ -28,6 +29,9 @@ struct AuraInput {
     t: f64,
     /// Density, for layers that scale a count by it rather than follow it as a rate.
     density: f64,
+    /// What the flame sheets of a Blaze or Magic aura share.
+    look: FlameLook,
+    mood: Mood,
     base: Spec,
 }
 
@@ -631,6 +635,208 @@ fn aura_spirit(a: &AuraInput) -> AuraParts {
     }
 }
 
+/// How long a flame sheet looks back for where its target was: long enough for the whole flame to be laid along it.
+const FLAME_MEMORY: f64 = 44.0;
+
+/// One flame sheet of a Blaze or Magic aura.
+fn flame_sheet(a: &AuraInput, placement: Placement, look: FlameLook, alpha: f64, ramp: Ramp) -> Spec {
+    layer(Spec {
+        placement, shape: SHEET, rate: 0.1, rate_param: None, life_min: FLAME_MEMORY, life_max: FLAME_MEMORY, emit_shape: BODY,
+        clip_fade_in: 0.0, clip_fade_out: 0.0, alpha, flame: Some(look),
+        ..a.base.clone()
+    }, ramp)
+}
+
+/// The colours up a flame, foot to tip: the effect's gradient, or its one colour.
+fn flame_ramp(a: &AuraInput) -> Ramp {
+    a.paint.unwrap_or_else(|| stops(&[(a.col, 1.0)]))
+}
+
+/// A soft light around the body, `strength` strong.
+fn flame_glow(a: &AuraInput, strength: f64) -> Spec {
+    let AuraInput { col, i, s, ref base, .. } = *a;
+    layer(
+        Spec {
+            placement: Placement::Behind, rate: 1.5, life_min: 10.0, life_max: 16.0, emit_shape: BODY, emit_radius: 6.0,
+            speed_min: 0.6, speed_max: 1.6, angle: UP, spread: 0.5, gravity: -0.04, softness: 1.9, rotate: ROTATE_FIXED, aspect: 1.6,
+            size0: 58.0 * s.min(1.6), size_over_life: Some(Curve::three(0.8, 0.4, 1.0, 1.1)), size_jitter: 0.15,
+            alpha_over_life: Some(Curve::three(0.0, 0.4, strength * i.min(1.5), 0.0)), blend: if base.blend == NORMAL { NORMAL } else { ADD },
+            ..base.clone()
+        },
+        stops(&[(tone(col, 0.35, WHITE), 1.0), (col, 1.0)]),
+    )
+}
+
+/// Stones shaken loose, rising about the feet.
+fn flame_stones(a: &AuraInput) -> Spec {
+    let AuraInput { col, s, ref base, .. } = *a;
+    let stone = tone(ROCK_COLOR, 0.35, col);
+    let speed = match a.mood { Mood::Calm => 0.5, Mood::Angry => 1.0, Mood::Berserk => 1.5 };
+    layer(
+        Spec {
+            rate: 1.0 * speed, life_min: 22.0, life_max: 40.0, emit_shape: GROUND_LAUNCH, emit_radius: 92.0, angle: UP, spread: 0.35,
+            speed_min: 1.6 * s * speed, speed_max: 5.4 * s * speed, gravity: -0.05 * speed, shape: ROCK, softness: 0.0, spin: 0.08, spin_jitter: 1.0,
+            size0: 4.4, size_jitter: 0.65, size_over_life: Some(Curve::four(0.4, 0.2, 1.0, 0.75, 1.0, 0.0)),
+            outline: Some(Outline { width: 0.9, color: tone(ink(col), 0.4, BLACK) }), cel: Some(Cel { color: tone(stone, 0.5, BLACK), depth: 0.4, strength: 1.0 }),
+            emissive: Some(Curve::three(0.0, 0.5, 0.0, 0.0)), alpha_over_life: Some(Curve::three(1.0, 0.8, 1.0, 1.0)),
+            ..base.clone()
+        },
+        stops(&[(tone(stone, 0.35, WHITE), 1.0), (stone, 1.0)]),
+    )
+}
+
+/// The start-up a flame plays: its own choice or its mood's; none when the effect starts already running, unless one was
+/// asked for by name.
+pub(in crate::vfx::generated) fn startup_of(p: &Aura, ctx: &Context) -> Startup {
+    let chosen = match p.startup {
+        AuraStartup::Auto if ctx.prefill => Startup::None,
+        AuraStartup::Auto => flame::own_startup(mood_of(p)),
+        AuraStartup::None => Startup::None,
+        AuraStartup::Rise => Startup::Rise,
+        AuraStartup::Burst => Startup::Burst,
+        AuraStartup::Sputter => Startup::Sputter,
+    };
+    if p.prefill == Prefill::On { Startup::None } else { chosen }
+}
+
+fn mood_of(p: &Aura) -> Mood {
+    match p.mood {
+        AuraMood::Calm => Mood::Calm,
+        AuraMood::Angry => Mood::Angry,
+        AuraMood::Berserk => Mood::Berserk,
+    }
+}
+
+/// A blaze: one glowing flame with a bright line inside its edge, quick licks of light within and a fainter flame around.
+fn aura_blaze(a: &AuraInput) -> AuraParts {
+    let AuraInput { col, i, s, t, look, ref base, .. } = *a;
+    let light = |auto: f64| light_share(base.blend, auto);
+    let ramp = flame_ramp(a);
+    let calm = look.mood == Mood::Calm;
+    let hot = i.min(1.6) * if calm { 0.45 } else { 1.0 };
+    let main = FlameLook { ink: false, part: Part::Main, inside: 0.34, foot: 0.24 * hot, light: light(0.30), ..look };
+    let lick = |part: Part, inside: f64, foot: f64, white: f64| FlameLook { part, inside: inside * hot, foot: foot * hot, white, light: light(0.30), ..main };
+    let mut sheets = vec![
+        flame_sheet(a, Placement::Behind, lick(Part::Outer, 0.16, 0.16, 0.0), if calm { 0.6 } else { 1.0 }, ramp),
+        flame_sheet(a, Placement::Behind, main, if calm { 0.78 } else { 1.0 }, ramp),
+        flame_sheet(a, Placement::Behind, lick(Part::Inner, 0.22, 0.26, 0.55), 1.0, ramp),
+    ];
+    if !calm {
+        sheets.push(flame_sheet(a, Placement::Behind, lick(Part::Core, 0.16, 0.30, 0.88), 1.0, ramp));
+    }
+    sheets.push(flame_sheet(a, Placement::Front, FlameLook { part: Part::Front, inside: 0.55, foot: 0.0, ..main }, 0.7, ramp));
+    AuraParts {
+        ground: vec![flame_stones(a)],
+        glow: flame_glow(a, if calm { 0.12 } else { 0.20 }),
+        main: sheets,
+        // Streaks racing up through it.
+        particles: layer(
+            Spec {
+                rate: if calm { 0.6 } else { 3.4 }, life_min: 6.0, life_max: 11.0, emit_shape: BODY, emit_radius: 46.0, squash: 0.5,
+                angle: UP, spread: 0.05, radial: -0.35, radial_above: Some(300.0 * s), speed_min: 9.0 * s * if calm { 0.4 } else { 1.0 }, speed_max: 17.0 * s * if calm { 0.4 } else { 1.0 }, inherit: 0.8,
+                shape: STREAK, stretch: 3.4 + t, softness: 0.4, size0: 1.3, size_jitter: 0.5, size_over_life: Some(Curve::three(0.6, 0.5, 1.0, 0.3)),
+                alpha_over_life: Some(Curve::four(0.0, 0.2, 0.85, 0.7, 0.7, 0.0)), emissive: Some(Curve::three(light(0.7), 0.5, light(0.7), light(0.6))),
+                ..base.clone()
+            },
+            stops(&[(WHITE, 1.0), (tone(col, 0.7, WHITE), 1.0)]),
+        ),
+    }
+}
+
+/// Magic: a drawn flame, colour solid by its edge and see-through inside, in a brushed line of ink that is drawn anew on
+/// every drawing. It clings to the body and licks off it.
+fn aura_magic(a: &AuraInput) -> AuraParts {
+    let AuraInput { col, s, look, ref base, .. } = *a;
+    let light = |auto: f64| light_share(base.blend, auto);
+    let ramp = flame_ramp(a);
+    let main = FlameLook { ink: true, part: Part::Main, inside: 0.40, foot: 0.0, light: light(0.0), ..look };
+    AuraParts {
+        ground: vec![flame_stones(a)],
+        glow: flame_glow(a, 0.12),
+        main: vec![
+            flame_sheet(a, Placement::Behind, main, 1.0, ramp),
+            flame_sheet(a, Placement::Front, FlameLook { part: Part::Front, inside: 0.34, ..main }, 1.0, ramp),
+        ],
+        // Flecks of it drifting up, inked like the flame.
+        particles: layer(
+            Spec {
+                placement: Placement::Behind, rate: 0.5, life_min: 18.0, life_max: 32.0, emit_shape: BODY, emit_radius: 60.0, squash: 0.6, speed_min: 1.0, speed_max: 2.6 * s,
+                angle: UP, spread: 0.8, gravity: -0.03, shape: DROP, softness: 0.0, rotate: ROTATE_MOTION, size0: 3.4, size_jitter: 0.5,
+                size_over_life: Some(Curve::four(0.3, 0.2, 1.0, 0.7, 0.9, 0.0)), outline: Some(Outline { width: 1.4, color: [0.035, 0.024, 0.063] }),
+                emissive: Some(Curve::three(0.0, 0.5, 0.0, 0.0)), alpha_over_life: Some(Curve::three(1.0, 0.8, 1.0, 1.0)),
+                ..base.clone()
+            },
+            a.paint.unwrap_or_else(|| stops(&[(col, 1.0)])),
+        ),
+    }
+}
+
+/// Veil: a thin layer of light that hugs the body and licks up off it, quiet beside a Blaze.
+fn aura_veil(a: &AuraInput) -> AuraParts {
+    let AuraInput { col, s, look, ref base, .. } = *a;
+    let light = |auto: f64| light_share(base.blend, auto);
+    let ramp = flame_ramp(a);
+    let main = FlameLook { ink: false, veil: true, part: Part::Main, inside: 0.42, foot: 0.0, light: light(0.35), ..look };
+    AuraParts {
+        ground: vec![flame_stones(a)],
+        glow: flame_glow(a, 0.14),
+        main: vec![flame_sheet(a, Placement::Behind, main, 0.9, ramp)],
+        // Motes that lift off it.
+        particles: layer(
+            Spec {
+                placement: Placement::Behind, rate: 1.2, life_min: 14.0, life_max: 26.0, emit_shape: BODY, emit_radius: 26.0, squash: 0.6, speed_min: 0.8, speed_max: 2.2 * s,
+                angle: UP, spread: 0.6, gravity: -0.03, softness: 0.4, size0: 1.7, size_jitter: 0.5, size_over_life: Some(Curve::three(1.0, 0.5, 0.8, 0.2)),
+                emissive: Some(Curve::three(light(0.6), 0.5, light(0.5), light(0.4))), alpha_over_life: Some(Curve::four(0.0, 0.15, 1.0, 0.7, 0.85, 0.0)),
+                ..base.clone()
+            },
+            stops(&[(tone(col, 0.6, WHITE), 1.0), (col, 1.0)]),
+        ),
+    }
+}
+
+/// The mood of a style made of particles, and its reach to the sky: how fast, how many and how wild they are. Angry is the
+/// style as it is.
+fn feel(l: &mut Spec, mood: Mood, sky: bool) {
+    let (fast, many, wild, wide) = match mood {
+        Mood::Calm => (0.62, 0.7, 0.6, 0.9),
+        Mood::Angry => (1.0, 1.0, 1.0, 1.0),
+        Mood::Berserk => (1.45, 1.6, 1.8, 1.2),
+    };
+    l.speed_min *= fast;
+    l.speed_max *= fast;
+    l.rate *= many;
+    l.curl *= wild;
+    l.emit_radius *= wide;
+    l.arc_amp *= wild;
+    l.arc_reach *= wide;
+    if sky && l.emit_shape == BODY && l.angle == UP && !l.is_beam() {
+        // It rises all the way out of the picture before it burns out.
+        l.speed_min *= 4.2;
+        l.speed_max *= 4.8;
+        l.gravity *= 2.0;
+        l.drag *= 0.3;
+        l.radial_above = l.radial_above.map(|_| 1500.0);
+        l.rate *= 1.8;
+        l.life_max *= 1.5;
+        l.life_min *= 1.5;
+    }
+}
+
+/// Lightning crackling over an aura, in a colour of its own.
+fn aura_sparks(a: &AuraInput, spark: [f64; 3]) -> Vec<Spec> {
+    let AuraInput { s, ref base, .. } = *a;
+    let light = |auto: f64| light_share(base.blend, auto);
+    let more = match a.mood { Mood::Calm => 0.5, Mood::Angry => 1.0, Mood::Berserk => 1.8 };
+    [(84.0, 4.0, 1.7, Placement::Behind), (46.0, 2.0, 1.1, Placement::Front)]
+        .map(|(reach, arcs, thick, placement)| layer(Spec {
+            placement, shape: ARC, count: (arcs * more * a.density).round().max(1.0) * 8.0, arc_segs: 8.0, emit_shape: BODY, emit_radius: 22.0, spread: 2.6,
+            arc_reach: reach * s.min(1.6), arc_amp: reach * s.min(1.6) * 0.30, arc_branches: 1.6, arc_rhythm: 3.0, size0: thick, softness: 1.2,
+            outline: Some(Outline { width: thick * 1.5, color: spark }), emissive: Some(Curve::three(light(0.35), 0.5, light(0.35), light(0.35))), rate_param: None,
+            ..base.clone()
+        }, stops(&[(tone(spark, 0.7, WHITE), 1.0)])))
+        .into()
+}
+
 /// The part of a gradient from `from` to `to` (0–1) as a ramp: a gradient gives each of a style's
 /// nested layers its own stretch, from the heart of the effect to its edge.
 fn gradient_part(color: &crate::vfx::Color, from: f64, to: f64) -> Ramp {
@@ -666,23 +872,35 @@ pub(super) fn aura(p: &Aura, ctx: &Context) -> Vec<Spec> {
         5 => aura_wind,
         6 => aura_toon,
         7 => aura_spirit,
+        8 => aura_blaze,
+        9 => aura_magic,
+        10 => aura_veil,
         _ => aura_fire,
     };
     // Sizes, speeds and forces are in units of the body's size, scaled at each birth (`body_scaled`).
     let base = Spec {
         body_scaled: true,
+        part: if ctx.node { 0.36 } else { 1.0 },
         start: ctx.start,
         emit_dur: ctx.window,
         clip_fade_in: if ctx.timed { 14.0 } else { 0.0 },
         clip_fade_out: if ctx.timed { 16.0 } else { 0.0 },
         world: p.trail,
-        body: true,
+        // On a node it comes from there, not from all of the body.
+        body: !ctx.node,
         rate_param: Some(RateParam::Density),
         blend: glow_blend(p.blend),
         ..Spec::default()
     };
     let paint = paint::is_gradient(&p.color).then(|| paint_ramp(&p.color, 1.0));
-    let parts = style(&AuraInput { color: p.color.clone(), col: paint_color(&p.color), paint, i: p.intensity, s: p.height, t: p.turbulence, density: p.density, base });
+    let mood = mood_of(p);
+    let look = FlameLook {
+        ink: false, veil: false, part: Part::Main, mood, startup: startup_of(p, ctx), height: p.height, width: p.width, density: p.density, wild: p.turbulence,
+        sky: p.sky && !ctx.node, node: ctx.node, inside: 0.1, foot: 0.0, white: 0.0, light: 0.0,
+    };
+    let input = AuraInput { color: p.color.clone(), col: paint_color(&p.color), paint, i: p.intensity, s: p.height, t: p.turbulence, density: p.density, look, mood, base };
+    let sheets = matches!(p.style, AuraStyle::Blaze | AuraStyle::Magic | AuraStyle::Veil);
+    let parts = style(&input);
     let mut out = Vec::new();
     if p.dust {
         out.extend(parts.ground);
@@ -696,6 +914,33 @@ pub(super) fn aura(p: &Aura, ctx: &Context) -> Vec<Spec> {
     if p.embers {
         out.push(parts.particles);
     }
+    if p.electricity {
+        out.extend(aura_sparks(&input, paint_color(&p.spark_color)));
+    }
+    if p.mini {
+        // Little flames circling the figure, those behind it and those in front.
+        for (part, placement) in [(Part::MiniBehind, Placement::Behind), (Part::MiniFront, Placement::Front)] {
+            out.push(flame_sheet(&input, placement, FlameLook { ink: matches!(p.style, AuraStyle::Magic | AuraStyle::Cartoon), part, inside: 0.4, light: 0.0, ..look }, 1.0, flame_ramp(&input)));
+        }
+    }
+    // How it starts: what it gives off grows with its flame. An older style builds up on its own unless told how.
+    let growth = (sheets || p.startup != AuraStartup::Auto).then_some(look.startup).filter(|s| *s != Startup::None);
+    for l in out.iter_mut().filter(|l| !l.is_sheet()) {
+        l.growth = growth;
+        if !sheets {
+            feel(l, mood, p.sky && !ctx.node);
+            if ctx.node {
+                // From one point it is small, and rises straight instead of gathering above a head.
+                l.part = 0.62;
+                l.radial_above = None;
+                l.radial *= 0.2;
+            }
+        }
+    }
+    if p.darken > 0.0 {
+        let dusk = stops(&[(tone(input.col, 0.93, BLACK), 1.0)]);
+        out.insert(0, flame_sheet(&input, Placement::Behind, FlameLook { part: Part::Dark, ..look }, p.darken, dusk));
+    }
     for l in &mut out {
         // Width: how far from the body the aura reaches.
         l.emit_radius *= p.width;
@@ -703,8 +948,8 @@ pub(super) fn aura(p: &Aura, ctx: &Context) -> Vec<Spec> {
         // Where it draws: as the style places each layer, or all behind or in front of the figure.
         match p.layer {
             EffectPlacement::Behind => l.placement = Placement::Behind,
-            EffectPlacement::InFront => l.placement = Placement::Front,
-            EffectPlacement::Both => {}
+            EffectPlacement::InFront if !l.flame.is_some_and(|f| f.part == Part::Dark) => l.placement = Placement::Front,
+            _ => {}
         }
     }
     out

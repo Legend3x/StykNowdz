@@ -139,8 +139,9 @@ export const PRESENTATION = Object.freeze({
     pairs: {position: {params: SCENE_POSITION}},
   },
   aura: {
-    primary: ['style', 'color', 'intensity', 'height', 'width'],
+    primary: ['style', 'color', 'mood', 'intensity', 'height', 'width'],
     sections: [
+      ['power', ['startup', 'sky', 'tint', 'darken', 'electricity', 'sparkColor', 'mini']],
       ['shape', ['density', 'turbulence', 'layer']],
       ['layers', ['flames', 'glow', 'embers', 'trail', 'dust']],
       ['blend', ['blend', 'effectStrength']],
@@ -191,7 +192,7 @@ export const PRESENTATION = Object.freeze({
 
 /** Names every type's section can take, in the order sections are drawn; `more` holds what this module does not name. */
 export const SECTION_IDS = Object.freeze(['core', 'shape', 'style', 'offset', 'balance', 'grid', 'detail', 'direction', 'edge', 'channels', 'phase',
-  'color', 'motion', 'life', 'look', 'layers', 'parts', 'details', 'emitter', 'blend', 'rhythm', 'variation', 'more']);
+  'color', 'motion', 'life', 'look', 'power', 'layers', 'parts', 'details', 'emitter', 'blend', 'rhythm', 'variation', 'more']);
 
 const optionCount = d => (Array.isArray(d.options) ? d.options.length : 0);
 /** An option's label: the registry may hold strings or {label, retired} objects. */

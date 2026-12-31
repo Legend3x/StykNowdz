@@ -220,7 +220,7 @@ impl<'a> Frame<'a> {
                     self.composite(target, clip, &p)
                 }
                 K_FILL_VIEW | K_BG_IMAGE => self.fill(target, g, &layer, clip, &p),
-                K_PARTICLE | K_BEAM => crate::generators::draw(self.list, &p, target, &layer, clip, positions(self.samples)),
+                K_PARTICLE | K_BEAM | K_FLAME => crate::generators::draw(self.list, &p, target, &layer, clip, positions(self.samples)),
                 _ => {}
             }
             i += 1;
@@ -469,7 +469,16 @@ impl<'a> Frame<'a> {
             // In the triangle's own vertex order (it swaps two vertices to orient itself).
             let z = t.order.map(|k| z[k]);
             let area = t.area as f64;
-            let solid = (face.paint == NO_PAINT).then(|| premul(unpack(face.color)));
+            // A textured face in the light of an aura (styk-draw `wash`): its `paint` names the aura's colour.
+            let light = (face.kind & (F_TEXTURE | F_TINT) == F_TEXTURE | F_TINT).then(|| self.list.paints.get(face.paint as usize).copied()).flatten();
+            let washed = |c: [f32; 4]| match light {
+                Some(tint) if c[3] > 0.0 => {
+                    let [r, g, b] = styk_draw::wash([c[0] / c[3], c[1] / c[3], c[2] / c[3]], tint);
+                    [r * c[3], g * c[3], b * c[3], c[3]]
+                }
+                _ => c,
+            };
+            let solid = (face.paint == NO_PAINT || face.kind & F_TEXTURE != 0).then(|| washed(premul(unpack(face.color))));
             let samples = t.samples(positions);
             // A textured face (styk-draw `F_TEXTURE`): its corners' texture coordinates and divisors in the triangle's order,
             // and its picture, as prim.wgsl's `shade_texture` reads them.
@@ -514,6 +523,7 @@ impl<'a> Frame<'a> {
                         return;
                     }
                 }
+                let textured = textured.map(washed);
                 let corner = (v[0] as f64 * z[0] + v[1] as f64 * z[1] + v[2] as f64 * z[2]) / area;
                 let mut mask = 0u8;
                 for k in 0..n {

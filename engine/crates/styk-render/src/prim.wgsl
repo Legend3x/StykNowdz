@@ -169,6 +169,7 @@ const K_POLYLINE: u32 = 11u;
 const K_DEPTH_RESET: u32 = 12u;
 const K_PARTICLE: u32 = 13u;
 const K_BEAM: u32 = 14u;
+const K_FLAME: u32 = 16u;
 const K_GLYPH: u32 = 15u;
 const F_GLYPH_VECTOR: u32 = 32768u;
 const MATERIAL_CELL: f32 = 256.0;
@@ -520,6 +521,12 @@ fn particle_corner(p: Prim, kind: u32, q: vec2<f32>, px: f32, shape_row: vec4<f3
         o.local = a + dn * lx + nn * ly;
         o.uv = vec2<f32>(lx, ly);
         o.prm = vec4<f32>(len, p.b.x, p.b.y, p.b.z);
+        return o;
+    }
+    if (kind == K_FLAME) {
+        o.local = mix(p.a.xy, p.a.zw, q * 0.5 + vec2<f32>(0.5));
+        o.uv = o.local;
+        o.prm = vec4<f32>(0.0);
         return o;
     }
     let shape = particle_shape_of(p.kind);
@@ -1492,7 +1499,27 @@ fn shade_image(in: VsOut, p: Prim, base: vec4<f32>) -> vec4<f32> {
 // A textured mesh face (styk-draw `F_TEXTURE`), as StykNowdz draws it: the picture repeats, v points up, a texel under half
 // opacity is cut out, and the rest is opaque, darkened in a toon shadow by the shadow of white. A picture not in yet shows the face's colour.
 // Mode 2 (an overlay texture) cuts nothing out: the picture shows over the face's colour by its opacity.
+// With F_TINT, all of it is seen in the light of an aura (`wash`), `paint` naming the row of its colour and amount.
 fn shade_texture(in: VsOut, p: Prim, base: vec4<f32>) -> vec4<f32> {
+    let c = shade_face(in, p, base);
+    if ((p.kind & F_TINT) == 0u) {
+        return c;
+    }
+    return vec4<f32>(wash(c.rgb / max(c.a, 1e-6), paint_row(p.paint)) * c.a, c.a);
+}
+
+// A colour in the light of an aura (styk-draw `wash`).
+fn wash(rgb: vec3<f32>, tint: vec4<f32>) -> vec3<f32> {
+    let l = clamp(0.30 * rgb.x + 0.59 * rgb.y + 0.11 * rgb.z, 0.0, 1.0);
+    let v = tint.rgb;
+    var lit = mix(v * 0.94, mix(v, vec3<f32>(1.0), 0.72), (l - 0.5) / 0.5);
+    if (l < 0.5) {
+        lit = mix(v * 0.10, v * 0.94, l / 0.5);
+    }
+    return mix(rgb, lit, clamp(tint.a, 0.0, 1.0));
+}
+
+fn shade_face(in: VsOut, p: Prim, base: vec4<f32>) -> vec4<f32> {
     let row = bitcast<u32>(p.c.w);
     let page = paint_row(row + 2u);
     let rect = paint_row(row + 3u);
@@ -1693,7 +1720,84 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     return canvas_masked(src, canvas_alpha(in.pos.xy, kind));
 }
 
-// Generated effects (styk-draw `K_PARTICLE`, `K_BEAM`) draw with an entry point pair of their own (`Renderer::generated_pipeline`),
+// The brushed line around an ink flame (`FLAME_INK_COLOR` in styk-raster).
+const FLAME_INK_COLOR: vec3<f32> = vec3<f32>(0.035, 0.024, 0.063);
+
+// A step from 0 to 1 about depth `e`, `s` wide.
+fn flame_step(d: f32, e: f32, s: f32, px: f32) -> f32 {
+    return clamp((d - e) / max(s, px) * 0.5 + 0.5, 0.0, 1.0);
+}
+
+// How much of a pixel at depth `d` lies between depths `a` and `b`.
+fn flame_band(d: f32, a: f32, b: f32, px: f32) -> f32 {
+    return clamp((d - a) / px + 0.5, 0.0, 1.0) * clamp((b - d) / px + 0.5, 0.0, 1.0);
+}
+
+// A flame sheet's colour at `uv`, its tile's local units (styk-draw `K_FLAME`; `flame_color` in styk-raster carries out
+// the same arithmetic); `aa` is the pixel in them. `d`: how deep inside the joined strokes' outline, in the flame's units.
+fn flame_color(p: Prim, uv: vec2<f32>, aa: f32) -> vec4<f32> {
+    let set_row = paint_row(p.paint + 2u);
+    let look = paint_row(p.paint + 3u);
+    let unit = max(set_row.x, 1e-6);
+    let style = u32(set_row.y);
+    let blend = set_row.z;
+    let light = set_row.w;
+    let first = p.paint + u32(p.b.x);
+    let count = u32(p.b.y);
+    var sum = 0.0;
+    var high = 0.0;
+    for (var i = 0u; i < count; i = i + 1u) {
+        let s = paint_row(first + i * 2u);
+        let r = paint_row(first + i * 2u + 1u);
+        let b = s.zw - s.xy;
+        let q = uv - s.xy;
+        let t = clamp(dot(q, b) / max(dot(b, b), 1e-9), 0.0, 1.0);
+        let d = mix(r.x, r.y, t) - length(q - b * t);
+        let w = exp(clamp(d / (unit * blend), -40.0, 40.0));
+        sum = sum + w;
+        high = high + w * mix(r.z, r.w, t);
+    }
+    if (sum <= 0.0) { return vec4<f32>(0.0); }
+    let px = aa / unit;
+    let d = blend * log(sum);
+    let up = clamp(high / sum / max(look.w, 1e-6), 0.0, 1.0);
+    let k = up * 7.0;
+    let i = min(floor(k), 6.0);
+    let c = mix(paint_row(p.paint + 4u + u32(i)), paint_row(p.paint + 5u + u32(i)), k - i);
+    let base = c.rgb;
+    let opacity = p.c.x * c.a;
+    let cover = clamp(d / px + 0.5, 0.0, 1.0);
+    let low = 1.0 - up;
+    let white = vec3<f32>(1.0);
+    if (style == 2u) {
+        let a = smooth01(0.0, 1.6 + px, d) * (look.x + look.y * low) * opacity;
+        return lit(mix(base, white, look.z), a, light);
+    }
+    if (style == 1u) {
+        let q = uv / unit;
+        let off = vec2<f32>(p.b.z * 17.13, p.b.z * 9.71);
+        let wander = (vnoise(q * 0.055 + off) - 0.5) * 3.6;
+        let rough = (vnoise(vec2<f32>(q.x * 0.7 - off.y, q.y * 0.7 + off.x)) - 0.5) * 0.7;
+        let th = clamp(2.35 + 1.35 * wander, 0.5, 5.8) * look.z;
+        let soft = 1.0 - smooth01(3.5, 17.0, d);
+        let deep = look.x + look.y * low;
+        let fill = lit(mix(base, white, 0.16 * soft), (deep + (0.96 - deep) * soft) * cover * opacity, light);
+        let line = flame_band(d, -th * 0.8 - rough, th * 0.55 + rough, px);
+        let stray = smooth01(0.70, 0.74, vnoise(vec2<f32>(q.x * 0.06 + off.y + 40.0, q.y * 0.06 - off.x)));
+        let beside = stray * flame_band(d, -th * 0.8 - 4.2 * look.z, -th * 0.8 - 2.4 * look.z + rough, px);
+        return over(lit(FLAME_INK_COLOR, max(line, beside * 0.8) * 0.96 * p.c.x, 0.0), fill);
+    }
+    let bright = flame_step(d, 5.2, 0.45, px);
+    let hot = flame_step(d, 8.5, 0.45, px) * (1.0 - flame_step(d, 11.5, 1.2, px));
+    let within = clamp((d - 10.5) / 9.0, 0.0, 1.0);
+    var col = mix(base * (vec3<f32>(0.35) + 0.35 * base), base, flame_step(d, 2.0, 0.45, px));
+    col = mix(mix(col, mix(base, white, 0.58), bright), mix(base, white, 0.9), hot);
+    col = mix(col, base, within);
+    let a = mix(0.92 - 0.12 * bright, look.x + look.y * low, within);
+    return lit(col, a * cover * opacity, light * mix(0.25, 0.8, clamp((d - 2.0) / 6.0, 0.0, 1.0)));
+}
+
+// Generated effects (styk-draw `K_PARTICLE`, `K_BEAM`, `K_FLAME`) draw with an entry point pair of their own (`Renderer::generated_pipeline`),
 // compiled only once a list has them: a frame without generated effects never runs or compiles their shading. A record is
 // expanded in its draw's local units, then placed by the draw's transform; the fragment stage reads the record's
 // per-instance values (`particle_corner`'s `prm`) where other kinds carry their `a` field.
@@ -1722,7 +1826,9 @@ fn fs_particle(in: VsOut) -> @location(0) vec4<f32> {
     discard_outside_clip(in);
     let p = prim_of(in);
     var src: vec4<f32>;
-    if ((p.kind & 255u) == K_BEAM) {
+    if ((p.kind & 255u) == K_FLAME) {
+        src = flame_color(p, in.uv, in.aa / max(paint_row(p.paint + 1u).z, 1e-12));
+    } else if ((p.kind & 255u) == K_BEAM) {
         src = beam_color(p, in.uv, in.a, in.aa / max(paint_row(p.paint + 1u).z, 1e-12));
     } else {
         src = particle_color(p, in.uv, in.a, paint_row(p.paint + 1u).w, paint_row(p.paint + 2u), paint_row(p.paint + 3u), paint_row(p.paint + 4u), paint_row(p.paint + 5u), paint_row(p.paint + 6u));

@@ -707,6 +707,7 @@ src/vfx-canvas.mjs	engine	styk-render::vfx	removed	Deleted: nothing in the app d
 src/vfx-catalog-peek.mjs	ui	-	stays	The effects catalogue's preview card: a still and one line on what an effect or a preset does
 src/vfx-clip-controls.mjs	ui	-	stays	
 src/vfx-clip-inspector.mjs	ui	-	stays	
+src/vfx-clip-parts.mjs	ui	-	stays	Where a generated effect comes from: all of its figure or one part of it
 src/vfx-clip-timeline.mjs	ui	-	stays	
 src/vfx-clip-views.mjs	ui	-	stays	The effects timeline's clip tails and playing state, read from the session (vfxClips)
 src/vfx-clips.mjs	engine	styk-eval::vfx	partial	Rust: clip sampling, keys, fades, composition and strict edit validation including paints/attached scopes; remaining JS model callers preserved

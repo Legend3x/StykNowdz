@@ -195,7 +195,12 @@ choice! {
     DrawLayer { InFront, Behind }
     /// "Animate on" ones, twos or threes.
     AnimateOn { Ones, Twos, Threes }
-    AuraStyle { Fire, Electric, Shadow, Holy, Ice, Wind, Cartoon, Spirit }
+    AuraStyle { Fire, Electric, Shadow, Holy, Ice, Wind, Cartoon, Spirit, Blaze, Magic, Veil }
+    /// How an aura feels: how fast and how wild it burns.
+    AuraMood { Calm, Angry, Berserk }
+    /// How an aura starts. Auto is as its style does: a Blaze, Magic or Veil aura as its mood is (calm rises, angry bursts, berserk
+    /// sputters), any other by building up on its own.
+    AuraStartup { Auto, None, Rise, Burst, Sputter }
     BeamStyle { Energy, Laser, Cartoon, Spiral, Lightning, FireBreath }
     SmokeStyle { Soft, Thick, Steam, Cartoon, Dust }
     ExplosionStyle { Fireball, Cartoon, Plasma, SmokeBomb, MushroomCloud, Firework, Electric, Magic, Dust, Pixel }
@@ -550,7 +555,7 @@ effects! {
         y: f64 = ("y", 0.5, -1, 2),
     }
     Aura = "aura", "Aura", "Generate", generator: true, scene_only: false {
-        style: AuraStyle = ("style", 0, 0, 7),
+        style: AuraStyle = ("style", 0, 0, 10),
         color: Color = ("color", 0xffc93c, 0, 0xffffff),
         intensity: f64 = ("intensity", 1, 0, 3),
         height: f64 = ("height", 1, 0.2, 3),
@@ -570,6 +575,14 @@ effects! {
         step: AnimateOn = ("step", 0, 0, 2),
         seed: u32 = ("seed", 1, 0, 65535),
         unique: bool = ("unique", 1, 0, 1),
+        mood: AuraMood = ("mood", 1, 0, 2),
+        startup: AuraStartup = ("startup", 0, 0, 4),
+        sky: bool = ("sky", 0, 0, 1),
+        electricity: bool = ("electricity", 0, 0, 1),
+        spark_color: Color = ("sparkColor", 0x96ffd6, 0, 0xffffff),
+        tint: f64 = ("tint", 0, 0, 1),
+        mini: bool = ("mini", 0, 0, 1),
+        darken: f64 = ("darken", 0, 0, 1),
     }
     Beam = "beam", "Energy beam", "Generate", generator: true, scene_only: false {
         style: BeamStyle = ("style", 0, 0, 5),
@@ -685,6 +698,15 @@ pub const ADDED: &[(&str, &str)] = &[
     ("aura", "prefill"),
     ("aura", "timeScale"),
     ("aura", "unique"),
+    // StykNowdz: auras with a mood, a start-up and more (2026-12).
+    ("aura", "mood"),
+    ("aura", "startup"),
+    ("aura", "sky"),
+    ("aura", "electricity"),
+    ("aura", "sparkColor"),
+    ("aura", "tint"),
+    ("aura", "mini"),
+    ("aura", "darken"),
     ("beam", "strands"),
     ("beam", "prefill"),
     ("beam", "timeScale"),

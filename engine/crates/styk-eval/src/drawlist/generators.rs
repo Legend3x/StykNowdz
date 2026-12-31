@@ -1,5 +1,5 @@
 //! Generated effects in the draw list (docs/engine/vfx.md, Generated effects):
-//! each draw of a frame's batch becomes [`K_PARTICLE`] and [`K_BEAM`] records,
+//! each draw of a frame's batch becomes [`K_PARTICLE`], [`K_BEAM`] and [`K_FLAME`] records,
 //! placed before or after its target's artwork in painter order: behind-placed
 //! draws when the target's first entry begins, front-placed ones when the next
 //! entry begins, scene draws after the background and after everything, draws of
@@ -15,10 +15,11 @@ use std::collections::HashSet;
 
 use super::*;
 use crate::vfx::generated::atlas;
+use crate::vfx::generated::flame::{self, Part, Stroke};
 use crate::vfx::generated::layers::{Placement, Spec, ADD, ARC, BEAM, DISC, MATERIAL, NORMAL};
 use crate::vfx::generated::particle::{self, Birth, Evaluator, Particle};
 use crate::vfx::generated::{Batch, Draw};
-use styk_draw::{particle_kind, F_CAP_END, F_CAP_START, K_BEAM, MATERIALS_PENDING, MATERIALS_REDUCED, P_SEGMENT};
+use styk_draw::{particle_kind, F_CAP_END, F_CAP_START, FLAME_BLAZE, FLAME_INK, FLAME_LIGHT, FLAME_ROWS, K_BEAM, MATERIALS_PENDING, MATERIALS_REDUCED, P_SEGMENT};
 
 /// The area a frame's particles may cover, in canvases: beyond it they are thinned evenly.
 pub const FILL_LIMIT: f64 = 48.0;
@@ -34,7 +35,7 @@ pub(super) fn encode(batch: &Batch) -> (Vec<Out>, u32, Vec<std::sync::Arc<str>>)
     let mut area = 0.0f64;
     for draw in &batch.draws {
         let mut list = Vec::new();
-        if !batch.spec(draw).is_beam() {
+        if !batch.spec(draw).is_beam() && !batch.spec(draw).is_sheet() {
             let ev = Evaluator::new(batch, draw);
             let m = batch.matrix(draw);
             let [w, h] = draw.canvas;
@@ -117,6 +118,89 @@ fn beam_look(s: &Spec) -> crate::vfx::generated::layers::BeamLook {
     }
 }
 
+/// The side of a flame sheet's tile, in the flame's units.
+const FLAME_TILE: f64 = 24.0;
+
+/// A flame sheet as [`K_FLAME`] tiles: each holds the strokes that reach it, so a pixel reads only those near it.
+fn flame_out(batch: &Batch, draw: &Draw, m: [f64; 6], scale: f64) -> Out {
+    let mut out = Out::new();
+    let s = batch.spec(draw);
+    let (Some(look), Some(sheet)) = (s.flame, flame::sheet(batch, draw)) else { return out };
+    if look.part == Part::Dark {
+        // Over all of the view, however the camera sees it.
+        let (rgb, _) = particle::color_at(s, 0.0);
+        let far = 40.0 * 1920.0;
+        let (x, y) = (draw.point[0], draw.point[1]);
+        let (cx, cy) = (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]);
+        out.push(prim(K_BOX, rgba8(rgb.map(|v| (v * 255.0).round() as u8), sheet.opacity.clamp(0.0, 1.0)), NO_PAINT, [cx - far, cy, cx + far, cy], [far, 0.0, 0.0, 0.0], [0.0; 4]), [cx - far, cy - far, cx + far, cy + far]);
+        return out;
+    }
+    let ink = look.ink;
+    let style = match look.part {
+        Part::Outer | Part::Inner | Part::Core => FLAME_LIGHT,
+        _ if ink => FLAME_INK,
+        _ => FLAME_BLAZE,
+    };
+    let f = |v: f64| v as f32;
+    let paint = out.paints.len() as u32;
+    out.paints.push([f(m[0]), f(m[1]), f(m[2]), f(m[3])]);
+    out.paints.push([f(m[4]), f(m[5]), f(scale), 0.0]);
+    out.paints.push([f(sheet.unit), style as f32, f(sheet.blend), f(look.light)]);
+    // A node's flame is small: its line is thinner than its size says, but not by all of it.
+    let line = if look.node { 1.5 } else if matches!(look.part, Part::MiniBehind | Part::MiniFront) { 0.62 } else { 1.0 };
+    out.paints.push([f(look.inside), f(look.foot), f(if style == FLAME_LIGHT { look.white } else { line }), f(sheet.height)]);
+    for i in 0..8 {
+        let (rgb, opacity) = particle::color_at(s, i as f64 / 7.0);
+        out.paints.push([f(rgb[0]), f(rgb[1]), f(rgb[2]), f(opacity)]);
+    }
+    debug_assert_eq!(out.paints.len() as u32 - paint, FLAME_ROWS);
+    let unit = sheet.unit;
+    // What is drawn outside the strokes: where they melt together, and the ink line with what runs beside it.
+    let margin = (sheet.blend * 3.0 + if style == FLAME_INK { 9.5 * line } else { 1.0 }) * unit + 1.5 / scale.max(1e-6);
+    let side = FLAME_TILE * unit * if sheet.height > 700.0 { 1.6 } else { 1.0 };
+    let reach = |s: &Stroke| {
+        let r = s.radius[0].max(s.radius[1]).max(0.0) + margin;
+        [s.line[0].min(s.line[2]) - r, s.line[1].min(s.line[3]) - r, s.line[0].max(s.line[2]) + r, s.line[1].max(s.line[3]) + r]
+    };
+    let whole = sheet.strokes.iter().map(reach).fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]);
+    let (columns, rows) = (((whole[2] - whole[0]) / side).ceil().clamp(1.0, 128.0) as usize, ((whole[3] - whole[1]) / side).ceil().clamp(1.0, 192.0) as usize);
+    let mut tiles: Vec<Vec<u32>> = vec![Vec::new(); columns * rows];
+    let half = side * std::f64::consts::FRAC_1_SQRT_2;
+    for (i, s) in sheet.strokes.iter().enumerate() {
+        let r = reach(s);
+        let cell = |v: f64, from: f64, n: usize| (((v - from) / side).floor().max(0.0) as usize).min(n - 1);
+        let [x0, y0, x1, y1] = s.line;
+        let (bx, by) = (x1 - x0, y1 - y0);
+        let ll = (bx * bx + by * by).max(1e-9);
+        for ty in cell(r[1], whole[1], rows)..=cell(r[3], whole[1], rows) {
+            for tx in cell(r[0], whole[0], columns)..=cell(r[2], whole[0], columns) {
+                let (cx, cy) = (whole[0] + (tx as f64 + 0.5) * side, whole[1] + (ty as f64 + 0.5) * side);
+                let t = (((cx - x0) * bx + (cy - y0) * by) / ll).clamp(0.0, 1.0);
+                let away = (cx - x0 - bx * t).hypot(cy - y0 - by * t);
+                if away <= s.radius[0].max(s.radius[1]).max(0.0) + margin + half {
+                    tiles[ty * columns + tx].push(i as u32);
+                }
+            }
+        }
+    }
+    for (at, strokes) in tiles.iter().enumerate().filter(|(_, strokes)| !strokes.is_empty()) {
+        let (tx, ty) = ((at % columns) as f64, (at / columns) as f64);
+        let (x0, y0) = (whole[0] + tx * side, whole[1] + ty * side);
+        let first = out.paints.len() as u32 - paint;
+        for &i in strokes {
+            let s = &sheet.strokes[i as usize];
+            out.paints.push(s.line.map(f));
+            out.paints.push([f(s.radius[0]), f(s.radius[1]), f(s.height[0]), f(s.height[1])]);
+        }
+        out.prims.push(prim(K_FLAME, 0, paint, [x0, y0, x0 + side, y0 + side], [first as f64, strokes.len() as f64, sheet.drawing, 0.0], [sheet.opacity, 0.0, 0.0, 0.0]));
+    }
+    for (x, y) in [(whole[0], whole[1]), (whole[2], whole[1]), (whole[0], whole[3]), (whole[2], whole[3])] {
+        let (wx, wy) = (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]);
+        out.grow(wx, wy, wx, wy);
+    }
+    out
+}
+
 fn draw_out(batch: &Batch, draw: &Draw, alive: &[(Birth, Particle)], fill: f64) -> (Out, u32) {
     let mut out = Out::new();
     let mut used = 0u32;
@@ -150,6 +234,9 @@ fn draw_out(batch: &Batch, draw: &Draw, alive: &[(Birth, Particle)], fill: f64) 
         let opacity = draw.alpha * s.alpha * particle::color_at(s, 0.0).1;
         out.prims.push(prim(K_BEAM, 0, at, [beam.a[0], beam.a[1], beam.b[0], beam.b[1]], [beam.width, s.wobble, seed, beam.te], [opacity, style, if look.strands { 1.0 } else { 0.0 }, ink.1]));
         return (out, 0);
+    }
+    if s.is_sheet() {
+        return (flame_out(batch, draw, m, scale), 0);
     }
     if s.shape == ARC {
         let pieces = particle::arcs(batch, draw);

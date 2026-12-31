@@ -8,6 +8,7 @@ import {VFX_PRESETS,presetAvailable} from '../src/vfx-presets.mjs';
 import {VFX_REGISTRY,effectAvailable,isGeneratorType} from '../src/vfx-registry.mjs';
 import {filterVfxClips} from '../src/vfx-clip-inspector.mjs';
 import {clipActive,clipTail} from '../src/vfx-clip-views.mjs';
+import {clipsOf,hasSource,sourceChoices,sourceOf} from '../src/vfx-clip-parts.mjs';
 
 /** Figure 1 walks right 40px per 20-frame key; figure 2 stands still. */
 function fixture(){
@@ -53,6 +54,26 @@ test('new generated effects start at the playhead with their own seed and undo a
  assert.ok(Object.values(VFX_PRESETS).every(p=>!p.effects.some(([type])=>isGeneratorType(type))||[false,true].some(scene=>presetAvailable(p,scene,effectAvailable))));assert.equal(presetAvailable(VFX_PRESETS['Golden hour'],true,effectAvailable),true);
  assert.equal(effectAvailable('aura',true),false);assert.equal(effectAvailable('explosion',true),true);
  assert.equal(e._undo.length,n+3);e.undo();e.undo();e.undo();assert.equal(e.getVfxClips().length,0);assert.ok(a&&b);
+});
+
+test('an aura can come from one part of its figure and go back to all of it, each as one undo step',()=>{
+ const e=fixture();e.select(1);
+ const id=e.addVfxClip({kind:'figure',uid:1},'aura',{start:0,duration:40}),glow=e.addVfxClip({kind:'figure',uid:1},'glow',{start:0,duration:40});
+ const clip=()=>e.getVfxClips().find(c=>c.id===id),segment=e.figure.segments.at(-1);
+ assert.equal(hasSource(clip()),true);assert.equal(hasSource(e.getVfxClips().find(c=>c.id===glow)),false,'a filter changes how its target looks');
+ // The node selected on the stage is offered, under its name or its number.
+ e.selectedJoint=e.figure.segments.length-1;
+ const choices=sourceChoices(e,clip());assert.deepEqual([choices[0].value,sourceOf(clip())],['all','all']);
+ const part=choices.find(c=>c.value===String(segment.segment_id));assert.ok(part,'the selected node');
+ const n=e._undo.length;e.setVfxClip(id,{target:part.target});
+ assert.deepEqual(clip().target,{kind:'segment',uid:1,handleId:segment.segment_id,figureTypeId:e.object.figure_type_id});assert.equal(e._undo.length,n+1);
+ validateVfxClips(structuredClone(e.report._styk.vfxClips));
+ // The figure still lists it, beside its own effects.
+ assert.deepEqual(clipsOf(e,{kind:'figure',uid:1}).map(c=>c.id).sort(),[id,glow].sort());assert.deepEqual(clipsOf(e,{kind:'figure',uid:2}),[]);
+ e.undo();assert.deepEqual(clip().target,{kind:'figure',uid:1});e.redo();assert.equal(sourceOf(clip()),String(segment.segment_id));
+ // Another figure, or the scene, is not a part of this one.
+ for(const target of [{kind:'figure',uid:2},{kind:'scene'},{kind:'segment',uid:1,handleId:0}])assert.throws(()=>e.setVfxClip(id,{target}));
+ e.setVfxClip(id,{target:choices[0].target});assert.deepEqual(clip().target,{kind:'figure',uid:1});
 });
 
 test('style choices suggest valid values for every option',()=>{

@@ -14,6 +14,7 @@ import {clipsPlaying} from './vfx-clip-views.mjs';
 import {savePresetFromClip} from './vfx-preset-ui.mjs';
 import {effectSettingsHTML,keyIndex,currentKey,derivedOffsets,choiceHTML} from './vfx-effect-view.mjs';
 import {seeded} from './vfx-presentation.mjs';
+import {hasSource,sourceChoices,sourceOf,clipsOf} from './vfx-clip-parts.mjs';
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clipNameMessage=c=>c.name||{messageKey:effectMessages[c.effects[0]?.type]?.nameKey||'vfxClipInspector.effects'};
@@ -59,6 +60,13 @@ function timingHTML(host,c,locked){
  return `<div class="vfx-timing" data-section="clip-timing-${c.id}"><div class="vfx-timing-head"><h4 class="vfx-subhead" data-i18n="vfxClipInspector.timing">${messageHTML("vfxClipInspector.timing", {})}</h4>${plays}</div>${range}</div>`;
 }
 
+/** Where a generated effect comes from: all of its figure or one part of it. */
+function sourceHTML(host,c,locked){
+ if(!hasSource(c))return '';
+ return `<div class="vfx-fields vfx-clip-source">${choiceHTML({kind:'select',id:`vfx-clip-from-${c.id}`,label:interfaceText('vfxClipInspector.comesFrom'),labelKey:'vfxClipInspector.comesFrom',description:interfaceText('vfxClipInspector.comesFromTip'),descriptionKey:'vfxClipInspector.comesFromTip',value:sourceOf(c),
+  options:sourceChoices(host.editor,c).map(({value,label,labelKey,labelParams})=>({value,label,labelKey,labelParams})),data:{'clip-field':'from'},disabled:locked},undefined)}</div>`;
+}
+
 /** The open effect's last line: the usual next step on the left (Combine, or Add to group), its own actions on the right. */
 function footHTML(host,c,locked,effects){
  const single=effects.length===1,full=locked||c.effects.length>=VFX_LIMIT;
@@ -86,14 +94,14 @@ function clipBody(host,c,locked){
    return `<details class="vfx-clip-effect${host.selectedClipEffect===effect.id?' is-effect-selected':''}${effect.enabled?'':' is-disabled'}" role="listitem" data-section="clip-effect-${effect.id}" data-group-effect="${effect.id}" name="vfx-effects-${c.id}" ${expanded.has(effect.id)?'open':''}><summary><button type="button" class="vfx-grip" data-vfx-group-drag draggable="${!locked}" aria-label="Reorder ${esc(name)}" data-tooltip="Drag to reorder · Alt+↑/↓" ${locked?'disabled':''} ${messageAttributes("vfxClipInspector.reorder", {name: nameMessage}, "aria-label")} data-i18n-tooltip="vfxClipInspector.dragToReorderAlt">${vfxIcon('grip')}</button>${vfxTile(d.icon,d.category)}<span class="vfx-row-name" ${messageAttributes(nameMessage.messageKey,nameMessage.messageParams)}>${esc(name)}</span>${notices(host,c,effect).length?'<span class="vfx-row-notice" aria-hidden="true"></span>':''}<span class="vfx-group-actions">${iconButton('effect-enable',`${effect.enabled?interfaceText("vfxClipInspector.disable"):interfaceText("vfxClipInspector.enable")} ${name}`,effect.enabled?'eye':'eye-off',{disabled:locked,on:!effect.enabled,className:'vfx-row-eye'}, {label:{key:'vfxChannels.toggleEffect',params:{action:{messageKey:effect.enabled?'vfxClipInspector.disable':'vfxClipInspector.enable'},name:nameMessage}}})}${iconButton('effect-menu',interfaceText("vfxClipInspector.effectActions"),'more',{disabled:locked,menu:true,className:'vfx-row-more'}, {label: {key: "vfxClipInspector.effectActions", params: {}}})}</span>${icon('chevron-right','vfx-chevron')}</summary><div class="vfx-member-body">${expanded.has(effect.id)?settings(effect):''}</div></details>`;
   }).join('')}</div>`;
  }finally{host.renderingClip=null;}
- body+=timingHTML(host,c,locked);
+ body+=sourceHTML(host,c,locked)+timingHTML(host,c,locked);
  body+=footHTML(host,c,locked,effects);
  return body;
 }
 /** The effect clips on the current targets, filtered by the Show choice: one entry each, and the selected one
  opens its settings directly under its row, so the settings always read as that effect's. */
 export function clipRowsHTML(host,targets){
- const e=host.editor,clips=targets.flatMap(t=>e.getVfxClips(t)),view=host.clipView??'playhead',query=(host.clipQuery??'').toLowerCase();
+ const e=host.editor,clips=targets.flatMap(t=>clipsOf(e,t)),view=host.clipView??'playhead',query=(host.clipQuery??'').toLowerCase();
  const visible=filterVfxClips(e,clips,{view,tick:e.tick,selected:host.selectedClip,query});
  host.renderedVfxClip=visible.find(c=>c.id===host.selectedClip)??null;
  const html=visible.map(c=>{
@@ -210,7 +218,8 @@ export function clipChange(host,event){
  if(input.hasAttribute('data-clip-search')){host.clipQuery=input.value;host.sync();return true;}
  if(input.dataset.clipEasing){const c=e.getVfxClips().find(c=>c.id===id),property=input.dataset.clipEasing,selected=currentKey(c,c.keys[property],e.tick);e.setVfxClipEasing(id,property,selected.tick,vfxDescriptor(property).discrete?'constant':input.value);host.sync();return true;}
  const key=input.dataset.clipField;if(!key)return false;host.commit();host.beforeEdit();
- if(key==='mode')e.setVfxClip(id,input.value==='always'?{duration:null,start:0,offset:0,fadeIn:0,fadeOut:0}:{start:Math.floor(e.tick),duration:Math.max(1,Math.min(24,e.totalTicks-Math.floor(e.tick))),offset:0});
+ if(key==='from'){const c=e.getVfxClips().find(c=>c.id===id),choice=c&&sourceChoices(e,c).find(x=>x.value===input.value);if(choice)e.setVfxClip(id,{target:choice.target,...(choice.target.kind==='segment'?{includeAttached:false}:{})});}
+ else if(key==='mode')e.setVfxClip(id,input.value==='always'?{duration:null,start:0,offset:0,fadeIn:0,fadeOut:0}:{start:Math.floor(e.tick),duration:Math.max(1,Math.min(24,e.totalTicks-Math.floor(e.tick))),offset:0});
  else e.setVfxClip(id,{[key]:key==='includeAttached'?input.checked:key==='strength'?Number(input.value)/100:key==='start'?Number(input.value)-1:Number(input.value)});
  host.sync();host.onChange();return true;
 }

@@ -304,7 +304,7 @@ impl Renderer {
             && since.groups.len() == list.groups.len()
             && ranges.iter().all(|&(start, end)| start <= end && end as usize <= list.prims.len())
         {
-            let structural = |p: &styk_draw::Prim| p.kind & styk_draw::F_DEPTH != 0 || matches!(p.kind & 255, styk_draw::K_COMPOSITE | styk_draw::K_PARTICLE | styk_draw::K_BEAM);
+            let structural = |p: &styk_draw::Prim| p.kind & styk_draw::F_DEPTH != 0 || matches!(p.kind & 255, styk_draw::K_COMPOSITE | styk_draw::K_PARTICLE | styk_draw::K_BEAM | styk_draw::K_FLAME);
             let mut same = since.background_prims == list.background_prims;
             for &(start, end) in &ranges {
                 let (start, end) = (start as usize, end as usize);
@@ -375,7 +375,7 @@ impl Renderer {
         for (i, p) in list.prims.iter().enumerate() {
             match p.kind & 255 {
                 styk_draw::K_TRI if p.kind & styk_draw::F_DEPTH != 0 => extend(&mut self.depth_faces, i as u32),
-                styk_draw::K_PARTICLE | styk_draw::K_BEAM => extend(&mut self.generated_ranges, i as u32),
+                styk_draw::K_PARTICLE | styk_draw::K_BEAM | styk_draw::K_FLAME => extend(&mut self.generated_ranges, i as u32),
                 _ => {}
             }
         }

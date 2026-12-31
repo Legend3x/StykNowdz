@@ -826,7 +826,10 @@ export const effectMessages = Object.freeze({
           "vfxCatalog.parameter.aura.style.option.ice",
           "vfxCatalog.parameter.aura.style.option.wind",
           "vfxCatalog.parameter.aura.style.option.cartoon",
-          "vfxCatalog.parameter.aura.style.option.spirit"
+          "vfxCatalog.parameter.aura.style.option.spirit",
+          "vfxCatalog.parameter.aura.style.option.blaze",
+          "vfxCatalog.parameter.aura.style.option.magic",
+          "vfxCatalog.parameter.aura.style.option.veil"
         ]
       },
       "color": {
@@ -928,6 +931,54 @@ export const effectMessages = Object.freeze({
         "optionKeys": [
           "vfxCatalog.parameter.aura.unique.option.off",
           "vfxCatalog.parameter.aura.unique.option.on"
+        ]
+      },
+      "mood": {
+        "labelKey": "vfxCatalog.parameter.aura.mood.label",
+        "optionKeys": [
+          "vfxCatalog.parameter.aura.mood.option.calm",
+          "vfxCatalog.parameter.aura.mood.option.angry",
+          "vfxCatalog.parameter.aura.mood.option.berserk"
+        ]
+      },
+      "startup": {
+        "labelKey": "vfxCatalog.parameter.aura.startup.label",
+        "optionKeys": [
+          "vfxCatalog.parameter.aura.startup.option.auto",
+          "vfxCatalog.parameter.aura.startup.option.none",
+          "vfxCatalog.parameter.aura.startup.option.slowRise",
+          "vfxCatalog.parameter.aura.startup.option.buildAndBurst",
+          "vfxCatalog.parameter.aura.startup.option.sputterAndSnap"
+        ]
+      },
+      "sky": {
+        "labelKey": "vfxCatalog.parameter.aura.sky.label",
+        "optionKeys": [
+          "vfxCatalog.parameter.aura.sky.option.off",
+          "vfxCatalog.parameter.aura.sky.option.on"
+        ]
+      },
+      "tint": {
+        "labelKey": "vfxCatalog.parameter.aura.tint.label"
+      },
+      "darken": {
+        "labelKey": "vfxCatalog.parameter.aura.darken.label"
+      },
+      "electricity": {
+        "labelKey": "vfxCatalog.parameter.aura.electricity.label",
+        "optionKeys": [
+          "vfxCatalog.parameter.aura.electricity.option.off",
+          "vfxCatalog.parameter.aura.electricity.option.on"
+        ]
+      },
+      "sparkColor": {
+        "labelKey": "vfxCatalog.parameter.aura.sparkColor.label"
+      },
+      "mini": {
+        "labelKey": "vfxCatalog.parameter.aura.mini.label",
+        "optionKeys": [
+          "vfxCatalog.parameter.aura.mini.option.off",
+          "vfxCatalog.parameter.aura.mini.option.on"
         ]
       }
     }
@@ -1336,6 +1387,11 @@ export const presetMessages = Object.freeze({
     "categoryKey": "vfxCatalog.category.moments",
     "aboutKey": "vfxPanel.aboutPreset.powerUp"
   },
+  "Charge up": {
+    "nameKey": "vfxCatalog.preset.chargeUp",
+    "categoryKey": "vfxCatalog.category.moments",
+    "aboutKey": "vfxPanel.aboutPreset.chargeUp"
+  },
   "Shockwave": {
     "nameKey": "vfxCatalog.preset.shockwave",
     "categoryKey": "vfxCatalog.category.moments",
@@ -1355,6 +1411,11 @@ export const presetMessages = Object.freeze({
     "nameKey": "vfxCatalog.preset.hologram",
     "categoryKey": "vfxCatalog.category.looks",
     "aboutKey": "vfxPanel.aboutPreset.hologram"
+  },
+  "Magic aura": {
+    "nameKey": "vfxCatalog.preset.magicAura",
+    "categoryKey": "vfxCatalog.category.looks",
+    "aboutKey": "vfxPanel.aboutPreset.magicAura"
   },
   "Ice": {
     "nameKey": "vfxCatalog.preset.ice",

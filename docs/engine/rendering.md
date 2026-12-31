@@ -158,7 +158,7 @@ and two variants of the one shader's pipeline (painter order writing depth; face
 tested `less-equal`), switched where faces begin and end; the vertex shader maps a
 corner's depth to its window depth with the editor's expression.
 
-Generated effects: runs of `K_PARTICLE` and `K_BEAM` records draw with their own
+Generated effects: runs of `K_PARTICLE`, `K_BEAM` and `K_FLAME` records draw with their own
 entry points (`vs_particle`, `fs_particle`) and pipeline, which the stage creates when
 it is made (`Renderer::prepare_effects`: its compile would otherwise hold the first
 frame with a particle for up to a second on Direct3D) and other renderers with their

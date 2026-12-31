@@ -184,7 +184,7 @@ mod tests {
             assert_eq!(shading(&prim(kind)), Shading::Image, "kind {kind}");
         }
         assert_eq!(shading(&prim(K_COMPOSITE)), Shading::Composite);
-        for kind in [K_GLYPH, K_BG_IMAGE, K_PARTICLE, K_BEAM, K_DEPTH_RESET, K_TRI | F_DEPTH] {
+        for kind in [K_GLYPH, K_BG_IMAGE, K_PARTICLE, K_BEAM, K_FLAME, K_DEPTH_RESET, K_TRI | F_DEPTH] {
             assert_eq!(shading(&prim(kind)), Shading::Full, "kind {kind}");
         }
         let painted = Prim { paint: 0, ..prim(K_FILL_VIEW) };

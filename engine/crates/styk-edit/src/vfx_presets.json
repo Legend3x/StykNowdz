@@ -255,6 +255,25 @@
    ]
   ]
  },
+ "Charge up": {
+  "effects": [
+   [
+    "aura",
+    {
+     "style": 8,
+     "color": 16758062,
+     "startup": 3,
+     "electricity": 1,
+     "sparkColor": 16773280,
+     "tint": 0.4,
+     "darken": 0.35,
+     "dust": 1
+    }
+   ]
+  ],
+  "duration": 96,
+  "fadeOut": 10
+ },
  "Shockwave": {
   "effects": [
    [
@@ -470,6 +489,59 @@
      "color": 3002367,
      "radius": 8,
      "intensity": 0.8
+    }
+   ]
+  ]
+ },
+ "Magic aura": {
+  "effects": [
+   [
+    "aura",
+    {
+     "style": 9,
+     "color": {
+      "type": "linear",
+      "angle": 0,
+      "stops": [
+       {
+        "offset": 0,
+        "color": [
+         88,
+         188,
+         228
+        ],
+        "opacity": 1
+       },
+       {
+        "offset": 0.3333333333333333,
+        "color": [
+         120,
+         136,
+         224
+        ],
+        "opacity": 1
+       },
+       {
+        "offset": 0.6666666666666666,
+        "color": [
+         171,
+         81,
+         216
+        ],
+        "opacity": 1
+       },
+       {
+        "offset": 1,
+        "color": [
+         222,
+         90,
+         238
+        ],
+        "opacity": 1
+       }
+      ]
+     },
+     "step": 1
     }
    ]
   ]

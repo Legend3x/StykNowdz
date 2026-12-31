@@ -15,11 +15,11 @@ the old module is deleted; **stays** not engine logic. Shares are of the engine 
 | `styk-drawing` | 36 | 169 KiB | 9 | 7 | 8 | 0 | 12 | 27 % | 23 % | 4 % |
 | `styk-edit` | 96 | 613 KiB | 22 | 14 | 1 | 4 | 55 | 66 % | 11 % | 62 % |
 | `styk-engine` | 24 | 31 KiB | 6 | 0 | 0 | 0 | 18 | 56 % | 0 % | 56 % |
-| `styk-eval` | 86 | 381 KiB | 16 | 32 | 2 | 2 | 34 | 27 % | 51 % | 15 % |
+| `styk-eval` | 86 | 388 KiB | 16 | 32 | 2 | 2 | 34 | 27 % | 52 % | 15 % |
 | `styk-export` | 16 | 80 KiB | 10 | 2 | 0 | 0 | 4 | 0 % | 6 % | 0 % |
 | `styk-formats` | 56 | 727 KiB | 21 | 7 | 1 | 22 | 5 | 66 % | 8 % | 7 % |
 | `styk-render` | 52 | 82 KiB | 5 | 1 | 0 | 0 | 46 | 32 % | 27 % | 32 % |
-| **Total** | 368 | 2102 KiB | 90 | 64 | 12 | 28 | 174 | 51 % | 19 % | 25 % |
+| **Total** | 368 | 2109 KiB | 90 | 64 | 12 | 28 | 174 | 51 % | 19 % | 25 % |
 
 ## Engine modules
 
@@ -737,6 +737,7 @@ Interface: stays in JS.
 | `src/vfx-catalog-peek.mjs` |  | stays | The effects catalogue's preview card: a still and one line on what an effect or a preset does |
 | `src/vfx-clip-controls.mjs` |  | stays |  |
 | `src/vfx-clip-inspector.mjs` |  | stays |  |
+| `src/vfx-clip-parts.mjs` |  | stays | Where a generated effect comes from: all of its figure or one part of it |
 | `src/vfx-clip-timeline.mjs` |  | stays |  |
 | `src/vfx-clip-views.mjs` |  | stays | The effects timeline's clip tails and playing state, read from the session (vfxClips) |
 | `src/vfx-effect-view.mjs` |  | stays | One open effect in the VFX panel: its values and titled sections through the shared value control |

@@ -36,15 +36,15 @@ fn frame(texture: Option<[u8; 4]>, hold_pictures: bool) -> (Vec<u8>, styk_draw::
 
 /// [`frame`], the mesh also carrying a 2D face (`spatialMesh.face` JSON, on texture slot 0).
 fn frame_with_face(texture: Option<[u8; 4]>, face: Option<&str>, hold_pictures: bool) -> (Vec<u8>, styk_draw::DrawList) {
-    frame_of(texture, face, false, hold_pictures)
+    frame_of(texture, face, false, hold_pictures, None)
 }
 
 /// [`frame`] with an overlay texture (StykNowdz `overlay: true`): the picture over the faces' colours.
 fn frame_overlay(texture: [u8; 4]) -> (Vec<u8>, styk_draw::DrawList) {
-    frame_of(Some(texture), None, true, true)
+    frame_of(Some(texture), None, true, true, None)
 }
 
-fn frame_of(texture: Option<[u8; 4]>, face: Option<&str>, overlay: bool, hold_pictures: bool) -> (Vec<u8>, styk_draw::DrawList) {
+fn frame_of(texture: Option<[u8; 4]>, face: Option<&str>, overlay: bool, hold_pictures: bool, light: Option<[f32; 4]>) -> (Vec<u8>, styk_draw::DrawList) {
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../styk-eval/tests/fixtures/picking-construction/spatial-weighted.json");
     let mut text = std::fs::read_to_string(file).unwrap();
     if let Some(rgba) = texture {
@@ -60,7 +60,16 @@ fn frame_of(texture: Option<[u8; 4]>, face: Option<&str>, overlay: bool, hold_pi
     let assets = Assets::build(&prepared.doc);
     let evaluated = prepared.evaluate(0.0);
     let scene = geometry::build(&prepared.doc, &evaluated);
-    let list = drawlist::encode(&prepared.doc, &assets, &scene);
+    let mut list = drawlist::encode(&prepared.doc, &assets, &scene);
+    // The light of an aura on every textured face (styk-draw `wash`), as its effect puts it there.
+    if let Some(light) = light {
+        let row = list.paints.len() as u32;
+        list.paints.push(light);
+        for p in list.prims.iter_mut().filter(|p| styk_draw::texture_row(p).is_some()) {
+            p.kind |= styk_draw::F_TINT;
+            p.paint = row;
+        }
+    }
     let mut images = Images::default();
     if hold_pictures {
         for index in 0..prepared.doc.images.len() {
@@ -128,6 +137,23 @@ fn a_texel_under_half_opacity_is_cut_out() {
     assert!(was_face > 100 && shows_background * 2 > was_face, "the stage shows through ({shows_background} of {was_face})");
     let (kept, _) = frame(Some([255, 0, 255, 200]), true);
     assert!(pixels(&kept).filter(|&p| p == MAGENTA).count() > 100, "a texel at least half opaque draws, and opaque");
+}
+
+/// In the light of an aura a textured face shows its picture's own light and dark in the aura's colour.
+#[test]
+fn an_aura_washes_the_picture_of_a_textured_face() {
+    let (green, blue) = ([40, 200, 80, 255], [0.2, 0.4, 1.0, 0.75]);
+    let (before, _) = frame_of(Some(green), None, false, true, None);
+    let (after, _) = frame_of(Some(green), None, false, true, Some(blue));
+    let washed = styk_draw::wash([40.0 / 255.0, 200.0 / 255.0, 80.0 / 255.0], blue).map(|v| (v * 255.0).round() as i32);
+    let mut faces = 0;
+    for (b, a) in pixels(&before).zip(pixels(&after)) {
+        if b == green {
+            faces += 1;
+            assert!((0..3).all(|k| (i32::from(a[k]) - washed[k]).abs() <= 1), "{a:?} for {washed:?}");
+        }
+    }
+    assert!(faces > 100, "the mesh is on the stage");
 }
 
 #[test]

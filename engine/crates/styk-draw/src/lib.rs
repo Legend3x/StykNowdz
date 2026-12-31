@@ -21,7 +21,7 @@
 //!   `[kind, stop count, 0, 0]`, a geometry row, an extra row, then two rows per
 //!   stop: `[offset, 0, 0, 0]` and straight RGBA. [`sample_paint`] is the
 //!   reference evaluation every renderer reproduces. The same table holds the
-//!   rows of generated-effect draws ([`K_PARTICLE`], [`K_BEAM`]).
+//!   rows of generated-effect draws ([`K_PARTICLE`], [`K_BEAM`], [`K_FLAME`]).
 
 /// A stroked segment with round caps: `a` = (x0, y0, x1, y1), `b.x` = half width.
 pub const K_CAPSULE: u32 = 1;
@@ -128,6 +128,19 @@ pub fn toon_shade_code(shade: [u8; 3]) -> f32 {
     -1.0 - (u32::from(shade[0]) << 16 | u32::from(shade[1]) << 8 | u32::from(shade[2])) as f32
 }
 
+/// A colour in the light of an aura (an [`F_TEXTURE`] face with [`F_TINT`], its `paint` naming the row `[r, g, b, amount]`):
+/// its own light and dark in the aura's colours, `amount` of the way there.
+pub fn wash(rgb: [f32; 3], tint: [f32; 4]) -> [f32; 3] {
+    let l = (0.30 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2]).clamp(0.0, 1.0);
+    let mix = |a: f32, b: f32, t: f32| a + (b - a) * t;
+    let amount = tint[3].clamp(0.0, 1.0);
+    std::array::from_fn(|k| {
+        let v = tint[k];
+        let lit = if l < 0.5 { mix(v * 0.10, v * 0.94, l / 0.5) } else { mix(v * 0.94, mix(v, 1.0, 0.72), (l - 0.5) / 0.5) };
+        mix(rgb[k], lit, amount)
+    })
+}
+
 /// The first of the four paint rows of an [`F_TEXTURE`] face.
 pub fn texture_row(p: &Prim) -> Option<usize> {
     (p.kind & 255 == K_TRI && p.kind & F_TEXTURE != 0).then(|| p.c[3].to_bits() as usize)
@@ -203,6 +216,26 @@ pub const K_GLYPH: u32 = 15;
 /// A [`K_TRI`] of a [`K_GLYPH`] record's glyph, drawn only where the view allows no mask:
 /// `b.z` = the bits of the record's index in [`DrawList::glyphs`].
 pub const F_GLYPH_VECTOR: u32 = 1 << 15;
+/// One tile of a flame sheet (docs/engine/vfx.md, "Flame sheets"): a flame drawn as one shape, the smooth union of
+/// tapered strokes, shaded by how deep inside its outline a pixel is. In local coordinates as [`K_PARTICLE`]: `a` = the
+/// tile (x0, y0, x1, y1); `b` = (its first stroke's row, counted from `paint`; how many strokes; the drawing's seed;
+/// unused), `c.x` = opacity. A tile lists only the strokes that reach it, so a pixel reads a few of them.
+///
+/// `paint` = the draw's two transform rows, then `[unit, style, blend width, light]` (`unit`: local units in one unit of
+/// the flame, whose sizes are those of a body 200 tall), `[opacity deep inside, how much brighter low down, ink width,
+/// height]`, and eight rows of straight RGBA from the flame's foot to its tip. Each stroke is two rows, `[x0, y0, x1, y1]`
+/// and `[radius at its start, at its end, height at its start, at its end]` (heights in the flame's units).
+/// Styles: [`FLAME_BLAZE`], [`FLAME_INK`], [`FLAME_LIGHT`].
+pub const K_FLAME: u32 = 16;
+/// Bands of colour counted in from the outline: a deep edge, the colour, a bright line, then see-through.
+pub const FLAME_BLAZE: u32 = 0;
+/// Colour solid by the outline and see-through inside, in a brushed line of ink.
+pub const FLAME_INK: u32 = 1;
+/// One soft fill, mostly light: the hot licks inside a flame and the faint flame around it.
+pub const FLAME_LIGHT: u32 = 2;
+/// Rows before a flame sheet's strokes: the transform, two of settings, eight colours.
+pub const FLAME_ROWS: u32 = 12;
+
 /// Particle shapes, bits 16–23 of a [`K_PARTICLE`]'s kind. A soft or hard disc (softness:
 /// below 0.15 crisp, above it the exponent of its falloff); a streak along the motion; a
 /// ring; a rock (a seeded polygon); a trail or arc piece; a material (an eroding noise

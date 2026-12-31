@@ -164,6 +164,53 @@ fn limbs(doc: &Document, frame: &Frame, g: &ObjectGeometry, slot: usize) -> Opti
     (measure > 0.0).then_some(measure)
 }
 
+/// Each bone of the 3D model in `slot` that has a length, from where it starts to where it ends as the scene shows it.
+fn bones(scene: &Scene, slot: usize, add: &mut impl FnMut(f64, f64, f64, f64)) {
+    let g = &scene.objects[slot];
+    let Some(spatial) = &g.spatial else { return };
+    let ends = crate::geometry::interface::seen_ends(g);
+    let ends = ends.as_ref().unwrap_or(&g.ends);
+    for (i, end) in ends.iter().enumerate() {
+        let Some(raw) = spatial.start_raws.get(i).copied().flatten() else { continue };
+        let start = spatial.seen(g.root, raw).unwrap_or([raw[0], raw[1]]);
+        if (end[0] - start[0]).hypot(end[1] - start[1]) > 1.0 {
+            add(start[0], start[1], end[0], end[1]);
+        }
+    }
+}
+
+/// A 3D model's joint where the scene shows it: the middle of the bone that ends there and of the smaller bones on it, so
+/// an effect on a hand is in the fist, fingers and all, rather than at the wrist.
+fn seen_joint(g: &ObjectGeometry, fig: &crate::doc::Figure, handle: u32) -> Option<[f64; 2]> {
+    let spatial = g.spatial.as_ref()?;
+    let own = *fig.plan.index_of.get(&handle)? as usize;
+    let seen = crate::geometry::interface::seen_ends(g);
+    let ends = seen.as_ref().unwrap_or(&g.ends);
+    let long = |i: usize| g.lengths.get(i).map_or(0.0, |l| l.abs());
+    let middle = |i: usize| -> Option<[f64; 2]> {
+        let (raw, end) = (spatial.start_raws.get(i).copied().flatten()?, ends.get(i)?);
+        let start = spatial.seen(g.root, raw).unwrap_or([raw[0], raw[1]]);
+        let m = [(start[0] + end[0]) / 2.0, (start[1] + end[1]) / 2.0];
+        (m[0].is_finite() && m[1].is_finite()).then_some(m)
+    };
+    let [x, y] = middle(own)?;
+    let weight = long(own).max(1e-6);
+    let mut sum = [x * weight, y * weight, weight];
+    // The bones on it: those much smaller than it (fingers), not the next limb.
+    let mut on = std::collections::HashSet::from([handle]);
+    for &i in &fig.plan.order {
+        let i = i as usize;
+        let Some(bone) = fig.segments.get(i).filter(|b| on.contains(&b.parent)) else { continue };
+        if long(i) > 0.0 && long(i) <= long(own) * 0.7 {
+            on.insert(bone.id);
+            if let Some([x, y]) = middle(i) {
+                sum = [sum[0] + x * long(i), sum[1] + y * long(i), sum[2] + long(i)];
+            }
+        }
+    }
+    Some([sum[0] / sum[2], sum[1] / sum[2]])
+}
+
 /// The target's point (its root, or a node's joint), the bounds of its drawn segments (with
 /// what is attached to it when asked), its size and, with `body`, its outline sampled to at
 /// most [`SEGMENTS`] segments with their running lengths. `None` when the target is not in
@@ -182,7 +229,7 @@ pub fn anchor(doc: &Document, scene: &Scene, frame: &Frame, target: Target, body
             Some(fig) => fig,
             None => doc.figure(object.figure)?,
         };
-        point = g.joint(fig, handle)?;
+        point = seen_joint(g, fig, handle).or_else(|| g.joint(fig, handle))?;
     }
     let members: Vec<usize> = if include_attached { subtree(frame, slot).into_iter().filter(|&s| scene.objects.get(s).is_some_and(|g| g.resolved)).collect() } else { vec![slot] };
     let mut segments: Vec<f64> = Vec::new();
@@ -195,8 +242,14 @@ pub fn anchor(doc: &Document, scene: &Scene, frame: &Frame, target: Target, body
         right = right.max(x0).max(x1);
     };
     let mut arc = Vec::new();
+    let mut posed: Vec<u32> = Vec::new();
     for it in scene.items.iter().filter(|it| members.contains(&(it.slot as usize))) {
         match it.kind {
+            // A 3D model's outline is its bones, where the scene shows them.
+            ItemKind::Mesh if !posed.contains(&it.slot) => {
+                posed.push(it.slot);
+                bones(scene, it.slot as usize, &mut add);
+            }
             ItemKind::Poly | ItemKind::Mesh => continue,
             ItemKind::Circle | ItemKind::CircleFill | ItemKind::CircleClear => {
                 let (cx, cy, r) = ((it.start[0] + it.end[0]) / 2.0, (it.start[1] + it.end[1]) / 2.0, it.length.abs() / 2.0);

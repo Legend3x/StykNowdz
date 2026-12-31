@@ -1,0 +1,195 @@
+//! What an effect around a figure asks of the figure itself (StykNowdz, docs/engine/vfx.md, "Around a 3D model"): a place of
+//! its own among the 3D models that share its layer's depth, so an aura burns behind it and in front of what is behind it;
+//! and the aura's colour on it ([`tint`]).
+
+use styk_draw::{wash, F_TEXTURE};
+
+use super::*;
+use crate::vfx::generated::Batch;
+
+/// What the generated effects of a frame ask of the object in `slot`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Lit {
+    pub slot: u32,
+    /// Effects are drawn right behind it or right in front of it.
+    pub around: bool,
+    /// The colour an aura throws on it, and how much.
+    pub tint: Option<([f32; 3], f32)>,
+}
+
+/// What `batch` asks of the objects of `scene`.
+pub(super) fn lit(scene: &Scene, batch: Option<&Batch>) -> Vec<Lit> {
+    let Some(batch) = batch else { return Vec::new() };
+    let mut out: Vec<Lit> = Vec::new();
+    let mut entry = |uid: u32| -> Option<usize> {
+        let slot = scene.objects.iter().position(|o| o.uid == uid && o.resolved)? as u32;
+        Some(out.iter().position(|l| l.slot == slot).unwrap_or_else(|| {
+            out.push(Lit { slot, around: false, tint: None });
+            out.len() - 1
+        }))
+    };
+    let around: Vec<usize> = batch.draws.iter().filter(|d| !d.scene).filter_map(|d| entry(d.uid?)).collect();
+    let tints: Vec<(usize, [f32; 3], f32)> = batch.tints.iter().filter_map(|t| Some((entry(t.uid)?, t.color.map(|v| v as f32), t.amount as f32))).collect();
+    for i in around {
+        out[i].around = true;
+    }
+    for (i, color, amount) in tints {
+        out[i].tint = Some((color, amount));
+    }
+    out
+}
+
+/// A turn of a 3D scene drawn in several, so that effects can be drawn between its models ([`turns`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Turn {
+    /// Every model without effects around it.
+    Rest,
+    /// The model in this slot, and what of the others is nearer than its farthest point.
+    Model(u32),
+}
+
+/// The turns a run of 3D models on one layer (`items`) is drawn in when effects are around some of them, farthest first:
+/// the others whole, then each of those with what of the rest is nearer than it. Empty when there are none: one run.
+pub(super) fn turns(scene: &Scene, items: &[Item], lit: &[Lit]) -> Vec<Turn> {
+    let mut models: Vec<(f64, u32)> = Vec::new();
+    for it in items {
+        if models.iter().any(|&(_, slot)| slot == it.slot) || !lit.iter().any(|l| l.around && l.slot == it.slot) {
+            continue;
+        }
+        if let Some((mesh, depth)) = scene.mesh_of(it).and_then(|m| Some((m, m.scene?))) {
+            models.push((depth.of(mesh.z_min) + depth.of(mesh.z_max), it.slot));
+        }
+    }
+    if models.is_empty() {
+        return Vec::new();
+    }
+    models.sort_by(|a, b| a.0.total_cmp(&b.0));
+    std::iter::once(Turn::Rest).chain(models.into_iter().map(|(_, slot)| Turn::Model(slot))).collect()
+}
+
+/// A corner of a depth-tested face: where it is, its depth, its texture coordinates over its divisor, and one over that.
+type Corner = [f32; 6];
+
+/// Keeps of a depth run (`out`, its faces from `marks`: each model's slot and where its faces begin) what `turn` draws.
+pub(super) fn take_turn(out: &mut Out, marks: &[(u32, usize)], turn: Turn, lit: &[Lit]) {
+    let first = marks.first().map_or(out.prims.len(), |m| m.1);
+    let mut kept: Vec<Prim> = out.prims[..first].to_vec();
+    let spans = marks.iter().enumerate().map(|(i, &(slot, from))| (slot, from..marks.get(i + 1).map_or(out.prims.len(), |m| m.1)));
+    match turn {
+        Turn::Rest => {
+            for (_, span) in spans.filter(|(slot, _)| !lit.iter().any(|l| l.around && l.slot == *slot)) {
+                kept.extend_from_slice(&out.prims[span]);
+            }
+        }
+        Turn::Model(own) => {
+            let farthest = spans.clone().filter(|(slot, _)| *slot == own).flat_map(|(_, span)| &out.prims[span]).fold(f32::INFINITY, |z, p| z.min(p.b[2]).min(p.b[3]).min(p.c[0]));
+            let mut rows: Vec<[f32; 4]> = Vec::new();
+            let base = out.paints.len();
+            for (_, span) in spans.clone().filter(|(slot, _)| *slot != own) {
+                for p in &out.prims[span] {
+                    nearer(p, farthest, &out.paints, base, &mut rows, &mut kept);
+                }
+            }
+            let own_faces = kept.len();
+            for (_, span) in spans.filter(|(slot, _)| *slot == own) {
+                kept.extend_from_slice(&out.prims[span]);
+            }
+            out.paints.extend(rows);
+            // The colour an aura throws on it, on its own faces alone.
+            if let Some((color, amount)) = lit.iter().find(|l| l.slot == own).and_then(|l| l.tint) {
+                tint(&mut kept[own_faces..], &mut out.paints, color, amount);
+            }
+        }
+    }
+    out.prims = kept;
+    out.bounds = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+    for p in &out.prims[first..] {
+        let b = &mut out.bounds;
+        for [x, y] in [[p.a[0], p.a[1]], [p.a[2], p.a[3]], [p.b[0], p.b[1]]] {
+            *b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
+        }
+    }
+}
+
+/// The part of face `p` at depth `z` or nearer, as faces added to `kept`. Its new texture rows go to `rows`, which follow
+/// the `base` rows of `paints`.
+fn nearer(p: &Prim, z: f32, paints: &[[f32; 4]], base: usize, rows: &mut Vec<[f32; 4]>, kept: &mut Vec<Prim>) {
+    let depths = [p.b[2], p.b[3], p.c[0]];
+    if depths.iter().all(|&d| d >= z) {
+        kept.push(*p);
+        return;
+    }
+    if depths.iter().all(|&d| d < z) {
+        return;
+    }
+    let row = (p.kind & F_TEXTURE != 0).then(|| p.c[3].to_bits() as usize);
+    let texture = row.and_then(|at| paints.get(at..at + 3));
+    let points = [[p.a[0], p.a[1]], [p.a[2], p.a[3]], [p.b[0], p.b[1]]];
+    let corner = |i: usize| -> Corner {
+        let (u, v, w) = texture.map_or((0.0, 0.0, 1.0), |t| [(t[0][0], t[0][1], t[1][2]), (t[0][2], t[0][3], t[1][3]), (t[1][0], t[1][1], t[2][0])][i]);
+        [points[i][0], points[i][1], depths[i], u / w, v / w, 1.0 / w]
+    };
+    // Cut along the depth: corners nearer stay, and each edge that crosses it gains one there.
+    let mut cut: Vec<Corner> = Vec::with_capacity(4);
+    for i in 0..3 {
+        let (a, b) = (corner(i), corner((i + 1) % 3));
+        if a[2] >= z {
+            cut.push(a);
+        }
+        if (a[2] >= z) != (b[2] >= z) {
+            let f = (z - a[2]) / (b[2] - a[2]);
+            cut.push(std::array::from_fn(|k| a[k] + (b[k] - a[k]) * f));
+        }
+    }
+    for k in 1..cut.len().saturating_sub(1) {
+        let [a, b, c] = [cut[0], cut[k], cut[k + 1]];
+        let mut face = Prim { a: [a[0], a[1], b[0], b[1]], b: [c[0], c[1], a[2], b[2]], c: [c[2], p.c[1], p.c[2], p.c[3]], ..*p };
+        if let Some(at) = row {
+            let w = [a, b, c].map(|v| 1.0 / v[5]);
+            let uv = [a, b, c].map(|v| [v[3] / v[5], v[4] / v[5]]);
+            // The rows after the corners' are the picture's, as many as this face's mode has (styk-draw `F_TEXTURE`).
+            let decal = paints[at + 2][3] == 1.0;
+            face.c[3] = f32::from_bits((base + rows.len()) as u32);
+            rows.push([uv[0][0], uv[0][1], uv[1][0], uv[1][1]]);
+            rows.push([uv[2][0], uv[2][1], w[0], w[1]]);
+            rows.push([w[2], paints[at + 2][1], paints[at + 2][2], paints[at + 2][3]]);
+            rows.extend_from_slice(&paints[at + 3..at + if decal { 8 } else { 4 }]);
+        }
+        kept.push(face);
+    }
+}
+
+/// Throws an aura's colour on `prims`, whose rows are `paints`: their colours move toward the aura's, light for light, by
+/// `amount` (styk-draw `wash`). Pictures other than a 3D model's are left as they are.
+pub(super) fn tint(prims: &mut [Prim], paints: &mut Vec<[f32; 4]>, color: [f32; 3], amount: f32) {
+    let light = [color[0], color[1], color[2], amount.clamp(0.0, 1.0)];
+    if light[3] <= 0.0 {
+        return;
+    }
+    let row = paints.len() as u32;
+    let mut painted = HashSet::new();
+    for p in prims {
+        if p.kind & 255 == K_TRI && p.kind & F_TEXTURE != 0 {
+            // A pictured face takes it as it is drawn.
+            p.kind |= F_TINT;
+            p.paint = row;
+            continue;
+        }
+        if !matches!(p.kind & 255, K_CAPSULE | K_BOX | K_ARC | K_DISC | K_RING | K_TRI | K_POLYLINE) {
+            continue;
+        }
+        if p.paint == NO_PAINT {
+            let [r, g, b] = wash([p.color & 255, p.color >> 8 & 255, p.color >> 16 & 255].map(|v| v as f32 / 255.0), light).map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u32);
+            p.color = p.color & 0xff00_0000 | b << 16 | g << 8 | r;
+        } else if painted.insert(p.paint) {
+            let at = p.paint as usize;
+            for i in 0..paints[at][1] as usize {
+                if let Some(stop) = paints.get_mut(at + 4 + i * 2) {
+                    let [r, g, b] = wash([stop[0], stop[1], stop[2]], light);
+                    *stop = [r, g, b, stop[3]];
+                }
+            }
+        }
+    }
+    paints.push(light);
+}
