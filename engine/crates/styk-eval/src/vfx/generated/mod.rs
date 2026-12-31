@@ -21,6 +21,7 @@ pub mod flame;
 pub mod layers;
 pub mod moving;
 pub mod particle;
+pub mod smear;
 pub mod stage;
 pub mod styles;
 

@@ -635,8 +635,26 @@ fn hair_vertices(plan: &MeshPlan, part: u32) -> Option<Vec<bool>> {
 /// Which of the visible faces of `mesh` are hair. A face cut where the shading turns has corners of its own past the model's:
 /// they go with the face they were cut from.
 pub(crate) fn hair_faces(plan: &MeshPlan, mesh: &MeshGeometry, part: u32) -> Option<Vec<bool>> {
-    let hair = hair_vertices(plan, part)?;
-    let mut of: Vec<Option<bool>> = hair.into_iter().map(Some).collect();
+    Some(visible_faces(hair_vertices(plan, part)?, mesh))
+}
+
+/// Which of the visible faces of `mesh` are of its ink outline (its shells), if it has one.
+pub(crate) fn shell_faces(plan: &MeshPlan, mesh: &MeshGeometry) -> Option<Vec<bool>> {
+    let shells = &plan.toon.as_ref()?.shells;
+    let mut of = vec![false; plan.positions.len() / 3];
+    let mut any = false;
+    for (t, _) in shells.iter().enumerate().filter(|(_, shell)| **shell) {
+        for &v in plan.indices.get(t * 3..t * 3 + 3)? {
+            of[v as usize] = true;
+            any = true;
+        }
+    }
+    any.then(|| visible_faces(of, mesh))
+}
+
+/// Which of the visible faces of `mesh` have all their corners among those marked in `of`.
+fn visible_faces(of: Vec<bool>, mesh: &MeshGeometry) -> Vec<bool> {
+    let mut of: Vec<Option<bool>> = of.into_iter().map(Some).collect();
     of.resize(mesh.positions.len() / 2, None);
     let faces = mesh.triangles.as_chunks::<3>().0;
     let mut out = vec![None; faces.len()];
@@ -653,7 +671,7 @@ pub(crate) fn hair_faces(plan: &MeshPlan, mesh: &MeshGeometry, part: u32) -> Opt
         }
         if !left { break; }
     }
-    Some(out.into_iter().map(|face| face == Some(true)).collect())
+    out.into_iter().map(|face| face == Some(true)).collect()
 }
 
 /// What gives a model's hair its colour: a colour, or a place (u, v up) in one of the document's pictures.

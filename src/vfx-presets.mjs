@@ -47,7 +47,7 @@ export const VFX_PRESETS={
 };
 /** Catalogue order of preset categories. */
 export const PRESET_CATEGORIES=[moments,looks];
-/** Default length of a newly added generated effect, in frames. */
+/** Default length of a newly added generated effect, in frames; a smear and a whip pan last the whole animation. */
 const GENERATOR_DURATIONS={particles:48,aura:72,beam:48,explosion:36,lightning:24,fire:72,smoke:72};
 /** Whether a preset can be applied to this kind of target. */
 export const presetAvailable=(preset,scene,effectAvailable)=>(!preset.target||preset.target===(scene?'scene':'figure'))&&preset.effects.every(([type])=>effectAvailable(type,scene));

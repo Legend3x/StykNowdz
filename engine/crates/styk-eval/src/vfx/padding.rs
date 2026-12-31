@@ -39,6 +39,9 @@ fn stack(stack: &[Arc<Effect>], scale: f64, extent: f64, sampling: bool) -> f64 
             Params::Wave(p) => p.strength.abs() * scale,
             Params::Shockwave(p) => p.strength.abs() * scale,
             Params::Crt(p) => p.chromatic * scale + p.curvature * extent,
+            // Its sheet is in the units its figure is drawn at.
+            Params::Smear(p) => p.motion.as_ref().map_or(0.0, |sheet| sheet.reach() * scale),
+            Params::Whip(p) => p.motion.as_ref().map_or(0.0, |sheet| sheet.whip() * scale),
             _ => 0.0,
         };
         n += pad.ceil();

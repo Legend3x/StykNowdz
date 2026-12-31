@@ -113,6 +113,10 @@ test('the controls the filters and generated effects gained sit where a person l
   assert.deepEqual([0, 1, 2].map(style => place('fire', 'cover', fire(style))[0]), ['primary', null, null]);
   assert.deepEqual([0, 1, 2].map(style => place('fire', 'hairPart', fire(style))), [[null, null], ['primary', 'part'], [null, null]]);
   assert.deepEqual([0, 1, 2].map(style => place('fire', 'direction', fire(style))), [[null, null], [null, null], ['primary', 'angle']]);
+  // Smears: how fast a move has to be matters only to those that go by the move; a teleport is torn by the clip.
+  const smear = style => ({...defaults('smear'), style});
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(style => place('smear', 'threshold', smear(style))[0]), ['primary', 'primary', 'primary', 'primary', 'primary', null, null]);
+  assert.deepEqual([0, 3].map(style => place('smear', 'lines', smear(style))), [['primary', 'switch'], [null, null]]);
   assert.deepEqual([place('fire', 'eyeColor'), place('fire', 'eyeColor', {...fire(1), eyes: 1})[0]], [[null, null], 'power']);
   assert.deepEqual(place('aura', 'layer'), ['shape', 'menu']);
   assert.deepEqual(place('explosion', 'layer'), ['emitter', 'menu']);
@@ -132,8 +136,8 @@ test('a small effect keeps its secondary values in one section; titled sections 
     if (!large) assert.ok(view.sections.length <= 1 && (view.sections[0]?.id ?? 'more') === 'more', `${type} opens one section`);
     else assert.ok(view.sections.length > 1, `${type} groups its many values under titles`);
   }
-  // Every filter is small, every generated effect large, counting the values still arriving.
-  for (const type of Object.keys(VFX_REGISTRY)) assert.equal(singleSection(type), !isGeneratorType(type), type);
+  // Every filter is small, every generated effect large, counting the values still arriving; a smear filters its figure, a whip the picture.
+  for (const type of Object.keys(VFX_REGISTRY)) assert.equal(singleSection(type), !isGeneratorType(type) || ['smear', 'whip'].includes(type), type);
   // Shadow's one section reads in a sensible order: placement and spread, then the exact offsets, then its strength in a group.
   assert.deepEqual(presentEffect('shadow', defaults('shadow'), {group: true}).sections[0].items.flatMap(paramsOf), ['mode', 'spread', 'offsetX', 'offsetY', 'effectStrength']);
 });

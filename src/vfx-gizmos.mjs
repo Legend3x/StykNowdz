@@ -46,7 +46,7 @@ export function vfxHandles(control){
  }
  if(type==='lightSweep')add('sweep',{x:center.x+Math.cos(angle)*(p.position-.5)*b.width,y:center.y+Math.sin(angle)*(p.position-.5)*b.height},'Position');
  if(type==='crt')add('curvature',{x:b.x+b.width*(1-p.curvature),y:center.y},'Curvature');
- if(stage&&type!=='aura')add('center',center,'Position');
+ if(stage&&!['aura','whip'].includes(type))add('center',center,'Position');
  if(type==='particles'){add('spray',direction(Math.max(18,p.speed*6),p.direction*Math.PI/180),'Direction · speed');if(p.shape===1||p.shape===3)add('emitter',direction(p.radius,p.shape===3?p.direction*Math.PI/180+Math.PI/2:0),'Emitter size');}
  if(BLAST[type])add('blast',direction(BLAST[type]*p.size,-Math.PI/4),'Size');
  if(type==='beam'&&!p.aimUid)add('aim',{x:p.aimX*options.report.canvas_width,y:p.aimY*options.report.canvas_height},'Aim · drop on a node to lock');

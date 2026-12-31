@@ -67,7 +67,8 @@ pub fn at_time(effect: &Arc<Effect>, clock: f64) -> Arc<Effect> {
 
 /// Whether `activeVfx` keeps an effect: enabled, a filter, and not neutral.
 pub fn is_active(effect: &Effect) -> bool {
-    effect.enabled && !effect.kind().is_generator() && !effect.params.neutral()
+    // A smear is generated from its figure's motion, and with that it is a filter.
+    effect.enabled && (!effect.kind().is_generator() || effect.params.motion().is_some()) && !effect.params.neutral()
 }
 
 /// `activeVfx`: the effects of `stack` an executor runs, in order.

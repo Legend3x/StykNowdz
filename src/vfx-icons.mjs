@@ -30,6 +30,8 @@ const shapes={
  sparkle:'<path d="m12 3 1.6 5.4L19 10l-5.4 1.6L12 17l-1.6-5.4L5 10l5.4-1.6ZM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8Z"/>',
  confetti:'<path d="m4 20 6-14 8 8-14 6Z"/><path d="M14 4h.1M19 6h.1M20 11h.1M17 2l1 2" stroke-width="2.2"/>',
  speed:'<path d="M3 7h12M7 12h14M3 17h10"/>',
+ smear:'<circle cx="16" cy="8" r="4"/><path d="M13 6H5m7 3H3m10 3H7m9 0c-1 4-4 4-6 4H4m12-3 1 7M9 20h5"/>',
+ whip:'<rect x="10" y="6" width="11" height="12" rx="2"/><path d="M7 8H3m4 4H1m6 4H4"/>',
  lightning:'<path d="M13 2 5 13h6l-1 9 8-11h-6Z"/>',
  dice:'<rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="M8.6 8.6h.1M15.4 8.6h.1M12 12h.1M8.6 15.4h.1M15.4 15.4h.1" stroke-width="2.6"/>',
  grip:'<path d="M9 5h.1m5 0h.1M9 12h.1m5 0h.1M9 19h.1m5 0h.1" stroke-width="3"/>',

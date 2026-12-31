@@ -335,7 +335,7 @@ export class VfxInspector {
   const searchKey=mode==='presets'?'vfxInspector.searchPresets':'vfxInspector.searchEffects';
   localizedMarkup(popup, `<div class="vfx-catalog-top">${tabs}<label class="ui-field vfx-catalog-search" data-size="sm">${icon('search','ui-icon')}<input class="ui-field-input" type="search" ${messageAttributes(searchKey, {}, 'aria-label')} ${messageAttributes(searchKey, {}, 'placeholder')}></label></div><div class="vfx-catalog-results"></div>`);appendLocalized(document.body, popup);popup.showPopover();
   // Effects in the groups a person reaches for (vfx-presentation.mjs, CATALOGUE); presets split into moments and lasting looks.
-  // Auras, fire and lightning have a tab of their own, a card a style (vfx-power-catalogue.mjs).
+  // Auras, fire, lightning and smears have a tab of their own, a card a style (vfx-power-catalogue.mjs).
   const stills=mode==='power'?'style':mode;
   const groups=mode==='power'?powerSections(type=>effectAvailable(type,scene)):mode==='presets'
    ?[{id:'moments',items:Object.keys(VFX_PRESETS).filter(name=>isMoment(name,VFX_PRESETS[name]))},{id:'looks',items:Object.keys(VFX_PRESETS).filter(name=>!isMoment(name,VFX_PRESETS[name]))}]

@@ -1458,6 +1458,94 @@ export const effectMessages = Object.freeze({
       }
     }
   },
+  "smear": {
+    "nameKey": "vfxCatalog.effect.smear",
+    "categoryKey": "vfxCatalog.category.distort",
+    "params": {
+      "effectStrength": {
+        "labelKey": "vfxCatalog.parameter.smear.effectStrength.label"
+      },
+      "style": {
+        "labelKey": "vfxCatalog.parameter.smear.style.label",
+        "optionKeys": [
+          "vfxCatalog.parameter.smear.style.option.watery",
+          "vfxCatalog.parameter.smear.style.option.zigzag",
+          "vfxCatalog.parameter.smear.style.option.stretch",
+          "vfxCatalog.parameter.smear.style.option.multiples",
+          "vfxCatalog.parameter.smear.style.option.speedster",
+          "vfxCatalog.parameter.smear.style.option.teleport",
+          "vfxCatalog.parameter.smear.style.option.afterimage"
+        ]
+      },
+      "amount": {
+        "labelKey": "vfxCatalog.parameter.smear.amount.label"
+      },
+      "threshold": {
+        "labelKey": "vfxCatalog.parameter.smear.threshold.label"
+      },
+      "lines": {
+        "labelKey": "vfxCatalog.parameter.smear.lines.label",
+        "optionKeys": [
+          "vfxCatalog.parameter.smear.lines.option.off",
+          "vfxCatalog.parameter.smear.lines.option.on"
+        ]
+      },
+      "bare": {
+        "labelKey": "vfxCatalog.parameter.smear.bare.label",
+        "optionKeys": [
+          "vfxCatalog.parameter.smear.bare.option.off",
+          "vfxCatalog.parameter.smear.bare.option.on"
+        ]
+      },
+      "delay": {
+        "labelKey": "vfxCatalog.parameter.smear.delay.label"
+      },
+      "step": {
+        "labelKey": "vfxCatalog.parameter.smear.step.label",
+        "optionKeys": [
+          "vfxCatalog.parameter.smear.step.option.onesSmooth",
+          "vfxCatalog.parameter.smear.step.option.twos",
+          "vfxCatalog.parameter.smear.step.option.threes"
+        ]
+      },
+      "seed": {
+        "labelKey": "vfxCatalog.parameter.smear.seed.label"
+      },
+      "unique": {
+        "labelKey": "vfxCatalog.parameter.smear.unique.label",
+        "optionKeys": [
+          "vfxCatalog.parameter.smear.unique.option.off",
+          "vfxCatalog.parameter.smear.unique.option.on"
+        ]
+      }
+    }
+  },
+  "whip": {
+    "nameKey": "vfxCatalog.effect.whip",
+    "categoryKey": "vfxCatalog.category.distort",
+    "params": {
+      "effectStrength": {
+        "labelKey": "vfxCatalog.parameter.whip.effectStrength.label"
+      },
+      "amount": {
+        "labelKey": "vfxCatalog.parameter.whip.amount.label"
+      },
+      "threshold": {
+        "labelKey": "vfxCatalog.parameter.whip.threshold.label"
+      },
+      "step": {
+        "labelKey": "vfxCatalog.parameter.whip.step.label",
+        "optionKeys": [
+          "vfxCatalog.parameter.whip.step.option.onesSmooth",
+          "vfxCatalog.parameter.whip.step.option.twos",
+          "vfxCatalog.parameter.whip.step.option.threes"
+        ]
+      },
+      "seed": {
+        "labelKey": "vfxCatalog.parameter.whip.seed.label"
+      }
+    }
+  },
   "explosion": {
     "nameKey": "vfxCatalog.effect.explosion",
     "categoryKey": "vfxCatalog.category.generate",

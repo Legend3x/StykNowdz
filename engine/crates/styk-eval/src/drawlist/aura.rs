@@ -14,7 +14,7 @@ use crate::vfx::generated::layers::Placement;
 use crate::vfx::registry::FireStyle;
 
 /// What the generated effects of a frame ask of the object in `slot`.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(super) struct Lit {
     pub slot: u32,
     /// Effects are drawn right behind it or right in front of it.
@@ -27,9 +27,34 @@ pub(super) struct Lit {
     pub veil: Option<u32>,
     /// What of its own colours a fire turns.
     pub dye: Option<Dye>,
+    /// The smears that tear its finished drawing, their places the stage's.
+    pub smears: Vec<Arc<Effect>>,
+    /// An image of it is drawn right behind it.
+    pub echoed: bool,
 }
 
 impl Lit {
+    /// A figure's image, with the smear it melts by.
+    pub(super) fn echo(slot: u32, smear: Option<Arc<Effect>>) -> Lit {
+        Lit { slot, around: false, tint: None, shade: None, veil: None, dye: None, smears: smear.into_iter().collect(), echoed: false }
+    }
+
+    /// Its ink outline is left out: it moves too fast for one.
+    pub(super) fn bare(&self) -> bool {
+        self.smears.iter().any(|s| s.params.motion().is_some_and(|sheet| sheet.bare))
+    }
+
+    /// Its smears for a drawing whose own box is at `from` and drawn at `scale`.
+    pub(super) fn smears_at(&self, from: [f64; 2], scale: f64) -> Vec<Arc<Effect>> {
+        self.smears.iter().map(|effect| {
+            let mut effect = Effect::clone(effect);
+            if let crate::vfx::Params::Smear(p) = &mut effect.params {
+                p.motion = p.motion.as_ref().map(|sheet| Arc::new(sheet.placed(from, scale)));
+            }
+            Arc::new(effect)
+        }).collect()
+    }
+
     /// The four rows that turn the colours of a face showing the texture its 2D face is painted on (`None`) or of the
     /// drawing `image` of that face, as [`styk_draw::dye`] reads them.
     pub(super) fn dye_rows(&self, assets: &Assets, plan: &MeshPlan, image: Option<u32>) -> Option<[[f32; 4]; 4]> {
@@ -65,13 +90,15 @@ pub(super) fn lit(scene: &Scene, batch: Option<&Batch>) -> Vec<Lit> {
     let mut entry = |uid: u32| -> Option<usize> {
         let slot = scene.objects.iter().position(|o| o.uid == uid && o.resolved)? as u32;
         Some(out.iter().position(|l| l.slot == slot).unwrap_or_else(|| {
-            out.push(Lit { slot, around: false, tint: None, shade: None, veil: None, dye: None });
+            out.push(Lit { slot, around: false, tint: None, shade: None, veil: None, dye: None, smears: Vec::new(), echoed: false });
             out.len() - 1
         }))
     };
     let around: Vec<usize> = batch.draws.iter().filter(|d| !d.scene).filter_map(|d| entry(d.uid?)).collect();
     let veils: Vec<(usize, u32)> = batch.draws.iter().filter_map(|d| Some((entry(d.uid?)?, veil(batch, d)?))).collect();
     let dyes: Vec<(usize, Dye)> = batch.dyes.iter().filter_map(|d| Some((entry(d.uid)?, *d))).collect();
+    let smears: Vec<(usize, Arc<Effect>)> = batch.smears.iter().filter_map(|s| Some((entry(s.uid)?, s.effect.clone()))).collect();
+    let echoed: Vec<usize> = batch.echoes.iter().filter_map(|e| entry(e.uid)).collect();
     let tints: Vec<(usize, [f32; 3], f32)> = batch.tints.iter().filter_map(|t| Some((entry(t.uid)?, t.color.map(|v| v as f32), t.amount as f32))).collect();
     let shades: Vec<(usize, [f32; 3], f32)> = batch
         .draws
@@ -87,6 +114,12 @@ pub(super) fn lit(scene: &Scene, batch: Option<&Batch>) -> Vec<Lit> {
     }
     for (i, dye) in dyes {
         out[i].dye = Some(dye);
+    }
+    for i in echoed {
+        out[i].echoed = true;
+    }
+    for (i, smear) in smears {
+        out[i].smears.push(smear);
     }
     for (i, part) in veils {
         out[i].veil = Some(part);

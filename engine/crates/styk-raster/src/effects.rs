@@ -7,6 +7,9 @@ use styk_render::effects::recipe::{op, Run, Uniform, BLANK, INPUT};
 
 use crate::target::{quantize, Px};
 
+#[path = "smear.rs"]
+mod smear;
+
 const PI: f32 = std::f32::consts::PI;
 
 type C = [f32; 4];
@@ -472,6 +475,10 @@ fn pass(u: &Uniform, inputs: [Option<&Img>; 4], size: [usize; 2]) -> Img {
         op::SPLIT | op::WAVE | op::SHOCK | op::CRT => {
             let (src, base) = (input(0), Read::bilinear(input(1), u.maps[1], size));
             fill(size, |x, y| strengthen(warp(u, src, [x as f32 + 0.5, y as f32 + 0.5]), base.at(x, y)))
+        }
+        op::SMEAR | op::MELT | op::BANDS => {
+            let (src, base) = (input(0), Read::bilinear(input(1), u.maps[1], size));
+            fill(size, |x, y| strengthen(smear::filter(u, src, [x as f32 + 0.5, y as f32 + 0.5]), base.at(x, y)))
         }
         op::CELLS => {
             let src = input(0);

@@ -19,7 +19,12 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 - Impact frames: the scene snaps to black and white the moment lightning strikes.
 - New Fire effect: inked flames that stream behind what moves. Set a hand, a foot, a sword or a whole character on fire, turn a character's hair to fire in its own shape, or have it breathe fire. Pick any color, and change the flame size at any moment.
 - Eye color change on Fire: a 3D character's pupils turn to a color you pick, and back when the fire ends.
-- Auras, fire and lightning have a Power tab of their own when you add an effect.
+- New Smears: add one to a character and its fast moves are torn and dragged like hand-drawn smear frames, while slow moves stay clean. Pick Watery, Zigzag, Stretch or Multiples, and set how much and how fast a move has to be.
+- Kicks and punches sweep in a curve on their own, and you can put a smear on just one arm or leg.
+- Speedster: a character trembles, then dashes off in one long streak of their own colors.
+- Two teleports: Teleport melts a character away and brings them back somewhere else, and Afterimage leaves their old image standing until it melts.
+- Camera whip: the picture smears into bands when the camera moves fast. Add it to the scene.
+- Auras, fire, lightning and smears have a Power tab of their own when you add an effect.
 - Auto lip sync: right-click a voice clip on the audio timeline, choose Lip sync and pick who speaks, and the character's 2D mouth follows the words. The mouths move with the clip, and it all happens on your computer.
 - Lip sync misheard a name? Choose Fix the words under Lip sync, type what is said, and it listens again.
 - Fix any sound yourself: stop on it and pick another mouth in the character's Face panel.

@@ -19,12 +19,13 @@ use std::sync::Arc;
 use super::anchors::{anchor, Anchor, Sample, Sampler};
 use super::fire::{self, FireLook, FireSheet, Track};
 use super::layers::*;
+use super::smear;
 use super::styles::{self, Context};
 use crate::doc::Document;
 use crate::eval::{Frame, Prepared};
 use crate::geometry::Scene;
 use crate::vfx::clips::{sample_keys, Field};
-use crate::vfx::registry::{FireStyle, Prefill};
+use crate::vfx::registry::{FireStyle, Prefill, SmearStyle};
 use crate::vfx::{paint, Clip, Effect, Kind, ParamValue, Params, Target};
 
 /// Floats per birth-table row ([`row`]).
@@ -159,8 +160,39 @@ pub struct Batch {
     pub tints: Vec<Tint>,
     /// The figures whose hair burns or whose eyes a fire turns.
     pub dyes: Vec<Dye>,
+    /// The figures torn by their own motion ([`smear`]).
+    pub smears: Vec<Smeared>,
+    /// Images of figures that are elsewhere by now, drawn behind them.
+    pub echoes: Vec<Echo>,
+    /// What a fast camera does to the camera image (`Whip`).
+    pub whips: Vec<Arc<Effect>>,
     /// The frame is an impact frame.
     pub ink: Option<Ink>,
+}
+
+/// A figure as it stood on an earlier tick, seen through this frame's camera.
+#[derive(Clone, Debug)]
+pub struct Echo {
+    pub uid: u32,
+    pub slot: u32,
+    pub scene: Arc<Scene>,
+    pub parallax: Option<Arc<crate::parallax::Parallax>>,
+    /// What becomes of it: a smear with its sheet, once it starts to go.
+    pub effect: Option<Arc<Effect>>,
+}
+
+impl PartialEq for Echo {
+    /// The same geometry, not one like it.
+    fn eq(&self, other: &Echo) -> bool {
+        self.uid == other.uid && self.slot == other.slot && Arc::ptr_eq(&self.scene, &other.scene) && self.parallax == other.parallax && self.effect == other.effect
+    }
+}
+
+/// A figure whose finished drawing is filtered by how it moves: the effect with its sheet (`Params::motion`), in stage places.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Smeared {
+    pub uid: u32,
+    pub effect: Arc<Effect>,
 }
 
 /// An impact frame (`Lightning::impact`): the scene in black ink on white paper, or the negative of it, with a colour along
@@ -579,6 +611,11 @@ struct State {
     reduced_clips: Vec<Arc<str>>,
     /// Effects whose current anchor was read, for shared outlines.
     effects: usize,
+    smears: Vec<Smeared>,
+    echoes: Vec<Echo>,
+    whips: Vec<Arc<Effect>>,
+    /// A smear was looked for, whether or not anything moved fast enough.
+    smearing: bool,
 }
 
 /// A sample, or the nearest known one while it is pending.
@@ -661,6 +698,38 @@ fn collect<'a>(prepared: &'a Prepared, frame: &Frame, scene: &Scene, tick: Optio
                 }
                 let start = clip.start + delay;
                 if tick < start {
+                    continue;
+                }
+                if let Params::Whip(p) = p {
+                    if nest.depth == 0 && let Some(sheet) = whip(prepared, tick, clip, p, alpha) {
+                        let mut drawn = Effect::clone(&effect);
+                        if let Params::Whip(p) = &mut drawn.params {
+                            p.motion = Some(Arc::new(sheet));
+                        }
+                        drawn.params.set_effect_strength(1.0);
+                        state.whips.push(Arc::new(drawn));
+                    }
+                    continue;
+                }
+                if let Params::Smear(p) = p {
+                    // Not a layer: the figure's own drawing, filtered. One in a movieclip has no drawing of its own to filter.
+                    if nest.depth == 0 && let (Some(uid), Some(sampler)) = (clip.target.uid(), sampler) {
+                        state.smearing = true;
+                        let with = |sheet: smear::Sheet| {
+                            let mut drawn = Effect::clone(&effect);
+                            if let Params::Smear(p) = &mut drawn.params {
+                                p.motion = Some(Arc::new(sheet));
+                            }
+                            drawn.params.set_effect_strength(1.0);
+                            Arc::new(drawn)
+                        };
+                        let smearing = Smearing { prepared, frame, scene, tick, clip, sampler, times: (start, end) };
+                        if p.style == SmearStyle::Afterimage {
+                            smearing.afterimage(p, alpha, index, &with, state);
+                        } else if let Some(sheet) = smearing.sheet(p, alpha, index, state) {
+                            state.smears.push(Smeared { uid, effect: with(sheet) });
+                        }
+                    }
                     continue;
                 }
                 let wants_body = matches!(kind, Kind::Aura | Kind::Lightning | Kind::Fire) || matches!(p, Params::Particles(q) if q.shape == crate::vfx::registry::EmitShape::Body);
@@ -860,6 +929,7 @@ fn seed(p: &Params) -> u32 {
         Params::Explosion(p) => p.seed,
         Params::Lightning(p) => p.seed,
         Params::Fire(p) => p.seed,
+        Params::Smear(p) => p.seed,
         _ => 0,
     }
 }
@@ -881,6 +951,187 @@ fn size(p: &Params) -> f64 {
         Params::Particles(p) => p.size,
         Params::Smoke(p) => p.size,
         _ => 1.0,
+    }
+}
+
+/// The ticks of one frame of animation, 24 to the second.
+fn frame_ticks(doc: &Document) -> f64 {
+    if doc.fps.is_finite() && doc.fps > 0.0 { (doc.fps / 24.0).round().max(1.0) } else { 1.0 }
+}
+
+/// How fast the camera goes at `tick`, as a whip pan: where a point of the scene went on its picture over the last frame.
+fn whip(prepared: &Prepared, tick: f64, clip: &Clip, p: &crate::vfx::registry::Whip, strength: f64) -> Option<smear::Sheet> {
+    let doc = &*prepared.doc;
+    if doc.layers.as_ref().is_some_and(|l| !l.camera_visible) {
+        return None;
+    }
+    let frame = frame_ticks(doc);
+    let at = |t: f64| prepared.travel(prepared.evaluate_figures(t.max(0.0)).camera, t.max(0.0)).unwrap_or_default();
+    let (now, then) = (at(tick), at(tick - frame));
+    let wide = f64::from(doc.canvas[0]);
+    let scale = now.view_scale(doc.canvas).abs().max(1e-3);
+    // Round a point it goes past the scene as far as it turns; a turn of its own picture leaves the middle where it is.
+    let turned = |a: f64, b: f64| { let d = (a - b + 180.0).rem_euclid(360.0) - 180.0; d.to_radians() * wide * 0.9 };
+    let (x, y) = ((now.x - then.x) / scale + turned(now.swing, then.swing), (now.y - then.y) / scale + turned(now.tilt, then.tilt));
+    let (sin, cos) = super::fastmath::sin_cos(-now.angle);
+    let step = (p.step.index() as f64 + 1.0) * frame;
+    let drawing = ((tick - clip.start) / step).floor() as i64 as u32;
+    let seed = p.seed.wrapping_add(1).wrapping_mul(2_654_435_761).wrapping_add(drawing.wrapping_mul(0x9E37_79B1));
+    smear::whip([-(cos * x - sin * y), -(sin * x + cos * y)], wide, p.amount * strength, p.threshold, seed)
+}
+
+/// A smear at one tick: what it needs to work out how its figure moves.
+struct Smearing<'a> {
+    prepared: &'a Prepared,
+    frame: &'a Frame,
+    scene: &'a Scene,
+    tick: f64,
+    clip: &'a Clip,
+    sampler: &'a dyn Sampler,
+    /// Its first tick and its last.
+    times: (f64, f64),
+}
+
+impl Smearing<'_> {
+    /// The figure on another tick of the timeline.
+    fn on(&self, tick: f64, state: &mut State) -> Option<Arc<Anchor>> {
+        if tick < 0.0 { None } else { sample_or_nearest(self.sampler, self.prepared, self.clip.target, tick, self.clip.include_attached, state) }
+    }
+
+    fn frame_ticks(&self) -> f64 {
+        frame_ticks(&self.prepared.doc)
+    }
+
+    /// The number of the drawing on show, its own for each frame (or each second or third), and which of them it is.
+    fn seed(&self, p: &crate::vfx::registry::Smear, index: usize) -> (u32, i64) {
+        let step = (p.step.index() as f64 + 1.0) * self.frame_ticks();
+        let mut seed = p.seed.wrapping_add(1).wrapping_mul(2_654_435_761).wrapping_add((index as u32 + 1).wrapping_mul(40503));
+        if p.unique {
+            seed ^= fnv(&self.clip.id).wrapping_mul(0x9E37_79B9) ^ self.clip.target.uid().unwrap_or(0).wrapping_mul(0x85EB_CA6B);
+        }
+        let drawing = ((self.tick - self.clip.start) / step).floor() as i64;
+        (seed.wrapping_add((drawing as u32).wrapping_mul(0x9E37_79B1)), drawing)
+    }
+
+    /// The clip's first and last tick, and between which the figure jumps ([`smear::jump`]).
+    fn jump(&self, height: f64, state: &mut State) -> ((f64, f64), Option<(f64, f64)>) {
+        let (start, end) = self.times;
+        let end = end.min(start + 240.0).max(start + 1.0);
+        let first = (start - 1.0).max(0.0).floor();
+        let mut places: Vec<[f64; 2]> = Vec::new();
+        for t in 0..=(end - first).ceil() as i64 {
+            match self.on(first + t as f64, state) {
+                Some(a) => places.push(a.point),
+                None => places.extend(places.last().copied()),
+            }
+        }
+        ((start, end), smear::jump(&places, first, height))
+    }
+
+    /// The figure coming in where it jumped to, and its image where it was, standing and then melting.
+    fn afterimage(&self, p: &crate::vfx::registry::Smear, strength: f64, index: usize, with: &dyn Fn(smear::Sheet) -> Arc<Effect>, state: &mut State) {
+        let (doc, target) = (&*self.prepared.doc, self.clip.target);
+        let Some((uid, seen)) = target.uid().zip(anchor(doc, self.scene, self.frame, target, true, false)) else { return };
+        let height = seen.measure.max(1.0);
+        let (times, Some(jump)) = self.jump(height, state) else { return };
+        let (come, image) = smear::afterimage(self.tick, times, jump, self.frame_ticks());
+        let (seed, _) = self.seed(p, index);
+        let melting = |anchor: &Anchor, step: f64, back: bool| {
+            let (spine, top, foot) = smear::spine(anchor.bones.as_deref()?)?;
+            smear::sheet(p, strength, Vec::new(), 0.0, Some(smear::Vanish { step, back, spine, top, foot }), height, seed).map(with)
+        };
+        if come > 0.02 && let Some(effect) = melting(&seen, come, true) {
+            state.smears.push(Smeared { uid, effect });
+        }
+        let Some(gone) = image else { return };
+        // The figure as it last stood there, through the camera of this frame.
+        let mut then = self.prepared.evaluate((jump.0 - 1.0).max(0.0));
+        let Some(slot) = then.objects.iter().position(|o| o.uid == uid) else { return };
+        then.camera = self.frame.camera;
+        then.vfx = None;
+        then.parallax = self.frame.parallax.as_ref().and_then(|_| crate::parallax::resolve(doc, &then, then.camera.as_ref()));
+        let scene = crate::geometry::build_only(doc, &then, &[slot]);
+        let effect = (gone > 0.02).then(|| melting(&anchor(doc, &scene, &then, Target::Figure { uid }, true, false)?, gone, false)).flatten();
+        state.echoes.push(Echo { uid, slot: slot as u32, scene: Arc::new(scene), parallax: then.parallax, effect });
+    }
+
+    fn sheet(&self, p: &crate::vfx::registry::Smear, strength: f64, index: usize, state: &mut State) -> Option<smear::Sheet> {
+        let (doc, target) = (&*self.prepared.doc, self.clip.target);
+        let seen = anchor(doc, self.scene, self.frame, target, true, self.clip.include_attached)?;
+        let bones = seen.bones.as_deref()?;
+        let height = seen.measure.max(1.0);
+        let frame = self.frame_ticks();
+        let (seed, drawing) = self.seed(p, index);
+        if p.style == SmearStyle::Teleport {
+            let (times, jump) = self.jump(height, state);
+            // Without a jump it goes and comes about the middle of its clip.
+            let middle = ((times.0 + times.1) / 2.0).round();
+            let (step, back) = smear::teleport(self.tick, times, jump.unwrap_or((middle, middle)), frame);
+            if step <= 0.02 {
+                return None;
+            }
+            let (spine, top, foot) = smear::spine(bones)?;
+            return smear::sheet(p, strength, Vec::new(), 0.0, Some(smear::Vanish { step, back, spine, top, foot }), height, seed);
+        }
+        let now = self.on(self.tick, state)?;
+        let now_bones = now.bones.clone()?;
+        // Before it was there it stood where it is first seen.
+        let mut earlier: Vec<Arc<[f32]>> = Vec::new();
+        let frames = if p.style == SmearStyle::Speedster { smear::STREAK + 2 } else { 2 };
+        for ago in 1..=frames {
+            let then = self.on(self.tick - ago as f64 * frame, state).and_then(|a| a.bones.clone()).filter(|b| b.len() == now_bones.len());
+            let last = earlier.last().unwrap_or(&now_bones).clone();
+            earlier.push(then.unwrap_or(last));
+        }
+        if bones.len() != now_bones.len() {
+            return None;
+        }
+        if p.style == SmearStyle::Speedster {
+            let turn = smear::seen_as(&now_bones, bones);
+            let mut steps = Vec::new();
+            for (k, then) in earlier.iter().enumerate() {
+                let [x, y] = smear::drift(then, if k == 0 { &now_bones } else { &earlier[k - 1] });
+                steps.push([turn[0] * x + turn[2] * y, turn[1] * x + turn[3] * y]);
+            }
+            let body = smear::streak(&steps, height, p.threshold);
+            let mut tremble = 0.0;
+            if body.is_none_or(|b| b.broken > 0.5) {
+                // About to be off: it cannot stand still.
+                let mut before = now_bones.clone();
+                for ahead in 1..=smear::TREMBLE {
+                    let Some(then) = self.on(self.tick + ahead as f64 * frame, state).and_then(|a| a.bones.clone()).filter(|b| b.len() == now_bones.len()) else { break };
+                    if smear::streak(&[smear::drift(&before, &then)], height, p.threshold).is_some() {
+                        tremble = smear::tremble(ahead, height, drawing);
+                        break;
+                    }
+                    before = then;
+                }
+            }
+            return smear::sheet(p, strength, body.into_iter().collect(), tremble, None, height, seed);
+        }
+        // On a part of the figure: that part and what is on it.
+        let slot = self.scene.objects.iter().position(|g| g.resolved && Some(g.uid) == target.uid())?;
+        let mut own: Option<Vec<bool>> = None;
+        if let Target::Segment { handle, .. } = target {
+            let object = self.frame.objects.get(slot)?;
+            let figure = object.figure_override.as_ref().or_else(|| doc.figure(object.figure))?;
+            let mut on = vec![false; figure.segments.len()];
+            for &i in &figure.plan.order {
+                let i = i as usize;
+                let parent = figure.plan.index_of.get(&figure.segments[i].parent).is_some_and(|&p| on[p as usize]);
+                on[i] = parent || figure.segments[i].id == handle;
+            }
+            own = Some(on);
+        }
+        let past = smear::Past { seen: bones, now: &now_bones, one: &earlier[0], two: &earlier[1] };
+        let mut movers = smear::motion(&past, height, p.threshold, |i| own.as_ref().is_none_or(|on| on.get(i) == Some(&true)));
+        if own.is_some() && let Some(body) = movers.first_mut() {
+            body.gate = 0.0;
+            if movers.len() == 1 {
+                movers.clear();
+            }
+        }
+        smear::sheet(p, strength, movers, 0.0, None, height, seed)
     }
 }
 
@@ -1029,12 +1280,15 @@ pub fn build_within(prepared: &Prepared, frame: &Frame, scene: &Scene, tick: Opt
 
 fn build_limited(prepared: &Prepared, frame: &Frame, scene: &Scene, tick: Option<f64>, sampler: Option<&dyn Sampler>, density: f64, drawn: f64) -> Option<Batch> {
     let mut layers = Vec::new();
-    let mut state = State { incomplete: false, reduced: false, reduced_clips: Vec::new(), effects: 0 };
+    let mut state = State { incomplete: false, reduced: false, reduced_clips: Vec::new(), effects: 0, smears: Vec::new(), echoes: Vec::new(), whips: Vec::new(), smearing: false };
     collect(prepared, frame, scene, tick, sampler, &Nest { matrix: IDENTITY, container: None, opacity: 1.0, depth: 0, outer: None }, &mut state, &mut layers);
-    if layers.is_empty() {
-        return None;
-    }
-    let mut batch = pack(&layers, sampler, density, drawn, &mut state)?;
+    let packed = if layers.is_empty() { None } else { pack(&layers, sampler, density, drawn, &mut state) };
+    // A smear that has not seen every earlier tick yet is asked for again, even when it draws nothing so far.
+    let smearing = !state.smears.is_empty() || !state.echoes.is_empty() || !state.whips.is_empty() || state.smearing && state.incomplete;
+    let mut batch = packed.or_else(|| smearing.then(|| Batch { tick: tick.unwrap_or(0.0), ..Batch::default() }))?;
+    batch.smears = state.smears;
+    batch.echoes = state.echoes;
+    batch.whips = state.whips;
     batch.incomplete = state.incomplete;
     batch.reduced |= state.reduced;
     state.reduced_clips.sort();
@@ -1389,7 +1643,7 @@ fn pack(layers: &[Layer<'_>], sampler: Option<&dyn Sampler>, density: f64, budge
     let mut particle_clips: Vec<Arc<str>> = plans.iter().filter(|p| !p.beam && layers[p.layer].top).map(|p| layers[p.layer].clip.id.clone()).collect();
     particle_clips.sort();
     particle_clips.dedup();
-    Some(Batch { tick: layers[plans[0].layer].tick, specs, table, draws, particles, incomplete: false, reduced: state.reduced, reduced_clips: Vec::new(), particle_clips, tints: tints(layers), dyes: dyes(layers), ink: ink(layers) })
+    Some(Batch { tick: layers[plans[0].layer].tick, specs, table, draws, particles, incomplete: false, reduced: state.reduced, reduced_clips: Vec::new(), particle_clips, tints: tints(layers), dyes: dyes(layers), smears: Vec::new(), echoes: Vec::new(), whips: Vec::new(), ink: ink(layers) })
 }
 
 /// The colour each aura and lightning of `layers` throws on its figure now: as strong as its flame shows, the strongest when a figure has

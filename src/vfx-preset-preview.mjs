@@ -19,10 +19,10 @@ function previewEffects(mode,key){
  return VFX_REGISTRY[key]?[[key,{}]]:null;
 }
 
-/** Whether a catalogue entry has a generated preview: the generated effect types. */
-export const hasEffectPreview=(mode,key)=>mode==='add'&&isGeneratorType(key);
+/** Whether a catalogue entry has a generated preview: the generated effect types, but for a whip pan, which needs a camera that moves. */
+export const hasEffectPreview=(mode,key)=>mode==='add'&&isGeneratorType(key)&&key!=='whip';
 /** Whether a preview can be drawn for `key` at all (any effect, preset or style). */
-export const canPreview=(mode,key)=>Boolean(previewEffects(mode,key));
+export const canPreview=(mode,key)=>key!=='whip'&&Boolean(previewEffects(mode,key));
 /** A cached preview image URL, or null while it renders. */
 export const cachedEffectPreview=(mode,key)=>cache.get(`${mode}:${key}`)??null;
 /** Render the preview for `key` and hand it to `done(url)`. */
@@ -45,7 +45,7 @@ async function drain(){
 function previewTick(effects,duration){
  let tick=0;
  for(const [type,p={}] of effects){
-  const t=type==='explosion'?[10,10,12,22,40,20,10,14,16,10][p.style??0]:type==='beam'?(p.charge??12)+(p.travel??6)+6:type==='aura'?40:type==='lightning'?(p.style?40:4):type==='fire'?36:type==='smoke'?(p.emission===1?16:46):p.emission===1?Math.min(10,(p.life??30)*.4):30;
+  const t=type==='explosion'?[10,10,12,22,40,20,10,14,16,10][p.style??0]:type==='beam'?(p.charge??12)+(p.travel??6)+6:type==='aura'?40:type==='lightning'?(p.style?40:4):type==='fire'?36:type==='smear'?[4,4,4,4,4,11,22][p.style??0]:type==='smoke'?(p.emission===1?16:46):p.emission===1?Math.min(10,(p.life??30)*.4):30;
   tick=Math.max(tick,t+(p.delay??0));
  }
  return Math.floor(duration===null?Math.max(tick,80):Math.min(tick,Math.max(1,duration-1)));
@@ -60,6 +60,12 @@ async function renderPreview(mode,key){
  // The timeline runs to the preview's tick: its last keyframe is exposed for one tick, so a second ends it.
  const stage=ticks=>({...createFrame([createObject(figure,1,beam?48:STAGE.width/2,STAGE.height*.62,{scale:.42})],ticks),_stykBackgroundColor:generated?DARK:SLATE});
  report.keyframes=[stage(tick+2),stage(1)];
+ // A smear shows a figure on the move: across the stage, or, for a teleport, from one side of it to the other at once.
+ const smear=effects.find(([type])=>type==='smear');
+ if(smear){
+  const at=(x,ticks)=>({...createFrame([createObject(figure,1,STAGE.width*x,STAGE.height*.62,{scale:.42})],ticks),_stykBackgroundColor:SLATE}),style=smear[1]?.style??0;
+  report.keyframes=style>=5?[at(.3,14),at(.3,1),at(.7,30),at(.7,1)]:[at(style===4?.05:.2,5),at(.8,1),at(.8,1)];
+ }
  const clip=createVfxClip(scene?{kind:'scene'}:{kind:'figure',uid:1},effects[0][0],'preview','effect0',{start:0,duration});
  clip.effects=effects.map(([type,params],i)=>{const effect=createVfx(type,`effect${i}`);return {...effect,params:{...effect.params,...params,...(VFX_REGISTRY[type].params.seed?{seed:7}:{}),...(type==='beam'?{aimX:.9,aimY:.52}:{})}};});
  report._styk.vfxClips={version:1,clips:[clip]};

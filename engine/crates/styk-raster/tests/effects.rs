@@ -672,3 +672,41 @@ fn eight_bit_working_images_draw_what_half_floats_draw() {
         assert!(longest(&eight) <= longest(&half) + 3, "{name}: eight bits band the falloff ({} pixels of one level against {})", longest(&eight), longest(&half));
     }
 }
+
+/// Every smear changes the picture, leaves what it drags on the side its figure came from, and is drawn alike by both renderers.
+#[test]
+fn smears_are_alike_on_both_renderers() {
+    use styk_eval::vfx::generated::smear::{Mover, Sheet, Vanish};
+    use styk_eval::vfx::registry::{Smear, SmearStyle, Whip};
+    // A figure of two colours, 40 wide and 80 tall, its own box at the corner the sheet's places are measured from.
+    let (left, top) = (120.0f32, 40.0f32);
+    let figure = [([left, top, left + 40.0, top + 40.0], RED), ([left, top + 40.0, left + 40.0, top + 80.0], 0xffff_0000)];
+    let size = [220, 160];
+    let body = Mover { line: [0.0; 4], radius: 0.0, turn: 0.0, about: [0.0; 2], slide: [45.0, 0.0], gate: 1.0, broken: 0.0 };
+    let leg = Mover { line: [20.0, 40.0, 20.0, 78.0], radius: 9.0, turn: -0.8, about: [20.0, 40.0], slide: [0.0; 2], gate: 1.0, broken: 0.4 };
+    let sheet = |style: SmearStyle| Sheet { style, height: 80.0, amount: 1.0, movers: vec![body, leg], lines: true, bare: false, tremble: if style == SmearStyle::Speedster { 5.0 } else { 0.0 }, vanish: (style == SmearStyle::Teleport).then_some(Vanish { step: 2.4, back: false, spine: [20.0; 8], top: 0.0, foot: 80.0 }), seed: 77 };
+    let plain = draw_both(&shapes(&figure, vec![]), &zoomed(size, 1.0), size);
+    let mut cases: Vec<(String, Params)> = [SmearStyle::Watery, SmearStyle::Zigzag, SmearStyle::Stretch, SmearStyle::Multiples, SmearStyle::Speedster, SmearStyle::Teleport]
+        .into_iter()
+        .map(|style| (format!("{style:?}"), Params::Smear(Smear { style, motion: Some(Arc::new(sheet(style))), ..Default::default() })))
+        .collect();
+    let whip = styk_eval::vfx::generated::smear::whip([-60.0, 4.0], 200.0, 1.0, 1.0, 5).expect("a fast camera");
+    cases.push(("whip".into(), Params::Whip(Whip { motion: Some(Arc::new(whip)), ..Default::default() })));
+    for (name, params) in cases {
+        let drawn = draw_both(&shapes(&figure, vec![effect(params)]), &zoomed(size, 1.0), size);
+        for ((renderer, before), (_, after)) in plain.iter().zip(&drawn) {
+            assert!(mean_difference(before, after) > 0.5, "{renderer} {name}: it changes the picture");
+            if !matches!(name.as_str(), "Teleport" | "whip") {
+                let covered = |x: std::ops::Range<u32>| x.flat_map(|x| (0..size[1]).map(move |y| (x, y))).map(|(x, y)| f64::from(pixel(after, size[0], x, y)[3]) / 255.0).sum::<f64>();
+                let (behind, ahead) = (covered(60..left as u32), covered(left as u32 + 40..size[0]));
+                assert!(behind > 300.0 && behind > 3.0 * ahead, "{renderer} {name}: it trails: {behind:.0} behind, {ahead:.0} ahead");
+            }
+        }
+        if let [(_, cpu), (_, gpu)] = &drawn[..] {
+            let apart = mean_difference(cpu, gpu);
+            let far = cpu.iter().zip(gpu).filter(|(x, y)| x.abs_diff(**y) > 8).count() as f64 / cpu.len() as f64;
+            eprintln!("{name}: the renderers differ by {apart:.2} levels, {:.2}% of channels by more than 8", far * 100.0);
+            assert!(apart <= 0.5 && far <= 0.01, "{name}: the renderers differ by {apart:.2} levels, {:.2}% of channels by more than 8", far * 100.0);
+        }
+    }
+}

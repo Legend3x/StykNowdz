@@ -982,7 +982,8 @@ impl Editor {
         let name = kind.as_str().unwrap_or("");
         let generator = Kind::from_name(name).is_some_and(Kind::is_generator);
         // `generatorTiming`: only when neither the start nor the length is given.
-        let timed = generator && options.get("start").is_none() && options.get("duration").is_none();
+        // A smear and a whip pan show only where something is fast: they last the whole animation.
+        let timed = generator && !matches!(name, "smear" | "whip") && options.get("start").is_none() && options.get("duration").is_none();
         if timed { options.set("start", Value::Num(js_max(0.0, self.tick.floor()))); options.set("duration", Value::Num(generator_duration(name))); }
         let id = self.draw_uuid()?;
         let effect_id = self.draw_uuid()?;

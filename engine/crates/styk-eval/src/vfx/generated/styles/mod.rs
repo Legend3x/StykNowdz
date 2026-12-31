@@ -197,6 +197,8 @@ pub fn step(params: &Params) -> f64 {
         Params::Explosion(p) => p.step,
         Params::Lightning(p) => p.step,
         Params::Fire(p) => p.step,
+        Params::Smear(p) => p.step,
+        Params::Whip(p) => p.step,
         _ => AnimateOn::Ones,
     };
     on.index() as f64 + 1.0

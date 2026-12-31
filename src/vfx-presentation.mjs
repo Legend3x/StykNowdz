@@ -213,6 +213,15 @@ export const PRESENTATION = Object.freeze({
     ],
     params: {style: {control: 'picker'}, eyeColor: {when: p => p.eyes > 0}, hairPart: MODEL_PARTS.hairPart, ...CLOCK},
   },
+  smear: {
+    primary: ['style', 'amount', 'threshold', 'lines', 'bare'],
+    sections: [['blend', ['effectStrength']], ['rhythm', ['delay', 'step']], ['variation', VARIATION]],
+    params: {style: {control: 'picker'}},
+  },
+  whip: {
+    primary: ['amount', 'threshold'],
+    sections: [['blend', ['effectStrength']], ['rhythm', ['step']], ['variation', ['seed']]],
+  },
 });
 
 /** Names every type's section can take, in the order sections are drawn; `more` holds what this module does not name. */
@@ -347,7 +356,7 @@ export const CATALOGUE = Object.freeze([
   {id: 'generate', types: ['particles', 'explosion', 'beam', 'aura', 'fire', 'lightning', 'smoke'], stills: true},
   {id: 'outline', types: ['glow', 'outline', 'shadow']},
   {id: 'color', types: ['tint', 'grade', 'bloom', 'lightSweep', 'vignette']},
-  {id: 'distort', types: ['blur', 'rgbSplit', 'wave', 'shockwave', 'turbulence', 'dissolve']},
+  {id: 'distort', types: ['blur', 'smear', 'whip', 'rgbSplit', 'wave', 'shockwave', 'turbulence', 'dissolve']},
   {id: 'texture', types: ['noise', 'pixelate', 'crt']},
 ]);
 export const catalogueKey = id => `vfxPanel.catalog.${id}`;

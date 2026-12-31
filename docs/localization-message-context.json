@@ -40363,7 +40363,7 @@
   "vfxCatalog.category.blur": {
     "locations": [
       "src/vfx-localization.mjs:200",
-      "src/vfx-localization.mjs:1701"
+      "src/vfx-localization.mjs:1789"
     ],
     "context": "\"categoryKey\": \"vfxCatalog.category.blur\","
   },
@@ -40372,7 +40372,7 @@
       "src/vfx-localization.mjs:44",
       "src/vfx-localization.mjs:230",
       "src/vfx-localization.mjs:341",
-      "src/vfx-localization.mjs:1699"
+      "src/vfx-localization.mjs:1787"
     ],
     "context": "\"categoryKey\": \"vfxCatalog.category.color\","
   },
@@ -40383,7 +40383,9 @@
       "src/vfx-localization.mjs:407",
       "src/vfx-localization.mjs:431",
       "src/vfx-localization.mjs:455",
-      "src/vfx-localization.mjs:1698"
+      "src/vfx-localization.mjs:1463",
+      "src/vfx-localization.mjs:1525",
+      "src/vfx-localization.mjs:1786"
     ],
     "context": "\"categoryKey\": \"vfxCatalog.category.distort\","
   },
@@ -40395,8 +40397,8 @@
       "src/vfx-localization.mjs:1138",
       "src/vfx-localization.mjs:1255",
       "src/vfx-localization.mjs:1375",
-      "src/vfx-localization.mjs:1463",
-      "src/vfx-localization.mjs:1703"
+      "src/vfx-localization.mjs:1551",
+      "src/vfx-localization.mjs:1791"
     ],
     "context": "\"categoryKey\": \"vfxCatalog.category.generate\","
   },
@@ -40407,40 +40409,40 @@
       "src/vfx-localization.mjs:166",
       "src/vfx-localization.mjs:482",
       "src/vfx-localization.mjs:506",
-      "src/vfx-localization.mjs:1700"
+      "src/vfx-localization.mjs:1788"
     ],
     "context": "\"categoryKey\": \"vfxCatalog.category.light\","
   },
   "vfxCatalog.category.looks": {
     "locations": [
-      "src/vfx-localization.mjs:1628",
-      "src/vfx-localization.mjs:1633",
-      "src/vfx-localization.mjs:1638",
-      "src/vfx-localization.mjs:1643",
-      "src/vfx-localization.mjs:1648",
-      "src/vfx-localization.mjs:1653",
-      "src/vfx-localization.mjs:1658",
-      "src/vfx-localization.mjs:1663",
-      "src/vfx-localization.mjs:1668",
-      "src/vfx-localization.mjs:1673",
-      "src/vfx-localization.mjs:1678",
-      "src/vfx-localization.mjs:1683",
-      "src/vfx-localization.mjs:1688",
-      "src/vfx-localization.mjs:1693",
-      "src/vfx-localization.mjs:1704"
+      "src/vfx-localization.mjs:1716",
+      "src/vfx-localization.mjs:1721",
+      "src/vfx-localization.mjs:1726",
+      "src/vfx-localization.mjs:1731",
+      "src/vfx-localization.mjs:1736",
+      "src/vfx-localization.mjs:1741",
+      "src/vfx-localization.mjs:1746",
+      "src/vfx-localization.mjs:1751",
+      "src/vfx-localization.mjs:1756",
+      "src/vfx-localization.mjs:1761",
+      "src/vfx-localization.mjs:1766",
+      "src/vfx-localization.mjs:1771",
+      "src/vfx-localization.mjs:1776",
+      "src/vfx-localization.mjs:1781",
+      "src/vfx-localization.mjs:1792"
     ],
     "context": "\"categoryKey\": \"vfxCatalog.category.looks\","
   },
   "vfxCatalog.category.moments": {
     "locations": [
-      "src/vfx-localization.mjs:1588",
-      "src/vfx-localization.mjs:1593",
-      "src/vfx-localization.mjs:1598",
-      "src/vfx-localization.mjs:1603",
-      "src/vfx-localization.mjs:1608",
-      "src/vfx-localization.mjs:1613",
-      "src/vfx-localization.mjs:1618",
-      "src/vfx-localization.mjs:1623"
+      "src/vfx-localization.mjs:1676",
+      "src/vfx-localization.mjs:1681",
+      "src/vfx-localization.mjs:1686",
+      "src/vfx-localization.mjs:1691",
+      "src/vfx-localization.mjs:1696",
+      "src/vfx-localization.mjs:1701",
+      "src/vfx-localization.mjs:1706",
+      "src/vfx-localization.mjs:1711"
     ],
     "context": "\"categoryKey\": \"vfxCatalog.category.moments\","
   },
@@ -40449,7 +40451,7 @@
       "src/vfx-localization.mjs:269",
       "src/vfx-localization.mjs:297",
       "src/vfx-localization.mjs:543",
-      "src/vfx-localization.mjs:1702"
+      "src/vfx-localization.mjs:1790"
     ],
     "context": "\"categoryKey\": \"vfxCatalog.category.texture\","
   },
@@ -40491,7 +40493,7 @@
   },
   "vfxCatalog.effect.explosion": {
     "locations": [
-      "src/vfx-localization.mjs:1462"
+      "src/vfx-localization.mjs:1550"
     ],
     "context": "\"nameKey\": \"vfxCatalog.effect.explosion\","
   },
@@ -40567,6 +40569,12 @@
     ],
     "context": "\"nameKey\": \"vfxCatalog.effect.shockwave\","
   },
+  "vfxCatalog.effect.smear": {
+    "locations": [
+      "src/vfx-localization.mjs:1462"
+    ],
+    "context": "\"nameKey\": \"vfxCatalog.effect.smear\","
+  },
   "vfxCatalog.effect.smoke": {
     "locations": [
       "src/vfx-localization.mjs:1137"
@@ -40596,6 +40604,12 @@
       "src/vfx-localization.mjs:430"
     ],
     "context": "\"nameKey\": \"vfxCatalog.effect.wave\","
+  },
+  "vfxCatalog.effect.whip": {
+    "locations": [
+      "src/vfx-localization.mjs:1524"
+    ],
+    "context": "\"nameKey\": \"vfxCatalog.effect.whip\","
   },
   "vfxCatalog.parameter.aura.blend.label": {
     "locations": [
@@ -41625,319 +41639,319 @@
   },
   "vfxCatalog.parameter.explosion.blend.label": {
     "locations": [
-      "src/vfx-localization.mjs:1537"
+      "src/vfx-localization.mjs:1625"
     ],
     "context": "\"labelKey\": \"vfxCatalog.parameter.explosion.blend.label\","
   },
   "vfxCatalog.parameter.explosion.blend.option.auto": {
     "locations": [
-      "src/vfx-localization.mjs:1539"
+      "src/vfx-localization.mjs:1627"
     ],
     "context": "\"vfxCatalog.parameter.explosion.blend.option.auto\","
   },
   "vfxCatalog.parameter.explosion.blend.option.glow": {
     "locations": [
-      "src/vfx-localization.mjs:1540"
+      "src/vfx-localization.mjs:1628"
     ],
     "context": "\"vfxCatalog.parameter.explosion.blend.option.glow\","
   },
   "vfxCatalog.parameter.explosion.blend.option.solid": {
     "locations": [
-      "src/vfx-localization.mjs:1541"
+      "src/vfx-localization.mjs:1629"
     ],
     "context": "\"vfxCatalog.parameter.explosion.blend.option.solid\""
   },
   "vfxCatalog.parameter.explosion.color.label": {
     "locations": [
-      "src/vfx-localization.mjs:1484"
+      "src/vfx-localization.mjs:1572"
     ],
     "context": "\"labelKey\": \"vfxCatalog.parameter.explosion.color.label\""
   },
   "vfxCatalog.parameter.explosion.debris.label": {
     "locations": [
-      "src/vfx-localization.mjs:1496"
+      "src/vfx-localization.mjs:1584"
     ],
     "context": "\"labelKey\": \"vfxCatalog.parameter.explosion.debris.label\""
   },
   "vfxCatalog.parameter.explosion.delay.label": {
     "locations": [
-      "src/vfx-localization.mjs:1545"
+      "src/vfx-localization.mjs:1633"
     ],
     "context": "\"labelKey\": \"vfxCatalog.parameter.explosion.delay.label\""
   },
   "vfxCatalog.parameter.explosion.density.label": {
     "locations": [
-      "src/vfx-localization.mjs:1493"
+      "src/vfx-localization.mjs:1581"
     ],
     "context": "\"labelKey\": \"vfxCatalog.parameter.explosion.density.label\""
   },
   "vfxCatalog.parameter.explosion.dust.label": {
     "locations": [
-      "src/vfx-localization.mjs:1509"
+      "src/vfx-localization.mjs:1597"
     ],
     "context": "\"labelKey\": \"vfxCatalog.parameter.explosion.dust.label\","
   },
   "vfxCatalog.parameter.explosion.dust.option.off": {
     "locations": [
-      "src/vfx-localization.mjs:1511"
+      "src/vfx-localization.mjs:1599"
     ],
     "context": "\"vfxCatalog.parameter.explosion.dust.option.off\","
   },
   "vfxCatalog.parameter.explosion.dust.option.on": {
     "locations": [
-      "src/vfx-localization.mjs:1512"
+      "src/vfx-localization.mjs:1600"
     ],
     "context": "\"vfxCatalog.parameter.explosion.dust.option.on\""
   },
   "vfxCatalog.parameter.explosion.effectStrength.label": {
     "locations": [
-      "src/vfx-localization.mjs:1466"
+      "src/vfx-localization.mjs:1554"
     ],
     "context": "\"labelKey\": \"vfxCatalog.parameter.explosion.effectStrength.label\""
   },
   "vfxCatalog.parameter.explosion.fireball.label": {
     "locations": [
-      "src/vfx-localization.mjs:1530"
+      "src/vfx-localization.mjs:1618"
     ],
     "context": "\"labelKey\": \"vfxCatalog.parameter.explosion.fireball.label\","
   },
   "vfxCatalog.parameter.explosion.fireball.option.off": {
     "locations": [
-      "src/vfx-localization.mjs:1532"
+      "src/vfx-localization.mjs:1620"
     ],
     "context": "\"vfxCatalog.parameter.explosion.fireball.option.off\","
   },
   "vfxCatalog.parameter.explosion.fireball.option.on": {
     "locations": [
-      "src/vfx-localization.mjs:1533"
+      "src/vfx-localization.mjs:1621"
     ],
     "context": "\"vfxCatalog.parameter.explosion.fireball.option.on\""
   },
   "vfxCatalog.parameter.explosion.flash.label": {
     "locations": [
-      "src/vfx-localization.mjs:1516"
+      "src/vfx-localization.mjs:1604"
     ],
     "context": "\"labelKey\": \"vfxCatalog.parameter.explosion.flash.label\","
   },
   "vfxCatalog.parameter.explosion.flash.option.off": {
     "locations": [
-      "src/vfx-localization.mjs:1518"
+      "src/vfx-localization.mjs:1606"
     ],
     "context": "\"vfxCatalog.parameter.explosion.flash.option.off\","
   },
   "vfxCatalog.parameter.explosion.flash.option.on": {
     "locations": [
-      "src/vfx-localization.mjs:1519"
+      "src/vfx-localization.mjs:1607"
     ],
     "context": "\"vfxCatalog.parameter.explosion.flash.option.on\""
   },
   "vfxCatalog.parameter.explosion.intensity.label": {
     "locations": [
-      "src/vfx-localization.mjs:1490"
+      "src/vfx-localization.mjs:1578"
     ],
     "context": "\"labelKey\": \"vfxCatalog.parameter.explosion.intensity.label\""
   },
   "vfxCatalog.parameter.explosion.layer.label": {
     "locations": [
-      "src/vfx-localization.mjs:1559"
+      "src/vfx-localization.mjs:1647"
     ],
     "context": "\"labelKey\": \"vfxCatalog.parameter.explosion.layer.label\","
   },
   "vfxCatalog.parameter.explosion.layer.option.behindAndInFront": {
     "locations": [
-      "src/vfx-localization.mjs:1561"
+      "src/vfx-localization.mjs:1649"
     ],
     "context": "\"vfxCatalog.parameter.explosion.layer.option.behindAndInFront\","
   },
   "vfxCatalog.parameter.explosion.layer.option.behindTarget": {
     "locations": [
-      "src/vfx-localization.mjs:1562"
+      "src/vfx-localization.mjs:1650"
     ],
     "context": "\"vfxCatalog.parameter.explosion.layer.option.behindTarget\","
   },
   "vfxCatalog.parameter.explosion.layer.option.inFrontOfTarget": {
     "locations": [
-      "src/vfx-localization.mjs:1563"
+      "src/vfx-localization.mjs:1651"
     ],
     "context": "\"vfxCatalog.parameter.explosion.layer.option.inFrontOfTarget\""
   },
   "vfxCatalog.parameter.explosion.ring.label": {
     "locations": [
-      "src/vfx-localization.mjs:1523"
+      "src/vfx-localization.mjs:1611"
     ],
     "context": "\"labelKey\": \"vfxCatalog.parameter.explosion.ring.label\","
   },
   "vfxCatalog.parameter.explosion.ring.option.off": {
     "locations": [
-      "src/vfx-localization.mjs:1525"
+      "src/vfx-localization.mjs:1613"
     ],
     "context": "\"vfxCatalog.parameter.explosion.ring.option.off\","
   },
   "vfxCatalog.parameter.explosion.ring.option.on": {
     "locations": [
-      "src/vfx-localization.mjs:1526"
+      "src/vfx-localization.mjs:1614"
     ],
     "context": "\"vfxCatalog.parameter.explosion.ring.option.on\""
   },
   "vfxCatalog.parameter.explosion.seed.label": {
     "locations": [
-      "src/vfx-localization.mjs:1556"
+      "src/vfx-localization.mjs:1644"
     ],
     "context": "\"labelKey\": \"vfxCatalog.parameter.explosion.seed.label\""
   },
   "vfxCatalog.parameter.explosion.size.label": {
     "locations": [
-      "src/vfx-localization.mjs:1487"
+      "src/vfx-localization.mjs:1575"
     ],
     "context": "\"labelKey\": \"vfxCatalog.parameter.explosion.size.label\""
   },
   "vfxCatalog.parameter.explosion.smoke.label": {
     "locations": [
-      "src/vfx-localization.mjs:1499"
+      "src/vfx-localization.mjs:1587"
     ],
     "context": "\"labelKey\": \"vfxCatalog.parameter.explosion.smoke.label\""
   },
   "vfxCatalog.parameter.explosion.sparks.label": {
     "locations": [
-      "src/vfx-localization.mjs:1502"
+      "src/vfx-localization.mjs:1590"
     ],
     "context": "\"labelKey\": \"vfxCatalog.parameter.explosion.sparks.label\","
   },
   "vfxCatalog.parameter.explosion.sparks.option.off": {
     "locations": [
-      "src/vfx-localization.mjs:1504"
+      "src/vfx-localization.mjs:1592"
     ],
     "context": "\"vfxCatalog.parameter.explosion.sparks.option.off\","
   },
   "vfxCatalog.parameter.explosion.sparks.option.on": {
     "locations": [
-      "src/vfx-localization.mjs:1505"
+      "src/vfx-localization.mjs:1593"
     ],
     "context": "\"vfxCatalog.parameter.explosion.sparks.option.on\""
   },
   "vfxCatalog.parameter.explosion.step.label": {
     "locations": [
-      "src/vfx-localization.mjs:1548"
+      "src/vfx-localization.mjs:1636"
     ],
     "context": "\"labelKey\": \"vfxCatalog.parameter.explosion.step.label\","
   },
   "vfxCatalog.parameter.explosion.step.option.onesSmooth": {
     "locations": [
-      "src/vfx-localization.mjs:1550"
+      "src/vfx-localization.mjs:1638"
     ],
     "context": "\"vfxCatalog.parameter.explosion.step.option.onesSmooth\","
   },
   "vfxCatalog.parameter.explosion.step.option.threes": {
     "locations": [
-      "src/vfx-localization.mjs:1552"
+      "src/vfx-localization.mjs:1640"
     ],
     "context": "\"vfxCatalog.parameter.explosion.step.option.threes\""
   },
   "vfxCatalog.parameter.explosion.step.option.twos": {
     "locations": [
-      "src/vfx-localization.mjs:1551"
+      "src/vfx-localization.mjs:1639"
     ],
     "context": "\"vfxCatalog.parameter.explosion.step.option.twos\","
   },
   "vfxCatalog.parameter.explosion.style.label": {
     "locations": [
-      "src/vfx-localization.mjs:1469"
+      "src/vfx-localization.mjs:1557"
     ],
     "context": "\"labelKey\": \"vfxCatalog.parameter.explosion.style.label\","
   },
   "vfxCatalog.parameter.explosion.style.option.cartoon": {
     "locations": [
-      "src/vfx-localization.mjs:1472"
+      "src/vfx-localization.mjs:1560"
     ],
     "context": "\"vfxCatalog.parameter.explosion.style.option.cartoon\","
   },
   "vfxCatalog.parameter.explosion.style.option.dust": {
     "locations": [
-      "src/vfx-localization.mjs:1479"
+      "src/vfx-localization.mjs:1567"
     ],
     "context": "\"vfxCatalog.parameter.explosion.style.option.dust\","
   },
   "vfxCatalog.parameter.explosion.style.option.electric": {
     "locations": [
-      "src/vfx-localization.mjs:1477"
+      "src/vfx-localization.mjs:1565"
     ],
     "context": "\"vfxCatalog.parameter.explosion.style.option.electric\","
   },
   "vfxCatalog.parameter.explosion.style.option.fireball": {
     "locations": [
-      "src/vfx-localization.mjs:1471"
+      "src/vfx-localization.mjs:1559"
     ],
     "context": "\"vfxCatalog.parameter.explosion.style.option.fireball\","
   },
   "vfxCatalog.parameter.explosion.style.option.firework": {
     "locations": [
-      "src/vfx-localization.mjs:1476"
+      "src/vfx-localization.mjs:1564"
     ],
     "context": "\"vfxCatalog.parameter.explosion.style.option.firework\","
   },
   "vfxCatalog.parameter.explosion.style.option.magic": {
     "locations": [
-      "src/vfx-localization.mjs:1478"
+      "src/vfx-localization.mjs:1566"
     ],
     "context": "\"vfxCatalog.parameter.explosion.style.option.magic\","
   },
   "vfxCatalog.parameter.explosion.style.option.mushroomCloud": {
     "locations": [
-      "src/vfx-localization.mjs:1475"
+      "src/vfx-localization.mjs:1563"
     ],
     "context": "\"vfxCatalog.parameter.explosion.style.option.mushroomCloud\","
   },
   "vfxCatalog.parameter.explosion.style.option.pixel": {
     "locations": [
-      "src/vfx-localization.mjs:1480"
+      "src/vfx-localization.mjs:1568"
     ],
     "context": "\"vfxCatalog.parameter.explosion.style.option.pixel\""
   },
   "vfxCatalog.parameter.explosion.style.option.plasma": {
     "locations": [
-      "src/vfx-localization.mjs:1473"
+      "src/vfx-localization.mjs:1561"
     ],
     "context": "\"vfxCatalog.parameter.explosion.style.option.plasma\","
   },
   "vfxCatalog.parameter.explosion.style.option.smokeBomb": {
     "locations": [
-      "src/vfx-localization.mjs:1474"
+      "src/vfx-localization.mjs:1562"
     ],
     "context": "\"vfxCatalog.parameter.explosion.style.option.smokeBomb\","
   },
   "vfxCatalog.parameter.explosion.timeScale.label": {
     "locations": [
-      "src/vfx-localization.mjs:1567"
+      "src/vfx-localization.mjs:1655"
     ],
     "context": "\"labelKey\": \"vfxCatalog.parameter.explosion.timeScale.label\""
   },
   "vfxCatalog.parameter.explosion.unique.label": {
     "locations": [
-      "src/vfx-localization.mjs:1570"
+      "src/vfx-localization.mjs:1658"
     ],
     "context": "\"labelKey\": \"vfxCatalog.parameter.explosion.unique.label\","
   },
   "vfxCatalog.parameter.explosion.unique.option.off": {
     "locations": [
-      "src/vfx-localization.mjs:1572"
+      "src/vfx-localization.mjs:1660"
     ],
     "context": "\"vfxCatalog.parameter.explosion.unique.option.off\","
   },
   "vfxCatalog.parameter.explosion.unique.option.on": {
     "locations": [
-      "src/vfx-localization.mjs:1573"
+      "src/vfx-localization.mjs:1661"
     ],
     "context": "\"vfxCatalog.parameter.explosion.unique.option.on\""
   },
   "vfxCatalog.parameter.explosion.x.label": {
     "locations": [
-      "src/vfx-localization.mjs:1577"
+      "src/vfx-localization.mjs:1665"
     ],
     "context": "\"labelKey\": \"vfxCatalog.parameter.explosion.x.label\""
   },
   "vfxCatalog.parameter.explosion.y.label": {
     "locations": [
-      "src/vfx-localization.mjs:1580"
+      "src/vfx-localization.mjs:1668"
     ],
     "context": "\"labelKey\": \"vfxCatalog.parameter.explosion.y.label\""
   },
@@ -43670,6 +43684,162 @@
     ],
     "context": "\"labelKey\": \"vfxCatalog.parameter.shockwave.thickness.label\""
   },
+  "vfxCatalog.parameter.smear.amount.label": {
+    "locations": [
+      "src/vfx-localization.mjs:1481"
+    ],
+    "context": "\"labelKey\": \"vfxCatalog.parameter.smear.amount.label\""
+  },
+  "vfxCatalog.parameter.smear.bare.label": {
+    "locations": [
+      "src/vfx-localization.mjs:1494"
+    ],
+    "context": "\"labelKey\": \"vfxCatalog.parameter.smear.bare.label\","
+  },
+  "vfxCatalog.parameter.smear.bare.option.off": {
+    "locations": [
+      "src/vfx-localization.mjs:1496"
+    ],
+    "context": "\"vfxCatalog.parameter.smear.bare.option.off\","
+  },
+  "vfxCatalog.parameter.smear.bare.option.on": {
+    "locations": [
+      "src/vfx-localization.mjs:1497"
+    ],
+    "context": "\"vfxCatalog.parameter.smear.bare.option.on\""
+  },
+  "vfxCatalog.parameter.smear.delay.label": {
+    "locations": [
+      "src/vfx-localization.mjs:1501"
+    ],
+    "context": "\"labelKey\": \"vfxCatalog.parameter.smear.delay.label\""
+  },
+  "vfxCatalog.parameter.smear.effectStrength.label": {
+    "locations": [
+      "src/vfx-localization.mjs:1466"
+    ],
+    "context": "\"labelKey\": \"vfxCatalog.parameter.smear.effectStrength.label\""
+  },
+  "vfxCatalog.parameter.smear.lines.label": {
+    "locations": [
+      "src/vfx-localization.mjs:1487"
+    ],
+    "context": "\"labelKey\": \"vfxCatalog.parameter.smear.lines.label\","
+  },
+  "vfxCatalog.parameter.smear.lines.option.off": {
+    "locations": [
+      "src/vfx-localization.mjs:1489"
+    ],
+    "context": "\"vfxCatalog.parameter.smear.lines.option.off\","
+  },
+  "vfxCatalog.parameter.smear.lines.option.on": {
+    "locations": [
+      "src/vfx-localization.mjs:1490"
+    ],
+    "context": "\"vfxCatalog.parameter.smear.lines.option.on\""
+  },
+  "vfxCatalog.parameter.smear.seed.label": {
+    "locations": [
+      "src/vfx-localization.mjs:1512"
+    ],
+    "context": "\"labelKey\": \"vfxCatalog.parameter.smear.seed.label\""
+  },
+  "vfxCatalog.parameter.smear.step.label": {
+    "locations": [
+      "src/vfx-localization.mjs:1504"
+    ],
+    "context": "\"labelKey\": \"vfxCatalog.parameter.smear.step.label\","
+  },
+  "vfxCatalog.parameter.smear.step.option.onesSmooth": {
+    "locations": [
+      "src/vfx-localization.mjs:1506"
+    ],
+    "context": "\"vfxCatalog.parameter.smear.step.option.onesSmooth\","
+  },
+  "vfxCatalog.parameter.smear.step.option.threes": {
+    "locations": [
+      "src/vfx-localization.mjs:1508"
+    ],
+    "context": "\"vfxCatalog.parameter.smear.step.option.threes\""
+  },
+  "vfxCatalog.parameter.smear.step.option.twos": {
+    "locations": [
+      "src/vfx-localization.mjs:1507"
+    ],
+    "context": "\"vfxCatalog.parameter.smear.step.option.twos\","
+  },
+  "vfxCatalog.parameter.smear.style.label": {
+    "locations": [
+      "src/vfx-localization.mjs:1469"
+    ],
+    "context": "\"labelKey\": \"vfxCatalog.parameter.smear.style.label\","
+  },
+  "vfxCatalog.parameter.smear.style.option.afterimage": {
+    "locations": [
+      "src/vfx-localization.mjs:1477"
+    ],
+    "context": "\"vfxCatalog.parameter.smear.style.option.afterimage\""
+  },
+  "vfxCatalog.parameter.smear.style.option.multiples": {
+    "locations": [
+      "src/vfx-localization.mjs:1474"
+    ],
+    "context": "\"vfxCatalog.parameter.smear.style.option.multiples\","
+  },
+  "vfxCatalog.parameter.smear.style.option.speedster": {
+    "locations": [
+      "src/vfx-localization.mjs:1475"
+    ],
+    "context": "\"vfxCatalog.parameter.smear.style.option.speedster\","
+  },
+  "vfxCatalog.parameter.smear.style.option.stretch": {
+    "locations": [
+      "src/vfx-localization.mjs:1473"
+    ],
+    "context": "\"vfxCatalog.parameter.smear.style.option.stretch\","
+  },
+  "vfxCatalog.parameter.smear.style.option.teleport": {
+    "locations": [
+      "src/vfx-localization.mjs:1476"
+    ],
+    "context": "\"vfxCatalog.parameter.smear.style.option.teleport\","
+  },
+  "vfxCatalog.parameter.smear.style.option.watery": {
+    "locations": [
+      "src/vfx-localization.mjs:1471"
+    ],
+    "context": "\"vfxCatalog.parameter.smear.style.option.watery\","
+  },
+  "vfxCatalog.parameter.smear.style.option.zigzag": {
+    "locations": [
+      "src/vfx-localization.mjs:1472"
+    ],
+    "context": "\"vfxCatalog.parameter.smear.style.option.zigzag\","
+  },
+  "vfxCatalog.parameter.smear.threshold.label": {
+    "locations": [
+      "src/vfx-localization.mjs:1484"
+    ],
+    "context": "\"labelKey\": \"vfxCatalog.parameter.smear.threshold.label\""
+  },
+  "vfxCatalog.parameter.smear.unique.label": {
+    "locations": [
+      "src/vfx-localization.mjs:1515"
+    ],
+    "context": "\"labelKey\": \"vfxCatalog.parameter.smear.unique.label\","
+  },
+  "vfxCatalog.parameter.smear.unique.option.off": {
+    "locations": [
+      "src/vfx-localization.mjs:1517"
+    ],
+    "context": "\"vfxCatalog.parameter.smear.unique.option.off\","
+  },
+  "vfxCatalog.parameter.smear.unique.option.on": {
+    "locations": [
+      "src/vfx-localization.mjs:1518"
+    ],
+    "context": "\"vfxCatalog.parameter.smear.unique.option.on\""
+  },
   "vfxCatalog.parameter.smoke.amount.label": {
     "locations": [
       "src/vfx-localization.mjs:1157"
@@ -44132,135 +44302,183 @@
     ],
     "context": "\"labelKey\": \"vfxCatalog.parameter.wave.wavelength.label\""
   },
+  "vfxCatalog.parameter.whip.amount.label": {
+    "locations": [
+      "src/vfx-localization.mjs:1531"
+    ],
+    "context": "\"labelKey\": \"vfxCatalog.parameter.whip.amount.label\""
+  },
+  "vfxCatalog.parameter.whip.effectStrength.label": {
+    "locations": [
+      "src/vfx-localization.mjs:1528"
+    ],
+    "context": "\"labelKey\": \"vfxCatalog.parameter.whip.effectStrength.label\""
+  },
+  "vfxCatalog.parameter.whip.seed.label": {
+    "locations": [
+      "src/vfx-localization.mjs:1545"
+    ],
+    "context": "\"labelKey\": \"vfxCatalog.parameter.whip.seed.label\""
+  },
+  "vfxCatalog.parameter.whip.step.label": {
+    "locations": [
+      "src/vfx-localization.mjs:1537"
+    ],
+    "context": "\"labelKey\": \"vfxCatalog.parameter.whip.step.label\","
+  },
+  "vfxCatalog.parameter.whip.step.option.onesSmooth": {
+    "locations": [
+      "src/vfx-localization.mjs:1539"
+    ],
+    "context": "\"vfxCatalog.parameter.whip.step.option.onesSmooth\","
+  },
+  "vfxCatalog.parameter.whip.step.option.threes": {
+    "locations": [
+      "src/vfx-localization.mjs:1541"
+    ],
+    "context": "\"vfxCatalog.parameter.whip.step.option.threes\""
+  },
+  "vfxCatalog.parameter.whip.step.option.twos": {
+    "locations": [
+      "src/vfx-localization.mjs:1540"
+    ],
+    "context": "\"vfxCatalog.parameter.whip.step.option.twos\","
+  },
+  "vfxCatalog.parameter.whip.threshold.label": {
+    "locations": [
+      "src/vfx-localization.mjs:1534"
+    ],
+    "context": "\"labelKey\": \"vfxCatalog.parameter.whip.threshold.label\""
+  },
   "vfxCatalog.preset.chargeUp": {
     "locations": [
-      "src/vfx-localization.mjs:1612"
+      "src/vfx-localization.mjs:1700"
     ],
     "context": "\"nameKey\": \"vfxCatalog.preset.chargeUp\","
   },
   "vfxCatalog.preset.damage": {
     "locations": [
-      "src/vfx-localization.mjs:1597"
+      "src/vfx-localization.mjs:1685"
     ],
     "context": "\"nameKey\": \"vfxCatalog.preset.damage\","
   },
   "vfxCatalog.preset.embers": {
     "locations": [
-      "src/vfx-localization.mjs:1692"
+      "src/vfx-localization.mjs:1780"
     ],
     "context": "\"nameKey\": \"vfxCatalog.preset.embers\","
   },
   "vfxCatalog.preset.fallingLeaves": {
     "locations": [
-      "src/vfx-localization.mjs:1687"
+      "src/vfx-localization.mjs:1775"
     ],
     "context": "\"nameKey\": \"vfxCatalog.preset.fallingLeaves\","
   },
   "vfxCatalog.preset.ghost": {
     "locations": [
-      "src/vfx-localization.mjs:1647"
+      "src/vfx-localization.mjs:1735"
     ],
     "context": "\"nameKey\": \"vfxCatalog.preset.ghost\","
   },
   "vfxCatalog.preset.glitch": {
     "locations": [
-      "src/vfx-localization.mjs:1622"
+      "src/vfx-localization.mjs:1710"
     ],
     "context": "\"nameKey\": \"vfxCatalog.preset.glitch\","
   },
   "vfxCatalog.preset.goldenHour": {
     "locations": [
-      "src/vfx-localization.mjs:1652"
+      "src/vfx-localization.mjs:1740"
     ],
     "context": "\"nameKey\": \"vfxCatalog.preset.goldenHour\","
   },
   "vfxCatalog.preset.hitFlash": {
     "locations": [
-      "src/vfx-localization.mjs:1587"
+      "src/vfx-localization.mjs:1675"
     ],
     "context": "\"nameKey\": \"vfxCatalog.preset.hitFlash\","
   },
   "vfxCatalog.preset.hologram": {
     "locations": [
-      "src/vfx-localization.mjs:1632"
+      "src/vfx-localization.mjs:1720"
     ],
     "context": "\"nameKey\": \"vfxCatalog.preset.hologram\","
   },
   "vfxCatalog.preset.ice": {
     "locations": [
-      "src/vfx-localization.mjs:1642"
+      "src/vfx-localization.mjs:1730"
     ],
     "context": "\"nameKey\": \"vfxCatalog.preset.ice\","
   },
   "vfxCatalog.preset.impact": {
     "locations": [
-      "src/vfx-localization.mjs:1592"
+      "src/vfx-localization.mjs:1680"
     ],
     "context": "\"nameKey\": \"vfxCatalog.preset.impact\","
   },
   "vfxCatalog.preset.magicAura": {
     "locations": [
-      "src/vfx-localization.mjs:1637"
+      "src/vfx-localization.mjs:1725"
     ],
     "context": "\"nameKey\": \"vfxCatalog.preset.magicAura\","
   },
   "vfxCatalog.preset.neon": {
     "locations": [
-      "src/vfx-localization.mjs:1627"
+      "src/vfx-localization.mjs:1715"
     ],
     "context": "\"nameKey\": \"vfxCatalog.preset.neon\","
   },
   "vfxCatalog.preset.night": {
     "locations": [
-      "src/vfx-localization.mjs:1662"
+      "src/vfx-localization.mjs:1750"
     ],
     "context": "\"nameKey\": \"vfxCatalog.preset.night\","
   },
   "vfxCatalog.preset.oldFilm": {
     "locations": [
-      "src/vfx-localization.mjs:1667"
+      "src/vfx-localization.mjs:1755"
     ],
     "context": "\"nameKey\": \"vfxCatalog.preset.oldFilm\","
   },
   "vfxCatalog.preset.powerUp": {
     "locations": [
-      "src/vfx-localization.mjs:1607"
+      "src/vfx-localization.mjs:1695"
     ],
     "context": "\"nameKey\": \"vfxCatalog.preset.powerUp\","
   },
   "vfxCatalog.preset.rain": {
     "locations": [
-      "src/vfx-localization.mjs:1677"
+      "src/vfx-localization.mjs:1765"
     ],
     "context": "\"nameKey\": \"vfxCatalog.preset.rain\","
   },
   "vfxCatalog.preset.retroScreen": {
     "locations": [
-      "src/vfx-localization.mjs:1672"
+      "src/vfx-localization.mjs:1760"
     ],
     "context": "\"nameKey\": \"vfxCatalog.preset.retroScreen\","
   },
   "vfxCatalog.preset.shockwave": {
     "locations": [
-      "src/vfx-localization.mjs:1617"
+      "src/vfx-localization.mjs:1705"
     ],
     "context": "\"nameKey\": \"vfxCatalog.preset.shockwave\","
   },
   "vfxCatalog.preset.snow": {
     "locations": [
-      "src/vfx-localization.mjs:1682"
+      "src/vfx-localization.mjs:1770"
     ],
     "context": "\"nameKey\": \"vfxCatalog.preset.snow\","
   },
   "vfxCatalog.preset.sunset": {
     "locations": [
-      "src/vfx-localization.mjs:1657"
+      "src/vfx-localization.mjs:1745"
     ],
     "context": "\"nameKey\": \"vfxCatalog.preset.sunset\","
   },
   "vfxCatalog.preset.teleport": {
     "locations": [
-      "src/vfx-localization.mjs:1602"
+      "src/vfx-localization.mjs:1690"
     ],
     "context": "\"nameKey\": \"vfxCatalog.preset.teleport\","
   },
@@ -45094,133 +45312,133 @@
   },
   "vfxPanel.aboutPreset.chargeUp": {
     "locations": [
-      "src/vfx-localization.mjs:1614"
+      "src/vfx-localization.mjs:1702"
     ],
     "context": "\"aboutKey\": \"vfxPanel.aboutPreset.chargeUp\""
   },
   "vfxPanel.aboutPreset.damage": {
     "locations": [
-      "src/vfx-localization.mjs:1599"
+      "src/vfx-localization.mjs:1687"
     ],
     "context": "\"aboutKey\": \"vfxPanel.aboutPreset.damage\""
   },
   "vfxPanel.aboutPreset.embers": {
     "locations": [
-      "src/vfx-localization.mjs:1694"
+      "src/vfx-localization.mjs:1782"
     ],
     "context": "\"aboutKey\": \"vfxPanel.aboutPreset.embers\""
   },
   "vfxPanel.aboutPreset.fallingLeaves": {
     "locations": [
-      "src/vfx-localization.mjs:1689"
+      "src/vfx-localization.mjs:1777"
     ],
     "context": "\"aboutKey\": \"vfxPanel.aboutPreset.fallingLeaves\""
   },
   "vfxPanel.aboutPreset.ghost": {
     "locations": [
-      "src/vfx-localization.mjs:1649"
+      "src/vfx-localization.mjs:1737"
     ],
     "context": "\"aboutKey\": \"vfxPanel.aboutPreset.ghost\""
   },
   "vfxPanel.aboutPreset.glitch": {
     "locations": [
-      "src/vfx-localization.mjs:1624"
+      "src/vfx-localization.mjs:1712"
     ],
     "context": "\"aboutKey\": \"vfxPanel.aboutPreset.glitch\""
   },
   "vfxPanel.aboutPreset.goldenHour": {
     "locations": [
-      "src/vfx-localization.mjs:1654"
+      "src/vfx-localization.mjs:1742"
     ],
     "context": "\"aboutKey\": \"vfxPanel.aboutPreset.goldenHour\""
   },
   "vfxPanel.aboutPreset.hitFlash": {
     "locations": [
-      "src/vfx-localization.mjs:1589"
+      "src/vfx-localization.mjs:1677"
     ],
     "context": "\"aboutKey\": \"vfxPanel.aboutPreset.hitFlash\""
   },
   "vfxPanel.aboutPreset.hologram": {
     "locations": [
-      "src/vfx-localization.mjs:1634"
+      "src/vfx-localization.mjs:1722"
     ],
     "context": "\"aboutKey\": \"vfxPanel.aboutPreset.hologram\""
   },
   "vfxPanel.aboutPreset.ice": {
     "locations": [
-      "src/vfx-localization.mjs:1644"
+      "src/vfx-localization.mjs:1732"
     ],
     "context": "\"aboutKey\": \"vfxPanel.aboutPreset.ice\""
   },
   "vfxPanel.aboutPreset.impact": {
     "locations": [
-      "src/vfx-localization.mjs:1594"
+      "src/vfx-localization.mjs:1682"
     ],
     "context": "\"aboutKey\": \"vfxPanel.aboutPreset.impact\""
   },
   "vfxPanel.aboutPreset.magicAura": {
     "locations": [
-      "src/vfx-localization.mjs:1639"
+      "src/vfx-localization.mjs:1727"
     ],
     "context": "\"aboutKey\": \"vfxPanel.aboutPreset.magicAura\""
   },
   "vfxPanel.aboutPreset.neon": {
     "locations": [
-      "src/vfx-localization.mjs:1629"
+      "src/vfx-localization.mjs:1717"
     ],
     "context": "\"aboutKey\": \"vfxPanel.aboutPreset.neon\""
   },
   "vfxPanel.aboutPreset.night": {
     "locations": [
-      "src/vfx-localization.mjs:1664"
+      "src/vfx-localization.mjs:1752"
     ],
     "context": "\"aboutKey\": \"vfxPanel.aboutPreset.night\""
   },
   "vfxPanel.aboutPreset.oldFilm": {
     "locations": [
-      "src/vfx-localization.mjs:1669"
+      "src/vfx-localization.mjs:1757"
     ],
     "context": "\"aboutKey\": \"vfxPanel.aboutPreset.oldFilm\""
   },
   "vfxPanel.aboutPreset.powerUp": {
     "locations": [
-      "src/vfx-localization.mjs:1609"
+      "src/vfx-localization.mjs:1697"
     ],
     "context": "\"aboutKey\": \"vfxPanel.aboutPreset.powerUp\""
   },
   "vfxPanel.aboutPreset.rain": {
     "locations": [
-      "src/vfx-localization.mjs:1679"
+      "src/vfx-localization.mjs:1767"
     ],
     "context": "\"aboutKey\": \"vfxPanel.aboutPreset.rain\""
   },
   "vfxPanel.aboutPreset.retroScreen": {
     "locations": [
-      "src/vfx-localization.mjs:1674"
+      "src/vfx-localization.mjs:1762"
     ],
     "context": "\"aboutKey\": \"vfxPanel.aboutPreset.retroScreen\""
   },
   "vfxPanel.aboutPreset.shockwave": {
     "locations": [
-      "src/vfx-localization.mjs:1619"
+      "src/vfx-localization.mjs:1707"
     ],
     "context": "\"aboutKey\": \"vfxPanel.aboutPreset.shockwave\""
   },
   "vfxPanel.aboutPreset.snow": {
     "locations": [
-      "src/vfx-localization.mjs:1684"
+      "src/vfx-localization.mjs:1772"
     ],
     "context": "\"aboutKey\": \"vfxPanel.aboutPreset.snow\""
   },
   "vfxPanel.aboutPreset.sunset": {
     "locations": [
-      "src/vfx-localization.mjs:1659"
+      "src/vfx-localization.mjs:1747"
     ],
     "context": "\"aboutKey\": \"vfxPanel.aboutPreset.sunset\""
   },
   "vfxPanel.aboutPreset.teleport": {
     "locations": [
-      "src/vfx-localization.mjs:1604"
+      "src/vfx-localization.mjs:1692"
     ],
     "context": "\"aboutKey\": \"vfxPanel.aboutPreset.teleport\""
   },
@@ -45291,13 +45509,13 @@
   "vfxPanel.help.common.effectStrength": {
     "locations": [
       "src/vfx-clip-controls.mjs:29",
-      "src/vfx-presentation.mjs:260"
+      "src/vfx-presentation.mjs:269"
     ],
     "context": "value,min:0,max:100,step:1,precision:2,displayPrecision:0,unit:'%',range:true,default:100,field:false,data:{'clip-field':'strength'},help:interfaceText('vfxPane"
   },
   "vfxPanel.help.common.opacity": {
     "locations": [
-      "src/vfx-presentation.mjs:260"
+      "src/vfx-presentation.mjs:269"
     ],
     "context": "if (param === 'effectStrength') return VFX_REGISTRY[type]?.generator ? 'vfxPanel.help.common.opacity' : 'vfxPanel.help.common.effectStrength';"
   },

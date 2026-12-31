@@ -207,6 +207,8 @@ choice! {
     LightningStyle { DarkImpact, Dread, Volt }
     /// Fire (StykNowdz): on a part or all over a figure, its hair as fire, or breathed out of its mouth.
     FireStyle { Flames, Hair, Breath }
+    /// Smears (StykNowdz): how the drawing of a figure that moves fast is torn, and how one that is suddenly elsewhere goes and comes.
+    SmearStyle { Watery, Zigzag, Stretch, Multiples, Speedster, Teleport, Afterimage }
     ExplosionStyle { Fireball, Cartoon, Plasma, SmokeBomb, MushroomCloud, Firework, Electric, Magic, Dust, Pixel }
     /// Whether continuous emission starts already running: Auto for a clip that starts with the
     /// animation or has no end.
@@ -262,6 +264,9 @@ macro_rules! effects {
                 /// advance by (`Params::timed`). Not a saved parameter; set when a frame is evaluated, and only for an effect
                 /// with a speed, so every other effect stays shared from frame to frame (`vfx::at_time`).
                 pub time: f64,
+                /// How the figure it is on just moved, for an effect that draws by it (a smear). Not a saved parameter either;
+                /// set on the copy a draw list holds.
+                pub motion: Option<Arc<crate::vfx::generated::smear::Sheet>>,
             }
             impl $variant {
                 /// The parameters in the registry's order, `effectStrength` first.
@@ -278,6 +283,7 @@ macro_rules! effects {
                         effect_strength: 1.0,
                         $($field: <$ty as Param>::from_value(&ParamValue::Num($default as f64)).expect("registry defaults are valid"),)*
                         time: 0.0,
+                        motion: None,
                     }
                 }
             }
@@ -354,6 +360,10 @@ macro_rules! effects {
             }
             pub fn set_time(&mut self, value: f64) {
                 match self { $(Params::$variant(p) => p.time = value,)* }
+            }
+            /// How the figure the effect is on just moved, see the `motion` field.
+            pub fn motion(&self) -> Option<&Arc<crate::vfx::generated::smear::Sheet>> {
+                match self { $(Params::$variant(p) => p.motion.as_ref(),)* }
             }
         }
     };
@@ -718,6 +728,25 @@ effects! {
         seed: u32 = ("seed", 1, 0, 65535),
         unique: bool = ("unique", 1, 0, 1),
     }
+    /// Drawn by the filter passes that tear its figure's finished drawing, by the way that just moved (`motion`).
+    Smear = "smear", "Smear", "Distort", generator: true, scene_only: false {
+        style: SmearStyle = ("style", 0, 0, 6),
+        amount: f64 = ("amount", 1, 0, 2),
+        threshold: f64 = ("threshold", 1, 0, 3),
+        lines: bool = ("lines", 1, 0, 1),
+        bare: bool = ("bare", 1, 0, 1),
+        delay: f64 = ("delay", 0, 0, 600),
+        step: AnimateOn = ("step", 0, 0, 2),
+        seed: u32 = ("seed", 1, 0, 65535),
+        unique: bool = ("unique", 1, 0, 1),
+    }
+    /// The camera image dragged along the way a fast camera goes, on the scene alone. Drawn like a smear, by its `motion`.
+    Whip = "whip", "Camera whip", "Distort", generator: true, scene_only: true {
+        amount: f64 = ("amount", 1, 0, 2),
+        threshold: f64 = ("threshold", 1, 0, 3),
+        step: AnimateOn = ("step", 0, 0, 2),
+        seed: u32 = ("seed", 1, 0, 65535),
+    }
 }
 
 /// Parameters added after the editor's recordings (`engine/tests/edit`, `tests/fixtures/owner-references`, the vfx fixtures)
@@ -843,6 +872,7 @@ impl Kind {
                 | Kind::Explosion
                 | Kind::Smoke
                 | Kind::Lightning
+                | Kind::Whip
         )
     }
 
@@ -881,6 +911,8 @@ impl Params {
             Params::LightSweep(p) => p.intensity == 0.0,
             Params::Crt(p) => p.amount == 0.0 && p.curvature == 0.0 && p.chromatic == 0.0,
             Params::Particles(_) | Params::Aura(_) | Params::Beam(_) | Params::Smoke(_) | Params::Explosion(_) | Params::Lightning(_) | Params::Fire(_) => false,
+            Params::Smear(p) => p.amount == 0.0,
+            Params::Whip(p) => p.amount == 0.0,
         }
     }
 
@@ -908,6 +940,7 @@ impl Params {
             Params::Explosion(p) => p.unique,
             Params::Lightning(p) => p.unique,
             Params::Fire(p) => p.unique,
+            Params::Smear(p) => p.unique,
             _ => false,
         }
     }
@@ -947,6 +980,7 @@ impl Params {
             Params::Explosion(p) => p.delay,
             Params::Lightning(p) => p.delay,
             Params::Fire(p) => p.delay,
+            Params::Smear(p) => p.delay,
             _ => 0.0,
         }
     }

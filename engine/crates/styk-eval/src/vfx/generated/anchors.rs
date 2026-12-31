@@ -30,6 +30,9 @@ pub struct Anchor {
     pub line: [f64; 4],
     /// The outline as `x0, y0, x1, y1` per segment, when asked for.
     pub segments: Option<Arc<[f32]>>,
+    /// The figure's own bones where the scene shows them, `x0, y0, x1, y1` each in the order of its nodes, when the outline is
+    /// asked for (all 0 for one that is not there): the same bone on every tick.
+    pub bones: Option<Arc<[f32]>>,
 }
 
 /// An anchor on another tick, or the reason there is none yet.
@@ -323,8 +326,9 @@ pub fn anchor(doc: &Document, scene: &Scene, frame: &Frame, target: Target, body
         let far = ends.max_by(|a, b| (a[0] - rx).hypot(a[1] - ry).total_cmp(&(b[0] - rx).hypot(b[1] - ry))).unwrap_or([rx, ry]);
         [rx, ry, far[0], far[1]]
     });
+    let bones = body.then(|| (0..g.ends.len()).flat_map(|i| seen_bone(g, i).unwrap_or([0.0; 4])).map(|v| v as f32).collect::<Arc<[f32]>>());
     let outline = body.then(|| data.iter().map(|&v| v as f32).collect::<Arc<[f32]>>());
     let height = bottom - top;
     let measure = limbs(doc, frame, g, slot).unwrap_or(height.max(right - left));
-    Some(Anchor { point, center: [(left + right) / 2.0, (top + bottom) / 2.0], bottom, height, measure, line, segments: outline })
+    Some(Anchor { point, center: [(left + right) / 2.0, (top + bottom) / 2.0], bottom, height, measure, line, segments: outline, bones })
 }

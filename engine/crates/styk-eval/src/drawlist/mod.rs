@@ -732,6 +732,8 @@ impl Ctx<'_> {
                     let dye = lit.dye.filter(|d| d.hair.1 > 0.5)?;
                     Some((crate::vfx::generated::fire::hair_faces(plan, mesh, dye.hair_part)?, dye.under.map(|v| (v * 255.0).round() as u8)))
                 });
+                // Its ink outline shell is left out of a drawing too fast for one.
+                let shells = self.lit.iter().any(|l| l.slot == it.slot && l.bare()).then(|| crate::vfx::generated::fire::shell_faces(self.figure(it).mesh.as_deref()?, mesh)).flatten();
                 let mut dyes: Vec<(Option<u32>, u32)> = Vec::new();
                 let mut turn = |out: &mut Out, image: Option<u32>| {
                     let Some((lit, plan)) = dyed else { return };
@@ -749,6 +751,9 @@ impl Ctx<'_> {
                     }
                 };
                 for t in it.faces.0 as usize..it.faces.1 as usize {
+                    if shells.as_ref().is_some_and(|shells| shells.get(t) == Some(&true)) {
+                        continue;
+                    }
                     let v = [mesh.triangles[t * 3] as usize, mesh.triangles[t * 3 + 1] as usize, mesh.triangles[t * 3 + 2] as usize];
                     if self.veil.as_ref().is_some_and(|(slot, hair)| *slot == it.slot && hair.get(t) == Some(&true)) {
                         face(out, [0, 0, 0], v.map(corner), v.map(depth_at), None);
@@ -1352,6 +1357,8 @@ struct Encoded {
     turns: Vec<Option<aura::Turn>>,
     /// By slot, a model without its hair, drawn over the fire of that ([`aura::Lit::veil`]).
     veils: Vec<(u32, Arc<ObjectOut>)>,
+    /// By run, figures as they stood earlier, drawn right behind what is there now ([`crate::vfx::generated::batch::Echo`]).
+    echoes: Vec<(usize, Arc<ObjectOut>)>,
 }
 
 /// The effects of the object an item belongs to: the frame's own object, or
@@ -1563,10 +1570,10 @@ fn encode_scene_span(assets: &Assets, live: Option<LiveView<'_>>, scene: &Scene,
         runs.push((i, j));
         i = j;
     }
-    let fx = !bypass && (scene.vfx.is_some() || scene.clip_vfx.iter().any(Option::is_some));
+    let fx = !bypass && (scene.vfx.is_some() || scene.clip_vfx.iter().any(Option::is_some)) || lit.iter().any(|l| !l.smears.is_empty());
     // StykNowdz, one 3D scene on the stage (crate::scene): neighbouring 3D Nowdz models on one layer are one run.
     if scene.meshes.iter().any(|mesh| mesh.scene.is_some()) {
-        merge_scene_runs(scene, &mut runs, &mut of_slot, fx);
+        merge_scene_runs(scene, &mut runs, &mut of_slot, fx, lit);
     }
     // Effects around a model of a 3D scene are drawn between its models: the scene takes turns ([`aura::turns`]).
     let mut turns: Vec<Option<aura::Turn>> = Vec::new();
@@ -1615,9 +1622,11 @@ fn encode_scene_span(assets: &Assets, live: Option<LiveView<'_>>, scene: &Scene,
         let single_drawing = current_drawing && b == a + 1
             && first.kind == ItemKind::Image
             && fig.image(fig.segments[first.index as usize].asset).is_some_and(|asset| asset.tiles.is_some());
+        // How it moves tears it: a filter over all of it, after its own.
+        let torn = lit.iter().find(|l| l.slot == first.slot && first.chain == crate::geometry::NO_CHAIN && !l.smears.is_empty());
         let mut outline = Out::new();
         let mut outline_alpha = 1.0;
-        if let Some(o) = &fig.outline {
+        if let Some(o) = fig.outline.as_ref().filter(|_| torn.is_none_or(|l| !l.bare())) {
             outline_alpha = o.alpha;
             if outline_alpha > 0.0 {
                 for it in &scene.items[a..b] {
@@ -1630,7 +1639,9 @@ fn encode_scene_span(assets: &Assets, live: Option<LiveView<'_>>, scene: &Scene,
         let own = if fx { object_fx(scene, first) } else { None };
         let figure_stack = own.map_or(&[][..], |o| &o.figure[..]);
         let scale = first.scale.abs();
-        let figure_pad = if figure_stack.is_empty() { 0.0 } else { crate::vfx::padding(figure_stack, scale, 0.0) };
+        // Where its places are measured from is known once its box is.
+        let smears = torn.map_or_else(Vec::new, |l| l.smears_at([0.0; 2], scale));
+        let figure_pad = if figure_stack.is_empty() { 0.0 } else { crate::vfx::padding(figure_stack, scale, 0.0) } + if smears.is_empty() { 0.0 } else { crate::vfx::padding(&smears, scale, 0.0) };
         // Room for a primitive an item, what most items make (a figure of a hundred segments grew its list six times).
         let mut items = Out::with_room(b - a);
         let mut nodes: Vec<Node> = Vec::new();
@@ -1670,12 +1681,17 @@ fn encode_scene_span(assets: &Assets, live: Option<LiveView<'_>>, scene: &Scene,
                 extents.push((e, pad));
             }
         }
-        let has_fx = !figure_stack.is_empty() || !nodes.is_empty();
+        let has_fx = !figure_stack.is_empty() || !nodes.is_empty() || torn.is_some();
         // `requiresCompatibilityTexture`: depth-tested faces, and text (the editor's
         // `rasterObject` paints glyphs with Canvas 2D at its raster density).
         let raster = run_end > a || (glyph.is_none() && scene.items[a..b].iter().any(|it| it.kind == ItemKind::Text));
         let mut bounds = rounded(with);
-        let mut figure = has_fx.then(|| Box::new(Fx { stack: figure_stack.to_vec(), bounds, domain: rounded(without), scale, padding: largest }));
+        let mut figure = has_fx.then(|| {
+            let domain = rounded(without);
+            let mut stack = figure_stack.to_vec();
+            stack.extend(torn.iter().flat_map(|l| l.smears_at([domain[0], domain[1]], scale)));
+            Box::new(Fx { stack, bounds, domain, scale, padding: largest })
+        });
         // On a plane the artwork stays as built: the plane lays it where the camera sees it.
         if let Some(delta) = moved.get(first.slot as usize).copied().flatten().filter(|_| plane.is_none()) {
             outline.translate(delta);
@@ -1733,7 +1749,7 @@ fn encode_scene_span(assets: &Assets, live: Option<LiveView<'_>>, scene: &Scene,
             let over = encode_run(&Ctx { scene, assets, live, tint, veil: Some((l.slot, hair)), lit }, k).filter(|o| o.opacity >= 1.0 && o.nodes.is_empty())?;
             Some((l.slot, Arc::new(over)))
         }).collect();
-        return Encoded { runs, objects, of_slot, fx, turns, veils };
+        return Encoded { runs, objects, of_slot, fx, turns, veils, echoes: Vec::new() };
     };
     let context = (assets.id(), bypass, current_drawing);
     if memory.context != Some(context) {
@@ -1779,19 +1795,19 @@ fn encode_scene_span(assets: &Assets, live: Option<LiveView<'_>>, scene: &Scene,
         }
     }
     memory.objects = kept;
-    Encoded { runs, objects, of_slot, fx, turns, veils: Vec::new() }
+    Encoded { runs, objects, of_slot, fx, turns, veils: Vec::new(), echoes: Vec::new() }
 }
 
 /// StykNowdz, one 3D scene on the stage ([`crate::scene`]): the layer of the 3D Nowdz model run `k` (of `runs`) holds,
 /// when it can share a depth run with the models beside it: all of one object outside movieclips (its slot's only run),
 /// all 3D Nowdz mesh faces, opaque, without an outline or effects of its own. Anything else keeps a run of its own.
-fn scene_run_layer(scene: &Scene, runs: &[(usize, usize)], k: usize, of_slot: &std::collections::HashMap<u32, (usize, usize)>, fx: bool) -> Option<u32> {
+fn scene_run_layer(scene: &Scene, runs: &[(usize, usize)], k: usize, of_slot: &std::collections::HashMap<u32, (usize, usize)>, fx: bool, lit: &[aura::Lit]) -> Option<u32> {
     let (a, b) = runs[k];
     let first = &scene.items[a];
     if first.chain != crate::geometry::NO_CHAIN || first.opacity < 1.0 || of_slot.get(&first.slot) != Some(&(k, k + 1)) {
         return None;
     }
-    if scene.figures[first.figure as usize].outline.is_some() || (fx && object_fx(scene, first).is_some()) {
+    if scene.figures[first.figure as usize].outline.is_some() || (fx && object_fx(scene, first).is_some()) || lit.iter().any(|l| l.slot == first.slot && (l.echoed || !l.smears.is_empty())) {
         return None;
     }
     let mut layer = None;
@@ -1811,8 +1827,8 @@ fn scene_run_layer(scene: &Scene, runs: &[(usize, usize)], k: usize, of_slot: &s
 /// Makes the runs of neighbouring 3D Nowdz models on one layer one run each ([`scene_run_layer`]), so their faces are one
 /// depth run in which the nearer hides the farther wherever they overlap. The first model's slot is the run's; the
 /// others' are the empty range right after it, so the run is placed once, where the first was.
-fn merge_scene_runs(scene: &Scene, runs: &mut Vec<(usize, usize)>, of_slot: &mut std::collections::HashMap<u32, (usize, usize)>, fx: bool) {
-    let layers: Vec<Option<u32>> = (0..runs.len()).map(|k| scene_run_layer(scene, runs, k, of_slot, fx)).collect();
+fn merge_scene_runs(scene: &Scene, runs: &mut Vec<(usize, usize)>, of_slot: &mut std::collections::HashMap<u32, (usize, usize)>, fx: bool, lit: &[aura::Lit]) {
+    let layers: Vec<Option<u32>> = (0..runs.len()).map(|k| scene_run_layer(scene, runs, k, of_slot, fx, lit)).collect();
     let joins = |k: usize| layers[k].is_some() && layers[k] == layers[k - 1] && runs[k].0 == runs[k - 1].1;
     if !(1..runs.len()).any(joins) {
         return;
@@ -2050,7 +2066,7 @@ struct Open {
 fn place(b: &mut Builder, scene: &Scene, encoded: &Encoded, range: (usize, usize), base: usize, hidden: &[bool], walker: Option<&mut generators::Walker<'_>>) {
     // A frame with no effects drawn and no movieclip around the runs has no level to open or close: each object is placed under `base`
     // as it is (the common frame of a drag, and every onion skin of it), without working out the levels of every run to find that out.
-    if walker.is_none() && !encoded.fx && (range.0..range.1).all(|k| scene.items[encoded.runs[k].0].chain == crate::geometry::NO_CHAIN) {
+    if walker.is_none() && !encoded.fx && encoded.echoes.is_empty() && (range.0..range.1).all(|k| scene.items[encoded.runs[k].0].chain == crate::geometry::NO_CHAIN) {
         for k in range.0..range.1 {
             if let Some(o) = encoded.objects[k].as_ref() {
                 b.object(base, o, false, o.raster);
@@ -2172,6 +2188,9 @@ fn place_general(b: &mut Builder, scene: &Scene, encoded: &Encoded, range: (usiz
             && let Some(uid) = entry_uid(k)
         {
             walker.object(b, base, uid);
+        }
+        for (_, echo) in encoded.echoes.iter().filter(|(run, _)| *run == k) {
+            b.object(base, echo, echo.has_fx, echo.raster);
         }
         for (index, s) in path.iter().enumerate().skip(common) {
             let parent = stack.last().map(|o| o.target).unwrap_or(base);
@@ -2398,8 +2417,26 @@ pub fn encode_composed_span(doc: &Document, assets: &Assets, scene: &Scene, over
 fn assemble_composed(doc: &Document, assets: &Assets, scene: &Scene, overrides: &Overrides<'_>, ghosts: &[Ghost<'_>], order: Option<&[Layer]>, mut memory: Option<&mut EncodeMemory>, span: (usize, usize), text: bool) -> Assembled {
     let bypass = overrides.bypass_effects;
     let lit = aura::lit(scene, overrides.generators.filter(|_| !bypass));
-    let current = encode_scene_span(assets, overrides.live, scene, overrides.hidden, overrides.translations, overrides.push, None, bypass, true, memory.as_deref_mut(), span, text, &lit);
-    let camera_stack = if bypass { None } else { scene.vfx.as_ref().map(|v| &v.scene).filter(|s| !s.is_empty()) };
+    let mut current = encode_scene_span(assets, overrides.live, scene, overrides.hidden, overrides.translations, overrides.push, None, bypass, true, memory.as_deref_mut(), span, text, &lit);
+    for echo in overrides.generators.filter(|_| !bypass).iter().flat_map(|batch| &batch.echoes) {
+        if overrides.hidden.get(echo.slot as usize).copied().unwrap_or(false) {
+            continue;
+        }
+        let Some(run) = current.runs.iter().position(|&(a, b)| scene.items[a..b].iter().any(|it| it.slot == echo.slot)) else { continue };
+        // Through the camera when the frame is.
+        let through = echo.parallax.as_ref().filter(|_| !overrides.translations.is_empty() || !overrides.push.scales.is_empty() || !overrides.push.planes.is_empty());
+        let translations = through.map(|p| p.translations(&[])).unwrap_or_default();
+        let lit = [aura::Lit::echo(echo.slot, echo.effect.clone())];
+        let encoded = encode_scene_span(assets, None, &echo.scene, &[], &translations, through.map(|p| p.push()).unwrap_or_default(), None, true, true, None, (0, echo.scene.items.len()), has_text(&echo.scene), &lit);
+        if let Some(object) = encoded.of_slot.get(&echo.slot).and_then(|run| encoded.objects.get(run.0)?.clone()) {
+            current.echoes.push((run, object));
+        }
+    }
+    let camera_stack = if bypass { None } else {
+        let mut stack = scene.vfx.as_ref().map(|v| v.scene.clone()).unwrap_or_default();
+        stack.extend(overrides.generators.iter().flat_map(|batch| batch.whips.iter().cloned()));
+        (!stack.is_empty()).then_some(stack)
+    };
     let ghost_scenes = encode_ghosts(assets, overrides.live, ghosts, bypass, memory);
     // Generated effects: each draw encoded once, placed in the frame and in the camera image.
     let batch = overrides.generators.filter(|_| !bypass);

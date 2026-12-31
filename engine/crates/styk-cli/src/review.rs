@@ -29,7 +29,7 @@ use std::time::Instant;
 use styk_eval::eval::Prepared;
 use styk_eval::geometry::build;
 use styk_eval::vfx::generated::stage::{joint, pose, Clip, Motion, Stage, CANVAS, FOOT, HAND, HIP};
-use styk_eval::vfx::registry::{AuraStyle, BeamStyle, ExplosionStyle, FireStyle, LightningStyle, ParticleLook, SmokeStyle};
+use styk_eval::vfx::registry::{AuraStyle, BeamStyle, ExplosionStyle, FireStyle, LightningStyle, ParticleLook, SmearStyle, SmokeStyle};
 
 /// What the review shows, read from the command line.
 struct Request {
@@ -179,6 +179,7 @@ fn styles(kind: &str) -> (&'static str, Vec<String>) {
         "smoke" => ("style", names(SmokeStyle::ALL.iter().map(|s| format!("{s:?}")).collect())),
         "lightning" => ("style", names(LightningStyle::ALL.iter().map(|s| format!("{s:?}")).collect())),
         "fire" => ("style", names(FireStyle::ALL.iter().map(|s| format!("{s:?}")).collect())),
+        "smear" => ("style", names(SmearStyle::ALL.iter().map(|s| format!("{s:?}")).collect())),
         _ => ("style", names(ExplosionStyle::ALL.iter().map(|s| format!("{s:?}")).collect())),
     }
 }

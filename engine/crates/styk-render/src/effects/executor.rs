@@ -53,6 +53,7 @@ pub fn source(variant: &Variant) -> String {
         Family::Turbulence => (include_str!("shaders/valuenoise.wgsl"), include_str!("shaders/turbulence.wgsl")),
         Family::Warp => ("", include_str!("shaders/warp.wgsl")),
         Family::Cells => ("", include_str!("shaders/cells.wgsl")),
+        Family::Smear => ("", include_str!("shaders/smear.wgsl")),
     };
     format!("{}{}\n{helpers}\n{own}", variant.constants(), include_str!("shaders/common.wgsl"))
 }

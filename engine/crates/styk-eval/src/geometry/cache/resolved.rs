@@ -56,6 +56,13 @@ impl Resolved {
         self.add(arc::<Effect>());
         self.layout(arc_allocation::<Effect>(1), arc::<Effect>());
         self.string(&effect.id);
+        if let Some(sheet) = effect.params.motion() {
+            use crate::vfx::generated::smear::{Mover, Sheet};
+            let movers = sheet.movers.capacity() * std::mem::size_of::<Mover>();
+            self.add(arc::<Sheet>() + movers);
+            self.layout(arc_allocation::<Sheet>(1), arc::<Sheet>());
+            self.layout(std::alloc::Layout::array::<Mover>(sheet.movers.capacity()).ok().map(|l| l.size()), movers);
+        }
         for (index, spec) in effect.kind().specs().iter().enumerate() {
             if spec.kind == ParamKind::Color
                 && let ParamValue::Paint(paint) = effect.params.get(index)

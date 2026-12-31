@@ -14,7 +14,8 @@ use std::sync::Arc;
 
 use bytemuck::{Pod, Zeroable};
 use styk_eval::doc::PaintKind;
-use styk_eval::vfx::registry::{BlurMode, GlowPlacement, GlowSource, OutlinePlacement, Params as P, ShadowPlacement};
+use styk_eval::vfx::generated::smear::{span, stage, Sheet, MOVERS};
+use styk_eval::vfx::registry::{BlurMode, GlowPlacement, GlowSource, OutlinePlacement, Params as P, ShadowPlacement, SmearStyle};
 use styk_eval::vfx::{Color, Effect};
 
 use super::kernels;
@@ -71,6 +72,10 @@ pub mod op {
     // cells.wgsl
     pub const CELLS: i32 = 95;
     pub const SHOW: i32 = 96;
+    // smear.wgsl
+    pub const SMEAR: i32 = 100;
+    pub const MELT: i32 = 101;
+    pub const BANDS: i32 = 102;
 }
 
 /// A group of operations sharing one small shader: each is compiled the first time a frame needs it, so nothing an effect does
@@ -92,10 +97,11 @@ pub enum Family {
     Turbulence,
     Warp,
     Cells,
+    Smear,
 }
 
 impl Family {
-    pub const ALL: [Family; 14] = [
+    pub const ALL: [Family; 15] = [
         Family::Reduce,
         Family::Convolve,
         Family::Expand,
@@ -110,6 +116,7 @@ impl Family {
         Family::Turbulence,
         Family::Warp,
         Family::Cells,
+        Family::Smear,
     ];
 
     /// The family of an operation.
@@ -128,6 +135,7 @@ impl Family {
             85..=87 => Family::Dissolve,
             88..=89 => Family::Turbulence,
             90..=94 => Family::Warp,
+            100..=109 => Family::Smear,
             _ => Family::Cells,
         }
     }
@@ -454,6 +462,10 @@ struct Recorder<'a> {
     size: [u32; 2],
 }
 
+/// Places a smear looks for its drawing along the way.
+const SMEAR_STEPS: u32 = 32;
+/// Strides it takes to reach a bone at most.
+const SMEAR_STRIDES: u32 = 14;
 /// Pixels a jump flood reaches beyond the widest distance it is asked for (antialiasing and sub-pixel edges).
 const FLOOD_MARGIN: f64 = 2.0;
 
@@ -751,6 +763,20 @@ impl Recorder<'_> {
             }
             // Generated effects draw artwork of their own; they never reach a filter stack.
             P::Particles(_) | P::Aura(_) | P::Beam(_) | P::Smoke(_) | P::Explosion(_) | P::Lightning(_) | P::Fire(_) => base,
+            P::Whip(p) => match p.motion.as_ref().and_then(|sheet| Some((sheet, sheet.movers.first()?))) {
+                // Dragged both ways in long uneven bands, blurred along them.
+                Some((sheet, m)) => {
+                    let way = m.slide.map(|v| v * scale);
+                    let far = way[0].hypot(way[1]).max(1e-6);
+                    let n = Numbers { p: [sheet.height * scale, sheet.whip() * scale, way[0] / far, way[1] / far], seed: [sheet.seed, 0, 0, 0], ..Default::default() };
+                    self.simple(op::BANDS, base, strength, n)
+                }
+                None => base,
+            },
+            P::Smear(p) => match &p.motion {
+                Some(sheet) => self.smear(base, sheet, strength),
+                None => base,
+            },
         };
     }
 
@@ -855,6 +881,47 @@ impl Recorder<'_> {
         let target = self.full(Texel::Work);
         let n = Numbers { p: [cell[0], cell[1], offset[0], offset[1]], q: [first[0], first[1], 0.0, 0.0], s: [0.0, 0.0, 0.0, strength], ..Default::default() };
         self.pass(op::SHOW, target, [In { image: cells, map: [1.0, 1.0, 0.0, 0.0] }, In::same(base), In::NONE, In::NONE], n)
+    }
+
+    /// A smear: the drawing torn along the way its figure just moved, or, for a teleport, as it melts away.
+    fn smear(&mut self, base: ImageId, sheet: &Sheet, strength: f64) -> ImageId {
+        let k = self.frame.scale;
+        let height = sheet.height * k;
+        let rows = &mut self.brush;
+        rows.kind = 0;
+        rows.colors = [[0.0; 4]; 32];
+        if let Some(v) = &sheet.vanish {
+            let [sway, run, keep, width, tall, left, drops] = stage(v.step);
+            for (i, x) in v.spine.iter().enumerate() {
+                rows.colors[i / 4][i % 4] = (x * k) as f32;
+            }
+            let amount = sheet.amount;
+            let n = Numbers { p: [height, sway * height * amount, run * height * amount, keep], q: [width, tall, left, drops], r: [v.top * k, v.foot * k, 0.0, 0.0], seed: [sheet.seed, 0, 0, 0], ..Default::default() };
+            return self.simple(op::MELT, base, strength, n);
+        }
+        for (i, m) in sheet.movers.iter().take(MOVERS + 1).enumerate() {
+            let at = if m.turn == 0.0 { m.slide } else { m.about }.map(|v| (v * k) as f32);
+            rows.colors[i * 3] = m.line.map(|v| (v * k) as f32);
+            rows.colors[i * 3 + 1] = [(m.radius * k) as f32, m.turn as f32, at[0], at[1]];
+            rows.colors[i * 3 + 2] = [m.gate as f32, m.broken as f32, 0.0, 0.0];
+        }
+        // (style, how much of its inside is spared, how much its edges tear, how much it is drawn out)
+        let (style, spare, tear, long) = match sheet.style {
+            SmearStyle::Watery | SmearStyle::Teleport | SmearStyle::Afterimage => (0.0, 0.55, 1.0, 0.3),
+            SmearStyle::Zigzag => (1.0, 0.55, 0.9, 0.2),
+            SmearStyle::Stretch => (2.0, 0.6, 0.25, 0.8),
+            SmearStyle::Multiples => (3.0, 0.8, 0.15, 0.0),
+            SmearStyle::Speedster => (4.0, 0.35, 0.8, 0.45),
+        };
+        let lines = f64::from(u8::from(sheet.lines && sheet.style != SmearStyle::Multiples));
+        let n = Numbers {
+            p: [height, sheet.amount, style, lines],
+            q: [span(sheet.style), spare, tear, long],
+            r: [sheet.tremble * k, 0.0, 0.0, 0.0],
+            seed: [sheet.seed, sheet.movers.len().min(MOVERS + 1) as u32, SMEAR_STEPS, SMEAR_STRIDES],
+            ..Default::default()
+        };
+        self.simple(op::SMEAR, base, strength, n)
     }
 
     /// Bloom: what is brighter than `threshold` (a soft knee of `softness`), halved level after level, each level enlarged into
