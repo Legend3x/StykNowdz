@@ -770,11 +770,12 @@ mod tests {
         let hem = d[CAPE_AT + 22];
         assert!(hem[2] < -20.0 && hem[1] < -8.0, "its hem streams out behind: {hem:?}");
         assert_eq!(at(&plan, Now::lightning(LightningStyle::Volt, 45.0, FOREVER)), d, "the same at the same tick");
-        // The outline stays around the hair it goes with.
+        // The outline stays around the hair it goes with: 0.7 from it as modelled, and further only as the hair grows longer (2.4
+        // times at most).
         let place = |v: usize| add(std::array::from_fn(|k| model().positions[v * 3 + k]), d[v]);
         for i in 0..78 {
             let gap = length(sub(place(SHELL_AT + i), place(HAIR_AT + i)));
-            assert!(gap < 1.6, "point {i} of the outline is {gap} from the hair");
+            assert!(gap < 0.7 * 2.5, "point {i} of the outline is {gap} from the hair");
         }
     }
 
