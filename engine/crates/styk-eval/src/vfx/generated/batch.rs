@@ -186,6 +186,8 @@ pub struct Dye {
     pub uid: u32,
     pub hair: ([f64; 3], f64),
     pub hair_part: u32,
+    /// What the burning hair itself turns to, seen where its fire is torn.
+    pub under: [f64; 3],
     pub eyes: ([f64; 3], f64),
 }
 
@@ -1440,11 +1442,11 @@ fn dyes(layers: &[Layer<'_>]) -> Vec<Dye> {
         let local = |t: f64| l.t0 + (t - l.t0) * l.time_scale;
         let on = fire::envelope(local(l.tick), styles::fire_begins(p, &l.ctx), if l.ctx.end >= FAR { FAR } else { local(l.ctx.end) }) * l.alpha.min(1.0);
         let hair = if p.style == FireStyle::Hair { on } else { 0.0 };
-        let dye = Dye { uid, hair: (look.colors[2], hair), hair_part: p.hair_part, eyes: (paint_color(&p.eye_color), p.eyes * on) };
+        let dye = Dye { uid, hair: (look.colors[2], hair), hair_part: p.hair_part, under: look.colors[1], eyes: (paint_color(&p.eye_color), p.eyes * on) };
         match out.iter_mut().find(|d| d.uid == uid) {
             Some(d) => {
                 if d.hair.1 < dye.hair.1 {
-                    (d.hair, d.hair_part) = (dye.hair, dye.hair_part);
+                    (d.hair, d.hair_part, d.under) = (dye.hair, dye.hair_part, dye.under);
                 }
                 if d.eyes.1 < dye.eyes.1 {
                     d.eyes = dye.eyes;

@@ -154,6 +154,11 @@ fn hair_burns_and_the_face_stays_clear() {
     let hidden = models[1].iter().filter(|p| p.color >> 24 == 0 && p.kind & F_TEXTURE == 0).count();
     assert!(hidden > 0 && hidden < models[1].len(), "{hidden} of {} faces are hair", models[1].len());
     assert!(models[0].iter().all(|p| p.color >> 24 == 255));
+    // The hair itself is the fire's dark colour under it, not its own.
+    let plain = list(&haired(&[("hairPart", "1")]), 10.0);
+    let first = plain.prims.iter().filter(|p| p.kind & 255 == K_TRI && p.kind & F_DEPTH != 0).collect::<Vec<_>>();
+    let turned = models[0].iter().zip(&first).filter(|(a, b)| a.color & 255 > 180 && a.color != b.color).count();
+    assert!(turned >= hidden, "{turned} of {hidden} faces of hair burn");
     // No hair chosen, nothing burns.
     assert!(batch_at(&haired(&[("hairPart", "1")]), 10.0).is_none_or(|b| fires(&b).iter().all(|f| f.1.strokes.is_empty())));
 }

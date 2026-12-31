@@ -727,6 +727,11 @@ impl Ctx<'_> {
                 };
                 // A fire turns colours of its face: the rows for each picture of that, made once.
                 let dyed = self.lit.iter().find(|l| l.slot == it.slot && l.dye.is_some() && self.tint.is_none() && it.chain == crate::geometry::NO_CHAIN).zip(self.figure(it).mesh.as_deref());
+                // Its burning hair is the fire's own dark colour, so that none of its own shows where the fire is torn.
+                let burnt = dyed.and_then(|(lit, plan)| {
+                    let dye = lit.dye.filter(|d| d.hair.1 > 0.5)?;
+                    Some((crate::vfx::generated::fire::hair_faces(plan, mesh, dye.hair_part)?, dye.under.map(|v| (v * 255.0).round() as u8)))
+                });
                 let mut dyes: Vec<(Option<u32>, u32)> = Vec::new();
                 let mut turn = |out: &mut Out, image: Option<u32>| {
                     let Some((lit, plan)) = dyed else { return };
@@ -750,6 +755,10 @@ impl Ctx<'_> {
                         if let Some(p) = out.prims.last_mut() {
                             p.color = 0;
                         }
+                        continue;
+                    }
+                    if let Some((_, under)) = burnt.as_ref().filter(|(hair, _)| hair.get(t) == Some(&true)) {
+                        face(out, *under, v.map(corner), v.map(depth_at), None);
                         continue;
                     }
                     let color = mesh.colors.get(mesh.materials[t] as usize).copied().unwrap_or([0, 0, 0]);
