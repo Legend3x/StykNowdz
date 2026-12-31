@@ -927,7 +927,7 @@ impl Burning<'_> {
             // Before it was there it stood where it is first seen.
             points.push(then.map_or(*points.last().unwrap_or(&now), |a| read(&a)));
         }
-        Track { points, pace: 1.0 / self.ts }
+        Track { points, pace: 1.0 / self.ts }.rounded()
     }
 
     fn source(&self, state: &mut State) -> Burns {

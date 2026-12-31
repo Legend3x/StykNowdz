@@ -211,7 +211,7 @@ export const PRESENTATION = Object.freeze({
       ['rhythm', BURST_TIMING],
       ['variation', VARIATION],
     ],
-    params: {style: {control: 'picker'}, eyeColor: {when: p => p.eyes > 0}, ...MODEL_PARTS, ...CLOCK},
+    params: {style: {control: 'picker'}, eyeColor: {when: p => p.eyes > 0}, hairPart: MODEL_PARTS.hairPart, ...CLOCK},
   },
 });
 

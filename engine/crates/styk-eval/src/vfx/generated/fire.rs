@@ -76,6 +76,17 @@ pub struct Track {
 }
 
 impl Track {
+    /// Rounds the corners it turned: fire that has left something moves on in a curve, however its poses change.
+    pub fn rounded(mut self) -> Track {
+        for _ in 0..2 {
+            let from = self.points.clone();
+            for k in 1..from.len().saturating_sub(1) {
+                self.points[k] = std::array::from_fn(|n| (from[k - 1][n] + from[k][n] * 2.0 + from[k + 1][n]) / 4.0);
+            }
+        }
+        self
+    }
+
     /// Where it was `ago` frames before, on a smooth curve through its ticks.
     fn at(&self, ago: f64) -> [f64; 4] {
         let last = self.points.len() as i64 - 1;
@@ -157,27 +168,36 @@ impl Fire {
     /// The stream `s` from `source(ago)` (where it is and how it moves) while `on(born)` lets it: what left it at each moment
     /// keeps part of its speed, rises, coils, thins with age and tears apart.
     fn stream(&mut self, s: Stream, source: &dyn Fn(f64) -> (V2, V2), on: &dyn Fn(f64) -> f64) {
-        let (n, t) = ((s.life / s.step).ceil() as usize, self.t);
+        let t = self.t;
         let (a, b) = (hash(1.0, s.salt, 5) * 2.0 * PI, hash(2.0, s.salt, 5) * 2.0 * PI);
-        let mut run: Vec<(V2, f64, f64, f64)> = Vec::with_capacity(n + 1);
-        for i in 0..=n {
-            let g = i as f64 * s.step;
-            let (born, q) = (t - g, (g / s.life).min(1.0));
+        let mut run: Vec<(V2, f64, f64, f64)> = Vec::new();
+        // How long ago what is here left, and how far the source has gone since.
+        let (mut g, mut gone) = (0.0, 0.0);
+        while g <= s.life {
+            let (p, v) = source(g);
+            let (born, fast) = (t - g, hypot(v[0], v[1]));
+            // It burns out over a long way as over a long time.
+            let q = (g / s.life + gone / 520.0).min(1.0);
+            // A fast one in shorter steps, so its curves stay round.
+            let step = clamp(9.0 / fast.max(1e-3), 0.12, s.step);
+            let (at, went) = (g, gone);
+            g += step;
+            gone += fast * step;
+            let g = at;
             let share = on(born);
             if share <= 0.02 {
                 self.curve(&run, s.across, 1.0);
                 run.clear();
                 continue;
             }
-            let (p, v) = source(g);
             let on_way = (1.0 - exp(-g * s.drag)) / s.drag;
             let wide = (1.6 * g + 0.22 * g * g) * s.coil;
             let sway = [sin(born * 0.50 + g * 0.24 + a) * 0.8 + sin(born * 1.05 - g * 0.13 + b) * 0.45, cos(born * 0.62 + g * 0.20 + b) * 0.55];
             let x = [p[0] + v[0] * s.keep * on_way + sway[0] * wide, p[1] + v[1] * s.keep * on_way - s.rise * g * (0.55 + 0.45 * q) + sway[1] * wide];
-            let body = (0.65 + 0.35 * smoothstep(0.0, 1.4, g)) * powf(1.0 - q, 0.62) * (0.62 + 0.55 * wander(born * 0.95, s.salt + 9));
-            let whole = clamp((wander(born * 0.42, s.salt + 7) * 1.5 + 0.30 - s.torn * 1.15 * (q - 0.18).max(0.0)) * 2.2, 0.0, 1.0);
+            let body = (0.65 + 0.35 * smoothstep(0.0, 1.4, g)) * powf(1.0 - q, 0.62) * (0.62 + 0.55 * wander(born * 0.95 + went * 0.045, s.salt + 9));
+            let whole = clamp((wander(born * 0.42 + went * 0.020, s.salt + 7) * 1.5 + 0.30 - s.torn * 1.15 * (q - 0.18).max(0.0)) * 2.2, 0.0, 1.0);
             let r = s.radius * share * body * whole;
-            let (heat, along) = ((s.hot * (1.02 - q)).max(0.0), born * -7.0);
+            let (heat, along) = ((s.hot * (1.02 - q)).max(0.0), born * -7.0 + went * 0.5);
             if r < 0.35 {
                 if !run.is_empty() {
                     run.push((x, 0.05, heat, along));
@@ -237,7 +257,8 @@ impl Fire {
         }
         // Stronger as it moves faster.
         let t = self.t;
-        let life = 11.0 * look.length.min(2.2);
+        let ([_, _], v) = track.on(0.0, 1.0);
+        let life = 11.0 * look.length.min(2.2) * (0.72 + 0.28 * (hypot(v[0], v[1]) / 14.0).min(1.0));
         let many = (long / 11.0).round().clamp(0.0, 9.0) as usize;
         for k in 0..4 + many {
             let blade = k >= 4;
