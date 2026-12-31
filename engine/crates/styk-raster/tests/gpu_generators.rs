@@ -110,7 +110,7 @@ fn flames_and_lightning_draw_on_the_gpu_and_the_cpu_alike() {
         ("Magic, calm", &[("style", "9"), ("mood", "0"), ("mini", "1")]),
         ("Veil", &[("style", "10"), ("color", gradient)]),
         ("Veil, in light alone", &[("style", "10"), ("blend", "1")]),
-        ("Dark impact", &[("lightning", "0"), ("tint", "0.5"), ("darken", "0.8")]),
+        ("Dark impact", &[("lightning", "0"), ("tint", "0.5"), ("darken", "0.8"), ("impact", "0")]),
         ("Dread", &[("lightning", "1"), ("darken", "0.4")]),
         ("Volt", &[("lightning", "2"), ("coreColor", "0xffffff")]),
     ];
@@ -138,22 +138,25 @@ fn an_auras_light_on_a_textured_face_is_alike_on_both_renderers() {
     let assets = styk_eval::assets::Assets::build(&prepared.doc);
     let scene = styk_eval::geometry::build(&prepared.doc, &prepared.evaluate(0.0));
     let without = encode_with(&prepared.doc, &assets, &scene, &Overrides::default());
-    let mut with = without.clone();
-    let row = with.paints.len() as u32;
-    with.paints.push([0.2, 0.4, 1.0, 0.8]);
-    let mut faces = 0;
-    for p in with.prims.iter_mut().filter(|p| styk_draw::texture_row(p).is_some()) {
-        p.kind |= styk_draw::F_TINT;
-        p.paint = row;
-        faces += 1;
-    }
-    assert!(faces > 0, "textured faces");
-    let (a, b) = (both(&with, [960, 540]), both(&without, [960, 540]));
-    let drawn = difference(&a.0, &b.0, 8).1;
-    assert!(drawn > 0.002, "the light shows ({:.2} %)", drawn * 100.0);
-    if let Some(gpu) = a.1 {
-        let (mean, strong) = difference(&gpu, &a.0, 32);
-        assert!(mean < 0.5 && strong < 0.005, "GPU and CPU differ by {mean:.3} levels on average, {:.2} % of pixels by more than 32", strong * 100.0);
+    // An aura's light, and an impact frame's ink and its negative.
+    for amount in [0.8, 2.0, 3.0] {
+        let mut with = without.clone();
+        let row = with.paints.len() as u32;
+        with.paints.push([0.2, 0.4, 1.0, amount]);
+        let mut faces = 0;
+        for p in with.prims.iter_mut().filter(|p| styk_draw::texture_row(p).is_some()) {
+            p.kind |= styk_draw::F_TINT;
+            p.paint = row;
+            faces += 1;
+        }
+        assert!(faces > 0, "textured faces");
+        let (a, b) = (both(&with, [960, 540]), both(&without, [960, 540]));
+        let drawn = difference(&a.0, &b.0, 8).1;
+        assert!(drawn > 0.002, "{amount}: the light shows ({:.2} %)", drawn * 100.0);
+        if let Some(gpu) = a.1 {
+            let (mean, strong) = difference(&gpu, &a.0, 32);
+            assert!(mean < 0.5 && strong < 0.005, "GPU and CPU differ by {mean:.3} levels on average, {:.2} % of pixels by more than 32", strong * 100.0);
+        }
     }
 }
 

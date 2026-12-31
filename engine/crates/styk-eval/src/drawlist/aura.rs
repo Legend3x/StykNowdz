@@ -39,6 +39,9 @@ pub(super) fn lit(scene: &Scene, batch: Option<&Batch>) -> Vec<Lit> {
         .filter(|d| batch.spec(d).flame.is_some_and(|f| matches!(f.part, Part::Dark | Part::Flash)))
         .filter_map(|d| Some((entry(d.uid?)?, particle::color_at(batch.spec(d), 0.0).0.map(|v| v as f32), flame::sheet(batch, d)?.opacity as f32)))
         .collect();
+    // Every object, for an impact frame.
+    let inked = ink(Some(batch));
+    let all: Vec<usize> = if inked.is_some() { scene.objects.iter().filter(|o| o.resolved).filter_map(|o| entry(o.uid)).collect() } else { Vec::new() };
     for i in around {
         out[i].around = true;
     }
@@ -48,7 +51,19 @@ pub(super) fn lit(scene: &Scene, batch: Option<&Batch>) -> Vec<Lit> {
     for (i, color, amount) in tints {
         out[i].tint = Some((color, amount));
     }
+    // An impact frame is all of the scene in ink.
+    if let Some((color, amount)) = inked {
+        for i in all {
+            out[i].tint = Some((color, amount));
+        }
+    }
     out
+}
+
+/// The ink a frame of `batch` is drawn in when it is an impact frame: its edge's colour and the amount [`tint`] takes for it.
+pub(super) fn ink(batch: Option<&Batch>) -> Option<([f32; 3], f32)> {
+    let ink = batch?.ink?;
+    Some((ink.color.map(|v| v as f32), if ink.negative { 3.0 } else { 2.0 }))
 }
 
 /// A turn of a 3D scene drawn in several, so that effects can be drawn between its models ([`turns`]).
@@ -83,6 +98,11 @@ pub(super) fn turns(scene: &Scene, items: &[Item], lit: &[Lit]) -> Vec<Turn> {
 /// A corner of a depth-tested face: where it is, its depth, its texture coordinates over its divisor, and one over that.
 type Corner = [f32; 6];
 
+/// The tint every object of the scene has alike: an impact frame's ink.
+pub(super) fn whole(lit: &[Lit]) -> Option<([f32; 3], f32)> {
+    lit.iter().find_map(|l| l.tint.filter(|t| t.1 >= 2.0))
+}
+
 /// Keeps of a depth run (`out`, its faces from `marks`: each model's slot and where its faces begin) what `turn` draws.
 pub(super) fn take_turn(out: &mut Out, marks: &[(u32, usize)], turn: Turn, lit: &[Lit]) {
     let first = marks.first().map_or(out.prims.len(), |m| m.1);
@@ -92,6 +112,9 @@ pub(super) fn take_turn(out: &mut Out, marks: &[(u32, usize)], turn: Turn, lit: 
         Turn::Rest => {
             for (_, span) in spans.filter(|(slot, _)| !lit.iter().any(|l| l.around && l.slot == *slot)) {
                 kept.extend_from_slice(&out.prims[span]);
+            }
+            if let Some((color, amount)) = whole(lit) {
+                tint(&mut kept[first..], &mut out.paints, color, amount);
             }
         }
         Turn::Model(own) => {
@@ -105,9 +128,9 @@ pub(super) fn take_turn(out: &mut Out, marks: &[(u32, usize)], turn: Turn, lit: 
                 }
             }
             // What is in front of it is dimmed with the scene, not lit up.
-            if let Some((color, amount)) = lit.iter().find(|l| l.slot == own).and_then(|l| l.shade) {
+            if let Some((color, amount)) = whole(lit).or(lit.iter().find(|l| l.slot == own).and_then(|l| l.shade).map(|(color, amount)| (color, -amount))) {
                 out.paints.append(&mut rows);
-                tint(&mut kept[first..], &mut out.paints, color, -amount);
+                tint(&mut kept[first..], &mut out.paints, color, amount);
             }
             let own_faces = kept.len();
             for (_, span) in spans.filter(|(slot, _)| *slot == own) {
@@ -179,9 +202,9 @@ fn nearer(p: &Prim, z: f32, paints: &[[f32; 4]], base: usize, rows: &mut Vec<[f3
 }
 
 /// Throws an aura's colour on `prims`, whose rows are `paints`: their colours move toward the aura's, light for light, by
-/// `amount` (styk-draw `wash`; below 0 it is shaded instead). Pictures other than a 3D model's are left as they are.
+/// `amount` (styk-draw `wash`; below 0 it is shaded instead, and 2 or more is an impact frame's ink). Pictures other than a 3D model's are left as they are.
 pub(super) fn tint(prims: &mut [Prim], paints: &mut Vec<[f32; 4]>, color: [f32; 3], amount: f32) {
-    let light = [color[0], color[1], color[2], amount.clamp(-1.0, 1.0)];
+    let light = [color[0], color[1], color[2], if amount >= 2.0 { amount } else { amount.clamp(-1.0, 1.0) }];
     if light[3] == 0.0 {
         return;
     }
@@ -194,7 +217,18 @@ pub(super) fn tint(prims: &mut [Prim], paints: &mut Vec<[f32; 4]>, color: [f32; 
             p.paint = row;
             continue;
         }
-        if !matches!(p.kind & 255, K_CAPSULE | K_BOX | K_ARC | K_DISC | K_RING | K_TRI | K_POLYLINE) {
+        // A picture has no edges to find: in an impact frame one behind everything is blank paper, and any other a silhouette.
+        if amount >= 2.0 && matches!(p.kind & 255, K_BG_IMAGE | K_IMAGE) {
+            let (paper, ink) = if amount >= 3.0 { ([4, 4, 4], [255, 255, 255]) } else { ([255, 255, 255], [4, 4, 4]) };
+            if p.kind & 255 == K_BG_IMAGE {
+                *p = prim(K_FILL_VIEW, rgba8(paper, 1.0), NO_PAINT, [0.0; 4], [0.0; 4], [0.0; 4]);
+            } else {
+                p.kind |= F_TINT;
+                p.color = p.color & 0xff00_0000 | rgba8(ink, 1.0) & 0x00ff_ffff;
+            }
+            continue;
+        }
+        if !matches!(p.kind & 255, K_CAPSULE | K_BOX | K_ARC | K_DISC | K_RING | K_TRI | K_POLYLINE | K_FILL_VIEW) {
             continue;
         }
         if p.paint == NO_PAINT {

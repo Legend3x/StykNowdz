@@ -97,9 +97,9 @@ export default Object.freeze({
   "vfxPanel.aboutStyle.aura.blaze": "A tall glowing flame that bends along the way the figure moves.",
   "vfxPanel.aboutStyle.aura.magic": "A drawn flame in an ink line that clings to the body, made for color gradients.",
   "vfxPanel.aboutStyle.aura.veil": "A thin, quiet layer of light over the body.",
-  "vfxPanel.aboutStyle.lightning.darkImpact": "A black flash that bursts where a blow lands. Put it on a hand for a punch.",
+  "vfxPanel.aboutStyle.lightning.darkImpact": "Black lightning that rips across the scene when a blow lands. Put it on a hand for a punch.",
   "vfxPanel.aboutStyle.lightning.dread": "Heavy black lightning that cracks the air far around the figure.",
-  "vfxPanel.aboutStyle.lightning.volt": "Fine bright lightning crawling over the whole body.",
+  "vfxPanel.aboutStyle.lightning.volt": "Bright bolts that leap around a figure and light it up.",
   "vfxPanel.about.explosion": "A blast with fire, smoke and debris.",
 
   // Clearer names than the saved ones (the registry keeps its own).
@@ -357,7 +357,8 @@ export default Object.freeze({
   "vfxPanel.help.lightning.glow": "How strong the light around the bolts is.",
   "vfxPanel.help.lightning.tint": "How much the figure takes on the lightning's color.",
   "vfxPanel.help.lightning.darken": "Dims the scene, so the lightning stands out.",
-  "vfxPanel.help.lightning.flash": "A flash and a ring that rushes outward.",
+  "vfxPanel.help.lightning.impact": "Snaps the scene to black and white as it strikes, a fast flash that can bother light-sensitive viewers.",
+  "vfxPanel.help.lightning.flash": "A flash of light, and rings that rush outward.",
   "vfxPanel.help.lightning.sparks": "Adds sparks, or stones that hang in the air.",
   "vfxPanel.help.lightning.layer": "Draw each part where the style puts it, or all of the lightning behind or in front of its target.",
   "vfxPanel.help.explosion.style": "Pick an explosion; it also sets a matching color.",

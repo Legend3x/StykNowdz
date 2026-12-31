@@ -191,7 +191,7 @@ export const PRESENTATION = Object.freeze({
   lightning: {
     primary: ['style', 'color', 'coreColor', 'size', 'density', 'width'],
     sections: [
-      ['power', ['tint', 'darken', 'flash', 'sparks']],
+      ['power', ['impact', 'tint', 'darken', 'flash', 'sparks']],
       ['emitter', ['layer', 'position']],
       ['blend', ['glow', 'effectStrength']],
       ['rhythm', BURST_TIMING],

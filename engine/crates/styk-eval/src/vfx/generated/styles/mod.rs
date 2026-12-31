@@ -20,6 +20,7 @@ use beam::beam;
 use explosion::explosion;
 use lightning::lightning;
 pub(in crate::vfx::generated) use lightning::thrown as lightning_thrown;
+pub(in crate::vfx::generated) use lightning::struck as lightning_impact;
 use particles::particles;
 use smoke::smoke;
 use crate::vfx::{paint, Params};

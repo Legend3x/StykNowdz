@@ -273,7 +273,8 @@ fn draw_out(batch: &Batch, draw: &Draw, alive: &[(Birth, Particle)], fill: f64) 
             let reach = (piece.r0.max(piece.r1) * (1.0 + s.softness * 3.0) + line) * scale + scale;
             grow(&mut out, world(piece.p0[0], piece.p0[1]), reach);
             grow(&mut out, world(piece.p1[0], piece.p1[1]), reach);
-            let caps = if piece.start { F_CAP_START } else { 0 } | if piece.end { F_CAP_END } else { 0 };
+            // Pieces of an uneven bolt meet at different widths: each is rounded, so their corners close.
+            let caps = if piece.start || s.arc_rough > 0.0 { F_CAP_START } else { 0 } | if piece.end || s.arc_rough > 0.0 { F_CAP_END } else { 0 };
             out.prims.push(piece_prim(piece, core_rows, 0.0, caps, rgb));
         }
         if out.prims.is_empty() {

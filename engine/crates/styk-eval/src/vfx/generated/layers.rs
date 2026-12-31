@@ -424,6 +424,10 @@ pub struct Spec {
     /// How much a bolt thins from its root to its tip (1: to a point), and the light around it when that is not its own colour.
     pub arc_taper: f64,
     pub arc_light: Option<[f64; 3]>,
+    /// How uneven a bolt's width is along it (0 even; 1 thick at some corners and thread-thin between), and the share of its
+    /// strikes that do not come: between them the air is empty.
+    pub arc_rough: f64,
+    pub arc_gap: f64,
     /// Each particle is drawn as lightning striking from where it was born to where it is: a
     /// jagged bolt `arc_amp` of its length rough, forked `arc_branches` times, struck again every
     /// `arc_rhythm` ticks, its radius `strike` times the particle's size (0: none).
@@ -535,6 +539,8 @@ impl Default for Spec {
             arc_reach: 0.0,
             arc_taper: 0.45,
             arc_light: None,
+            arc_rough: 0.0,
+            arc_gap: 0.0,
             strike: 0.0,
             core: 0.0,
             inner: None,

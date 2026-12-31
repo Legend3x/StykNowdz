@@ -2375,8 +2375,16 @@ fn assemble_composed(doc: &Document, assets: &Assets, scene: &Scene, overrides: 
     let mut b = Builder::new();
     // Most frames place every object at the top level: room for all their pieces (an outline and items each) at once.
     b.prims[0].reserve(2 * current.objects.len() + 1);
-    let mut root = Out::new();
-    background(doc, assets, scene, overrides.background, &mut root);
+    // What is behind everything, in ink on an impact frame as the objects are.
+    let behind = |editor_color: Option<u32>| {
+        let mut out = Out::new();
+        background(doc, assets, scene, editor_color, &mut out);
+        if let Some((color, amount)) = aura::ink(overrides.generators.filter(|_| !bypass)) {
+            aura::tint(&mut out.prims, &mut out.paints, color, amount);
+        }
+        out
+    };
+    let root = behind(overrides.background);
     let background_prims = root.prims.len() as u32;
     b.add(0, root);
     let whole = (0, current.runs.len());
@@ -2426,9 +2434,7 @@ fn assemble_composed(doc: &Document, assets: &Assets, scene: &Scene, overrides: 
     }
     if let Some(stack) = camera_stack {
         let camera = b.open_layer(0, 1.0, stack.clone(), LayerKind::Camera { canvas: doc.canvas, camera: scene_camera(doc, scene) });
-        let mut fill = Out::new();
-        background(doc, assets, scene, None, &mut fill);
-        b.add(camera, fill);
+        b.add(camera, behind(None));
         // The camera image draws the generated effects again, from the start (`CameraVfx`).
         let mut camera_walker = walker(&generator_outs);
         if let Some(walker) = &mut camera_walker {

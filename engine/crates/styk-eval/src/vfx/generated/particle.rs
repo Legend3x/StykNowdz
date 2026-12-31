@@ -769,18 +769,33 @@ fn outline_point(t: &[f32], b: super::batch::Block, fb: f64, h: f64, h_flat: f64
 
 /// One bolt of arc `arc` from `a` to `b` into `out`: jagged by `amp` (`depth` levels), `r` thick
 /// thinning toward `b`, where it strikes, by `thins` of itself, and forked `branches` times (the fraction a chance), each
-/// fork off at an angle from a point along it, a third of its length or so.
+/// fork off at an angle from a point along it, a third of its length or so. `rough` makes its width uneven: about one corner in
+/// three swells and the line between them is thin.
 #[allow(clippy::too_many_arguments)]
-fn bolt(a: [f64; 2], b: [f64; 2], amp: f64, r: f64, thins: f64, alpha: f64, branches: f64, arc: u32, key: u32, depth: u32, path: &mut Vec<[f64; 2]>, out: &mut Vec<ArcPiece>) {
+fn bolt(a: [f64; 2], b: [f64; 2], amp: f64, r: f64, thins: f64, rough: f64, alpha: f64, branches: f64, arc: u32, key: u32, depth: u32, path: &mut Vec<[f64; 2]>, out: &mut Vec<ArcPiece>) {
     let len = fm::hypot(b[0] - a[0], b[1] - a[1]).max(1e-6);
+    // The width at corner `i` of the bolt (`of` 0) or of a fork, as a share of its own.
+    let uneven = |i: usize, of: u32| {
+        if rough <= 0.0 {
+            return 1.0;
+        }
+        let h = |k: u32| hash((i as u32 + 64 * of + arc * 1024) as f64, 80 + k, key);
+        let wide = if h(0) < 0.32 { 1.35 + 1.0 * h(1) } else { 0.28 + 0.5 * h(1) };
+        1.0 + (wide - 1.0) * rough
+    };
     path.clear();
     jag(a, b, amp, depth, key, path);
     let n = path.len() - 1;
+    // No corner swells past the pieces that meet there, or it reads as a ball rather than a bolt.
+    let most = if rough > 0.0 { 0.42 * len / n as f64 } else { f64::INFINITY };
     for i in 0..n {
         let (f0, f1) = (i as f64 / n as f64, (i + 1) as f64 / n as f64);
-        let taper = |f: f64| 1.0 - thins * f;
-        out.push(ArcPiece { p0: path[i], p1: path[i + 1], r0: r * taper(f0), r1: r * taper(f1), a0: alpha, a1: alpha, start: i == 0, end: i + 1 == n });
+        // An uneven bolt comes to a point at its root as well.
+        let taper = |f: f64| (1.0 - thins * f) * if rough > 0.0 { 1.0 - 0.85 * rough * (1.0 - smoothstep(0.0, 0.26, f)) } else { 1.0 };
+        out.push(ArcPiece { p0: path[i], p1: path[i + 1], r0: (r * taper(f0) * uneven(i, 0)).min(most), r1: (r * taper(f1) * uneven(i + 1, 0)).min(most), a0: alpha, a1: alpha, start: i == 0, end: i + 1 == n });
     }
+    // An uneven bolt is a solid shape: its forks end in points, not faint.
+    let faint = if rough > 0.0 { 0.0 } else { 0.6 };
     let forks = branches.floor() as u32 + u32::from(hash(arc as f64, 96, key) < branches.fract());
     for fork in 0..forks {
         let h = |k: u32| hash((arc * 16 + fork) as f64, k, key);
@@ -793,9 +808,10 @@ fn bolt(a: [f64; 2], b: [f64; 2], amp: f64, r: f64, thins: f64, alpha: f64, bran
         let mut branch = Vec::new();
         jag(at, end, amp * 0.6, 3, key ^ (fork + 1).wrapping_mul(0x9E37), &mut branch);
         let m = branch.len() - 1;
+        let most = if rough > 0.0 { 0.42 * reach / m as f64 } else { f64::INFINITY };
         for i in 0..m {
             let (f0, f1) = (i as f64 / m as f64, (i + 1) as f64 / m as f64);
-            out.push(ArcPiece { p0: branch[i], p1: branch[i + 1], r0: r * 0.6 * (1.0 - f0), r1: r * 0.6 * (1.0 - f1), a0: alpha * (1.0 - 0.6 * f0), a1: alpha * (1.0 - 0.6 * f1), start: i == 0, end: i + 1 == m });
+            out.push(ArcPiece { p0: branch[i], p1: branch[i + 1], r0: (r * 0.6 * (1.0 - f0) * uneven(i, fork + 1)).min(most), r1: (r * 0.6 * (1.0 - f1) * uneven(i + 1, fork + 1)).min(most), a0: alpha * (1.0 - faint * f0), a1: alpha * (1.0 - faint * f1), start: i == 0, end: i + 1 == m });
         }
     }
 }
@@ -813,7 +829,7 @@ pub fn strike(draw: &Draw, s: &Spec, tick: f64, from: [f64; 2], p: &Particle) ->
     let rhythm = s.arc_rhythm.max(draw.step).max(1.0);
     let period = (tick / rhythm).floor();
     let key = pcg(draw.seed ^ int32(p.n).wrapping_mul(0x9E37_79B1) ^ int32(period).wrapping_mul(104_729));
-    bolt(from, to, s.arc_amp * len, p.size * s.strike, s.arc_taper, p.rgba[3], s.arc_branches, int32(p.n), key, 3, &mut Vec::new(), &mut out);
+    bolt(from, to, s.arc_amp * len, p.size * s.strike, s.arc_taper, s.arc_rough, p.rgba[3], s.arc_branches, int32(p.n), key, 3, &mut Vec::new(), &mut out);
     out
 }
 
@@ -869,7 +885,7 @@ pub fn arcs(batch: &Batch, draw: &Draw) -> Vec<ArcPiece> {
         }
         let amp = s.arc_amp * (0.6 + 0.8 * hash(arc as f64, 98, key));
         let r = s.size0 * (0.75 + 0.5 * hash(arc as f64, 97, key));
-        bolt(a, b, amp, r, s.arc_taper, alpha, s.arc_branches, arc, key, 4, &mut path, &mut out);
+        bolt(a, b, amp, r, s.arc_taper, s.arc_rough, alpha, s.arc_branches, arc, key, 4, &mut path, &mut out);
     }
     out
 }
@@ -911,7 +927,7 @@ fn body_arcs(batch: &Batch, draw: &Draw) -> Vec<ArcPiece> {
     for arc in 0..count {
         let key = pcg(draw.seed.wrapping_add(arc.wrapping_mul(7919)).wrapping_add(int32(period).wrapping_mul(104729)));
         let h = |k: u32| hash(arc as f64, k, key);
-        if h(99) < 0.2 || h(95) >= emit {
+        if h(99) < s.arc_gap.max(0.2) || h(95) >= emit {
             continue;
         }
         let on = draw.block.map_or(anchor, |block| outline_point(&batch.table, block, tick.floor(), h(94), h(93)));
@@ -925,7 +941,7 @@ fn body_arcs(batch: &Batch, draw: &Draw) -> Vec<ArcPiece> {
         let b = [a[0] + cs * reach, a[1] + sn * reach];
         let amp = s.arc_amp * scale * (0.6 + 0.8 * h(98));
         let radius = s.size0 * scale * (0.75 + 0.5 * h(97));
-        bolt(a, b, amp, radius, s.arc_taper, alpha, s.arc_branches, arc, key, 3, &mut path, &mut out);
+        bolt(a, b, amp, radius, s.arc_taper, s.arc_rough, alpha, s.arc_branches, arc, key, 3, &mut path, &mut out);
     }
     out
 }

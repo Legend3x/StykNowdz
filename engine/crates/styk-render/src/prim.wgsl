@@ -1514,6 +1514,12 @@ fn wash(rgb: vec3<f32>, tint: vec4<f32>) -> vec3<f32> {
         return mix(rgb, tint.rgb, min(-tint.a, 1.0));
     }
     let l = clamp(0.30 * rgb.x + 0.59 * rgb.y + 0.11 * rgb.z, 0.0, 1.0);
+    if (tint.a >= 2.0) {
+        var paper = smooth01(0.39, 0.45, l);
+        if (tint.a >= 3.0) { paper = 1.0 - paper; }
+        let seam = smooth01(0.30, 0.40, l) * (1.0 - smooth01(0.44, 0.54, l));
+        return mix(vec3<f32>(mix(0.016, 1.0, paper)), tint.rgb, seam);
+    }
     let v = tint.rgb;
     var lit = mix(v * 0.94, mix(v, vec3<f32>(1.0), 0.72), (l - 0.5) / 0.5);
     if (l < 0.5) {

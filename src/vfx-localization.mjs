@@ -1276,6 +1276,13 @@ export const effectMessages = Object.freeze({
       "darken": {
         "labelKey": "vfxCatalog.parameter.lightning.darken.label"
       },
+      "impact": {
+        "labelKey": "vfxCatalog.parameter.lightning.impact.label",
+        "optionKeys": [
+          "vfxCatalog.parameter.lightning.impact.option.off",
+          "vfxCatalog.parameter.lightning.impact.option.on"
+        ]
+      },
       "flash": {
         "labelKey": "vfxCatalog.parameter.lightning.flash.label",
         "optionKeys": [

@@ -154,6 +154,16 @@ pub struct Batch {
     pub particle_clips: Vec<Arc<str>>,
     /// The figures an aura throws its colour on (`Aura::tint`).
     pub tints: Vec<Tint>,
+    /// The frame is an impact frame.
+    pub ink: Option<Ink>,
+}
+
+/// An impact frame (`Lightning::impact`): the scene in black ink on white paper, or the negative of it, with a colour along
+/// the edges.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ink {
+    pub color: [f64; 3],
+    pub negative: bool,
 }
 
 /// An aura's colour on the figure it is around.
@@ -1217,7 +1227,7 @@ fn pack(layers: &[Layer<'_>], sampler: Option<&dyn Sampler>, density: f64, budge
     let mut particle_clips: Vec<Arc<str>> = plans.iter().filter(|p| !p.beam && layers[p.layer].top).map(|p| layers[p.layer].clip.id.clone()).collect();
     particle_clips.sort();
     particle_clips.dedup();
-    Some(Batch { tick: layers[plans[0].layer].tick, specs, table, draws, particles, incomplete: false, reduced: state.reduced, reduced_clips: Vec::new(), particle_clips, tints: tints(layers) })
+    Some(Batch { tick: layers[plans[0].layer].tick, specs, table, draws, particles, incomplete: false, reduced: state.reduced, reduced_clips: Vec::new(), particle_clips, tints: tints(layers), ink: ink(layers) })
 }
 
 /// The colour each aura and lightning of `layers` throws on its figure now: as strong as its flame shows, the strongest when a figure has
@@ -1242,7 +1252,12 @@ fn tints(layers: &[Layer<'_>]) -> Vec<Tint> {
         seen = *id;
         let Some(uid) = l.uid else { continue };
         let amount = thrown * l.alpha.min(1.0);
-        let tint = Tint { uid, color: paint_color(color), amount };
+        // A charged body goes nearly white, as what lights it does.
+        let color = match &l.effect.params {
+            Params::Lightning(p) if p.style == crate::vfx::registry::LightningStyle::Volt => paint_color(color).map(|v| v + (1.0 - v) * 0.55),
+            _ => paint_color(color),
+        };
+        let tint = Tint { uid, color, amount };
         match out.iter_mut().find(|t| t.uid == uid) {
             Some(t) if t.amount < amount => *t = tint,
             Some(_) => {}
@@ -1251,6 +1266,16 @@ fn tints(layers: &[Layer<'_>]) -> Vec<Tint> {
         }
     }
     out
+}
+
+/// The ink of an impact frame, when an effect of `layers` that has them is at its first frames.
+fn ink(layers: &[Layer<'_>]) -> Option<Ink> {
+    layers.iter().filter(|l| l.top && l.alpha > 0.0).find_map(|l| {
+        let Params::Lightning(p) = &l.effect.params else { return None };
+        let age = (stepped(l.tick, l.clip.start, l.step) - l.t0) * l.time_scale;
+        let negative = styles::lightning_impact(p, age)?;
+        Some(Ink { color: paint_color(&p.color), negative })
+    })
 }
 
 /// An outline resampled to `count` segments, each with the outline's length to its end.

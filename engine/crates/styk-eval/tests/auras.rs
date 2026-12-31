@@ -8,6 +8,7 @@ use styk_eval::drawlist::{encode_with, DrawList, Overrides, Prim, F_DEPTH, F_TEX
 use styk_draw::wash;
 use styk_eval::eval::Prepared;
 use styk_eval::vfx::generated::flame::{growth, sheet, Part, Sheet, Startup};
+use styk_eval::vfx::generated::batch::row;
 use styk_eval::vfx::generated::layers::{Placement, ARC};
 use styk_eval::vfx::generated::stage::{Clip, Figure, Motion, Stage, HIP};
 use styk_eval::vfx::generated::particle;
@@ -178,15 +179,15 @@ fn lightning_strikes_as_its_style_does() {
         ends.iter().sum::<f64>() / ends.len() as f64
     };
     assert!(far("1") > 1.6 * far("2"), "dread reaches {} out, volt {}", far("1"), far("2"));
-    let blow = strike("0", &[("darken", "0.8"), ("tint", "0.5")], 11.0).unwrap();
+    let blow = strike("0", &[("darken", "0.8"), ("tint", "0.5"), ("impact", "0")], 11.0).unwrap();
     assert!(bolts(&blow).len() > 60, "it bursts at once");
     assert!(flame(&blow, Part::Flash).is_some_and(|(_, dark)| (dark.opacity - 0.8).abs() < 0.01), "everything goes dark on its first frame");
     assert!(blow.tints[0].amount > 0.45);
     for d in blow.draws.iter().filter(|d| blow.spec(d).shape == ARC) {
         let spec = blow.spec(d);
-        assert!(spec.arc_light.is_some() && spec.arc_taper == 1.0, "dark bolts in a light of their own, thinned to a point");
+        assert!(spec.arc_light.is_some() && spec.arc_rough == 1.0, "dark bolts in a light of their own, uneven along them");
     }
-    let after = strike("0", &[("darken", "0.8"), ("tint", "0.5")], 45.0);
+    let after = strike("0", &[("darken", "0.8"), ("tint", "0.5")], 58.0);
     assert!(after.is_none_or(|b| bolts(&b).is_empty() && b.tints.is_empty()), "over long before its clip is");
     for style in ["1", "2"] {
         assert!((0..4).any(|k| !bolts(&strike(style, &[], 60.0 + k as f64 * 3.0).unwrap()).is_empty()), "style {style} lasts");
@@ -198,6 +199,47 @@ fn lightning_strikes_as_its_style_does() {
     let batch = batch_at(&scene, 11.0).unwrap();
     let from = 0.25 * f64::from(scene.doc.canvas[0]);
     assert!(bolts(&batch).iter().filter(|p| p.start).any(|p| (p.p0[0] - from).abs() < 1.0), "from its place on the stage, {from}: {:?}", bolts(&batch).first());
+}
+
+/// A great bolt swells at some corners and runs thin between them, comes to a point at both ends, and strikes only now and
+/// then: some moments have several times as much of it as others.
+#[test]
+fn a_great_bolt_is_uneven_and_comes_and_goes() {
+    let prepared = stage(Clip::new(Some(1), "lightning").set("style", "2").timed(0.0, Some(120.0)));
+    let (mut widest, mut thinnest, mut least, mut most) = (0.0f64, f64::MAX, usize::MAX, 0);
+    for tick in (20..110).step_by(3) {
+        let batch = batch_at(&prepared, f64::from(tick)).unwrap();
+        let great = batch.draws.iter().filter(|d| batch.spec(d).shape == ARC).max_by(|a, b| batch.spec(a).size0.total_cmp(&batch.spec(b).size0)).unwrap();
+        let pieces = particle::arcs(&batch, great);
+        let full = batch.spec(great).size0 * f64::from(batch.row(great, 0)[row::SCALE]);
+        (least, most) = (least.min(pieces.len()), most.max(pieces.len()));
+        // The first eight pieces are the first bolt; its forks and the other bolts follow.
+        if let Some(main) = pieces.get(..8) {
+            let middle = &main[3..5];
+            assert!(main[0].r0 < 0.5 * full && main[7].r1 < 0.5 * full, "{} and {} at its ends, {full} across", main[0].r0, main[7].r1);
+            widest = middle.iter().map(|p| p.r0).fold(widest, f64::max);
+            thinnest = middle.iter().map(|p| p.r0).fold(thinnest, f64::min);
+        }
+    }
+    assert!(widest > 2.5 * thinnest, "from {thinnest} to {widest} across");
+    assert!(most > 3 * least, "from {least} to {most} pieces at once");
+}
+
+/// The first four frames of a blow are ink: black and white alone, then the negative, over the figure and what is behind it,
+/// the blow's colour only along the edges; after them the scene has its colours back. Off, or in a lightning without them,
+/// the scene is never in ink.
+#[test]
+fn a_blow_begins_with_impact_frames() {
+    let blow = |impact: &str| stage(Clip::new(Some(1), "lightning").set("style", "0").set("impact", impact).timed(10.0, Some(30.0)));
+    let (on, off) = (blow("1"), blow("0"));
+    let ink = |tick: f64| batch_at(&on, tick).and_then(|b| b.ink).map(|i| i.negative);
+    assert_eq!([10.0, 11.0, 12.0, 13.0, 14.0, 20.0].map(ink), [Some(false), Some(false), Some(true), Some(true), None, None]);
+    assert!([10.0, 12.0].iter().all(|&t| batch_at(&off, t).unwrap().ink.is_none()));
+    let paper = |list: &DrawList| list.prims.iter().find(|p| p.kind & 255 == styk_draw::K_FILL_VIEW).map(|p| p.color & 0xff).unwrap();
+    assert_eq!([10.0, 12.0, 20.0].map(|t| paper(&list(&on, t))), [255, 4, 255], "the white stage is paper, then its negative");
+    let limbs = |tick: f64| list(&on, tick).prims.iter().filter(|p| p.kind & 255 == styk_draw::K_CAPSULE).map(|p| p.color & 0xff_ffff).collect::<Vec<_>>();
+    assert!(!limbs(10.0).is_empty() && limbs(10.0).iter().all(|&c| c == 0x040404), "the dark figure is ink: {:x?}", limbs(10.0));
+    assert!(limbs(12.0).iter().all(|&c| c == 0xff_ffff), "and white in the negative: {:x?}", limbs(12.0));
 }
 
 fn list(prepared: &Prepared, tick: f64) -> DrawList {
