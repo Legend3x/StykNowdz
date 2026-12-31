@@ -22,7 +22,10 @@ const NEAR = .02;
 export function cameraFrame(camera, w, h) {
   const {yaw, pitch, dist, target} = camera;
   const back = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
-  const right = [Math.cos(yaw), 0, -Math.sin(yaw)], up = cross(back, right), eye = add(target, scale(back, dist));
+  // `roll` turns the picture, as a camera's own rotation does (Layout view looking through a turned scene camera).
+  const level = [Math.cos(yaw), 0, -Math.sin(yaw)], upright = cross(back, level), [s, c] = [Math.sin(camera.roll ?? 0), Math.cos(camera.roll ?? 0)];
+  const [right, up] = camera.roll ? [sub(scale(level, c), scale(upright, s)), add(scale(upright, c), scale(level, s))] : [level, upright];
+  const eye = add(target, scale(back, dist));
   const focal = h / (2 * Math.tan(camera.fov / 2)), orthoScale = focal / dist;
   const toCamera = p => { const d = sub(p, target); return [dot(d, right), dot(d, up), dot(d, back)]; };
   // `d` is the depth-buffer value: 0 near … 1 far, affine in screen space (so

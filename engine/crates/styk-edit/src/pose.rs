@@ -368,7 +368,18 @@ impl Editor {
         self.object_edit_with("Rotate joint", true, |editor| editor.rotate_joint_by(slot, joint, delta, true, isolate))
     }
 
+    /// `poseJoint(x, y, options)`: the selected joint goes to `x`, `y` on the stage. `options.view` (StykNowdz, Layout view:
+    /// `[yaw, pitch]` in degrees) is the angle the figure is looked at from instead of the stage's: `x`, `y` is then the point
+    /// turned about the figure's root as it is seen from there, before any perspective ([`styk_eval::layout::turn`]).
     pub(crate) fn pose_joint(&mut self, x: f64, y: f64, options: &Value) -> Result<bool, EditError> {
+        let view = options.get("view").and_then(Value::numbers).filter(|v| v.len() == 2 && v.iter().all(|a| a.is_finite())).map(|v| [v[0], v[1]]);
+        self.posing_view = view;
+        let posed = self.pose_joint_seen(x, y, options);
+        self.posing_view = None;
+        posed
+    }
+
+    fn pose_joint_seen(&mut self, x: f64, y: f64, options: &Value) -> Result<bool, EditError> {
         let raw_options = options.clone();
         // Rigged figures (refused by joint_context) are checked before the arguments, as there.
         let context = self.joint_context()?;

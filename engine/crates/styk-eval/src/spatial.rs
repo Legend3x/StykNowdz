@@ -864,12 +864,12 @@ impl Bone {
         }
     }
 
-    /// The mesh's bones in a pose, the bendy ones curved. None when one was not evaluated.
-    fn all(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>) -> Option<Vec<Bone>> {
+    /// The mesh's bones in a pose, the bendy ones curved as much as the pose has them (`bend`, 0 to 1). None when one was not evaluated.
+    fn all(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, bend: f64) -> Option<Vec<Bone>> {
         let mut bones: Vec<Bone> = plan.bones.iter().map(|&i| frame(i as usize).map(|f| Bone::of(&f, plan.views))).collect::<Option<_>>()?;
         for bendy in &plan.bendy {
             let (Some(at), Some(own)) = (plan.bones.iter().position(|&i| i == bendy.bone), frame(bendy.bone as usize)) else { continue };
-            bones[at].bend = crate::bendy::bend(bendy, &own, |i| frame(i as usize).map(|f| f.q), |p| bones[at].bind(p)).map(Box::new);
+            bones[at].bend = crate::bendy::bend(bendy, bend, &own, |i| frame(i as usize).map(|f| f.q), |p| bones[at].bind(p)).map(Box::new);
         }
         Some(bones)
     }
@@ -1024,6 +1024,8 @@ pub struct MeshContext<'a> {
     pub colors: Vec<[u8; 3]>,
     /// The pose's 2D face values (StykNowdz `_stykFace`), for a mesh with a face.
     pub face: Option<&'a crate::face::FaceValues>,
+    /// How much of its bendy bones' curve the pose has (StykNowdz `_stykBendAmount`): 1 all of it, 0 straight bones.
+    pub bend: f64,
     /// The whole figure's squash and stretch on screen (StykNowdz `_stykSquash`), before perspective.
     pub squash: Option<crate::squash::SquashMap>,
     /// StykNowdz: the scene camera's swing around the stage, which turns the figure about its root before perspective
@@ -1057,9 +1059,9 @@ fn cloth_on(cloth: &crate::cloth::ClothPlan, plan: &MeshPlan, bones: &[Bone], ro
 
 /// The cloth of [`evaluate_mesh`] alone ([`MeshGeometry::cloth`]), without posing the rest of the mesh. `None` without cloth or
 /// when a bone was not evaluated.
-pub fn cloth_tick(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, root: [f64; 2], scale: f64) -> Option<Arc<crate::cloth::ClothTick>> {
+pub fn cloth_tick(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, bend: f64, root: [f64; 2], scale: f64) -> Option<Arc<crate::cloth::ClothTick>> {
     let cloth = plan.cloth.as_ref()?;
-    Some(cloth_on(cloth, plan, &Bone::all(plan, frame)?, root, scale))
+    Some(cloth_on(cloth, plan, &Bone::all(plan, frame, bend)?, root, scale))
 }
 
 /// `evaluateSpatialMeshSteps(plan, frames, context)`: skins and projects the
@@ -1099,8 +1101,8 @@ pub struct Posed {
 }
 
 fn pose(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, context: &MeshContext<'_>) -> Option<Posed> {
-    let &MeshContext { root, scale, figure_angle, mirror, camera, joint, ref squash, swing, time, puffs, cloth, keep_points, ref shadows, .. } = context;
-    let bones = Bone::all(plan, frame)?;
+    let &MeshContext { root, scale, figure_angle, mirror, camera, joint, ref squash, swing, time, puffs, cloth, bend, keep_points, ref shadows, .. } = context;
+    let bones = Bone::all(plan, frame, bend)?;
     let (o, bx, by) = (joint(plan.basis[0]), joint(plan.basis[1]), joint(plan.basis[2]));
     let n = plan.vertices;
     let (cs, sn) = (cos(figure_angle), sin(figure_angle));
@@ -1952,7 +1954,7 @@ mod tests {
         };
         let identity = frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0);
         let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
-        evaluate_mesh(&plan, &|_| Some(identity), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing, time: 0.0, puffs: None, cloth: None, keep_points: false, shadows: None }).unwrap()
+        evaluate_mesh(&plan, &|_| Some(identity), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, bend: 1.0, squash: None, swing, time: 0.0, puffs: None, cloth: None, keep_points: false, shadows: None }).unwrap()
     }
 
     #[test]
@@ -2405,7 +2407,7 @@ mod tests {
         let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
         let glow = |stretch: f64| {
             let (still, control) = (frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0), frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], stretch));
-            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing: None, time: 0.0, puffs: None, cloth: None, keep_points: false, shadows: None };
+            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, bend: 1.0, squash: None, swing: None, time: 0.0, puffs: None, cloth: None, keep_points: false, shadows: None };
             evaluate_mesh(&plan, &|i| Some(if i == 1 { control } else { still }), context).unwrap().glow
         };
         assert!(glow(1.0).is_none(), "at rest length nothing glows");
@@ -2442,7 +2444,7 @@ mod tests {
         let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
         let still = frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0);
         let place = |puffs: Option<&crate::puffs::Puffs>| {
-            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, squash: None, swing: None, time: 0.0, puffs, cloth: None, keep_points: false, shadows: None };
+            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, bend: 1.0, squash: None, swing: None, time: 0.0, puffs, cloth: None, keep_points: false, shadows: None };
             evaluate_mesh(&plan, &|_| Some(still), context).unwrap().positions
         };
         let points = |p: &[f32]| (3..9).map(|v| [p[v * 2], p[v * 2 + 1]]).collect::<Vec<_>>();

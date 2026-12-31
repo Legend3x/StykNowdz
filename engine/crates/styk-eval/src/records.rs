@@ -1277,6 +1277,10 @@ fn tween_record(o: &Value, next: &Value, source: &crate::doc::Object, out: &crat
     if num(o, "_stykDepth").is_some_and(|d| d != 0.0) || num(next, "_stykDepth").is_some_and(|d| d != 0.0) {
         if out.depth != 0.0 { record.set("_stykDepth", Value::Num(out.depth)); } else { record.remove("_stykDepth"); }
     }
+    // StykNowdz: how much its bendy bones bend, written whenever either key says.
+    if [o, next].iter().any(|key| num(key, "_stykBendAmount").is_some()) {
+        if out.bend_amount != 1.0 { record.set("_stykBendAmount", Value::Num(out.bend_amount)); } else { record.remove("_stykBendAmount"); }
+    }
     // An origin the typed loader did not read is not tweened: the record keeps its own.
     let tweened_origin = origin && truthy(o.get("_stykAnimationOrigin")) && truthy(next.get("_stykAnimationOrigin"));
     if let Some(pose) = out.origin.as_deref().filter(|_| tweened_origin) {

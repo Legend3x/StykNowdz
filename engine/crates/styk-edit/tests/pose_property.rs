@@ -240,3 +240,22 @@ fn a_depth_from_its_layer_is_set_on_the_chosen_figures_tweens_between_keys_and_z
     refused(&mut session, "setPoseProperty", r#"["figure_depth",17,{"@array":[1],"sheetTicks":[6]},{"label":"Depth"}]"#);
     assert_eq!(text(&session), original);
 }
+
+#[test]
+fn how_much_the_bendy_bones_bend_is_a_value_of_the_pose_that_tweens_between_keys() {
+    let mut session = session();
+    let original = text(&session);
+    // StykNowdz: as the 3D rig panel's slider sets it, at the second key.
+    call(&mut session, "seek", "[6]");
+    ok(&mut session, "select", "[1,-1]");
+    ok(&mut session, "updateObject", r#"[{"_stykBendAmount":0.25}]"#);
+    assert_eq!(number(&shown(&mut session, 6, 1), "_stykBendAmount"), 0.25);
+    assert!(shown(&mut session, 0, 1).get("_stykBendAmount").is_none(), "the other key bends whole, and says nothing");
+    let between = number(&shown(&mut session, 3, 1), "_stykBendAmount");
+    assert!(between > 0.25 && between < 1.0, "tweened: {between}");
+    // A document that holds it opens again as it is.
+    let saved = styk_doc::json::parse(text(&session).as_bytes()).unwrap();
+    styk_edit::load::prepare_editor_load(saved).expect("it can be reopened");
+    ok(&mut session, "undo", "[]");
+    assert_eq!(text(&session), original);
+}

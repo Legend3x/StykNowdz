@@ -385,6 +385,9 @@ pub struct Object {
     /// Distance (docs/LAYOUT-VIEW.md, "Placing 3D figures"); 0 on its layer, less is nearer. Its parallax is that of a
     /// layer at its own Distance ([`crate::parallax::resolve`]).
     pub depth: f64,
+    /// `_stykBendAmount` (StykNowdz): how much of its bendy bones' curve the pose has ([`crate::bendy`]), 1 (all of it) when
+    /// missing, 0 straight bones. Keyed and tweened as its size is.
+    pub bend_amount: f64,
     /// Per-instance Stick Nodes shapes by segment id (`_sticknodesShapes`).
     pub sticknodes_shapes: Option<Arc<HashMap<u32, Arc<crate::sticknodes::Shape>>>>,
     /// Per-instance style overlay and the figure it resolves to.

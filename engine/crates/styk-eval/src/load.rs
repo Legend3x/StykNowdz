@@ -960,6 +960,7 @@ impl Loader {
             movieclip,
             clip_time: None,
             z_index: num(o, "_stykZIndex").unwrap_or(0.0),
+            bend_amount: num(o, "_stykBendAmount").filter(|a| a.is_finite()).map_or(1.0, |a| a.clamp(0.0, 1.0)),
             depth: num(o, "_stykDepth").filter(|d| d.is_finite() && d.abs() <= crate::parallax::DEPTH_LIMIT).unwrap_or(0.0),
             style: crate::style::parse(o.get("_stykStyle"), o.get("_styk").and_then(|s| s.get("colorMode"))),
             sticknodes_shapes: match o.get("_sticknodesShapes") {

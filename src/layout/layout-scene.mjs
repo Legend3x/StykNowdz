@@ -13,6 +13,7 @@
  * circles its target by yaw and pitch (src/modeler/viewport.mjs cameraFrame), and stands `1 / push` from it (Dolly).
  */
 import {stageDistance, pushOf, DEFAULT_LENS, SWING_LIMIT, TILT_LIMIT, PUSH_MAX} from '../pivot/background.mjs';
+import {viewAxes} from '../camera-path.mjs';
 import {distanceOf, responseOf, NEAREST, FARTHEST} from '../layer-distance.mjs';
 
 /** Where the sky's card stands (Distance), beyond the farthest a layer's slider reaches. */
@@ -68,27 +69,40 @@ export function layerDistance(parallax) {
   return d === Infinity ? SKY_DISTANCE : d;
 }
 
+/** Which way a camera with these axes looks, as a view has it (viewAxes): `{yaw, pitch, roll}`, the yaw the one nearest `about`. */
+function aimOf({right, up, back}, about) {
+  const flat = Math.hypot(back[0], back[2]), pitch = Math.atan2(back[1], flat);
+  // Looking straight down or up, its yaw is the one it is asked near, and the rest is roll.
+  const yaw = flat < 1e-9 ? about : about + Math.atan2(Math.sin(Math.atan2(back[0], back[2]) - about), Math.cos(Math.atan2(back[0], back[2]) - about));
+  const level = viewAxes({yaw, pitch}), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  return {yaw, pitch, roll: Math.atan2(-dot(right, level.up), dot(right, level.right))};
+}
+
 /** The camera as the Layout view draws it: where it looks (`target`, the centre of its view on the stage), how far it
- * stands (`dist`), its Swing and Tilt as a yaw and pitch, its own axes, its eye, and the corners of what it sees on the
- * stage (top left, top right, bottom right, bottom left). */
+ * stands (`dist`), which way it looks (`yaw`, `pitch`, `roll`), its own axes, its eye, and the corners of what it sees on
+ * the stage (top left, top right, bottom right, bottom left). Its Swing and Tilt go round the stage along its own axes, so
+ * turned by its rotation they lean with it (styk_eval::parallax::Swing). */
 export function placeCamera(cam, canvas) {
   // A follow in 3D circles a point off the stage, standing as far from the stage as one circling the stage below it.
   const focus = (cam.focus ?? 0) / cam.unit;
   const target = [cam.centre[0] / cam.unit, -cam.centre[1] / cam.unit, focus];
   // Looking at a point on the stage it is held to its Dolly's limits; at one off it, it stands anywhere (styk_eval doc.rs
   // `Camera::stands`).
-  const yaw = cam.swing * DEGREE, pitch = cam.tilt * DEGREE, dist = focus ? 1 - cam.dolly * cam.scale / cam.unit - focus : 1 / cam.push;
-  const back = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
-  const right = [Math.cos(yaw), 0, -Math.sin(yaw)];
-  const up = [back[1] * right[2] - back[2] * right[1], back[2] * right[0] - back[0] * right[2], back[0] * right[1] - back[1] * right[0]];
-  const eye = target.map((v, i) => v + back[i] * dist);
-  // What it sees on the stage: the canvas in its Zoom, narrowed by its Dolly, turned by its rotation (y down in the world).
+  const dist = focus ? 1 - cam.dolly * cam.scale / cam.unit - focus : 1 / cam.push;
+  let aim = {yaw: cam.swing * DEGREE, pitch: cam.tilt * DEGREE, roll: 0}, axes = viewAxes(aim);
+  if (cam.angle) {
+    // Its rotation turns it, and the way it swings, about the line straight out of the stage (y goes down in the world).
+    const [s, c] = [Math.sin(cam.angle), Math.cos(cam.angle)], turn = ([x, y, z]) => [x * c + y * s, y * c - x * s, z];
+    axes = {right: turn(axes.right), up: turn(axes.up), back: turn(axes.back)};
+    aim = aimOf(axes, aim.yaw);
+  }
+  const {right, up, back} = axes, eye = target.map((v, i) => v + back[i] * dist);
+  // What it sees on the stage: the canvas in its Zoom, narrowed by its Dolly, along its own axes.
   // (Circling a point off the stage, the frame is drawn where that point is, as much smaller as it is nearer.)
   const near = dist * cam.push;
   const [w, h] = [canvas[0] * cam.scale / cam.push / cam.unit / 2 * near, canvas[1] * cam.scale / cam.push / cam.unit / 2 * near];
-  const [s, c] = [Math.sin(cam.angle), Math.cos(cam.angle)];
-  const corner = (x, y) => { const [wx, wy] = [x * c - y * s, x * s + y * c]; return target.map((v, i) => v + right[i] * wx - up[i] * wy); };
-  return {target, dist, yaw, pitch, back, right, up, eye, corners: [corner(-w, -h), corner(w, -h), corner(w, h), corner(-w, h)]};
+  const corner = (x, y) => target.map((v, i) => v + right[i] * x - up[i] * y);
+  return {target, dist, ...aim, back, right, up, eye, corners: [corner(-w, -h), corner(w, -h), corner(w, h), corner(-w, h)]};
 }
 
 /**
@@ -216,25 +230,21 @@ export const THROUGH_MARGIN = 1.12;
 const round2 = v => Math.round(v * 100) / 100;
 const wrapDegrees = d => ((d + 180) % 360 + 360) % 360 - 180;
 
-/** Layout view's camera (`{yaw, pitch, dist, target, fov}`, as cameraFrame takes it) looking through the scene camera
+/** Layout view's camera (`{yaw, pitch, roll, dist, target, fov}`, as cameraFrame takes it) looking through the scene camera
  * `cam` (sceneCamera) on a canvas `canvas`, for a Layout view `aspect` (its width over its height) wide: from the camera's
  * eye, along its view, with the camera's whole frame in sight and a little room round it. */
 export function viewThrough(cam, canvas, aspect) {
   const placed = placeCamera(cam, canvas);
   // Half the frame over its distance: the camera's own field of view, the same at any Dolly (the frame narrows with it).
   const across = canvas[0] * cam.scale / (2 * cam.unit), down = canvas[1] * cam.scale / (2 * cam.unit);
-  const [s, c] = [Math.abs(Math.sin(cam.angle)), Math.abs(Math.cos(cam.angle))];
-  const halfWide = across * c + down * s, halfHigh = across * s + down * c;
-  const tall = Math.max(halfHigh, halfWide / Math.max(aspect, 1e-6)) * THROUGH_MARGIN;
-  return {yaw: placed.yaw, pitch: placed.pitch, dist: placed.dist, target: placed.target.slice(), fov: 2 * Math.atan(tall)};
+  const tall = Math.max(down, across / Math.max(aspect, 1e-6)) * THROUGH_MARGIN;
+  return {yaw: placed.yaw, pitch: placed.pitch, roll: placed.roll, dist: placed.dist, target: placed.target.slice(), fov: 2 * Math.atan(tall)};
 }
 
 /** Where the ray from Layout view's eye through the pixel `x`, `y` of a `w` × `h` view meets the stage (z = 0), in
  * Layout space; null when it does not (it runs along the stage or away from it). */
 export function stagePointAt(view, w, h, x, y) {
-  const back = [Math.sin(view.yaw) * Math.cos(view.pitch), Math.sin(view.pitch), Math.cos(view.yaw) * Math.cos(view.pitch)];
-  const right = [Math.cos(view.yaw), 0, -Math.sin(view.yaw)];
-  const up = [back[1] * right[2] - back[2] * right[1], back[2] * right[0] - back[0] * right[2], back[0] * right[1] - back[1] * right[0]];
+  const {right, up, back} = viewAxes(view);
   const eye = view.target.map((v, i) => v + back[i] * view.dist);
   const focal = h / (2 * Math.tan(view.fov / 2));
   const dir = [0, 1, 2].map(i => -back[i] * focal + right[i] * (x - w / 2) + up[i] * (h / 2 - y));
@@ -248,11 +258,10 @@ export function stagePointAt(view, w, h, x, y) {
  * The camera values that put the scene camera where Layout view's camera (`view`) is, looking the way it looks (Blender's
  * Camera to view): from the view's eye, at the point the view circles (cameraPlaced: its Swing and Tilt from the view's
  * angles, the centre of its view and its depth, its Dolly). `cam` is the scene camera now (sceneCamera): its Zoom, Lens and
- * rotation stay. Rounded as typed values are: what `setCameraValues` stores. From anywhere, looking anywhere.
+ * rotation on screen stay. Rounded as typed values are: what `setCameraValues` stores. From anywhere, looking anywhere.
  */
 export function cameraFromView(view, cam, canvas, limits) {
-  const back = [Math.sin(view.yaw) * Math.cos(view.pitch), Math.sin(view.pitch), Math.cos(view.yaw) * Math.cos(view.pitch)];
-  const eye = view.target.map((v, i) => v + back[i] * view.dist);
+  const {back} = viewAxes(view), eye = view.target.map((v, i) => v + back[i] * view.dist);
   return cameraPlaced(cam, canvas, {eye, yaw: view.yaw, pitch: view.pitch, ahead: view.dist}, limits);
 }
 
@@ -272,19 +281,36 @@ export function cameraSlide(cam, canvas, from, to) {
 // less the point's depth (styk_eval doc.rs `Camera::stands`). So any place and aim is a centre, a depth, a Swing and Tilt
 // and a Dolly, and a glide between two keys moves that point, the turn round it and the distance from it evenly.
 
-/** Where the camera looks from (`eye`, Layout space) and which way (`yaw`, `pitch`, radians, as placeCamera has them,
- * `angle` its own rotation): the camera values that put the scene camera `cam` (sceneCamera) there, its Zoom and Lens kept,
+/** The Swing and Tilt (degrees) and rotation (`angle`, radians, the one nearest `cam`'s) that turn a camera to `axes`
+ * (viewAxes), undoing what placeCamera does with them. */
+function turnsOf({right, up, back}, {yaw, pitch, roll}, cam) {
+  // A camera that stands level is turned by its Swing and Tilt alone.
+  if (Math.abs(roll) < 1e-9 && !cam.angle) return {swing: yaw / DEGREE, tilt: pitch / DEGREE, angle: 0};
+  const sine = -right[2], cosine = (back[2] < 0 ? -1 : 1) * Math.sqrt(Math.max(0, 1 - sine * sine));
+  const swing = Math.atan2(sine, cosine) / DEGREE;
+  // Swung a quarter turn, its Tilt and its rotation turn it alike: the rotation stays as it is.
+  if (Math.abs(cosine) < 1e-6) {
+    const [s, c] = [Math.sin(cam.angle), Math.cos(cam.angle)];
+    return {swing, tilt: Math.atan2(back[1] * c + back[0] * s, (back[0] * c - back[1] * s) * Math.sign(sine)) / DEGREE, angle: cam.angle};
+  }
+  const angle = -Math.atan2(right[1] / cosine, right[0] / cosine);
+  return {swing, tilt: Math.atan2(-up[2] / cosine, back[2] / cosine) / DEGREE, angle: cam.angle + Math.atan2(Math.sin(angle - cam.angle), Math.cos(angle - cam.angle))};
+}
+
+/** Where the camera looks from (`eye`, Layout space) and which way (`yaw`, `pitch`, `roll`, radians, as placeCamera has them,
+ * `roll` as it is when not given): the camera values that put the scene camera `cam` (sceneCamera) there, its Zoom and Lens kept,
  * rounded as typed values are. The point it looks at is as far ahead as `ahead` (Layout units: the camera's distance from it
  * now when not given), so what Layout view circles is what the camera circles between its keys. A camera looking at a point
  * on the stage is one the camera panel's Swing, Tilt and Dolly give; any other stands anywhere, past the stage too
  * (`_stykFocus`: styk_eval doc.rs `Camera::stands`). Its Swing stays within half a turn of `cam`'s, so a key next to it does
  * not spin round (`held` says when a limit kept it from where it was asked to look). */
-export function cameraPlaced(cam, canvas, {eye, yaw, pitch, angle = cam.angle, ahead}, {swingLimit = SWING_LIMIT, tiltLimit = TILT_LIMIT, pushLimit = PUSH_MAX} = {}) {
-  const back = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];
+export function cameraPlaced(cam, canvas, {eye, yaw, pitch, roll = placeCamera(cam, canvas).roll, ahead}, {swingLimit = SWING_LIMIT, tiltLimit = TILT_LIMIT, pushLimit = PUSH_MAX} = {}) {
+  const axes = viewAxes({yaw, pitch, roll}), {back} = axes;
   const r = Math.max(1e-3, ahead ?? placeCamera(cam, canvas).dist), centre = eye.map((v, i) => v - back[i] * r);
-  let swing = cam.swing + wrapDegrees(yaw / DEGREE - cam.swing);
+  const round = turnsOf(axes, {yaw, pitch, roll}, cam);
+  let swing = cam.swing + wrapDegrees(round.swing - cam.swing);
   if (Math.abs(swing) > swingLimit) swing -= 360 * Math.sign(swing);
-  const tilt = Math.max(-tiltLimit, Math.min(tiltLimit, pitch / DEGREE));
+  const tilt = Math.max(-tiltLimit, Math.min(tiltLimit, round.tilt));
   const stage = stageDistance(cam.lens, canvas), left = centre[2] + r;
   let focus = round2(centre[2] * cam.unit);
   // Looking at the stage from farther or nearer than its Dolly goes: the point it looks at a hair off it frees it.
@@ -296,14 +322,14 @@ export function cameraPlaced(cam, canvas, {eye, yaw, pitch, angle = cam.angle, a
     _stykDolly: round2(stage - stage * left),
     _stykFocus: focus,
   };
-  if (Math.abs(angle - cam.angle) > 1e-9) values.angle_rad = Math.round(angle * 1e4) / 1e4;
-  return {values, held: Math.abs(tilt - pitch / DEGREE) > 1e-9};
+  if (Math.abs(round.angle - cam.angle) > 5e-5) values.angle_rad = Math.round(round.angle * 1e4) / 1e4;
+  return {values, held: Math.abs(tilt - round.tilt) > 1e-9};
 }
 
 /** G on the camera: the scene camera `cam` moved by the Layout-space vector `by`, looking the same way. */
 export function cameraMovedBy(cam, canvas, by, limits) {
   const placed = placeCamera(cam, canvas);
-  return cameraPlaced(cam, canvas, {eye: placed.eye.map((v, i) => v + by[i]), yaw: placed.yaw, pitch: placed.pitch}, limits);
+  return cameraPlaced(cam, canvas, {eye: placed.eye.map((v, i) => v + by[i]), yaw: placed.yaw, pitch: placed.pitch, roll: placed.roll}, limits);
 }
 
 /** How fast R aims the camera: degrees a pixel (as a drag swings it), and its own rotation (radians a pixel). */
@@ -318,5 +344,5 @@ export function cameraAimedBy(cam, canvas, dx, dy, axis = null, limits) {
   // Its line of sight turns right as its yaw goes down, and down as its pitch goes up (placeCamera's `back` is toward it).
   const yaw = placed.yaw - across * AIM_PER_PIXEL * DEGREE;
   const pitch = Math.max(-89.9 * DEGREE, Math.min(89.9 * DEGREE, placed.pitch + upDown * AIM_PER_PIXEL * DEGREE));
-  return cameraPlaced(cam, canvas, {eye: placed.eye, yaw, pitch, angle: cam.angle + roll * ROLL_PER_PIXEL}, limits);
+  return cameraPlaced(cam, canvas, {eye: placed.eye, yaw, pitch, roll: placed.roll + roll * ROLL_PER_PIXEL}, limits);
 }

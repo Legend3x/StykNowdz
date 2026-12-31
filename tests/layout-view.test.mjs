@@ -5,9 +5,10 @@ import assert from 'node:assert/strict';
 import {layoutScene, sceneCamera, placeCamera, layerDistance, distanceAtDepth, cameraDrag, pictureSize, turnVector, unturnVector, jointPlaces, jointPoints, SKY_DISTANCE, PICTURE_PIXELS,
   viewThrough, cameraFromView, stagePointAt, cameraSlide, cameraPlaced, cameraMovedBy, cameraAimedBy, THROUGH_MARGIN} from '../src/layout/layout-scene.mjs';
 import {cameraFrame} from '../src/modeler/viewport.mjs';
-import {createLayoutSession, spatialFigures, figureJoints, LAYOUT_VIEWS} from '../src/layout/layout-session.mjs';
+import {createLayoutSession, spatialFigures, figureJoints, freeEnds, LAYOUT_VIEWS} from '../src/layout/layout-session.mjs';
 import {createLayoutPictures, pictureKey, pictureMatrix, TURN_STEP} from '../src/layout/layout-pictures.mjs';
 import {readPosedMesh, meshDefinition, placeMatrix, multiply, affine, samePose, toonPieces, meshTriangles, pictureQuad, meshBox, createTextureCache} from '../src/layout/layout-meshes.mjs';
+import {readFaceDrawings, faceDefinition, boxTransform, drawFace, createFaceTextures, FACE_NUMBERS} from '../src/layout/layout-face.mjs';
 import {vertexBatch} from '../src/modeler/depth-pass.mjs';
 import {beginTransform, updateTransform, toggleAxis, unchanged, placement, previewPoint, turnAngle, turnAbout, turnedPose, AXES, DEPTH_LIMIT} from '../src/layout/layout-transform.mjs';
 import {quatMultiply, quatRotate, betweenVectors, quaternionPose, spatialQuaternion} from '../src/rig-spatial.mjs';
@@ -995,11 +996,15 @@ test('the camera placed where it stands, looking where it looks, keeps its value
   assert.ok(aimed.values._stykSwing < 25);
   const eye = placeCamera(sceneCamera({...record, ...aimed.values}, CANVAS), CANVAS).eye;
   eye.forEach((v, i) => near(v, placed.eye[i], 2e-3));
-  // Aimed up only (X) or rolled only (Y).
+  // Aimed up only (X): on screen, so a camera turned by its rotation swings a little too.
   const looked = cameraAimedBy(cam, CANVAS, 40, -20, 'x');
-  near(looked.values._stykSwing, 25, .01); assert.ok(looked.values._stykTilt < 10, 'it looks up');
+  assert.ok(looked.values._stykTilt < 10, 'it looks up');
+  const lookedAt = placeCamera(sceneCamera({...record, ...looked.values}, CANVAS), CANVAS);
+  near(lookedAt.yaw, placed.yaw, 1e-3); near(lookedAt.roll, placed.roll, 1e-3); near(lookedAt.pitch, placed.pitch - 5 * Math.PI / 180, 1e-3);
+  // Rolled only (Y): the picture turns, the line of sight stays.
   const rolled = cameraAimedBy(cam, CANVAS, 30, 0, 'y');
-  near(rolled.values._stykSwing, 25, .01); near(rolled.values.angle_rad, .1 + .3, 1e-4);
+  const rolledAt = placeCamera(sceneCamera({...record, ...rolled.values}, CANVAS), CANVAS);
+  near(rolledAt.yaw, placed.yaw, 1e-3); near(rolledAt.pitch, placed.pitch, 1e-3); near(rolledAt.roll, placed.roll + .3, 1e-3);
   // Looking away from the stage, it looks at a point off it (`_stykFocus`), from where it stood.
   const away = cameraPlaced(cam, CANVAS, {eye: placed.eye, yaw: placed.yaw + Math.PI, pitch: -placed.pitch});
   assert.equal(away.held, false);
@@ -1140,4 +1145,132 @@ test('a path drawn in Layout view is what the engine rides the camera along, loo
   assert.equal(session.path.ride, null, 'the path is silent there now');
   const {camera} = session.scene();
   camera.eye.forEach((v, k) => near(v, before.eye[k], 1e-4)); camera.back.forEach((v, k) => near(v, before.back[k], 1e-4));
+});
+
+test('a camera turned by its rotation swings along its own axes, and Layout view through it is turned with it', () => {
+  // As the engine sees through it (styk_eval::parallax::Swing): its own right and up, turned, are what it goes round.
+  const cam = sceneCamera({angle_rad: Math.PI / 2, _stykSwing: 30}, CANVAS), placed = placeCamera(cam, CANVAS);
+  // A quarter turn clockwise on screen: its right points down the stage, so it swings down.
+  near(placed.eye[0], placed.target[0], 1e-9); near(placed.eye[1] - placed.target[1], -.5, 1e-9);
+  for (const record of [{angle_rad: .4}, {angle_rad: -.7, _stykSwing: 35, _stykTilt: 20, x: 30}, {angle_rad: 2.5, _stykSwing: -160, _stykTilt: -40}, {angle_rad: .3, _stykTilt: 88}, {angle_rad: .3, _stykSwing: 90, _stykTilt: 25}]) {
+    const cam = sceneCamera(record, CANVAS), placed = placeCamera(cam, CANVAS), view = viewThrough(cam, CANVAS, 16 / 9), frame = cameraFrame(view, 1600, 900);
+    const [tl, tr, , bl] = placed.corners.map(p => frame.project(p));
+    near(tl.y, tr.y, 1e-6); near(tl.x, bl.x, 1e-6);
+    assert.ok(tr.x > tl.x && bl.y > tl.y, 'its picture stands upright');
+    // And back: Camera to view from there keeps it.
+    const {values} = cameraFromView(view, cam, CANVAS), again = placeCamera(sceneCamera({...record, ...values}, CANVAS), CANVAS);
+    for (const key of ['eye', 'right', 'up']) again[key].forEach((v, i) => near(v, placed[key][i], 2e-3));
+    // Where the pointer is on the stage is found in the turned picture too.
+    const at = stagePointAt(view, 1600, 900, 700, 500), seen = at && frame.project(at);
+    if (at) { near(seen.x, 700, 1e-6); near(seen.y, 500, 1e-6); }
+  }
+});
+
+test('Layout view shows the camera with its moves, and stands level again when it leaves it', () => {
+  const e = cameraEditor({x: 0, y: 0}), session = createLayoutSession({editor: e});
+  let asked = 0;
+  e.getCameraMotions = () => [{type: 'follow', enabled: true, start: 10, duration: 5}];
+  e._shown = {shot: () => { asked++; return {x: 120, y: 40, angle_rad: .2}; }};
+  e.revision = 1;
+  session.enter();
+  near(session.scene().cam.centre[0], CANVAS[0] / 2 + 120); near(session.scene().cam.centre[1], CANVAS[1] / 2 + 40);
+  assert.equal(asked, 1, 'read once for a frame');
+  session.lookThrough();
+  near(session.view.roll, .2);
+  session.orbit(.1, 0);
+  assert.equal(session.view.roll, 0);
+  e.tick = 15;
+  near(session.scene().cam.centre[0], CANVAS[0] / 2, 1e-9);
+  session.leave();
+});
+
+test('a face\'s drawings are read whole or not at all, and named pictures are the figure\'s own', () => {
+  const drawing = [0, 2, 0, 0, 0, 1, .5, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 2, 0, 2, 0], data = Float32Array.from([9, 1, ...drawing]);
+  assert.equal(drawing.length, FACE_NUMBERS);
+  assert.deepEqual(readFaceDrawings(data, 1), [{picture: [0, 2, 0], mask: [0, 0, 1], opacity: .5, box: [1, 0, 0, 0, 1, 0], part: [1, 0, 1, 0], maskPart: [2, 0, 2, 0]}]);
+  assert.deepEqual(readFaceDrawings(data, data.length), []);
+  assert.equal(readFaceDrawings(data.subarray(0, 20), 1), null);
+  // At the end of a posed mesh.
+  const mesh = [1, 0, 1, 1, 1, 1, 1, 1, 5, 6, 7, 10, 20, 30];
+  assert.deepEqual(readPosedMesh(Float32Array.from(mesh)).face, []);
+  const faced = readPosedMesh(Float32Array.from([...mesh, 1, ...drawing]));
+  assert.equal(faced.face.length, 1); assert.deepEqual([...faced.colors], [10, 20, 30]);
+  assert.equal(readPosedMesh(Float32Array.from([...mesh, 2, ...drawing])), null);
+  assert.equal(samePose(readPosedMesh(Float32Array.from(mesh)), faced), false, 'a blink is another pose');
+  const png = name => `data:image/png;base64,${name}`;
+  const face = faceDefinition({face: {texture: 1, features: [{id: 'eye', kind: 'eye', states: [{name: 'a', over: png('AAAA')}, {name: 'b', under: png('BBBB')}], pupil: {src: png('CCCC')}}]}});
+  assert.equal(face.texture, 1);
+  assert.deepEqual([[0, 1, 0], [0, 0, 1], [0, 2, 0], [0, 0, 0], [3, 0, 0]].map(face.source), [png('AAAA'), png('BBBB'), png('CCCC'), null, null]);
+  assert.equal(faceDefinition({}), null);
+});
+
+test('a face\'s drawing lies where the engine puts its box on the texture', () => {
+  // A box a fifth of the texture wide and a tenth high, its middle at (.25, .75) with v up, on a texture 100 x 200.
+  const to = boxTransform([5, 0, -.75, 0, -10, 8], 100, 200), at = (s, t) => [to[0] * s + to[2] * t + to[4], to[1] * s + to[3] * t + to[5]];
+  at(0, 0).forEach((v, i) => near(v, [15, 40][i], 1e-9)); at(1, 1).forEach((v, i) => near(v, [35, 60][i], 1e-9));
+  assert.equal(boxTransform([0, 0, 0, 0, 0, 0], 100, 200), null);
+  // What is drawn, and how: the white, then the pupil cut to it on the second canvas.
+  const context = log => ({canvas: {name: log}, globalAlpha: 1, globalCompositeOperation: 'source-over', calls: [], save() {}, restore() { this.globalCompositeOperation = 'source-over'; }, beginPath() {}, rect() {}, clip() {}, setTransform() {}, clearRect() {},
+    drawImage(img, ...rest) { this.calls.push([img.name ?? img, this.globalCompositeOperation, this.globalAlpha, ...rest]); }});
+  const ctx = context('face'), scratch = context('scratch'), box = [5, 0, -.75, 0, -10, 8], whole = [1, 0, 1, 0];
+  const drawings = [{picture: [0, 0, 0], mask: null, opacity: 1, box, part: whole}, {picture: [0, 2, 0], mask: [0, 0, 0], opacity: .5, box, part: [2, -.5, 4, 0], maskPart: whole}, {picture: [9, 0, 0], mask: null, opacity: 1, box, part: whole}];
+  drawFace(ctx, 'base', drawings, ([f, part]) => f ? null : ['white', 'lids', 'pupil'][part], 100, 200, scratch);
+  assert.deepEqual(ctx.calls, [['base', 'source-over', 1, 0, 0, 100, 200], ['white', 'source-over', 1, -0, -0, 1, 1], ['scratch', 'source-over', .5, 0, 0]]);
+  assert.deepEqual(scratch.calls, [['pupil', 'source-over', 1, .25, -0, .5, .25], ['white', 'destination-in', 1, -0, -0, 1, 1]]);
+});
+
+test('a face\'s texture is made again only when the face changes, and let go with its figure', () => {
+  let drawn = 0;
+  const canvas = () => ({width: 0, height: 0, getContext: () => ({canvas: {}, save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, setTransform() {}, clearRect() { drawn++; }, drawImage() {}})});
+  const faces = createFaceTextures(canvas), base = {width: 4096, height: 2048}, look = opacity => [{picture: [0, 0, 0], mask: null, opacity, box: [1, 0, 0, 0, 1, 0], part: [1, 0, 1, 0]}];
+  let ready = false;
+  const picture = () => ready && {name: 'eye'}, first = faces.get(7, base, look(1), picture);
+  assert.deepEqual([first.width, first.height, first.textureVersion, drawn], [2048, 1024, 1, 1]);
+  assert.equal(faces.get(7, base, look(1), picture), first); assert.equal(drawn, 1);
+  ready = true;
+  assert.equal(faces.get(7, base, look(1), picture).textureVersion, 2, 'its picture came');
+  assert.equal(faces.get(7, base, look(.5), picture).textureVersion, 3, 'the face changed');
+  faces.keep(new Map([[7, true]])); assert.equal(faces.size, 1);
+  faces.keep(new Map()); assert.equal(faces.size, 0);
+});
+
+test('a bone no other goes on from has an end of its own to drag', () => {
+  const joint = (joint, parent, origin, tip) => ({joint, parent, origin, tip});
+  const arm = [joint(0, -1, [0, 0, 0], [0, 10, 0]), joint(1, 0, [0, 10, 0], [10, 10, 0]), joint(2, 0, [4, 10, 0], [4, 30, 0]), joint(3, 2, [4, 30, 0], [4, 30, 0])];
+  assert.deepEqual(freeEnds(arm).map(j => j.joint), [1]);
+});
+
+test('a joint dragged in Layout view follows the pointer from any angle, as one undo step, and is the one selected', {skip: !engineBuilt}, () => {
+  const {e, uid, layer} = hero(), session = createLayoutSession({editor: e});
+  session.enter();
+  const place = name => {
+    const scene = session.scene(), found = figureJoints(e, uid), [figure] = scene.figures;
+    return jointPoints({figure, unit: scene.cam.unit, joints: found.joints, scale: found.object.scale ?? 1}).find(p => p.joint === name).at;
+  };
+  const joints = figureJoints(e, uid).joints, hand = joints.find(j => /hand/i.test(j.name)), elbow = joints.find(j => j.joint === hand.parent);
+  assert.ok(hand && elbow);
+  for (const view of [[35, 20], [90, 0], [200, -30]]) {
+    Object.assign(session.view, {yaw: view[0] * Math.PI / 180, pitch: view[1] * Math.PI / 180});
+    const before = snapshot(e), at = place(hand.joint), pivot = place(elbow.joint), frame = cameraFrame(session.view, 800, 600);
+    assert.equal(session.beginJoint({uid, joint: hand.joint, at}), true);
+    // A little way round the elbow, across the view.
+    const arm = at.map((v, i) => v - pivot[i]), [x, y, z] = [frame.right, frame.up, frame.back].map(axis => arm.reduce((sum, v, i) => sum + v * axis[i], 0));
+    const [s, c] = [Math.sin(.4), Math.cos(.4)], to = pivot.map((v, i) => v + frame.right[i] * (x * c - y * s) + frame.up[i] * (x * s + y * c) + frame.back[i] * z);
+    session.moveJoint(at.map((v, i) => (v + to[i]) / 2)); session.moveJoint(to);
+    place(hand.joint).forEach((v, i) => near(v, to[i], 1e-3));
+    assert.equal(session.commit(), 'pose');
+    assert.equal(e.selectedJoint, hand.joint);
+    assert.equal(e._undo.length, before.undo + 1);
+    e.undo();
+    assert.deepEqual(e.serialize(), before.document);
+    // Dropped: as it was.
+    session.beginJoint({uid, joint: hand.joint, at}); session.moveJoint(to);
+    assert.equal(session.cancel(), true);
+    assert.deepEqual(e.serialize(), before.document); assert.equal(e._undo.length, before.undo);
+  }
+  const root = joints.find(j => j.parent < 0);
+  assert.equal(session.beginJoint({uid, joint: root.joint, at: place(root.joint)}), 'figure', 'the root moves the figure');
+  e.setLayerLocked(layer, true);
+  assert.equal(session.beginJoint({uid, joint: hand.joint, at: place(hand.joint)}), 'locked');
+  session.leave();
 });

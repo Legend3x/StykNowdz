@@ -8,8 +8,9 @@
  * draws them; the triangles, their colours, texture coordinates and pictures are its figure's mesh
  * (`_styk.spatialMesh`, docs/SPATIAL-MESHES.md), which the interface already holds. A toon face is lit or in shadow on
  * either side of the exact line where its lightness crosses the cut-off, as on the stage; deep shadow, rim light, shine,
- * cast shadows, glowing marks and 2D face drawings are left to the stage.
+ * cast shadows and glowing marks are left to the stage.
  */
+import {readFaceDrawings, faceDefinition} from './layout-face.mjs';
 
 /** The numbers before a posed mesh's points: the vertex count, whether there is lightness, the colour count,
  * `shadowAt`, the shadow tint (three) and the parity. */
@@ -17,27 +18,30 @@ const HEAD = 8;
 
 /**
  * Reads the engine's posed mesh (styk-eval layout.rs `PosedMesh::packed`): `{count, points, lightness, colors, shadowAt,
- * shadowTint, parity}`, `points` three numbers a vertex (stage x, y with y down, and depth toward the viewer, in stage
+ * shadowTint, parity, face}`, `points` three numbers a vertex (stage x, y with y down, and depth toward the viewer, in stage
  * units), `lightness` one a vertex or null, `colors` three bytes a colour, `parity` which way round a face turned toward
- * the viewer goes on screen (1 or -1; 0 shows none). Null when the numbers do not make one.
+ * the viewer goes on screen (1 or -1; 0 shows none), `face` its 2D face's drawings (layout-face.mjs readFaceDrawings).
+ * Null when the numbers do not make one.
  */
 export function readPosedMesh(data) {
   if (!(data instanceof Float32Array) || data.length < HEAD) return null;
   const [count, lit, colors, shadowAt] = data, parity = data[7];
   const whole = [count, colors, shadowAt].every(v => Number.isInteger(v) && v >= 0) && (lit === 0 || lit === 1) && [1, -1, 0].includes(parity);
-  if (!whole || data.length !== HEAD + count * 3 + lit * count + colors * 3) return null;
-  const points = data.subarray(HEAD, HEAD + count * 3), end = HEAD + count * 3 + lit * count;
+  if (!whole) return null;
+  const points = data.subarray(HEAD, HEAD + count * 3), end = HEAD + count * 3 + lit * count, last = end + colors * 3;
+  const face = data.length < last ? null : readFaceDrawings(data, last);
+  if (!face) return null;
   return {
     count, points, lightness: lit ? data.subarray(HEAD + count * 3, end) : null,
-    colors: Uint8Array.from(data.subarray(end), v => Math.max(0, Math.min(255, Math.round(v)))),
-    shadowAt, shadowTint: [...data.subarray(4, 7)].map(v => Math.max(0, Math.min(1, v))), parity,
+    colors: Uint8Array.from(data.subarray(end, last), v => Math.max(0, Math.min(255, Math.round(v)))),
+    shadowAt, shadowTint: [...data.subarray(4, 7)].map(v => Math.max(0, Math.min(1, v))), parity, face,
   };
 }
 
 const definitions = new WeakMap();
 /** What Layout view draws a figure's mesh with, from its definition (`_styk.spatialMesh`): `{count, indices, materials,
  * uvs, textureIndex, textures, flat}` (`uvs` and `textureIndex` null without textures; `textures` each `{src, overlay}`;
- * `flat` marks the triangles of toon groups that are never shaded, or is null), or null without a mesh. Read once for
+ * `face` its 2D face (layout-face.mjs faceDefinition) or null; `flat` marks the triangles of toon groups that are never shaded, or is null), or null without a mesh. Read once for
  * each mesh object. */
 export function meshDefinition(figure) {
   const mesh = figure?._styk?.spatialMesh;
@@ -49,7 +53,7 @@ export function meshDefinition(figure) {
     indices: Uint32Array.from(mesh.indices), materials: Uint16Array.from(mesh.materials ?? []),
     uvs: textured ? Float32Array.from(mesh.uvs) : null, textureIndex: textured ? Int32Array.from(mesh.textureIndex) : null,
     textures: textured ? mesh.textures.map(t => ({src: t.src, overlay: t.overlay === true})) : [],
-    flat: null,
+    flat: null, face: textured ? faceDefinition(mesh) : null,
   };
   // Toon groups that are never shaded (`toon.flat`, group indices; each group a run of triangles, styk-eval ToonPlan).
   if (Array.isArray(mesh.toon?.flat) && Array.isArray(mesh.groups)) {
@@ -154,7 +158,7 @@ export function meshTriangles({definition, posed, makeBatch}) {
 export function samePose(a, b) {
   const same = (p, q) => p === q || (p !== null && q !== null && p.length === q.length && p.every((v, i) => v === q[i]));
   return a.count === b.count && a.parity === b.parity && a.shadowAt === b.shadowAt && same(a.shadowTint, b.shadowTint) && same(a.colors, b.colors)
-    && same(a.points, b.points) && same(a.lightness, b.lightness);
+    && same(a.points, b.points) && same(a.lightness, b.lightness) && JSON.stringify(a.face) === JSON.stringify(b.face);
 }
 
 /** How near Layout view's eye a picture's quad is cut off (its camera draws nothing nearer than .02, viewport.mjs). */
