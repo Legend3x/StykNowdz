@@ -659,6 +659,8 @@ fn flame_glow(a: &AuraInput, strength: f64) -> Spec {
         Spec {
             placement: Placement::Behind, rate: 1.5, life_min: 10.0, life_max: 16.0, emit_shape: BODY, emit_radius: 6.0,
             speed_min: 0.6, speed_max: 1.6, angle: UP, spread: 0.5, gravity: -0.04, softness: 1.9, rotate: ROTATE_FIXED, aspect: 1.6,
+            // It goes with the body, as the flame does, rather than staying lit where the figure was.
+            world: false,
             size0: 58.0 * s.min(1.6), size_over_life: Some(Curve::three(0.8, 0.4, 1.0, 1.1)), size_jitter: 0.15,
             alpha_over_life: Some(Curve::three(0.0, 0.4, strength * i.min(1.5), 0.0)), blend: if base.blend == NORMAL { NORMAL } else { ADD },
             ..base.clone()

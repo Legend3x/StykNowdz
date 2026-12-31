@@ -118,7 +118,9 @@ fn flames_and_lightning_draw_on_the_gpu_and_the_cpu_alike() {
         let lightning = sets[0].0 == "lightning";
         let clip = if lightning { Clip::new(Some(1), "lightning").set("style", sets[0].1).timed(37.0, Some(20.0)) } else { Clip::new(Some(1), "aura").set("dust", "0").set("startup", "1") };
         let clip = sets.iter().filter(|(param, _)| *param != "lightning").fold(clip, |clip, (param, value)| clip.set(param, value));
-        let (with, without) = lists_of(&Stage::new(60.0).clip(clip).prepare(), name, 40.0);
+        // Light alone shows on a dark page: on a white one there is nothing it can add to.
+        let background = if sets.contains(&("blend", "1")) { 0xff10_1018 } else { 0xffff_ffff };
+        let (with, without) = lists_of(&Stage { background, ..Stage::new(60.0) }.clip(clip).prepare(), name, 40.0);
         assert!(lightning || with.prims.iter().any(|p| p.kind & 255 == styk_draw::K_FLAME), "{name}");
         println!("{name}");
         draws_alike_over(0.015, with, without);
