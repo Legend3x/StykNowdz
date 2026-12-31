@@ -17,13 +17,14 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use super::anchors::{anchor, Anchor, Sample, Sampler};
+use super::fire::{self, FireLook, FireSheet, Track};
 use super::layers::*;
 use super::styles::{self, Context};
 use crate::doc::Document;
 use crate::eval::{Frame, Prepared};
 use crate::geometry::Scene;
 use crate::vfx::clips::{sample_keys, Field};
-use crate::vfx::registry::Prefill;
+use crate::vfx::registry::{FireStyle, Prefill};
 use crate::vfx::{paint, Clip, Effect, Kind, ParamValue, Params, Target};
 
 /// Floats per birth-table row ([`row`]).
@@ -131,6 +132,8 @@ pub struct Draw {
     pub alpha: f64,
     /// Particles stay where they were born (their rows hold earlier places).
     pub world: bool,
+    /// The fire it draws (`Spec::fire`).
+    pub fire: Option<Arc<FireSheet>>,
 }
 
 /// Everything one frame draws for generated effects.
@@ -154,6 +157,8 @@ pub struct Batch {
     pub particle_clips: Vec<Arc<str>>,
     /// The figures an aura throws its colour on (`Aura::tint`).
     pub tints: Vec<Tint>,
+    /// The figures whose hair burns or whose eyes a fire turns.
+    pub dyes: Vec<Dye>,
     /// The frame is an impact frame.
     pub ink: Option<Ink>,
 }
@@ -172,6 +177,16 @@ pub struct Tint {
     pub uid: u32,
     pub color: [f64; 3],
     pub amount: f64,
+}
+
+/// What a fire turns of a figure's own colours, each with how much: what of its face is of its hair's colour (its brows, a
+/// painted hairline), when its hair burns, and its eyes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Dye {
+    pub uid: u32,
+    pub hair: ([f64; 3], f64),
+    pub hair_part: u32,
+    pub eyes: ([f64; 3], f64),
 }
 
 impl Batch {
@@ -223,6 +238,12 @@ impl Batch {
                 let pad = s.beam_w * 4.0 + s.arc_amp + 16.0;
                 grow(draw.point[0], draw.point[1], pad);
                 grow(tip[0], tip[1], pad);
+            } else if let Some(fire) = &draw.fire {
+                let light = f64::from(styk_draw::FIRE_GLOW) * fire.unit;
+                for stroke in &fire.strokes {
+                    grow(stroke.line[0], stroke.line[1], stroke.radius[0].max(0.0) + light);
+                    grow(stroke.line[2], stroke.line[3], stroke.radius[1].max(0.0) + light);
+                }
             } else if s.is_sheet() {
                 for stroke in super::flame::sheet(self, draw).iter().flat_map(|sheet| &sheet.strokes) {
                     grow(stroke.line[0], stroke.line[1], stroke.radius[0].max(0.0) + 12.0);
@@ -530,6 +551,7 @@ struct Layer<'a> {
     time_scale: f64,
     keyed: bool,
     container: Option<Container<'a>>,
+    fire: Option<Arc<FireSheet>>,
 }
 
 /// What a nested movieclip document contributes, drawn beside its container.
@@ -639,8 +661,8 @@ fn collect<'a>(prepared: &'a Prepared, frame: &Frame, scene: &Scene, tick: Optio
                 if tick < start {
                     continue;
                 }
-                let wants_body = matches!(kind, Kind::Aura | Kind::Lightning) || matches!(p, Params::Particles(q) if q.shape == crate::vfx::registry::EmitShape::Body);
-                let attached = clip.include_attached || matches!(kind, Kind::Aura | Kind::Lightning);
+                let wants_body = matches!(kind, Kind::Aura | Kind::Lightning | Kind::Fire) || matches!(p, Params::Particles(q) if q.shape == crate::vfx::registry::EmitShape::Body);
+                let attached = clip.include_attached || matches!(kind, Kind::Aura | Kind::Lightning | Kind::Fire);
                 let (x, y) = position(p);
                 let stage_point = [x * width, y * height];
                 let mut current = if scene_target { None } else { anchor(doc, scene, frame, clip.target, wants_body, attached).map(Arc::new) };
@@ -724,6 +746,12 @@ fn collect<'a>(prepared: &'a Prepared, frame: &Frame, scene: &Scene, tick: Optio
                 let effect_id = state.effects;
                 state.effects += 1;
                 let step = styles::step(p);
+                let burning = match (&current, sampler) {
+                    (Some(now), Some(sampler)) if specs.iter().any(|s| s.fire.is_some()) && tick <= last_present + 0.5 => {
+                        Some(Burning { prepared, frame, scene, tick, clip, position: index, effect: &effect, now, sampler, attached, ts, times: (stepped(tick, clip.start, step), start, end), ctx: &ctx, seed: seed_base }.source(state))
+                    }
+                    _ => None,
+                };
                 for (li, spec) in specs.iter().enumerate() {
                     layers.push(Layer {
                         prepared,
@@ -755,6 +783,7 @@ fn collect<'a>(prepared: &'a Prepared, frame: &Frame, scene: &Scene, tick: Optio
                         time_scale: ts,
                         keyed: keyed(clip, index),
                         container: nest.outer,
+                        fire: spec.fire.as_ref().and_then(|look| Some(Arc::new(burning.as_ref()?.sheet(look)))),
                     });
                 }
             }
@@ -828,6 +857,7 @@ fn seed(p: &Params) -> u32 {
         Params::Smoke(p) => p.seed,
         Params::Explosion(p) => p.seed,
         Params::Lightning(p) => p.seed,
+        Params::Fire(p) => p.seed,
         _ => 0,
     }
 }
@@ -849,6 +879,135 @@ fn size(p: &Params) -> f64 {
         Params::Particles(p) => p.size,
         Params::Smoke(p) => p.size,
         _ => 1.0,
+    }
+}
+
+/// A fire effect at one tick: what it needs to work out where its fire comes from.
+struct Burning<'a> {
+    prepared: &'a Prepared,
+    frame: &'a Frame,
+    scene: &'a Scene,
+    tick: f64,
+    clip: &'a Clip,
+    position: usize,
+    effect: &'a Effect,
+    now: &'a Anchor,
+    sampler: &'a dyn Sampler,
+    attached: bool,
+    ts: f64,
+    /// The tick it is drawn at (held on twos or threes), and its first and last.
+    times: (f64, f64, f64),
+    ctx: &'a Context,
+    seed: u32,
+}
+
+/// Where a fire comes from, and what is needed to draw it.
+struct Burns {
+    source: fire::Source,
+    unit: f64,
+    times: (f64, f64, f64),
+    seed: u32,
+}
+
+impl Burns {
+    fn sheet(&self, look: &FireLook) -> FireSheet {
+        let (t, t0, t1) = self.times;
+        fire::sheet(look, &self.source, t, (t0, t1), self.seed, self.unit)
+    }
+}
+
+impl Burning<'_> {
+    /// Where `target` was on the tick shown and on those before it, as `read` takes it from its anchor.
+    fn track(&self, target: Target, attached: bool, now: [f64; 4], state: &mut State, read: impl Fn(&Anchor) -> [f64; 4]) -> Track {
+        let ticks = (fire::MEMORY / self.ts).ceil().min(64.0) as i64;
+        let mut points = vec![now];
+        for ago in 1..=ticks {
+            let at = self.tick - ago as f64;
+            let then = if at >= 0.0 { sample_or_nearest(self.sampler, self.prepared, target, at, attached, state) } else { None };
+            // Before it was there it stood where it is first seen.
+            points.push(then.map_or(*points.last().unwrap_or(&now), |a| read(&a)));
+        }
+        Track { points, pace: 1.0 / self.ts }
+    }
+
+    fn source(&self, state: &mut State) -> Burns {
+        let Params::Fire(p) = &self.effect.params else { return Burns { source: fire::Source::Nothing, unit: 1.0, times: (0.0, 0.0, 0.0), seed: 0 } };
+        let (doc, target) = (&*self.prepared.doc, self.clip.target);
+        let slot = target.uid().and_then(|uid| self.scene.objects.iter().position(|g| g.resolved && g.uid == uid)).unwrap_or(usize::MAX);
+        let figure = self.frame.objects.get(slot).and_then(|o| o.figure_override.as_ref().or_else(|| doc.figure(o.figure)));
+        let node = matches!(target, Target::Segment { .. });
+        let mut unit = styles::body_scale(self.now.measure);
+        // A blade, a stick: one length of fire, as on a part.
+        let prop = !node && figure.is_some_and(|f| fire::is_prop(f));
+        if prop {
+            let [x0, y0, x1, y1] = self.now.line;
+            unit = clamp(super::fastmath::hypot(x1 - x0, y1 - y0) / 90.0, 0.25, 4.0);
+        }
+        let scaled = |line: [f64; 4]| line.map(|v| v / unit);
+        // A hand or a foot of a 3D model burns between its middle (its anchor's point) and its bone's end: on the fist.
+        let short = node && { let [x0, y0, x1, y1] = scaled(self.now.line); super::fastmath::hypot(x1 - x0, y1 - y0) < 30.0 };
+        let line = |a: &Anchor| scaled(if short { [a.line[0], a.line[1], (a.point[0] + a.line[2]) / 2.0, (a.point[1] + a.line[3]) / 2.0] } else { a.line });
+        let own = |state: &mut State| self.track(target, self.attached, line(self.now), state, line);
+        let source = match p.style {
+            FireStyle::Flames if node || prop => {
+                // On a part, from its end back.
+                let mut track = own(state);
+                if node {
+                    for q in &mut track.points {
+                        *q = [q[2] + (q[0] - q[2]) * p.cover, q[3] + (q[1] - q[3]) * p.cover, q[2], q[3]];
+                    }
+                }
+                fire::Source::Part(track)
+            }
+            FireStyle::Flames => {
+                let segments = self.now.segments.as_deref().unwrap_or(&[]).as_chunks::<4>().0.iter().map(|s| scaled(s.map(f64::from))).collect();
+                let [x, y] = self.now.point;
+                let track = self.track(target, self.attached, scaled([x, y, x, y]), state, |a| scaled([a.point[0], a.point[1], a.point[0], a.point[1]]));
+                fire::Source::Body { segments, shape: fire::Shape::of(self.scene, slot, None, 1.0 / unit), track }
+            }
+            style => {
+                // On the head: the bone the hair is on, or the figure's own way.
+                let bone = target.uid().filter(|_| !node).and_then(|uid| Some(Target::Segment { uid, handle: fire::head_bone(figure?, p.hair_part)?, figure_type: None }));
+                let head = bone.and_then(|bone| Some((bone, anchor(doc, self.scene, self.frame, bone, false, false)?)));
+                let track = match &head {
+                    Some((bone, now)) => self.track(*bone, false, scaled(now.line), state, |a| scaled(a.line)),
+                    None => own(state),
+                };
+                let middle = head.as_ref().map_or(self.now.point, |(_, now)| [(now.line[0] + now.line[2]) / 2.0, (now.line[1] + now.line[3]) / 2.0]);
+                if style == FireStyle::Hair {
+                    match fire::Shape::of(self.scene, slot, Some(p.hair_part), 1.0 / unit) {
+                        Some(shape) => {
+                            let mut track = track;
+                            if head.is_none() {
+                                // No head of its own to go with: the middle of the hair goes as the figure does.
+                                let start = track.points[0];
+                                let [x, y] = shape.middle();
+                                for q in &mut track.points {
+                                    let (dx, dy) = (x + q[0] - start[0], y + q[1] - start[1]);
+                                    *q = [dx, dy, dx, dy];
+                                }
+                            }
+                            fire::Source::Hair { shape, track }
+                        }
+                        None => fire::Source::Nothing,
+                    }
+                } else {
+                    let [mouth, way] = if node { [self.now.point, [1.0, 0.0]] } else { fire::mouth(self.scene, slot, middle).unwrap_or([middle, [1.0, 0.0]]) };
+                    let direction = keyed_channel(self.clip, self.position, self.effect, "direction");
+                    let start = track.points[0];
+                    let mut track = track;
+                    for (ago, q) in track.points.iter_mut().enumerate() {
+                        let turn = direction.at(self.tick - ago as f64).to_radians();
+                        let (x, y) = (mouth[0] / unit + (q[0] + q[2] - start[0] - start[2]) / 2.0, mouth[1] / unit + (q[1] + q[3] - start[1] - start[3]) / 2.0);
+                        *q = [x, y, x + way[0] * super::fastmath::cos(turn), y - super::fastmath::sin(turn)];
+                    }
+                    fire::Source::Mouth(track)
+                }
+            }
+        };
+        let (at, start, end) = self.times;
+        let local = |t: f64| start + (t - start) * self.ts;
+        Burns { source, unit, times: (local(at), styles::fire_begins(p, self.ctx), if end >= FAR { FAR } else { local(end) }), seed: self.seed }
     }
 }
 
@@ -1221,13 +1380,14 @@ fn pack(layers: &[Layer<'_>], sampler: Option<&dyn Sampler>, density: f64, budge
             canvas,
             alpha: s.alpha * l.alpha,
             world,
+            fire: l.fire.clone(),
         });
     }
     let particles = plans.iter().map(|p| p.count as u32).sum();
     let mut particle_clips: Vec<Arc<str>> = plans.iter().filter(|p| !p.beam && layers[p.layer].top).map(|p| layers[p.layer].clip.id.clone()).collect();
     particle_clips.sort();
     particle_clips.dedup();
-    Some(Batch { tick: layers[plans[0].layer].tick, specs, table, draws, particles, incomplete: false, reduced: state.reduced, reduced_clips: Vec::new(), particle_clips, tints: tints(layers), ink: ink(layers) })
+    Some(Batch { tick: layers[plans[0].layer].tick, specs, table, draws, particles, incomplete: false, reduced: state.reduced, reduced_clips: Vec::new(), particle_clips, tints: tints(layers), dyes: dyes(layers), ink: ink(layers) })
 }
 
 /// The colour each aura and lightning of `layers` throws on its figure now: as strong as its flame shows, the strongest when a figure has
@@ -1244,6 +1404,7 @@ fn tints(layers: &[Layer<'_>]) -> Vec<Tint> {
                 (&p.color, p.tint * shows * size.min(1.0))
             }
             Params::Lightning(p) => (&p.color, styles::lightning_thrown(p, age)),
+            Params::Fire(p) => (&p.color, styles::fire_thrown(p, &l.ctx, l.t0 + age, if l.ctx.end >= FAR { FAR } else { l.t0 + (l.ctx.end - l.t0) * l.time_scale })),
             _ => continue,
         };
         if *id == seen || thrown <= 0.0 || !l.top || !matches!(l.clip.target, Target::Figure { .. }) || l.tick > l.ctx.end {
@@ -1262,6 +1423,34 @@ fn tints(layers: &[Layer<'_>]) -> Vec<Tint> {
             Some(t) if t.amount < amount => *t = tint,
             Some(_) => {}
             None if amount > 0.0 => out.push(tint),
+            None => {}
+        }
+    }
+    out
+}
+
+/// What the fires of `layers` turn of their figures' colours now: the strongest of each figure's.
+fn dyes(layers: &[Layer<'_>]) -> Vec<Dye> {
+    let mut out: Vec<Dye> = Vec::new();
+    for l in layers {
+        let (Params::Fire(p), Some(look), Some(uid)) = (&l.effect.params, l.spec.fire.as_ref().filter(|f| f.front), l.uid) else { continue };
+        if !l.top || !matches!(l.clip.target, Target::Figure { .. }) {
+            continue;
+        }
+        let local = |t: f64| l.t0 + (t - l.t0) * l.time_scale;
+        let on = fire::envelope(local(l.tick), styles::fire_begins(p, &l.ctx), if l.ctx.end >= FAR { FAR } else { local(l.ctx.end) }) * l.alpha.min(1.0);
+        let hair = if p.style == FireStyle::Hair { on } else { 0.0 };
+        let dye = Dye { uid, hair: (look.colors[2], hair), hair_part: p.hair_part, eyes: (paint_color(&p.eye_color), p.eyes * on) };
+        match out.iter_mut().find(|d| d.uid == uid) {
+            Some(d) => {
+                if d.hair.1 < dye.hair.1 {
+                    (d.hair, d.hair_part) = (dye.hair, dye.hair_part);
+                }
+                if d.eyes.1 < dye.eyes.1 {
+                    d.eyes = dye.eyes;
+                }
+            }
+            None if dye.hair.1 > 0.0 || dye.eyes.1 > 0.0 => out.push(dye),
             None => {}
         }
     }

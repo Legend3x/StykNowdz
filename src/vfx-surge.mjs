@@ -6,7 +6,7 @@
 import {findFigureType} from './figure-types.mjs';
 
 export const PART_AUTO = 0, PART_NONE = 1;
-const HAIR = ['hair', 'bangs', 'fringe', 'ponytail', 'pigtail', 'braid', 'side puff'];
+const HAIR = ['hair', 'strand', 'bangs', 'fringe', 'ponytail', 'pigtail', 'braid', 'side puff'];
 const CAPE = ['cape', 'cloak', 'coat tail', 'coattail', 'scarf'];
 const WORDS = {hairPart: HAIR, capePart: CAPE};
 
@@ -42,4 +42,11 @@ export function findsNothingToMove(editor, target, params) {
   if (!params.hair) return false;
   const names = targetParts(editor, target);
   return ['hairPart', 'capePart'].every(param => !movedParts(names, param, params[param] ?? PART_AUTO).length);
+}
+
+/** Whether a fire is set to burn the hair of a 3D model and finds none on it. */
+export function findsNoHairToBurn(editor, target, effect) {
+  if (effect.type !== 'fire' || effect.params.style !== 1) return false;
+  const names = targetParts(editor, target);
+  return names.length > 0 && !movedParts(names, 'hairPart', effect.params.hairPart ?? PART_AUTO).length;
 }

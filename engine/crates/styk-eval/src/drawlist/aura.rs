@@ -5,8 +5,13 @@
 use styk_draw::{wash, F_TEXTURE};
 
 use super::*;
+use crate::spatial::MeshPlan;
+use crate::vfx::generated::batch::Dye;
+use crate::vfx::generated::fire::{self, HairColor};
 use crate::vfx::generated::flame::{self, Part};
-use crate::vfx::generated::{particle, Batch};
+use crate::vfx::generated::{particle, Batch, Draw};
+use crate::vfx::generated::layers::Placement;
+use crate::vfx::registry::FireStyle;
 
 /// What the generated effects of a frame ask of the object in `slot`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -18,6 +23,39 @@ pub(super) struct Lit {
     pub tint: Option<([f32; 3], f32)>,
     /// The shade its aura dims the scene with, and how much: on what is in front of the figure as well.
     pub shade: Option<([f32; 3], f32)>,
+    /// Its hair burns (the part an effect names, `Fire::hair_part`): the rest of it is drawn again over that fire.
+    pub veil: Option<u32>,
+    /// What of its own colours a fire turns.
+    pub dye: Option<Dye>,
+}
+
+impl Lit {
+    /// The four rows that turn the colours of a face showing the texture its 2D face is painted on (`None`) or of the
+    /// drawing `image` of that face, as [`styk_draw::dye`] reads them.
+    pub(super) fn dye_rows(&self, assets: &Assets, plan: &MeshPlan, image: Option<u32>) -> Option<[[f32; 4]; 4]> {
+        let (dye, face) = (self.dye?, plan.face.as_deref()?);
+        let eye = |test: &dyn Fn(&crate::face::FeatureDrawing) -> bool| face.features.iter().zip(&face.drawn).any(|(f, d)| f.kind == "eye" && test(d));
+        let what = match image {
+            Some(image) if eye(&|d| d.pupil.is_some_and(|p| p.0 == image)) => 1.0,
+            Some(image) if eye(&|d| d.states.iter().any(|s| s.contains(&image))) => 2.0,
+            _ => 0.0,
+        };
+        let (color, amount) = if what > 0.0 { dye.eyes } else { dye.hair };
+        if amount <= 0.0 {
+            return None;
+        }
+        let (key, rect) = match (what > 0.0).then_some(HairColor::Flat([0; 3])).or_else(|| fire::hair_color(plan, dye.hair_part))? {
+            HairColor::Flat(c) => { let [r, g, b] = c.map(|v| f32::from(v) / 255.0); ([r, g, b, what], [0.0; 4]) }
+            HairColor::Picture(image, [u, v]) => { let entry = assets.image(image).filter(|e| e.valid)?; ([u, v, entry.layer as f32, 3.0], entry.uv()) }
+        };
+        let [r, g, b] = color.map(|v| v as f32);
+        Some([[r, g, b, 4.0 + amount.min(1.0) as f32], key, [0.0; 4], rect])
+    }
+}
+
+/// The hair that draw `d` burns, when it is the fire before its figure.
+pub(super) fn veil(batch: &Batch, d: &Draw) -> Option<u32> {
+    batch.spec(d).fire.as_ref().filter(|f| f.front && f.form == FireStyle::Hair && d.fire.is_some() && d.placement == Placement::Front).map(|f| f.hair_part)
 }
 
 /// What `batch` asks of the objects of `scene`.
@@ -27,11 +65,13 @@ pub(super) fn lit(scene: &Scene, batch: Option<&Batch>) -> Vec<Lit> {
     let mut entry = |uid: u32| -> Option<usize> {
         let slot = scene.objects.iter().position(|o| o.uid == uid && o.resolved)? as u32;
         Some(out.iter().position(|l| l.slot == slot).unwrap_or_else(|| {
-            out.push(Lit { slot, around: false, tint: None, shade: None });
+            out.push(Lit { slot, around: false, tint: None, shade: None, veil: None, dye: None });
             out.len() - 1
         }))
     };
     let around: Vec<usize> = batch.draws.iter().filter(|d| !d.scene).filter_map(|d| entry(d.uid?)).collect();
+    let veils: Vec<(usize, u32)> = batch.draws.iter().filter_map(|d| Some((entry(d.uid?)?, veil(batch, d)?))).collect();
+    let dyes: Vec<(usize, Dye)> = batch.dyes.iter().filter_map(|d| Some((entry(d.uid)?, *d))).collect();
     let tints: Vec<(usize, [f32; 3], f32)> = batch.tints.iter().filter_map(|t| Some((entry(t.uid)?, t.color.map(|v| v as f32), t.amount as f32))).collect();
     let shades: Vec<(usize, [f32; 3], f32)> = batch
         .draws
@@ -44,6 +84,12 @@ pub(super) fn lit(scene: &Scene, batch: Option<&Batch>) -> Vec<Lit> {
     let all: Vec<usize> = if inked.is_some() { scene.objects.iter().filter(|o| o.resolved).filter_map(|o| entry(o.uid)).collect() } else { Vec::new() };
     for i in around {
         out[i].around = true;
+    }
+    for (i, dye) in dyes {
+        out[i].dye = Some(dye);
+    }
+    for (i, part) in veils {
+        out[i].veil = Some(part);
     }
     for (i, color, amount) in shades {
         out[i].shade = Some((color, amount));
@@ -212,7 +258,11 @@ pub(super) fn tint(prims: &mut [Prim], paints: &mut Vec<[f32; 4]>, color: [f32; 
     let mut painted = HashSet::new();
     for p in prims {
         if p.kind & 255 == K_TRI && p.kind & F_TEXTURE != 0 {
-            // A pictured face takes it as it is drawn.
+            // A pictured face takes it as it is drawn, after its own colours have turned (styk-draw `dye`); in ink it has none.
+            if p.kind & F_TINT != 0 && amount < 2.0 && let Some(own) = paints.get_mut(p.paint as usize + 2) {
+                *own = light;
+                continue;
+            }
             p.kind |= F_TINT;
             p.paint = row;
             continue;

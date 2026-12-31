@@ -20,7 +20,7 @@ function fixture(){
 }
 
 test('generators are timeline-only and never reach filter executors',()=>{
- for(const type of ['particles','aura','beam','explosion','smoke','lightning'])assert.equal(isGeneratorType(type),true);
+ for(const type of ['particles','aura','beam','explosion','smoke','lightning','fire'])assert.equal(isGeneratorType(type),true);
  assert.throws(()=>validateVfxOwner({_stykVfx:{figure:[createVfx('explosion','fx')]}}),/effects timeline/);
  assert.deepEqual(activeVfx([createVfx('explosion','a'),createVfx('glow','b')]).map(e=>e.type),['glow']);
  const e=fixture();e.addVfxClip({kind:'figure',uid:1},'aura',{start:0,duration:20});e.addVfxClip({kind:'figure',uid:1},'glow',{start:0,duration:20});
@@ -54,15 +54,15 @@ test('new generated effects start at the playhead with their own seed and undo a
  const smoke=e.addVfxClip({kind:'scene'},'smoke');assert.deepEqual([e.getVfxClips().find(c=>c.id===smoke).start,e.getVfxClips().find(c=>c.id===smoke).duration],[17,72]);
  // A preset with a generated effect is offered only where that effect can go: an aura's on figures, weather on the scene.
  assert.ok(Object.values(VFX_PRESETS).every(p=>!p.effects.some(([type])=>isGeneratorType(type))||[false,true].some(scene=>presetAvailable(p,scene,effectAvailable))));assert.equal(presetAvailable(VFX_PRESETS['Golden hour'],true,effectAvailable),true);
- assert.equal(effectAvailable('aura',true),false);assert.equal(effectAvailable('explosion',true),true);
+ assert.equal(effectAvailable('aura',true),false);assert.equal(effectAvailable('fire',true),false);assert.equal(effectAvailable('explosion',true),true);
  assert.equal(e._undo.length,n+3);e.undo();e.undo();e.undo();assert.equal(e.getVfxClips().length,0);assert.ok(a&&b);
 });
 
-test('the Power tab adds an aura or a lightning in the style picked, with the colors it brings, as one undo step',()=>{
+test('the Power tab adds an aura, a fire or a lightning in the style picked, with the colors it brings, as one undo step',()=>{
  const sections=powerSections(type=>effectAvailable(type,false)),keys=sections.flatMap(section=>section.items.map(item=>item.key));
- assert.deepEqual(sections.map(section=>section.id),['auras','lightning']);assert.deepEqual(powerSections(type=>effectAvailable(type,true)).map(section=>section.id),['lightning'],'an aura needs a figure');
- // Every style of both effects has its card, once.
- assert.deepEqual([...keys].sort(),['aura','lightning'].flatMap(type=>VFX_REGISTRY[type].params.style.options.map((_,i)=>`${type}:style:${i}`)).sort());
+ assert.deepEqual(sections.map(section=>section.id),['auras','fire','lightning']);assert.deepEqual(powerSections(type=>effectAvailable(type,true)).map(section=>section.id),['lightning'],'an aura and a fire need a figure');
+ // Every style of these effects has its card, once.
+ assert.deepEqual([...keys].sort(),['aura','fire','lightning'].flatMap(type=>VFX_REGISTRY[type].params.style.options.map((_,i)=>`${type}:style:${i}`)).sort());
  for(const item of sections.flatMap(section=>section.items))for(const words of [item.nameKey,item.aboutKey])assert.ok(Object.hasOwn(english,words),words);
  const e=fixture();e.seek(12);
  for(const key of keys){

@@ -97,12 +97,12 @@ fn beams_draw_on_the_gpu_and_the_cpu_alike() {
 }
 
 /// The flame of every aura that has one, in its moods, with a gradient and reaching the sky, with its colour on the figure
-/// and the scene behind dimmed (styk-draw `K_FLAME`); and every lightning.
+/// and the scene behind dimmed (styk-draw `K_FLAME`); every lightning; and every fire.
 #[test]
 fn flames_and_lightning_draw_on_the_gpu_and_the_cpu_alike() {
     use styk_eval::vfx::generated::stage::{Clip, Stage};
     let gradient = r#"{"type":"linear","angle":0,"stops":[{"offset":0,"color":[88,188,228],"opacity":1},{"offset":1,"color":[222,90,238],"opacity":1}]}"#;
-    let cases: [(&str, &[(&str, &str)]); 10] = [
+    let cases: [(&str, &[(&str, &str)]); 14] = [
         ("Blaze", &[("style", "8")]),
         ("Blaze, berserk", &[("style", "8"), ("mood", "2"), ("tint", "0.6"), ("darken", "0.5")]),
         ("Blaze to the sky", &[("style", "8"), ("sky", "1"), ("mini", "1")]),
@@ -113,11 +113,16 @@ fn flames_and_lightning_draw_on_the_gpu_and_the_cpu_alike() {
         ("Dark impact", &[("lightning", "0"), ("tint", "0.5"), ("darken", "0.8"), ("impact", "0")]),
         ("Dread", &[("lightning", "1"), ("darken", "0.4")]),
         ("Volt", &[("lightning", "2"), ("coreColor", "0xffffff")]),
+        ("Flames", &[("fire", "0"), ("size", "1.4")]),
+        ("Burning hair", &[("fire", "1"), ("size", "2"), ("color", "0x2a90ff")]),
+        ("Fire breath", &[("fire", "2")]),
+        ("Fire breath without ink", &[("fire", "2"), ("ink", "0"), ("glow", "1.6")]),
     ];
     for (name, sets) in cases {
         let lightning = sets[0].0 == "lightning";
-        let clip = if lightning { Clip::new(Some(1), "lightning").set("style", sets[0].1).timed(37.0, Some(20.0)) } else { Clip::new(Some(1), "aura").set("dust", "0").set("startup", "1") };
-        let clip = sets.iter().filter(|(param, _)| *param != "lightning").fold(clip, |clip, (param, value)| clip.set(param, value));
+        let fire = sets[0].0 == "fire";
+        let clip = if fire { Clip::new(Some(1), "fire").set("style", sets[0].1) } else if lightning { Clip::new(Some(1), "lightning").set("style", sets[0].1).timed(37.0, Some(20.0)) } else { Clip::new(Some(1), "aura").set("dust", "0").set("startup", "1") };
+        let clip = sets.iter().filter(|(param, _)| !matches!(*param, "lightning" | "fire")).fold(clip, |clip, (param, value)| clip.set(param, value));
         // Light alone shows on a dark page: on a white one there is nothing it can add to.
         let background = if sets.contains(&("blend", "1")) { 0xff10_1018 } else { 0xffff_ffff };
         let (with, without) = lists_of(&Stage { background, ..Stage::new(60.0) }.clip(clip).prepare(), name, 40.0);
@@ -138,11 +143,12 @@ fn an_auras_light_on_a_textured_face_is_alike_on_both_renderers() {
     let assets = styk_eval::assets::Assets::build(&prepared.doc);
     let scene = styk_eval::geometry::build(&prepared.doc, &prepared.evaluate(0.0));
     let without = encode_with(&prepared.doc, &assets, &scene, &Overrides::default());
-    // An aura's light, and an impact frame's ink and its negative.
-    for amount in [0.8, 2.0, 3.0] {
+    // An aura's light, an impact frame's ink and its negative, and what a fire turns of its colour, in its light.
+    for amount in [0.8, 2.0, 3.0, 5.0] {
         let mut with = without.clone();
         let row = with.paints.len() as u32;
         with.paints.push([0.2, 0.4, 1.0, amount]);
+        with.paints.extend([[0.0, 0.0, 0.0, 1.0], [1.0, 0.5, 0.2, 0.3], [0.0; 4]]);
         let mut faces = 0;
         for p in with.prims.iter_mut().filter(|p| styk_draw::texture_row(p).is_some()) {
             p.kind |= styk_draw::F_TINT;

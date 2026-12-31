@@ -26,6 +26,8 @@ pub struct Anchor {
     /// the root, end to end (a standing stick figure's height); the outline's height
     /// for what has no limbs. Auras are sized by it.
     pub measure: f64,
+    /// A node's bone, from where it starts to where it ends; for a figure, from its root to the end farthest from it.
+    pub line: [f64; 4],
     /// The outline as `x0, y0, x1, y1` per segment, when asked for.
     pub segments: Option<Arc<[f32]>>,
 }
@@ -211,6 +213,18 @@ fn seen_joint(g: &ObjectGeometry, fig: &crate::doc::Figure, handle: u32) -> Opti
     Some([sum[0] / sum[2], sum[1] / sum[2]])
 }
 
+/// Bone `i` where the scene shows it, from its start to its end.
+fn seen_bone(g: &ObjectGeometry, i: usize) -> Option<[f64; 4]> {
+    let seen = crate::geometry::interface::seen_ends(g);
+    let end = *seen.as_ref().unwrap_or(&g.ends).get(i)?;
+    let start = match &g.spatial {
+        Some(spatial) => { let raw = spatial.start_raws.get(i).copied().flatten()?; spatial.seen(g.root, raw).unwrap_or([raw[0], raw[1]]) }
+        None => *g.starts.get(i)?,
+    };
+    let line = [start[0], start[1], end[0], end[1]];
+    line.iter().all(|v| v.is_finite()).then_some(line)
+}
+
 /// The target's point (its root, or a node's joint), the bounds of its drawn segments (with
 /// what is attached to it when asked), its size and, with `body`, its outline sampled to at
 /// most [`SEGMENTS`] segments with their running lengths. `None` when the target is not in
@@ -220,6 +234,7 @@ pub fn anchor(doc: &Document, scene: &Scene, frame: &Frame, target: Target, body
     let slot = scene.objects.iter().position(|g| g.resolved && g.uid == uid)?;
     let g = &scene.objects[slot];
     let mut point = g.root;
+    let mut line = None;
     if let Target::Segment { handle, figure_type, .. } = target {
         let object = frame.objects.get(slot)?;
         if figure_type.is_some_and(|t| t != object.figure) {
@@ -230,6 +245,7 @@ pub fn anchor(doc: &Document, scene: &Scene, frame: &Frame, target: Target, body
             None => doc.figure(object.figure)?,
         };
         point = seen_joint(g, fig, handle).or_else(|| g.joint(fig, handle))?;
+        line = seen_bone(g, *fig.plan.index_of.get(&handle)? as usize);
     }
     let members: Vec<usize> = if include_attached { subtree(frame, slot).into_iter().filter(|&s| scene.objects.get(s).is_some_and(|g| g.resolved)).collect() } else { vec![slot] };
     let mut segments: Vec<f64> = Vec::new();
@@ -301,8 +317,14 @@ pub fn anchor(doc: &Document, scene: &Scene, frame: &Frame, target: Target, body
     } else {
         segments
     };
+    let [rx, ry] = g.root;
+    let line = line.unwrap_or_else(|| {
+        let ends = data.as_chunks::<4>().0.iter().flat_map(|s| [[s[0], s[1]], [s[2], s[3]]]);
+        let far = ends.max_by(|a, b| (a[0] - rx).hypot(a[1] - ry).total_cmp(&(b[0] - rx).hypot(b[1] - ry))).unwrap_or([rx, ry]);
+        [rx, ry, far[0], far[1]]
+    });
     let outline = body.then(|| data.iter().map(|&v| v as f32).collect::<Arc<[f32]>>());
     let height = bottom - top;
     let measure = limbs(doc, frame, g, slot).unwrap_or(height.max(right - left));
-    Some(Anchor { point, center: [(left + right) / 2.0, (top + bottom) / 2.0], bottom, height, measure, segments: outline })
+    Some(Anchor { point, center: [(left + right) / 2.0, (top + bottom) / 2.0], bottom, height, measure, line, segments: outline })
 }

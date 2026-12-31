@@ -1505,7 +1505,39 @@ fn shade_texture(in: VsOut, p: Prim, base: vec4<f32>) -> vec4<f32> {
     if ((p.kind & F_TINT) == 0u) {
         return c;
     }
-    return vec4<f32>(wash(c.rgb / max(c.a, 1e-6), paint_row(p.paint)) * c.a, c.a);
+    var rgb = c.rgb / max(c.a, 1e-6);
+    var light = paint_row(p.paint);
+    // Its colours turn first (`dye`); the light is then the row after the next.
+    if (light.a >= 4.0) {
+        var key = paint_row(p.paint + 1u);
+        var turns = true;
+        if (key.a > 2.5) {
+            let rect = paint_row(p.paint + 3u);
+            let texel = picture_sample(key.z, rect, vec2<f32>(fract(key.x), 1.0 - fract(key.y)));
+            turns = texel.a >= 0.5;
+            key = vec4<f32>(texel.rgb / max(texel.a, 1e-6), 0.0);
+        }
+        if (turns) { rgb = dye(rgb, light, key); }
+        light = paint_row(p.paint + 2u);
+    }
+    return vec4<f32>(wash(rgb, light) * c.a, c.a);
+}
+
+// What is of a colour takes another, keeping its light and dark (styk-draw `dye`).
+fn dye(rgb: vec3<f32>, to: vec4<f32>, key: vec4<f32>) -> vec3<f32> {
+    let high = max(rgb.x, max(rgb.y, rgb.z));
+    let low = min(rgb.x, min(rgb.y, rgb.z));
+    let full = max(high, 1e-3);
+    var share = smooth01(0.12, 0.30, 1.0 - low / full) * smooth01(0.02, 0.06, high);
+    var light = high;
+    if (key.a < 0.5) {
+        let own = max(max(key.x, max(key.y, key.z)), 1e-3);
+        share = share * (1.0 - smooth01(0.24, 0.42, length(rgb / full - key.rgb / own)));
+        light = min(high / own, 1.15);
+    } else if (key.a > 1.5) {
+        share = share * smooth01(0.06, 0.22, (max(rgb.y, rgb.z) - rgb.x) / full);
+    }
+    return mix(rgb, min(to.rgb * light, vec3<f32>(1.0)), share * clamp(to.a - 4.0, 0.0, 1.0));
 }
 
 // A colour in the light of an aura (styk-draw `wash`).
@@ -1742,6 +1774,109 @@ fn flame_band(d: f32, a: f32, b: f32, px: f32) -> f32 {
     return clamp((d - a) / px + 0.5, 0.0, 1.0) * clamp((b - d) / px + 0.5, 0.0, 1.0);
 }
 
+// Two octaves of the value noise.
+fn fbm2(v: vec2<f32>) -> f32 {
+    return vnoise(v) * 0.7 + vnoise(v * 2.1 + vec2<f32>(11.3, -4.1)) * 0.3;
+}
+
+// A fire's colour at `uv` (styk-draw `FLAME_FIRE`; `fire_color` in styk-raster carries out the same arithmetic, and says
+// what each part of it is).
+fn fire_color(p: Prim, uv: vec2<f32>, aa: f32) -> vec4<f32> {
+    let set_row = paint_row(p.paint + 2u);
+    let look = paint_row(p.paint + 3u);
+    let unit = max(set_row.x, 1e-6);
+    let blend = set_row.z;
+    let light = set_row.w;
+    let torn = look.x;
+    let fine = max(look.y, 0.05);
+    let ink = look.z;
+    let time = look.w;
+    let first = p.paint + u32(p.b.x);
+    let count = u32(p.b.y);
+    let opacity = p.c.x;
+    var sum = 0.0;
+    var melt = 0.0;
+    var hot = 0.0;
+    var broad = 0.0;
+    var near: array<vec3<f32>, 6>;
+    for (var j = 0; j < 6; j = j + 1) { near[j] = vec3<f32>(-1e9, 0.0, 0.0); }
+    for (var i = 0u; i < count; i = i + 1u) {
+        let s = paint_row(first + i * 3u);
+        let r = paint_row(first + i * 3u + 1u);
+        let e = paint_row(first + i * 3u + 2u);
+        let b = s.zw - s.xy;
+        let q = uv - s.xy;
+        let l2 = max(dot(b, b), 1e-9);
+        let t = clamp(dot(q, b) / l2, 0.0, 1.0);
+        let r0 = mix(r.x, r.y, t);
+        let d = (r0 - length(q - b * t)) / unit;
+        sum = sum + exp(clamp(d / blend, -40.0, 40.0));
+        let w = exp(clamp(d / (blend * 3.4), -40.0, 40.0));
+        melt = melt + w;
+        hot = hot + w * mix(e.x, e.y, t);
+        broad = broad + w * r0;
+        if (d > near[5].x) {
+            var j = 5;
+            while (j > 0) {
+                if (near[j - 1].x >= d) { break; }
+                near[j] = near[j - 1];
+                j = j - 1;
+            }
+            near[j] = vec3<f32>(d, mix(r.z, r.w, t), (q.x * b.y - q.y * b.x) / sqrt(l2) / unit * (1.0 + e.w) + e.z);
+        }
+    }
+    if (sum <= 0.0) { return vec4<f32>(0.0); }
+    let px = aa / unit;
+    let d0 = blend * log(sum);
+    let heat = hot / melt;
+    let wide = max(broad / melt / unit, 1.5);
+    if (d0 < -13.0) { return vec4<f32>(0.0); }
+    var all = 0.0;
+    var tear = 0.0;
+    var h = 0.0;
+    var finger = 0.0;
+    var run = 0.0;
+    var press = 0.0;
+    for (var j = 0; j < 6; j = j + 1) {
+        let w = exp(max((near[j].x - near[0].x) / (blend * 1.6), -40.0));
+        if (w < 0.03) { continue; }
+        let along = near[j].y;
+        let side = near[j].z;
+        let bent = side + (vnoise(vec2<f32>(along * 0.018 * fine - time * 1.1, side * 0.028 * fine + 9.0)) - 0.5) * 12.0;
+        all = all + w;
+        tear = tear + w * (fbm2(vec2<f32>(along * 0.045 * fine - time * 2.6, side * 0.10 * fine + 40.0)) - 0.5);
+        h = h + w * fbm2(vec2<f32>(along * 0.024 * fine - time * 1.9 + 11.0, bent * 0.078 * fine + 31.0));
+        finger = finger + w * fbm2(vec2<f32>(along * 0.012 * fine - time * 2.2 + 3.0, bent * 0.12 * fine));
+        run = run + w * fbm2(vec2<f32>(along * 0.0080 * fine - time * 1.7 + 21.0, bent * 0.088 * fine + 7.0));
+        press = press + w * vnoise(vec2<f32>(along * 0.020 * fine - time * 1.7 + 5.0, side * 0.045 * fine));
+    }
+    tear = tear / all;
+    h = h / all;
+    finger = finger / all;
+    run = run / all;
+    press = press / all;
+    let outer = d0 + tear * min(1.4 + wide * 0.10, 5.0);
+    let open = 0.80 - 0.17 * torn * (1.0 - smooth01(0.25, 0.85, heat));
+    let d = min(outer, (open - h) * 15.0 / fine);
+    let cover = clamp(d / max(px, 0.35) + 0.5, 0.0, 1.0);
+    let t = heat * 0.78 + 0.12 + (finger - 0.5) * 0.80 - (1.0 - smooth01(0.0, 5.0, d)) * 0.16;
+    let k = clamp(t * 4.0, 0.0, 3.999);
+    let i = floor(k);
+    let line_rgb = paint_row(p.paint + 9u).rgb;
+    let glow = paint_row(p.paint + 10u);
+    let ridge = 1.0 - abs(run - 0.5) * 2.0;
+    let w = 0.085 * smooth01(0.30, 0.85, press) * min(ink, 1.3) + 1e-4;
+    let stroke = smooth01(1.0 - w, 1.0 - w * 0.55, ridge) * smooth01(0.30, 0.42, press) * smooth01(1.0, 4.0, d) * 0.88 * min(ink * 4.0, 1.0);
+    let c = mix(mix(paint_row(p.paint + 4u + u32(i)).rgb, paint_row(p.paint + 5u + u32(i)).rgb, smooth01(0.30, 0.78, k - i)), line_rgb, stroke);
+    let body = lit(c, cover * opacity, light * smooth01(0.35, 0.95, t));
+    let wander = vnoise(uv / unit * 0.05 + vec2<f32>(p.b.z * 17.13, p.b.z * 9.71));
+    let th = (0.9 + 2.6 * wander * wander + 0.8 * wander) * ink * max(smooth01(0.5, 6.0, wide), 0.30);
+    let line = flame_band(d, -th * 0.75, th * 0.30, px) * min(ink * 4.0, 1.0);
+    let drawn = over(lit(line_rgb, line * opacity, 0.0), body);
+    let away = clamp(1.0 - max(-outer, 0.0) / 11.0, 0.0, 1.0);
+    return over(drawn, lit(glow.rgb, min(away * away * glow.a * (0.35 + 0.65 * clamp(heat, 0.0, 1.0)), 1.0) * opacity, 0.75));
+}
+
 // A flame sheet's colour at `uv`, its tile's local units (styk-draw `K_FLAME`; `flame_color` in styk-raster carries out
 // the same arithmetic); `aa` is the pixel in them. `d`: how deep inside the joined strokes' outline, in the flame's units.
 fn flame_color(p: Prim, uv: vec2<f32>, aa: f32) -> vec4<f32> {
@@ -1751,6 +1886,7 @@ fn flame_color(p: Prim, uv: vec2<f32>, aa: f32) -> vec4<f32> {
     let style = u32(set_row.y);
     let blend = set_row.z;
     let light = set_row.w;
+    if (style == 3u) { return fire_color(p, uv, aa); }
     let first = p.paint + u32(p.b.x);
     let count = u32(p.b.y);
     var sum = 0.0;

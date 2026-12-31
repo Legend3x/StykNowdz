@@ -569,6 +569,9 @@ const FLAME_INK_COLOR: [f32; 3] = [0.035, 0.024, 0.063];
 fn flame_color(p: &Prim, uv: [f32; 2], aa: f32, row: &dyn Fn(u32) -> [f32; 4]) -> [f32; 4] {
     let (set, look) = (row(2), row(3));
     let (unit, style, blend, light) = (set[0].max(1e-6), set[1] as u32, set[2], set[3]);
+    if style == FLAME_FIRE {
+        return fire_color(p, uv, aa, row);
+    }
     let at = p.b[0] as u32;
     let (mut sum, mut high) = (0.0f32, 0.0f32);
     for i in 0..p.b[1] as u32 {
@@ -627,6 +630,96 @@ fn flame_color(p: &Prim, uv: [f32; 2], aa: f32, row: &dyn Fn(u32) -> [f32; 4]) -
     });
     let a = mix(0.92 - 0.12 * bright, look[0] + look[1] * low, within);
     lit(col, a * cover * opacity, light * mix(0.25, 0.8, ((d - 2.0) / 6.0).clamp(0.0, 1.0)))
+}
+
+/// How many of a fire's strokes a pixel takes its flow from.
+const FIRE_NEAR: usize = 6;
+
+/// Two octaves of the value noise.
+fn fbm2(x: f32, y: f32) -> f32 {
+    vnoise(x, y) * 0.7 + vnoise(x * 2.1 + 11.3, y * 2.1 - 4.1) * 0.3
+}
+
+/// A fire's premultiplied colour at `uv` ([`FLAME_FIRE`]; `fire_color` in prim.wgsl carries out the same arithmetic). The
+/// strokes join into one shape, `d0` deep at the pixel in the fire's units. Each stream has currents of its own: where
+/// streams meet, what they carry is mixed, not where they are along themselves.
+fn fire_color(p: &Prim, uv: [f32; 2], aa: f32, row: &dyn Fn(u32) -> [f32; 4]) -> [f32; 4] {
+    let (set, look) = (row(2), row(3));
+    let (unit, blend, light) = (set[0].max(1e-6), set[2], set[3]);
+    let (torn, fine, ink, time) = (look[0], look[1].max(0.05), look[2], look[3]);
+    let (at, opacity) = (p.b[0] as u32, p.c[0]);
+    // Its heat and its width melt together over more of it than its shape does.
+    let (mut sum, mut melt, mut hot, mut wide) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+    // The nearest strokes, nearest first: how deep in each, how far along its stream and how far across it.
+    let mut near = [[-1e9f32, 0.0, 0.0]; FIRE_NEAR];
+    for i in 0..p.b[1] as u32 {
+        let (s, r, e) = (row(at + i * 3), row(at + i * 3 + 1), row(at + i * 3 + 2));
+        let (bx, by) = (s[2] - s[0], s[3] - s[1]);
+        let (qx, qy) = (uv[0] - s[0], uv[1] - s[1]);
+        let l2 = (bx * bx + by * by).max(1e-9);
+        let t = ((qx * bx + qy * by) / l2).clamp(0.0, 1.0);
+        let r0 = mix(r[0], r[1], t);
+        let d = (r0 - len(qx - bx * t, qy - by * t)) / unit;
+        sum += (d / blend).clamp(-40.0, 40.0).exp();
+        let w = (d / (blend * 3.4)).clamp(-40.0, 40.0).exp();
+        melt += w;
+        hot += w * mix(e[0], e[1], t);
+        wide += w * r0;
+        if d > near[FIRE_NEAR - 1][0] {
+            let mut j = FIRE_NEAR - 1;
+            while j > 0 && near[j - 1][0] < d {
+                near[j] = near[j - 1];
+                j -= 1;
+            }
+            near[j] = [d, mix(r[2], r[3], t), (qx * by - qy * bx) / l2.sqrt() / unit * (1.0 + e[3]) + e[2]];
+        }
+    }
+    if sum <= 0.0 {
+        return [0.0; 4];
+    }
+    let px = aa / unit;
+    let (d0, heat, wide) = (blend * sum.ln(), hot / melt, (wide / melt / unit).max(1.5));
+    if d0 < -FIRE_GLOW - 2.0 {
+        return [0.0; 4];
+    }
+    let (mut all, mut tear, mut h, mut finger, mut run, mut press) = (0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32);
+    for &[d, along, side] in &near {
+        let w = ((d - near[0][0]) / (blend * 1.6)).max(-40.0).exp();
+        if w < 0.03 {
+            continue;
+        }
+        let bent = side + (vnoise(along * 0.018 * fine - time * 1.1, side * 0.028 * fine + 9.0) - 0.5) * 12.0;
+        all += w;
+        tear += w * (fbm2(along * 0.045 * fine - time * 2.6, side * 0.10 * fine + 40.0) - 0.5);
+        h += w * fbm2(along * 0.024 * fine - time * 1.9 + 11.0, bent * 0.078 * fine + 31.0);
+        finger += w * fbm2(along * 0.012 * fine - time * 2.2 + 3.0, bent * 0.12 * fine);
+        run += w * fbm2(along * 0.0080 * fine - time * 1.7 + 21.0, bent * 0.088 * fine + 7.0);
+        press += w * vnoise(along * 0.020 * fine - time * 1.7 + 5.0, side * 0.045 * fine);
+    }
+    let (tear, h, finger, run, press) = (tear / all, h / all, finger / all, run / all, press / all);
+    let outer = d0 + tear * (1.4 + wide * 0.10).min(5.0);
+    // Holes: drops of nothing, long along the flow, that open where it has cooled.
+    let open = 0.80 - 0.17 * torn * (1.0 - smooth(0.25, 0.85, heat));
+    let d = outer.min((open - h) * 15.0 / fine);
+    let cover = (d / px.max(0.35) + 0.5).clamp(0.0, 1.0);
+    let t = heat * 0.78 + 0.12 + (finger - 0.5) * 0.80 - (1.0 - smooth(0.0, 5.0, d)) * 0.16;
+    let k = (t * 4.0).clamp(0.0, 3.999);
+    let i = k.floor();
+    let (c0, c1) = (row(4 + i as u32), row(5 + i as u32));
+    let (line_color, glow) = (row(9), row(10));
+    let q = smooth(0.30, 0.78, k - i);
+    // Lines of the brush along the flow, thick to thin, that start and stop.
+    let ridge = 1.0 - (run - 0.5).abs() * 2.0;
+    let w = 0.085 * smooth(0.30, 0.85, press) * ink.min(1.3) + 1e-4;
+    let stroke = smooth(1.0 - w, 1.0 - w * 0.55, ridge) * smooth(0.30, 0.42, press) * smooth(1.0, 4.0, d) * 0.88 * (ink * 4.0).min(1.0);
+    let body = lit([0, 1, 2].map(|n| mix(mix(c0[n], c1[n], q), line_color[n], stroke)), cover * opacity, light * smooth(0.35, 0.95, t));
+    let line_rgb = [line_color[0], line_color[1], line_color[2]];
+    let wander = vnoise(uv[0] / unit * 0.05 + p.b[2] * 17.13, uv[1] / unit * 0.05 + p.b[2] * 9.71);
+    let th = (0.9 + 2.6 * wander * wander + 0.8 * wander) * ink * smooth(0.5, 6.0, wide).max(0.30);
+    let line = ((d + th * 0.75) / px + 0.5).clamp(0.0, 1.0) * ((th * 0.30 - d) / px + 0.5).clamp(0.0, 1.0) * (ink * 4.0).min(1.0);
+    let drawn = over(lit(line_rgb, line * opacity, 0.0), body);
+    let away = (1.0 - (-outer).max(0.0) / FIRE_GLOW).clamp(0.0, 1.0);
+    over(drawn, lit([glow[0], glow[1], glow[2]], (away * away * glow[3] * (0.35 + 0.65 * heat.clamp(0.0, 1.0))).min(1.0) * opacity, 0.75))
 }
 
 /// The part of material particle `p`'s quad, `[qx0, qy0, qx1, qy1]` in its corner coordinates (-1..1), outside which it

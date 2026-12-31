@@ -154,6 +154,31 @@ pub fn wash(rgb: [f32; 3], tint: [f32; 4]) -> [f32; 3] {
     })
 }
 
+/// A colour of a figure's face while its hair burns or its eyes change (an [`F_TEXTURE`] face with [`F_TINT`] whose `paint`
+/// names three rows: `[r, g, b, 4 + amount]`, `[key r, g, b, what it is]` and the light it is in, [`wash`]'s): what is of the
+/// key's colour takes the first row's, keeping its light and dark. What it is: 0 a skin or a brow, where only the key's
+/// hue turns; 1 a pupil, all of whose colour turns; 2 another drawing of an eye, in which a cool iris does. 3 is 0 with the
+/// key in a picture: the row holds the place in it (u, v up) and its page, and a fourth row its rectangle.
+pub fn dye(rgb: [f32; 3], to: [f32; 4], key: [f32; 4]) -> [f32; 3] {
+    let ramp = |a: f32, b: f32, x: f32| { let t = ((x - a) / (b - a)).clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) };
+    let high = rgb[0].max(rgb[1]).max(rgb[2]);
+    let low = rgb[0].min(rgb[1]).min(rgb[2]);
+    let full = high.max(1e-3);
+    let colour = 1.0 - low / full;
+    let mut share = ramp(0.12, 0.30, colour) * ramp(0.02, 0.06, high);
+    let mut light = high;
+    if key[3] < 0.5 {
+        let own = key[0].max(key[1]).max(key[2]).max(1e-3);
+        let off = [0, 1, 2].map(|k| rgb[k] / full - key[k] / own);
+        share *= 1.0 - ramp(0.24, 0.42, (off[0] * off[0] + off[1] * off[1] + off[2] * off[2]).sqrt());
+        light = (high / own).min(1.15);
+    } else if key[3] > 1.5 {
+        share *= ramp(0.06, 0.22, (rgb[1].max(rgb[2]) - rgb[0]) / full);
+    }
+    let share = share * (to[3] - 4.0).clamp(0.0, 1.0);
+    std::array::from_fn(|k| rgb[k] + ((to[k] * light).min(1.0) - rgb[k]) * share)
+}
+
 /// The first of the four paint rows of an [`F_TEXTURE`] face.
 pub fn texture_row(p: &Prim) -> Option<usize> {
     (p.kind & 255 == K_TRI && p.kind & F_TEXTURE != 0).then(|| p.c[3].to_bits() as usize)
@@ -246,6 +271,14 @@ pub const FLAME_BLAZE: u32 = 0;
 pub const FLAME_INK: u32 = 1;
 /// One soft fill, mostly light: the hot licks inside a flame and the faint flame around it.
 pub const FLAME_LIGHT: u32 = 2;
+/// Fire that runs like a liquid (docs/engine/vfx.md, "Fire"): one body, hot at its heart and dark at its edge, holes torn
+/// in it, lines of ink along the way it flows and round it, and its light outside it. The settings' second row is then
+/// `[how torn, how fine, ink width, time]`; the eight colours are five from its deepest to its hottest, its ink, and its
+/// light with how strong that is; and a stroke has a third row, `[heat at its start, at its end, where across the fire it
+/// lies, how much wider than the stroke the fire is there, less one]`.
+pub const FLAME_FIRE: u32 = 3;
+/// How far outside its strokes, in the flame's units, a [`FLAME_FIRE`]'s light reaches.
+pub const FIRE_GLOW: f32 = 11.0;
 /// Rows before a flame sheet's strokes: the transform, two of settings, eight colours.
 pub const FLAME_ROWS: u32 = 12;
 

@@ -184,6 +184,11 @@ struct Ctx<'a> {
     live: Option<LiveView<'a>>,
     /// An onion skin's colour: every primitive is drawn in it, flat.
     tint: Option<[u8; 3]>,
+    /// The 3D model in this slot is drawn without its hair, whose faces (those marked) only hide what is
+    /// behind them: what is drawn again over the fire of the hair ([`aura::Lit::veil`]).
+    veil: Option<(u32, Vec<bool>)>,
+    /// What the frame's effects ask of the objects.
+    lit: &'a [aura::Lit],
 }
 
 impl<'a> Ctx<'a> {
@@ -720,8 +725,33 @@ impl Ctx<'_> {
                     let d = mesh.depth[v];
                     place.map_or(d, |place| ((place.depth.of(d) - shared_low) / shared_range) as f32)
                 };
+                // A fire turns colours of its face: the rows for each picture of that, made once.
+                let dyed = self.lit.iter().find(|l| l.slot == it.slot && l.dye.is_some() && self.tint.is_none() && it.chain == crate::geometry::NO_CHAIN).zip(self.figure(it).mesh.as_deref());
+                let mut dyes: Vec<(Option<u32>, u32)> = Vec::new();
+                let mut turn = |out: &mut Out, image: Option<u32>| {
+                    let Some((lit, plan)) = dyed else { return };
+                    let row = match dyes.iter().find(|d| d.0 == image) {
+                        Some(d) => d.1,
+                        None => {
+                            let at = lit.dye_rows(self.assets, plan, image).map_or(NO_PAINT, |rows| { let at = out.paints.len() as u32; out.paints.extend(rows); at });
+                            dyes.push((image, at));
+                            at
+                        }
+                    };
+                    if let Some(p) = out.prims.last_mut().filter(|_| row != NO_PAINT) {
+                        p.kind |= F_TINT;
+                        p.paint = row;
+                    }
+                };
                 for t in it.faces.0 as usize..it.faces.1 as usize {
                     let v = [mesh.triangles[t * 3] as usize, mesh.triangles[t * 3 + 1] as usize, mesh.triangles[t * 3 + 2] as usize];
+                    if self.veil.as_ref().is_some_and(|(slot, hair)| *slot == it.slot && hair.get(t) == Some(&true)) {
+                        face(out, [0, 0, 0], v.map(corner), v.map(depth_at), None);
+                        if let Some(p) = out.prims.last_mut() {
+                            p.color = 0;
+                        }
+                        continue;
+                    }
                     let color = mesh.colors.get(mesh.materials[t] as usize).copied().unwrap_or([0, 0, 0]);
                     let texture = mesh
                         .images
@@ -744,6 +774,9 @@ impl Ctx<'_> {
                     let drawn = texture.is_some() && self.tint.is_none();
                     let shadow = texture.map_or(0.0, |(_, _, _, shadow, _)| shadow);
                     face(out, color, v.map(corner), v.map(depth_at), texture);
+                    if drawn && mesh.face.as_ref().is_some_and(|f| mesh.images.get(t) == Some(&f.image)) {
+                        turn(out, None);
+                    }
                     // Glowing marks (StykNowdz, crate::glow): over the faces that show their texture, at their depth and
                     // never shaded, as a decal the texture's shape: the marks in the glow colour, then their white-hot core.
                     // Before a 2D face's drawings, so an eye drawn over a glowing mark covers its glow as it covers the mark.
@@ -820,6 +853,7 @@ impl Ctx<'_> {
                                 b: [p[2][0], p[2][1], d[0], d[1]],
                                 c: [d[2], z_min, range, f32::from_bits(row)],
                             });
+                            turn(out, Some(decal.image));
                             // Glowing marks on this drawing (an eyelid, a mouth shape): right over it, placed and cut as
                             // it is and never shaded, so the drawings laid after it cover its glow too.
                             for layer in mesh.glow.iter().flat_map(|g| g.marks.iter()).filter(|l| l.image == decal.image) {
@@ -1307,6 +1341,8 @@ struct Encoded {
     fx: bool,
     /// By run, the turn of a 3D scene it is, when effects are drawn between its models ([`aura::turns`]); empty when none is.
     turns: Vec<Option<aura::Turn>>,
+    /// By slot, a model without its hair, drawn over the fire of that ([`aura::Lit::veil`]).
+    veils: Vec<(u32, Arc<ObjectOut>)>,
 }
 
 /// The effects of the object an item belongs to: the frame's own object, or
@@ -1494,7 +1530,7 @@ fn runs_of_spans(scene: &Scene, span: (usize, usize)) -> Option<Vec<(usize, usiz
 /// the whole scene's encoding gives.
 #[allow(clippy::too_many_arguments)]
 fn encode_scene_span(assets: &Assets, live: Option<LiveView<'_>>, scene: &Scene, hidden: &[bool], translations: &[(u32, [f64; 2])], push: Push<'_>, tint: Option<[u8; 3]>, bypass: bool, current_drawing: bool, memory: Option<&mut EncodeMemory>, span: (usize, usize), text: bool, lit: &[aura::Lit]) -> Encoded {
-    let ctx = Ctx { scene, assets, live, tint };
+    let ctx = Ctx { scene, assets, live, tint, veil: None, lit };
     let mut runs: Vec<(usize, usize)> = Vec::new();
     let mut of_slot: std::collections::HashMap<u32, (usize, usize)> = std::collections::HashMap::new();
     // A scene that says where its objects lie is not read item by item to find them (a dense frame's items are tens of megabytes).
@@ -1553,12 +1589,12 @@ fn encode_scene_span(assets: &Assets, live: Option<LiveView<'_>>, scene: &Scene,
     }
     // Objects with depth-tested faces or text are drawn on rasters of their own, sized by their bounds, and so are planes.
     let measured = fx || !scene.meshes.is_empty() || !scene.depths.is_empty() || text || push.planes.iter().any(Option::is_some);
-    let encode_run = |k: usize| -> Option<ObjectOut> {
+    let encode_run = |ctx: &Ctx<'_>, k: usize| -> Option<ObjectOut> {
         let (a, b) = runs[k];
         let first = &scene.items[a];
         // The 3D Nowdz models of one layer, drawn as one (merge_scene_runs), or in turns with effects between them.
         if scene.items[b - 1].slot != first.slot {
-            return encode_scene_group(&ctx, assets, scene, (a, b), hidden, &moved, push, turns.get(k).copied().flatten(), lit);
+            return encode_scene_group(ctx, assets, scene, (a, b), hidden, &moved, push, turns.get(k).copied().flatten(), lit);
         }
         let opacity = first.opacity;
         // A layer the camera has pushed past is not drawn; one seen on a plane is clipped where the camera passes it.
@@ -1678,8 +1714,17 @@ fn encode_scene_span(assets: &Assets, live: Option<LiveView<'_>>, scene: &Scene,
     let plain = !measured && lit.iter().all(|l| l.tint.is_none()) && tint.is_none() && scene.vfx.is_none() && scene.clip_vfx.iter().all(Option::is_none) && scene.built_in.len() == scene.objects.len();
     let Some(memory) = memory.filter(|_| plain) else {
         let all: Vec<usize> = (0..runs.len()).collect();
-        let objects = crate::par::map(&all, 16, |&k| encode_run(k)).into_iter().map(|out| out.map(Arc::new)).collect();
-        return Encoded { runs, objects, of_slot, fx, turns };
+        let objects = crate::par::map(&all, 16, |&k| encode_run(&ctx, k)).into_iter().map(|out| out.map(Arc::new)).collect();
+        // A model whose hair burns is drawn again over the fire without its hair, so its face stays clear of it.
+        let veils = lit.iter().filter_map(|l| {
+            let mesh = scene.mesh_of(scene.items.iter().find(|it| it.slot == l.slot && it.kind == ItemKind::Mesh)?)?;
+            let hair = crate::vfx::generated::fire::hair_faces(scene.figures.get(*scene.figure_of.get(l.slot as usize)? as usize)?.mesh.as_deref()?, mesh, l.veil?)?;
+            let turn = turns.iter().position(|turn| *turn == Some(aura::Turn::Model(l.slot)));
+            let k = turn.or(of_slot.get(&l.slot).filter(|run| run.1 == run.0 + 1).map(|run| run.0))?;
+            let over = encode_run(&Ctx { scene, assets, live, tint, veil: Some((l.slot, hair)), lit }, k).filter(|o| o.opacity >= 1.0 && o.nodes.is_empty())?;
+            Some((l.slot, Arc::new(over)))
+        }).collect();
+        return Encoded { runs, objects, of_slot, fx, turns, veils };
     };
     let context = (assets.id(), bypass, current_drawing);
     if memory.context != Some(context) {
@@ -1714,7 +1759,7 @@ fn encode_scene_span(assets: &Assets, live: Option<LiveView<'_>>, scene: &Scene,
             None => missing.push(k),
         }
     }
-    let encoded = crate::par::map(&missing, 16, |&k| encode_run(k));
+    let encoded = crate::par::map(&missing, 16, |&k| encode_run(&ctx, k));
     let mut kept: std::collections::HashMap<u32, (u64, usize, Arc<ObjectOut>)> = std::collections::HashMap::with_capacity(runs.len());
     for (&k, out) in missing.iter().zip(encoded) {
         objects[k] = out.map(Arc::new);
@@ -1725,7 +1770,7 @@ fn encode_scene_span(assets: &Assets, live: Option<LiveView<'_>>, scene: &Scene,
         }
     }
     memory.objects = kept;
-    Encoded { runs, objects, of_slot, fx, turns }
+    Encoded { runs, objects, of_slot, fx, turns, veils: Vec::new() }
 }
 
 /// StykNowdz, one 3D scene on the stage ([`crate::scene`]): the layer of the 3D Nowdz model run `k` (of `runs`) holds,
@@ -2370,7 +2415,7 @@ fn assemble_composed(doc: &Document, assets: &Assets, scene: &Scene, overrides: 
         Some(_) => overrides.hidden.iter().enumerate().filter(|&(_, &h)| h).filter_map(|(slot, _)| scene.objects.get(slot).map(|o| o.uid)).collect(),
         None => Default::default(),
     };
-    let walker = |outs| batch.map(|batch| generators::Walker::new(batch, outs, &hidden_uids)).filter(|w| !w.is_empty());
+    let walker = |outs| batch.map(|batch| generators::Walker::new(batch, outs, &hidden_uids, over_fire(scene, batch, &current.veils))).filter(|w| !w.is_empty());
     let mut frame_walker = walker(&generator_outs);
     let mut b = Builder::new();
     // Most frames place every object at the top level: room for all their pieces (an outline and items each) at once.
@@ -2452,6 +2497,15 @@ fn assemble_composed(doc: &Document, assets: &Assets, scene: &Scene, overrides: 
         close_ghost(&mut b, &mut open, ghosts);
     }
     Assembled { composited_export, background_prims, materials, reduced_effects, ..b.finish() }
+}
+
+/// By draw of `batch` that burns a model's hair, the model without it (`veils`, by slot) to draw right over it.
+fn over_fire(scene: &Scene, batch: &crate::vfx::generated::Batch, veils: &[(u32, Arc<ObjectOut>)]) -> Vec<(usize, Arc<ObjectOut>)> {
+    let slot_of = |uid: u32| scene.objects.iter().position(|o| o.uid == uid && o.resolved);
+    batch.draws.iter().enumerate().filter(|(_, d)| aura::veil(batch, d).is_some()).filter_map(|(i, d)| {
+        let slot = slot_of(d.uid?)? as u32;
+        Some((i, veils.iter().find(|v| v.0 == slot)?.1.clone()))
+    }).collect()
 }
 
 /// The ghosts encoded, each as the last frame encoded it when it is the same scene under the same settings. A live cel is drawn in

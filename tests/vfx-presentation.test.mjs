@@ -87,12 +87,12 @@ test('the controls the filters and generated effects gained sit where a person l
   assert.deepEqual(place('lightSweep', 'speed'), ['more', 'value']);
   assert.deepEqual(place('lightSweep', 'loop', {...defaults('lightSweep'), speed: .01}), ['more', 'switch']);
   // Generated effects: their clock under Rhythm, their randomness under Variation, the rest beside what they change.
-  for (const type of ['particles', 'aura', 'beam', 'smoke', 'explosion', 'lightning']) {
+  for (const type of ['particles', 'aura', 'beam', 'smoke', 'explosion', 'lightning', 'fire']) {
     assert.deepEqual(place(type, 'timeScale'), ['rhythm', 'value'], type);
     const rhythm = presentEffect(type, defaults(type)).sections.find(section => section.id === 'rhythm');
     assert.equal(rhythm.items.find(item => item.param === 'timeScale').scale, 'log', `${type}: half and double speed lie as far from 1`);
     assert.deepEqual(place(type, 'unique'), ['variation', 'switch'], type);
-    if (!['explosion', 'lightning'].includes(type)) assert.equal(place(type, 'prefill')[0], 'rhythm', type);
+    if (!['explosion', 'lightning', 'fire'].includes(type)) assert.equal(place(type, 'prefill')[0], 'rhythm', type);
   }
   assert.deepEqual(place('aura', 'mood'), ['primary', 'segments']);
   assert.deepEqual(place('aura', 'width'), ['primary', 'value']);
@@ -107,6 +107,13 @@ test('the controls the filters and generated effects gained sit where a person l
   // Volt's tint is pale already.
   assert.deepEqual(place('lightning', 'pale'), ['power', 'switch']);
   assert.deepEqual(place('lightning', 'pale', {...defaults('lightning'), style: 2}), [null, null]);
+  // Fire: how big its flames are is always at hand; what only one style has shows with that style; the eye color waits on the change.
+  const fire = style => ({...defaults('fire'), style});
+  for (const style of [0, 1, 2]) assert.deepEqual(place('fire', 'size', fire(style)), ['primary', 'value']);
+  assert.deepEqual([0, 1, 2].map(style => place('fire', 'cover', fire(style))[0]), ['primary', null, null]);
+  assert.deepEqual([0, 1, 2].map(style => place('fire', 'hairPart', fire(style))), [[null, null], ['primary', 'part'], [null, null]]);
+  assert.deepEqual([0, 1, 2].map(style => place('fire', 'direction', fire(style))), [[null, null], [null, null], ['primary', 'angle']]);
+  assert.deepEqual([place('fire', 'eyeColor'), place('fire', 'eyeColor', {...fire(1), eyes: 1})[0]], [[null, null], 'power']);
   assert.deepEqual(place('aura', 'layer'), ['shape', 'menu']);
   assert.deepEqual(place('explosion', 'layer'), ['emitter', 'menu']);
   assert.deepEqual(place('smoke', 'direction'), ['motion', 'angle']);

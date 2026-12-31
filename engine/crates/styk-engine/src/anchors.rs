@@ -66,7 +66,7 @@ fn targets_of(prepared: &Prepared) -> Vec<(Target, bool)> {
             }
         };
         add((clip.target, clip.include_attached));
-        if clip.effects.iter().any(|effect| matches!(effect.kind(), Kind::Aura | Kind::Lightning)) {
+        if clip.effects.iter().any(|effect| matches!(effect.kind(), Kind::Aura | Kind::Lightning | Kind::Fire)) {
             add((clip.target, true));
         }
     }
@@ -292,7 +292,7 @@ mod tests {
     #[test]
     fn a_pending_sample_is_answered_with_the_nearest_known_tick() {
         let anchors = Anchors::new();
-        let at = |x: f64| Some(Arc::new(Anchor { point: [x, 0.0], center: [x, 0.0], bottom: 0.0, height: 0.0, measure: 0.0, segments: None }));
+        let at = |x: f64| Some(Arc::new(Anchor { point: [x, 0.0], center: [x, 0.0], bottom: 0.0, height: 0.0, measure: 0.0, line: [0.0; 4], segments: None }));
         let track = (1, Target::Figure { uid: 7 }, false);
         anchors.insert(vec![(track, 10, at(10.0)), (track, 20, at(20.0)), (track, 30, None)]);
         assert_eq!(anchors.nearest_known(&track, 14).unwrap().point[0], 10.0);

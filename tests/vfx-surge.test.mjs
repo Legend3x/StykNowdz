@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {PART_AUTO, PART_NONE, findsNothingToMove, modelParts, movedParts, partKey} from '../src/vfx-surge.mjs';
+import {PART_AUTO, PART_NONE, findsNoHairToBurn, findsNothingToMove, modelParts, movedParts, partKey} from '../src/vfx-surge.mjs';
 
 const figure = {figure_type_id: 7, _styk: {spatialMesh: {groups: ['Face', 'Hair', 'Hair outline', 'Cape', 'Cape inside', 'Cape outline', 'Coat tail', 'Mantle'].map(name => ({name, start: 0, count: 1}))}}};
 
@@ -26,4 +26,14 @@ test('the panel says when there is nothing to move', () => {
   assert.equal(finds(1, {hairPart: PART_NONE, capePart: PART_NONE}), true);
   assert.equal(finds(2), true, 'a 2D figure has no such parts');
   assert.equal(finds(2, {hair: 0}), false, 'off, there is nothing to say');
+});
+
+test('the panel says when there is no hair to burn on a 3D model; a stick figure burns the top of its head', () => {
+  const editor = {evaluatedFrame: {objects: [{unique_id: 1, figure_type_id: 7}, {unique_id: 2, figure_type_id: 8}]}, report: {figure_types: [figure, {figure_type_id: 8, _styk: {}}]}};
+  const finds = (uid, set = {}, type = 'fire') => findsNoHairToBurn(editor, {kind: 'figure', uid}, {type, params: {style: 1, hairPart: PART_AUTO, ...set}});
+  assert.equal(finds(1), false);
+  assert.equal(finds(1, {hairPart: PART_NONE}), true);
+  assert.equal(finds(1, {hairPart: PART_NONE, style: 0}), false, 'flames need no hair');
+  assert.equal(finds(1, {hairPart: PART_NONE}, 'aura'), false);
+  assert.equal(finds(2), false);
 });

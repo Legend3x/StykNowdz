@@ -55,8 +55,13 @@ pub fn part_key(name: &str) -> u32 {
 }
 
 /// Words in a part's name that say it is hair or a cape (src/vfx-surge.mjs has the same, for what the panel shows).
-const HAIR: [&str; 7] = ["hair", "bangs", "fringe", "ponytail", "pigtail", "braid", "side puff"];
+const HAIR: [&str; 8] = ["hair", "strand", "bangs", "fringe", "ponytail", "pigtail", "braid", "side puff"];
 const CAPE: [&str; 5] = ["cape", "cloak", "coat tail", "coattail", "scarf"];
+
+/// Whether `part` is the hair that `choice` names ([`AUTO`], [`NONE`] or a part's key).
+pub fn is_hair(part: &Part, choice: u32) -> bool {
+    picked(part, choice, &HAIR)
+}
 
 fn picked(part: &Part, choice: u32, words: &[&str]) -> bool {
     match choice {
@@ -204,7 +209,7 @@ fn surface(mesh: &MeshPlan, chosen: &dyn Fn(&Part) -> bool) -> Surface {
 }
 
 /// The bone vertex `v` goes with most.
-fn main_bone(mesh: &MeshPlan, v: usize) -> u32 {
+pub(crate) fn main_bone(mesh: &MeshPlan, v: usize) -> u32 {
     (0..mesh.counts[v] as usize).max_by(|&a, &b| mesh.weights[v * 4 + a].total_cmp(&mesh.weights[v * 4 + b])).map_or(u32::MAX, |k| mesh.slots[v * 4 + k])
 }
 

@@ -471,12 +471,31 @@ impl<'a> Frame<'a> {
             let area = t.area as f64;
             // A textured face in the light of an aura (styk-draw `wash`): its `paint` names the aura's colour.
             let light = (face.kind & (F_TEXTURE | F_TINT) == F_TEXTURE | F_TINT).then(|| self.list.paints.get(face.paint as usize).copied()).flatten();
-            let washed = |c: [f32; 4]| match light {
-                Some(tint) if c[3] > 0.0 => {
-                    let [r, g, b] = styk_draw::wash([c[0] / c[3], c[1] / c[3], c[2] / c[3]], tint);
+            // Its colours may turn first (styk-draw `dye`); the light is then the row after the next.
+            let dyed = light.filter(|to| to[3] >= 4.0).and_then(|to| {
+                let key = self.list.paints.get(face.paint as usize + 1).copied()?;
+                if key[3] < 2.5 {
+                    return Some((to, key));
+                }
+                let rect = self.list.paints.get(face.paint as usize + 3).copied()?;
+                let texel = texture_texel(&self.images.sprite(crate::atlas_key(key[2], rect))?, rect, [key[0], key[1]]);
+                (texel[3] >= 0.5).then(|| (to, [texel[0] / texel[3], texel[1] / texel[3], texel[2] / texel[3], 0.0]))
+            });
+            let light = if light.is_some_and(|to| to[3] >= 4.0) { self.list.paints.get(face.paint as usize + 2).copied().filter(|l| l[3] != 0.0) } else { light };
+            let turned = |c: [f32; 4]| match dyed {
+                Some((to, key)) if c[3] > 0.0 => {
+                    let [r, g, b] = styk_draw::dye([c[0] / c[3], c[1] / c[3], c[2] / c[3]], to, key);
                     [r * c[3], g * c[3], b * c[3], c[3]]
                 }
                 _ => c,
+            };
+            let washed = |c: [f32; 4]| match light {
+                Some(tint) if c[3] > 0.0 => {
+                    let c = turned(c);
+                    let [r, g, b] = styk_draw::wash([c[0] / c[3], c[1] / c[3], c[2] / c[3]], tint);
+                    [r * c[3], g * c[3], b * c[3], c[3]]
+                }
+                _ => turned(c),
             };
             let solid = (face.paint == NO_PAINT || face.kind & F_TEXTURE != 0).then(|| washed(premul(unpack(face.color))));
             let samples = t.samples(positions);

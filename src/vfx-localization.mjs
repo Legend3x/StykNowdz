@@ -1370,6 +1370,94 @@ export const effectMessages = Object.freeze({
       }
     }
   },
+  "fire": {
+    "nameKey": "vfxCatalog.effect.fire",
+    "categoryKey": "vfxCatalog.category.generate",
+    "params": {
+      "effectStrength": {
+        "labelKey": "vfxCatalog.parameter.fire.effectStrength.label"
+      },
+      "style": {
+        "labelKey": "vfxCatalog.parameter.fire.style.label",
+        "optionKeys": [
+          "vfxCatalog.parameter.fire.style.option.flames",
+          "vfxCatalog.parameter.fire.style.option.burningHair",
+          "vfxCatalog.parameter.fire.style.option.fireBreath"
+        ]
+      },
+      "color": {
+        "labelKey": "vfxCatalog.parameter.fire.color.label"
+      },
+      "size": {
+        "labelKey": "vfxCatalog.parameter.fire.size.label"
+      },
+      "length": {
+        "labelKey": "vfxCatalog.parameter.fire.length.label"
+      },
+      "cover": {
+        "labelKey": "vfxCatalog.parameter.fire.cover.label"
+      },
+      "direction": {
+        "labelKey": "vfxCatalog.parameter.fire.direction.label"
+      },
+      "hairPart": {
+        "labelKey": "vfxCatalog.parameter.fire.hairPart.label"
+      },
+      "eyes": {
+        "labelKey": "vfxCatalog.parameter.fire.eyes.label"
+      },
+      "eyeColor": {
+        "labelKey": "vfxCatalog.parameter.fire.eyeColor.label"
+      },
+      "pieces": {
+        "labelKey": "vfxCatalog.parameter.fire.pieces.label"
+      },
+      "ink": {
+        "labelKey": "vfxCatalog.parameter.fire.ink.label"
+      },
+      "glow": {
+        "labelKey": "vfxCatalog.parameter.fire.glow.label"
+      },
+      "tint": {
+        "labelKey": "vfxCatalog.parameter.fire.tint.label"
+      },
+      "darken": {
+        "labelKey": "vfxCatalog.parameter.fire.darken.label"
+      },
+      "layer": {
+        "labelKey": "vfxCatalog.parameter.fire.layer.label",
+        "optionKeys": [
+          "vfxCatalog.parameter.fire.layer.option.behindAndInFront",
+          "vfxCatalog.parameter.fire.layer.option.behindTarget",
+          "vfxCatalog.parameter.fire.layer.option.inFrontOfTarget"
+        ]
+      },
+      "timeScale": {
+        "labelKey": "vfxCatalog.parameter.fire.timeScale.label"
+      },
+      "delay": {
+        "labelKey": "vfxCatalog.parameter.fire.delay.label"
+      },
+      "step": {
+        "labelKey": "vfxCatalog.parameter.fire.step.label",
+        "optionKeys": [
+          "vfxCatalog.parameter.fire.step.option.onesSmooth",
+          "vfxCatalog.parameter.fire.step.option.twos",
+          "vfxCatalog.parameter.fire.step.option.threes"
+        ]
+      },
+      "seed": {
+        "labelKey": "vfxCatalog.parameter.fire.seed.label"
+      },
+      "unique": {
+        "labelKey": "vfxCatalog.parameter.fire.unique.label",
+        "optionKeys": [
+          "vfxCatalog.parameter.fire.unique.option.off",
+          "vfxCatalog.parameter.fire.unique.option.on"
+        ]
+      }
+    }
+  },
   "explosion": {
     "nameKey": "vfxCatalog.effect.explosion",
     "categoryKey": "vfxCatalog.category.generate",

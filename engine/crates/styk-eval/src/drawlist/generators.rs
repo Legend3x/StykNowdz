@@ -15,11 +15,12 @@ use std::collections::HashSet;
 
 use super::*;
 use crate::vfx::generated::atlas;
-use crate::vfx::generated::flame::{self, Part, Stroke};
+use crate::vfx::generated::fire::FireLook;
+use crate::vfx::generated::flame::{self, Part};
 use crate::vfx::generated::layers::{Placement, Spec, ADD, ARC, BEAM, DISC, MATERIAL, NORMAL};
 use crate::vfx::generated::particle::{self, Birth, Evaluator, Particle};
 use crate::vfx::generated::{Batch, Draw};
-use styk_draw::{particle_kind, F_CAP_END, F_CAP_START, FLAME_BLAZE, FLAME_INK, FLAME_LIGHT, FLAME_ROWS, K_BEAM, MATERIALS_PENDING, MATERIALS_REDUCED, P_SEGMENT};
+use styk_draw::{particle_kind, F_CAP_END, F_CAP_START, FIRE_GLOW, FLAME_BLAZE, FLAME_FIRE, FLAME_INK, FLAME_LIGHT, FLAME_ROWS, K_BEAM, MATERIALS_PENDING, MATERIALS_REDUCED, P_SEGMENT};
 
 /// The area a frame's particles may cover, in canvases: beyond it they are thinned evenly.
 pub const FILL_LIMIT: f64 = 48.0;
@@ -158,18 +159,31 @@ fn flame_out(batch: &Batch, draw: &Draw, m: [f64; 6], scale: f64) -> Out {
     // What is drawn outside the strokes: where they melt together, and the ink line with what runs beside it.
     let margin = (sheet.blend * 3.0 + if style == FLAME_INK { 9.5 * line } else { 1.0 }) * unit + 1.5 / scale.max(1e-6);
     let side = FLAME_TILE * unit * if sheet.height > 700.0 { 1.6 } else { 1.0 };
-    let reach = |s: &Stroke| {
-        let r = s.radius[0].max(s.radius[1]).max(0.0) + margin;
-        [s.line[0].min(s.line[2]) - r, s.line[1].min(s.line[3]) - r, s.line[0].max(s.line[2]) + r, s.line[1].max(s.line[3]) + r]
+    let strokes: Vec<([f64; 4], f64)> = sheet.strokes.iter().map(|s| (s.line, s.radius[0].max(s.radius[1]))).collect();
+    tiled(&mut out, m, paint, &strokes, margin, side, [sheet.drawing, sheet.opacity], |rows, i| {
+        let s = &sheet.strokes[i];
+        rows.push(s.line.map(f));
+        rows.push([f(s.radius[0]), f(s.radius[1]), f(s.height[0]), f(s.height[1])]);
+    });
+    out
+}
+
+/// Strokes (each a line and its larger radius) as [`K_FLAME`] tiles, `side` across, of the sheet whose rows begin at `paint`:
+/// each tile holds what `write` writes of the strokes that reach it, `margin` outside them included.
+#[allow(clippy::too_many_arguments)]
+fn tiled(out: &mut Out, m: [f64; 6], paint: u32, strokes: &[([f64; 4], f64)], margin: f64, side: f64, [drawing, opacity]: [f64; 2], write: impl Fn(&mut Vec<[f32; 4]>, usize)) {
+    let reach = |(line, radius): &([f64; 4], f64)| {
+        let r = radius.max(0.0) + margin;
+        [line[0].min(line[2]) - r, line[1].min(line[3]) - r, line[0].max(line[2]) + r, line[1].max(line[3]) + r]
     };
-    let whole = sheet.strokes.iter().map(reach).fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]);
+    let whole = strokes.iter().map(reach).fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]);
     let (columns, rows) = (((whole[2] - whole[0]) / side).ceil().clamp(1.0, 128.0) as usize, ((whole[3] - whole[1]) / side).ceil().clamp(1.0, 192.0) as usize);
     let mut tiles: Vec<Vec<u32>> = vec![Vec::new(); columns * rows];
     let half = side * std::f64::consts::FRAC_1_SQRT_2;
-    for (i, s) in sheet.strokes.iter().enumerate() {
+    for (i, s) in strokes.iter().enumerate() {
         let r = reach(s);
         let cell = |v: f64, from: f64, n: usize| (((v - from) / side).floor().max(0.0) as usize).min(n - 1);
-        let [x0, y0, x1, y1] = s.line;
+        let [x0, y0, x1, y1] = s.0;
         let (bx, by) = (x1 - x0, y1 - y0);
         let ll = (bx * bx + by * by).max(1e-9);
         for ty in cell(r[1], whole[1], rows)..=cell(r[3], whole[1], rows) {
@@ -177,7 +191,7 @@ fn flame_out(batch: &Batch, draw: &Draw, m: [f64; 6], scale: f64) -> Out {
                 let (cx, cy) = (whole[0] + (tx as f64 + 0.5) * side, whole[1] + (ty as f64 + 0.5) * side);
                 let t = (((cx - x0) * bx + (cy - y0) * by) / ll).clamp(0.0, 1.0);
                 let away = (cx - x0 - bx * t).hypot(cy - y0 - by * t);
-                if away <= s.radius[0].max(s.radius[1]).max(0.0) + margin + half {
+                if away <= s.1.max(0.0) + margin + half {
                     tiles[ty * columns + tx].push(i as u32);
                 }
             }
@@ -188,16 +202,40 @@ fn flame_out(batch: &Batch, draw: &Draw, m: [f64; 6], scale: f64) -> Out {
         let (x0, y0) = (whole[0] + tx * side, whole[1] + ty * side);
         let first = out.paints.len() as u32 - paint;
         for &i in strokes {
-            let s = &sheet.strokes[i as usize];
-            out.paints.push(s.line.map(f));
-            out.paints.push([f(s.radius[0]), f(s.radius[1]), f(s.height[0]), f(s.height[1])]);
+            write(&mut out.paints, i as usize);
         }
-        out.prims.push(prim(K_FLAME, 0, paint, [x0, y0, x0 + side, y0 + side], [first as f64, strokes.len() as f64, sheet.drawing, 0.0], [sheet.opacity, 0.0, 0.0, 0.0]));
+        out.prims.push(prim(K_FLAME, 0, paint, [x0, y0, x0 + side, y0 + side], [first as f64, strokes.len() as f64, drawing, 0.0], [opacity, 0.0, 0.0, 0.0]));
     }
     for (x, y) in [(whole[0], whole[1]), (whole[2], whole[1]), (whole[0], whole[3]), (whole[2], whole[3])] {
         let (wx, wy) = (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]);
         out.grow(wx, wy, wx, wy);
     }
+}
+
+/// A fire as [`K_FLAME`] tiles ([`FLAME_FIRE`]).
+fn fire_out(draw: &Draw, m: [f64; 6], scale: f64, look: &FireLook) -> Out {
+    let mut out = Out::new();
+    let Some(sheet) = draw.fire.as_ref().filter(|f| !f.strokes.is_empty()) else { return out };
+    let f = |v: f64| v as f32;
+    let paint = out.paints.len() as u32;
+    out.paints.push([f(m[0]), f(m[1]), f(m[2]), f(m[3])]);
+    out.paints.push([f(m[4]), f(m[5]), f(scale), 0.0]);
+    out.paints.push([f(sheet.unit), FLAME_FIRE as f32, 1.0, f(look.light)]);
+    out.paints.push([f(look.torn), f(look.fine), f(look.ink), f(sheet.time)]);
+    for i in 0..8 {
+        let [r, g, b] = look.colors.get(i).copied().unwrap_or_default().map(f);
+        out.paints.push([r, g, b, if i == 6 { f(0.62 * look.glow) } else { 1.0 }]);
+    }
+    debug_assert_eq!(out.paints.len() as u32 - paint, FLAME_ROWS);
+    // Its light reaches outside the strokes, and where many meet they are one deeper than any of them.
+    let margin = (f64::from(FIRE_GLOW) + 9.0) * sheet.unit + 1.5 / scale.max(1e-6);
+    let strokes: Vec<([f64; 4], f64)> = sheet.strokes.iter().map(|s| (s.line, s.radius[0].max(s.radius[1]))).collect();
+    tiled(&mut out, m, paint, &strokes, margin, FLAME_TILE * sheet.unit, [sheet.drawing, draw.alpha], |rows, i| {
+        let s = &sheet.strokes[i];
+        rows.push(s.line.map(f));
+        rows.push([f(s.radius[0]), f(s.radius[1]), f(s.along[0]), f(s.along[1])]);
+        rows.push([f(s.heat[0]), f(s.heat[1]), f(s.across), f(s.spread - 1.0)]);
+    });
     out
 }
 
@@ -234,6 +272,9 @@ fn draw_out(batch: &Batch, draw: &Draw, alive: &[(Birth, Particle)], fill: f64) 
         let opacity = draw.alpha * s.alpha * particle::color_at(s, 0.0).1;
         out.prims.push(prim(K_BEAM, 0, at, [beam.a[0], beam.a[1], beam.b[0], beam.b[1]], [beam.width, s.wobble, seed, beam.te], [opacity, style, if look.strands { 1.0 } else { 0.0 }, ink.1]));
         return (out, 0);
+    }
+    if let Some(look) = &s.fire {
+        return (fire_out(draw, m, scale, look), 0);
     }
     if s.is_sheet() {
         return (flame_out(batch, draw, m, scale), 0);
@@ -388,6 +429,8 @@ fn draw_out(batch: &Batch, draw: &Draw, alive: &[(Birth, Particle)], fill: f64) 
 /// painter order is.
 pub(super) struct Walker<'a> {
     outs: &'a [Out],
+    /// What is drawn right after a draw: a figure without its burning hair.
+    over: Vec<(usize, std::sync::Arc<ObjectOut>)>,
     /// By target, in the order targets first appear in the batch.
     before: Vec<(u32, Vec<usize>)>,
     after: Vec<(u32, Vec<usize>)>,
@@ -400,8 +443,8 @@ pub(super) struct Walker<'a> {
 
 impl<'a> Walker<'a> {
     /// The schedule of `batch` without the draws of `hidden` targets.
-    pub(super) fn new(batch: &Batch, outs: &'a [Out], hidden: &HashSet<u32>) -> Walker<'a> {
-        let mut walker = Walker { outs, before: Vec::new(), after: Vec::new(), scene_before: Vec::new(), scene_after: Vec::new(), started: HashSet::new(), current: None, begun: false };
+    pub(super) fn new(batch: &Batch, outs: &'a [Out], hidden: &HashSet<u32>, over: Vec<(usize, std::sync::Arc<ObjectOut>)>) -> Walker<'a> {
+        let mut walker = Walker { outs, over, before: Vec::new(), after: Vec::new(), scene_before: Vec::new(), scene_after: Vec::new(), started: HashSet::new(), current: None, begun: false };
         for (i, draw) in batch.draws.iter().enumerate() {
             if draw.uid.is_some_and(|uid| hidden.contains(&uid)) || outs[i].prims.is_empty() {
                 continue;
@@ -428,6 +471,9 @@ impl<'a> Walker<'a> {
     fn emit(&self, b: &mut Builder, group: usize, list: &[usize]) {
         for &i in list {
             b.add_ref(group, &self.outs[i]);
+            for (_, over) in self.over.iter().filter(|(at, _)| *at == i) {
+                b.object(group, over, over.has_fx, over.raster);
+            }
         }
     }
 

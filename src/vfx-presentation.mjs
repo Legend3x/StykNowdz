@@ -202,6 +202,17 @@ export const PRESENTATION = Object.freeze({
     params: {style: {control: 'picker'}, ...MODEL_PARTS, ...CLOCK},
     pairs: {position: {params: SCENE_POSITION}},
   },
+  fire: {
+    primary: ['style', 'color', 'size', 'length', 'cover', 'direction', 'hairPart'],
+    sections: [
+      ['power', ['eyes', 'eyeColor', 'tint', 'darken']],
+      ['look', ['ink', 'pieces', 'glow', 'layer']],
+      ['blend', ['effectStrength']],
+      ['rhythm', BURST_TIMING],
+      ['variation', VARIATION],
+    ],
+    params: {style: {control: 'picker'}, eyeColor: {when: p => p.eyes > 0}, ...MODEL_PARTS, ...CLOCK},
+  },
 });
 
 /** Names every type's section can take, in the order sections are drawn; `more` holds what this module does not name. */
@@ -333,7 +344,7 @@ export const seeded = type => Boolean(VFX_REGISTRY[type]?.params.seed);
 /** Effect sections in catalogue order; generated effects show rendered stills. Types the registry gains later join
  * `more`. */
 export const CATALOGUE = Object.freeze([
-  {id: 'generate', types: ['particles', 'explosion', 'beam', 'aura', 'lightning', 'smoke'], stills: true},
+  {id: 'generate', types: ['particles', 'explosion', 'beam', 'aura', 'fire', 'lightning', 'smoke'], stills: true},
   {id: 'outline', types: ['glow', 'outline', 'shadow']},
   {id: 'color', types: ['tint', 'grade', 'bloom', 'lightSweep', 'vignette']},
   {id: 'distort', types: ['blur', 'rgbSplit', 'wave', 'shockwave', 'turbulence', 'dissolve']},

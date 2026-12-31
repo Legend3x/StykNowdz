@@ -205,6 +205,8 @@ choice! {
     SmokeStyle { Soft, Thick, Steam, Cartoon, Dust }
     /// Lightning (StykNowdz): a black flash where a blow lands, a presence the air cracks under, a charged body.
     LightningStyle { DarkImpact, Dread, Volt }
+    /// Fire (StykNowdz): on a part or all over a figure, its hair as fire, or breathed out of its mouth.
+    FireStyle { Flames, Hair, Breath }
     ExplosionStyle { Fireball, Cartoon, Plasma, SmokeBomb, MushroomCloud, Firework, Electric, Magic, Dust, Pixel }
     /// Whether continuous emission starts already running: Auto for a clip that starts with the
     /// animation or has no end.
@@ -694,6 +696,28 @@ effects! {
         x: f64 = ("x", 0.5, -1, 2),
         y: f64 = ("y", 0.5, -1, 2),
     }
+    Fire = "fire", "Fire", "Generate", generator: true, scene_only: false {
+        style: FireStyle = ("style", 0, 0, 2),
+        color: Color = ("color", 0xff8a10, 0, 0xffffff),
+        size: f64 = ("size", 1, 0.1, 4),
+        length: f64 = ("length", 1, 0.2, 3),
+        cover: f64 = ("cover", 0.4, 0.05, 1),
+        direction: f64 = ("direction", 0, -180, 180),
+        hair_part: u32 = ("hairPart", 0, 0, 4294967295u32),
+        eyes: f64 = ("eyes", 0, 0, 1),
+        eye_color: Color = ("eyeColor", 0xff1c22, 0, 0xffffff),
+        pieces: f64 = ("pieces", 1, 0, 3),
+        ink: f64 = ("ink", 1, 0, 2),
+        glow: f64 = ("glow", 1, 0, 1.6),
+        tint: f64 = ("tint", 0.25, 0, 1),
+        darken: f64 = ("darken", 0, 0, 1),
+        layer: EffectPlacement = ("layer", 0, 0, 2),
+        time_scale: f64 = ("timeScale", 1, 0.1, 4),
+        delay: f64 = ("delay", 0, 0, 600),
+        step: AnimateOn = ("step", 0, 0, 2),
+        seed: u32 = ("seed", 1, 0, 65535),
+        unique: bool = ("unique", 1, 0, 1),
+    }
 }
 
 /// Parameters added after the editor's recordings (`engine/tests/edit`, `tests/fixtures/owner-references`, the vfx fixtures)
@@ -856,7 +880,7 @@ impl Params {
             Params::Bloom(p) => p.intensity == 0.0,
             Params::LightSweep(p) => p.intensity == 0.0,
             Params::Crt(p) => p.amount == 0.0 && p.curvature == 0.0 && p.chromatic == 0.0,
-            Params::Particles(_) | Params::Aura(_) | Params::Beam(_) | Params::Smoke(_) | Params::Explosion(_) | Params::Lightning(_) => false,
+            Params::Particles(_) | Params::Aura(_) | Params::Beam(_) | Params::Smoke(_) | Params::Explosion(_) | Params::Lightning(_) | Params::Fire(_) => false,
         }
     }
 
@@ -869,6 +893,7 @@ impl Params {
             Params::Smoke(p) => p.time_scale,
             Params::Explosion(p) => p.time_scale,
             Params::Lightning(p) => p.time_scale,
+            Params::Fire(p) => p.time_scale,
             _ => 1.0,
         }
     }
@@ -882,6 +907,7 @@ impl Params {
             Params::Smoke(p) => p.unique,
             Params::Explosion(p) => p.unique,
             Params::Lightning(p) => p.unique,
+            Params::Fire(p) => p.unique,
             _ => false,
         }
     }
@@ -906,6 +932,7 @@ impl Params {
             Params::Aura(p) => p.prefill,
             Params::Beam(p) => p.prefill,
             Params::Smoke(p) => p.prefill,
+            Params::Fire(_) => Prefill::Auto,
             _ => Prefill::Off,
         }
     }
@@ -919,6 +946,7 @@ impl Params {
             Params::Smoke(p) => p.delay,
             Params::Explosion(p) => p.delay,
             Params::Lightning(p) => p.delay,
+            Params::Fire(p) => p.delay,
             _ => 0.0,
         }
     }

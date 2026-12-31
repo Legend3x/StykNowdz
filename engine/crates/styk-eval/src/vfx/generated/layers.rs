@@ -439,6 +439,8 @@ pub struct Spec {
     pub inner: Option<Inner>,
     /// What a [`SHEET`] layer draws.
     pub flame: Option<super::flame::FlameLook>,
+    /// The fire a [`SHEET`] layer draws instead ([`super::fire`]).
+    pub fire: Option<super::fire::FireLook>,
     /// The aura it belongs to starts so: what is born while it does is smaller and fewer ([`super::flame::growth`]).
     pub growth: Option<super::flame::Startup>,
     /// A multiple of the target's size for `body_scaled`: an aura on a hand is smaller than one on the body.
@@ -545,6 +547,7 @@ impl Default for Spec {
             core: 0.0,
             inner: None,
             flame: None,
+            fire: None,
             growth: None,
             part: 1.0,
         }

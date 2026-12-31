@@ -1,15 +1,17 @@
 //! Looks of generated effects: each effect type and style compiles its parameters into
-//! layers ([`Spec`]). One module per type (`aura`, `beam`, `explosion`, `lightning`, `smoke`,
+//! layers ([`Spec`]). One module per type (`aura`, `beam`, `explosion`, `fire`, `lightning`, `smoke`,
 //! `particles`); what they share is here and in [`super::layers`].
 
 use std::f64::consts::PI;
 
+use super::flame::{FlameLook, Mood, Part, Startup};
 use super::layers::*;
 use crate::vfx::registry::{AnimateOn, GeneratorBlend};
 
 mod aura;
 mod beam;
 mod explosion;
+mod fire;
 mod lightning;
 mod particles;
 mod smoke;
@@ -18,6 +20,8 @@ use aura::aura;
 pub(in crate::vfx::generated) use aura::startup_of as startup;
 use beam::beam;
 use explosion::explosion;
+use fire::fire;
+pub(in crate::vfx::generated) use fire::{begins as fire_begins, thrown as fire_thrown};
 use lightning::lightning;
 pub(in crate::vfx::generated) use lightning::thrown as lightning_thrown;
 pub(in crate::vfx::generated) use lightning::struck as lightning_impact;
@@ -120,6 +124,18 @@ pub(super) fn deeper(c: [f64; 3], value: f64) -> [f64; 3] {
     h.map(|v| clamp((v - floor) / (hi - floor), 0.0, 1.0) * value)
 }
 
+/// The scene behind goes dark, by `amount`, in a deep tone of `col`: as [`Part::Dark`], or at once as [`Part::Flash`].
+pub(super) fn dusk(base: &Spec, col: [f64; 3], amount: f64, frames: f64, part: Part, node: bool) -> Spec {
+    let look = FlameLook {
+        ink: false, veil: false, part, mood: Mood::Angry, startup: Startup::None, height: 1.0, width: 1.0,
+        density: 1.0, wild: 1.0, sky: false, node, inside: 0.0, foot: 0.0, white: 0.0, light: 0.0,
+    };
+    layer(Spec {
+        placement: Placement::Behind, shape: SHEET, rate: 0.1, life_min: 4.0, life_max: 4.0, emit_shape: BODY, alpha: amount, flame: Some(look),
+        clip_fade_in: 0.0, clip_fade_out: 0.0, emit_dur: frames, ..base.clone()
+    }, stops(&[(tone(col, 0.94, BLACK), 1.0)]))
+}
+
 pub(super) fn m(name: &str) -> Option<Material> {
     Some(material(name))
 }
@@ -145,6 +161,7 @@ pub fn compile(params: &Params, ctx: &Context) -> Vec<Spec> {
         Params::Beam(p) => beam(p, ctx),
         Params::Explosion(p) => explosion(p, ctx),
         Params::Lightning(p) => lightning(p, ctx),
+        Params::Fire(p) => fire(p, ctx),
         Params::Particles(p) => particles(p, ctx),
         Params::Smoke(p) => smoke(p, ctx),
         _ => Vec::new(),
@@ -179,6 +196,7 @@ pub fn step(params: &Params) -> f64 {
         Params::Smoke(p) => p.step,
         Params::Explosion(p) => p.step,
         Params::Lightning(p) => p.step,
+        Params::Fire(p) => p.step,
         _ => AnimateOn::Ones,
     };
     on.index() as f64 + 1.0

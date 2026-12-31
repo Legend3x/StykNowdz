@@ -17,7 +17,9 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 - Turn on Move hair and cape, and a 3D character's hair and cape react to an aura or lightning: they float in a calm aura, stand and stream in an angry one and whip about in a berserk one.
 - Pale tint gives any lightning the nearly white light Volt throws on a character, in any color.
 - Impact frames: the scene snaps to black and white the moment lightning strikes.
-- Auras and lightning have a Power tab of their own when you add an effect.
+- New Fire effect: inked flames that stream behind what moves. Set a hand, a foot, a sword or a whole character on fire, turn a character's hair to fire in its own shape, or have it breathe fire. Pick any color, and change the flame size at any moment.
+- Eye color change on Fire: a 3D character's pupils turn to a color you pick, and back when the fire ends.
+- Auras, fire and lightning have a Power tab of their own when you add an effect.
 - Auto lip sync: right-click a voice clip on the audio timeline, choose Lip sync and pick who speaks, and the character's 2D mouth follows the words. The mouths move with the clip, and it all happens on your computer.
 - Lip sync misheard a name? Choose Fix the words under Lip sync, type what is said, and it listens again.
 - Fix any sound yourself: stop on it and pick another mouth in the character's Face panel.

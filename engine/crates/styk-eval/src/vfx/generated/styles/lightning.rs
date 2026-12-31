@@ -3,7 +3,7 @@
 //! charged with it. Sizes are in units of a body 200 pixels tall.
 
 use super::*;
-use super::super::flame::{FlameLook, Mood, Part, Startup};
+use super::super::flame::Part;
 use crate::vfx::registry::{EffectPlacement, Lightning, LightningStyle};
 
 struct Strike {
@@ -41,14 +41,7 @@ impl Strike {
 
     /// The scene behind goes dark for `frames`, at once for a flash.
     fn dusk(&self, amount: f64, frames: f64, at_once: bool) -> Spec {
-        let look = FlameLook {
-            ink: false, veil: false, part: if at_once { Part::Flash } else { Part::Dark }, mood: Mood::Angry, startup: Startup::None, height: 1.0, width: 1.0,
-            density: 1.0, wild: 1.0, sky: false, node: self.node, inside: 0.0, foot: 0.0, white: 0.0, light: 0.0,
-        };
-        layer(Spec {
-            placement: Placement::Behind, shape: SHEET, rate: 0.1, life_min: 4.0, life_max: 4.0, emit_shape: BODY, alpha: amount, flame: Some(look),
-            clip_fade_in: 0.0, clip_fade_out: 0.0, emit_dur: frames, ..self.base.clone()
-        }, stops(&[(tone(self.col, 0.94, BLACK), 1.0)]))
+        dusk(&self.base, self.col, amount, frames, if at_once { Part::Flash } else { Part::Dark }, self.node)
     }
 }
 

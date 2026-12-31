@@ -1,5 +1,5 @@
 /**
- * The Power tab of the effects catalogue (docs/VFX-DESIGN.md): auras and lightning, one card a style, so a person picks
+ * The Power tab of the effects catalogue (docs/VFX-DESIGN.md): auras, fire and lightning, one card a style, so a person picks
  * the look itself instead of an effect and then its style. A choice adds that effect in that style, with what the style
  * brings with it (its colours, the registry's `applies`), at the playhead, as one undo step.
  */
@@ -11,6 +11,7 @@ import {catalogueKey} from './vfx-presentation.mjs';
  * it is not the engine's own length for the type. */
 const GROUPS = Object.freeze([
   {id: 'auras', type: 'aura', styles: [8, 9, 10, 0, 7, 1, 2, 3, 4, 5, 6]},
+  {id: 'fire', type: 'fire', styles: [0, 1, 2], frames: {2: 48}},
   {id: 'lightning', type: 'lightning', styles: [0, 1, 2], frames: {1: 72, 2: 72}},
 ]);
 

@@ -1,4 +1,4 @@
-//! Generated effects: particles, auras, energy beams, explosions and smoke
+//! Generated effects: particles, auras, energy beams, explosions, lightning, fire and smoke
 //! (docs/engine/vfx.md, Generated effects).
 //!
 //! Each frame, the generator clips active at its tick (and those of movieclips
@@ -16,6 +16,7 @@ pub mod anchors;
 pub mod atlas;
 pub mod batch;
 pub mod fastmath;
+pub mod fire;
 pub mod flame;
 pub mod layers;
 pub mod moving;
