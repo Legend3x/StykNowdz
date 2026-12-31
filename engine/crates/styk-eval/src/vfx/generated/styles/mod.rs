@@ -1,5 +1,5 @@
 //! Looks of generated effects: each effect type and style compiles its parameters into
-//! layers ([`Spec`]). One module per type (`aura`, `beam`, `explosion`, `smoke`,
+//! layers ([`Spec`]). One module per type (`aura`, `beam`, `explosion`, `lightning`, `smoke`,
 //! `particles`); what they share is here and in [`super::layers`].
 
 use std::f64::consts::PI;
@@ -10,6 +10,7 @@ use crate::vfx::registry::{AnimateOn, GeneratorBlend};
 mod aura;
 mod beam;
 mod explosion;
+mod lightning;
 mod particles;
 mod smoke;
 
@@ -17,6 +18,8 @@ use aura::aura;
 pub(in crate::vfx::generated) use aura::startup_of as startup;
 use beam::beam;
 use explosion::explosion;
+use lightning::lightning;
+pub(in crate::vfx::generated) use lightning::thrown as lightning_thrown;
 use particles::particles;
 use smoke::smoke;
 use crate::vfx::{paint, Params};
@@ -140,6 +143,7 @@ pub fn compile(params: &Params, ctx: &Context) -> Vec<Spec> {
         Params::Aura(p) => aura(p, ctx),
         Params::Beam(p) => beam(p, ctx),
         Params::Explosion(p) => explosion(p, ctx),
+        Params::Lightning(p) => lightning(p, ctx),
         Params::Particles(p) => particles(p, ctx),
         Params::Smoke(p) => smoke(p, ctx),
         _ => Vec::new(),
@@ -173,6 +177,7 @@ pub fn step(params: &Params) -> f64 {
         Params::Beam(p) => p.step,
         Params::Smoke(p) => p.step,
         Params::Explosion(p) => p.step,
+        Params::Lightning(p) => p.step,
         _ => AnimateOn::Ones,
     };
     on.index() as f64 + 1.0

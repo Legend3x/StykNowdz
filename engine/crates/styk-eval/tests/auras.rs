@@ -1,4 +1,4 @@
-//! What every aura shares, whatever its style (docs/engine/vfx.md, "Flame sheets" and "Around a 3D model"): its mood, how
+//! Lightning, and what every aura shares, whatever its style (docs/engine/vfx.md, "Flame sheets" and "Around a 3D model"): its mood, how
 //! it starts, where it comes from, its lightning and little flames, the colour it throws on the figure and the scene it
 //! dims; and that around a 3D model it is behind the model and in front of what is behind that.
 
@@ -10,6 +10,7 @@ use styk_eval::eval::Prepared;
 use styk_eval::vfx::generated::flame::{growth, sheet, Part, Sheet, Startup};
 use styk_eval::vfx::generated::layers::{Placement, ARC};
 use styk_eval::vfx::generated::stage::{Clip, Figure, Motion, Stage, HIP};
+use styk_eval::vfx::generated::particle;
 use styk_eval::vfx::generated::{self, Batch, Evaluate};
 use styk_eval::vfx::registry::AuraStyle;
 
@@ -105,6 +106,9 @@ fn every_style_has_the_same_settings() {
         let bolts = |b: &Batch| b.draws.iter().filter(|d| b.spec(d).shape == ARC).count();
         let (plain, sparks) = (batch(&[]), batch(&[("electricity", "1")]));
         assert_eq!(bolts(&sparks), bolts(&plain) + 2, "style {style}: bolts behind and in front");
+        // On a hand too, where there is no outline to strike from.
+        let hand = |tick: f64| batch_at(&stage(aura(style).set("electricity", "1").on_node(Some(8))), tick).unwrap();
+        assert!((0..6).any(|k| { let b = hand(40.0 + 3.0 * k as f64); b.draws.iter().any(|d| b.spec(d).shape == ARC && !particle::arcs(&b, d).is_empty()) }), "style {style}: lightning on a hand");
         let minis = |b: &Batch| [Part::MiniBehind, Part::MiniFront].iter().filter(|p| flame(b, **p).is_some()).count();
         assert_eq!((minis(&plain), minis(&batch(&[("mini", "1")]))), (0, 2), "style {style}: little flames");
         assert!(plain.tints.is_empty() && flame(&plain, Part::Dark).is_none());
@@ -157,6 +161,43 @@ fn a_flame_follows_the_figures_path() {
     };
     assert!(tip(Motion::Still).abs() < 15.0, "straight up over a figure that stands still: {}", tip(Motion::Still));
     assert!(tip(Motion::Run) < -40.0, "behind one that runs to the right: {}", tip(Motion::Run));
+}
+
+/// The three lightnings: a blow bursts from its point at once and is over, black bolts in the light of their colour; dread
+/// reaches far past the figure and lasts; volt stays by the body.
+#[test]
+fn lightning_strikes_as_its_style_does() {
+    let strike = |style: &str, sets: &[(&str, &str)], tick: f64| {
+        let clip = sets.iter().fold(Clip::new(Some(1), "lightning").set("style", style).timed(10.0, Some(60.0)), |clip, (name, value)| clip.set(name, value));
+        batch_at(&stage(clip), tick)
+    };
+    let bolts = |batch: &Batch| batch.draws.iter().filter(|d| batch.spec(d).shape == ARC).flat_map(|d| particle::arcs(batch, d)).collect::<Vec<_>>();
+    // How far its bolts end from the middle of the figure, on average, over a few strikes.
+    let far = |style: &str| {
+        let ends: Vec<f64> = (0..8).flat_map(|k| bolts(&strike(style, &[], 20.0 + 5.0 * k as f64).unwrap())).filter(|p| p.end).map(|p| (p.p1[0] - HIP[0]).hypot(p.p1[1] - HIP[1])).collect();
+        ends.iter().sum::<f64>() / ends.len() as f64
+    };
+    assert!(far("1") > 1.6 * far("2"), "dread reaches {} out, volt {}", far("1"), far("2"));
+    let blow = strike("0", &[("darken", "0.8"), ("tint", "0.5")], 11.0).unwrap();
+    assert!(bolts(&blow).len() > 60, "it bursts at once");
+    assert!(flame(&blow, Part::Flash).is_some_and(|(_, dark)| (dark.opacity - 0.8).abs() < 0.01), "everything goes dark on its first frame");
+    assert!(blow.tints[0].amount > 0.45);
+    for d in blow.draws.iter().filter(|d| blow.spec(d).shape == ARC) {
+        let spec = blow.spec(d);
+        assert!(spec.arc_light.is_some() && spec.arc_taper == 1.0, "dark bolts in a light of their own, thinned to a point");
+    }
+    let after = strike("0", &[("darken", "0.8"), ("tint", "0.5")], 45.0);
+    assert!(after.is_none_or(|b| bolts(&b).is_empty() && b.tints.is_empty()), "over long before its clip is");
+    for style in ["1", "2"] {
+        assert!((0..4).any(|k| !bolts(&strike(style, &[], 60.0 + k as f64 * 3.0).unwrap()).is_empty()), "style {style} lasts");
+    }
+    // On a hand, and on the scene, it strikes from there.
+    let hand = stage(Clip::new(Some(1), "lightning").set("style", "2").on_node(Some(8)));
+    assert!((0..6).any(|k| !bolts(&batch_at(&hand, 30.0 + 3.0 * k as f64).unwrap()).is_empty()));
+    let scene = stage(Clip::new(None, "lightning").set("style", "0").set("x", "0.25").set("y", "0.5").timed(10.0, Some(24.0)));
+    let batch = batch_at(&scene, 11.0).unwrap();
+    let from = 0.25 * f64::from(scene.doc.canvas[0]);
+    assert!(bolts(&batch).iter().filter(|p| p.start).any(|p| (p.p0[0] - from).abs() < 1.0), "from its place on the stage, {from}: {:?}", bolts(&batch).first());
 }
 
 fn list(prepared: &Prepared, tick: f64) -> DrawList {

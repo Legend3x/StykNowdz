@@ -871,6 +871,7 @@ fn generator_duration(kind: &str) -> f64 {
     match kind {
         "aura" | "smoke" => 72.0,
         "explosion" => 36.0,
+        "lightning" => 24.0,
         _ => 48.0,
     }
 }

@@ -5,6 +5,8 @@ import {isGeneratorType} from './vfx-registry.mjs';
 import {canvasFont} from './ui/font-loading.mjs';
 import {isMovieclip} from './movieclips.mjs';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+/** How far a burst of size 1 reaches: where its size handle stands. */
+const BLAST={explosion:120,lightning:190};
 /** Where an effect's handles measure from: its centre (a filter's centre values), a scene generator's stage
  * position, a figure generator's emitter (its root or joint, `control.origin`), else the middle of its bounds. */
 export function vfxCenter({effect:{type,params:p},bounds:b,origin,target}){
@@ -46,7 +48,7 @@ export function vfxHandles(control){
  if(type==='crt')add('curvature',{x:b.x+b.width*(1-p.curvature),y:center.y},'Curvature');
  if(stage&&type!=='aura')add('center',center,'Position');
  if(type==='particles'){add('spray',direction(Math.max(18,p.speed*6),p.direction*Math.PI/180),'Direction · speed');if(p.shape===1||p.shape===3)add('emitter',direction(p.radius,p.shape===3?p.direction*Math.PI/180+Math.PI/2:0),'Emitter size');}
- if(type==='explosion')add('blast',direction(120*p.size,-Math.PI/4),'Size');
+ if(BLAST[type])add('blast',direction(BLAST[type]*p.size,-Math.PI/4),'Size');
  if(type==='beam'&&!p.aimUid)add('aim',{x:p.aimX*options.report.canvas_width,y:p.aimY*options.report.canvas_height},'Aim · drop on a node to lock');
  return {center,handles,ring};
 }
@@ -85,7 +87,7 @@ export function vfxHandleValues(control,handle,at,drag={}){
   if(handle.kind==='center'){set('x',(at.x-b.x)/b.width);set('y',(at.y-b.y)/b.height);}
   if(handle.kind==='spray'){set('direction',Math.atan2(dy,dx)*180/Math.PI);set('speed',reach/6);}
   if(handle.kind==='emitter')set('radius',reach);
-  if(handle.kind==='blast')set('size',reach/120);
+  if(handle.kind==='blast')set('size',reach/BLAST[effect.type]);
   if(handle.kind==='aim'){set('aimX',at.x/R.canvas_width);set('aimY',at.y/R.canvas_height);}
  }
  return changed;
@@ -141,8 +143,8 @@ export class VfxGizmos {
    if(items.length&&clip){const x=Math.min(bounds.x,clip.x),y=Math.min(bounds.y,clip.y);bounds={x,y,width:Math.max(bounds.x+bounds.width,clip.x+clip.width)-x,height:Math.max(bounds.y+bounds.height,clip.y+clip.height)-y};}
    unit=Math.max(.000001,Math.abs(owner?.scale??1));map=p=>p;inverse=p=>p;
    // A figure's generated effect emits from its root point, or a node's joint (the engine's anchors.rs); only an
-   // explosion on a figure starts at the middle of what it draws.
-   if(isGeneratorType(effect.type)&&!(effect.type==='explosion'&&target.kind==='figure')){
+   // explosion or lightning on a figure starts at the middle of what it draws.
+   if(isGeneratorType(effect.type)&&!(BLAST[effect.type]&&target.kind==='figure')){
     const g=[...(options.geometry.objects?.values()??[])].find(g=>g?.obj?.unique_id===target.uid);
     const point=target.kind==='segment'?g?.joints?.get(target.handleId):g?.root;
     if(point)origin={x:point.x,y:point.y};

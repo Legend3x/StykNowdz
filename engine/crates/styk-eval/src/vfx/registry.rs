@@ -203,6 +203,8 @@ choice! {
     AuraStartup { Auto, None, Rise, Burst, Sputter }
     BeamStyle { Energy, Laser, Cartoon, Spiral, Lightning, FireBreath }
     SmokeStyle { Soft, Thick, Steam, Cartoon, Dust }
+    /// Lightning (StykNowdz): a black flash where a blow lands, a presence the air cracks under, a charged body.
+    LightningStyle { DarkImpact, Dread, Volt }
     ExplosionStyle { Fireball, Cartoon, Plasma, SmokeBomb, MushroomCloud, Firework, Electric, Magic, Dust, Pixel }
     /// Whether continuous emission starts already running: Auto for a clip that starts with the
     /// animation or has no end.
@@ -663,6 +665,27 @@ effects! {
         x: f64 = ("x", 0.5, -1, 2),
         y: f64 = ("y", 0.5, -1, 2),
     }
+    Lightning = "lightning", "Lightning", "Generate", generator: true, scene_only: false {
+        style: LightningStyle = ("style", 0, 0, 2),
+        color: Color = ("color", 0xff1f3d, 0, 0xffffff),
+        core_color: Color = ("coreColor", 0x07040a, 0, 0xffffff),
+        size: f64 = ("size", 1, 0.2, 4),
+        density: f64 = ("density", 1, 0.2, 4),
+        width: f64 = ("width", 1, 0.3, 4),
+        glow: f64 = ("glow", 1, 0, 2),
+        tint: f64 = ("tint", 0.5, 0, 1),
+        darken: f64 = ("darken", 0.8, 0, 1),
+        flash: bool = ("flash", 1, 0, 1),
+        sparks: bool = ("sparks", 1, 0, 1),
+        layer: EffectPlacement = ("layer", 0, 0, 2),
+        time_scale: f64 = ("timeScale", 1, 0.1, 4),
+        delay: f64 = ("delay", 0, 0, 600),
+        step: AnimateOn = ("step", 0, 0, 2),
+        seed: u32 = ("seed", 1, 0, 65535),
+        unique: bool = ("unique", 1, 0, 1),
+        x: f64 = ("x", 0.5, -1, 2),
+        y: f64 = ("y", 0.5, -1, 2),
+    }
 }
 
 /// Parameters added after the editor's recordings (`engine/tests/edit`, `tests/fixtures/owner-references`, the vfx fixtures)
@@ -784,6 +807,7 @@ impl Kind {
                 | Kind::Beam
                 | Kind::Explosion
                 | Kind::Smoke
+                | Kind::Lightning
         )
     }
 
@@ -821,7 +845,7 @@ impl Params {
             Params::Bloom(p) => p.intensity == 0.0,
             Params::LightSweep(p) => p.intensity == 0.0,
             Params::Crt(p) => p.amount == 0.0 && p.curvature == 0.0 && p.chromatic == 0.0,
-            Params::Particles(_) | Params::Aura(_) | Params::Beam(_) | Params::Smoke(_) | Params::Explosion(_) => false,
+            Params::Particles(_) | Params::Aura(_) | Params::Beam(_) | Params::Smoke(_) | Params::Explosion(_) | Params::Lightning(_) => false,
         }
     }
 
@@ -833,6 +857,7 @@ impl Params {
             Params::Beam(p) => p.time_scale,
             Params::Smoke(p) => p.time_scale,
             Params::Explosion(p) => p.time_scale,
+            Params::Lightning(p) => p.time_scale,
             _ => 1.0,
         }
     }
@@ -845,6 +870,7 @@ impl Params {
             Params::Beam(p) => p.unique,
             Params::Smoke(p) => p.unique,
             Params::Explosion(p) => p.unique,
+            Params::Lightning(p) => p.unique,
             _ => false,
         }
     }
@@ -881,6 +907,7 @@ impl Params {
             Params::Beam(p) => p.delay,
             Params::Smoke(p) => p.delay,
             Params::Explosion(p) => p.delay,
+            Params::Lightning(p) => p.delay,
             _ => 0.0,
         }
     }

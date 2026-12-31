@@ -265,7 +265,8 @@ fn padding_and_slots_match_the_editor() {
 fn neutral_effects_match_the_editor() {
     let cases = vectors();
     let cases = cases.get("neutral").and_then(Value::as_arr).expect("neutral");
-    assert_eq!(cases.len(), vfx::Kind::ALL.len() + 11);
+    // Every type of the recorded editor; Lightning is newer.
+    assert_eq!(cases.len(), vfx::Kind::ALL.iter().filter(|kind| **kind != vfx::Kind::Lightning).count() + 11);
     for case in cases {
         let effect = parse::effect(case.get("effect").unwrap()).expect("an effect");
         assert_eq!(Some(effect.params.neutral()), case.get("neutral").and_then(Value::as_bool), "{:?}", effect);

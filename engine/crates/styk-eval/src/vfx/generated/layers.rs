@@ -421,6 +421,9 @@ pub struct Spec {
     pub arc_rhythm: f64,
     /// Lightning about a body (an `ARC` layer emitting from the body): how far each bolt reaches.
     pub arc_reach: f64,
+    /// How much a bolt thins from its root to its tip (1: to a point), and the light around it when that is not its own colour.
+    pub arc_taper: f64,
+    pub arc_light: Option<[f64; 3]>,
     /// Each particle is drawn as lightning striking from where it was born to where it is: a
     /// jagged bolt `arc_amp` of its length rough, forked `arc_branches` times, struck again every
     /// `arc_rhythm` ticks, its radius `strike` times the particle's size (0: none).
@@ -530,6 +533,8 @@ impl Default for Spec {
             arc_branches: 0.0,
             arc_rhythm: 2.0,
             arc_reach: 0.0,
+            arc_taper: 0.45,
+            arc_light: None,
             strike: 0.0,
             core: 0.0,
             inner: None,

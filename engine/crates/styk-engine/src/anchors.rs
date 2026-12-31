@@ -66,7 +66,7 @@ fn targets_of(prepared: &Prepared) -> Vec<(Target, bool)> {
             }
         };
         add((clip.target, clip.include_attached));
-        if clip.effects.iter().any(|effect| effect.kind() == Kind::Aura) {
+        if clip.effects.iter().any(|effect| matches!(effect.kind(), Kind::Aura | Kind::Lightning)) {
             add((clip.target, true));
         }
     }

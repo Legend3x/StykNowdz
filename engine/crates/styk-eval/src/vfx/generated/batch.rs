@@ -629,8 +629,8 @@ fn collect<'a>(prepared: &'a Prepared, frame: &Frame, scene: &Scene, tick: Optio
                 if tick < start {
                     continue;
                 }
-                let wants_body = kind == Kind::Aura || matches!(p, Params::Particles(q) if q.shape == crate::vfx::registry::EmitShape::Body);
-                let attached = clip.include_attached || kind == Kind::Aura;
+                let wants_body = matches!(kind, Kind::Aura | Kind::Lightning) || matches!(p, Params::Particles(q) if q.shape == crate::vfx::registry::EmitShape::Body);
+                let attached = clip.include_attached || matches!(kind, Kind::Aura | Kind::Lightning);
                 let (x, y) = position(p);
                 let stage_point = [x * width, y * height];
                 let mut current = if scene_target { None } else { anchor(doc, scene, frame, clip.target, wants_body, attached).map(Arc::new) };
@@ -660,7 +660,7 @@ fn collect<'a>(prepared: &'a Prepared, frame: &Frame, scene: &Scene, tick: Optio
                 if !scene_target {
                     let a = start_anchor.as_ref().or(current.as_ref());
                     ctx.start_point = match a {
-                        Some(a) if kind == Kind::Explosion && matches!(clip.target, Target::Figure { .. }) => a.center,
+                        Some(a) if matches!(kind, Kind::Explosion | Kind::Lightning) && matches!(clip.target, Target::Figure { .. }) => a.center,
                         Some(a) => a.point,
                         None => stage_point,
                     };
@@ -735,7 +735,7 @@ fn collect<'a>(prepared: &'a Prepared, frame: &Frame, scene: &Scene, tick: Optio
                         point: if scene_target { stage_point } else { current.as_ref().unwrap().point },
                         aim,
                         ground: if scene_target {
-                            if kind == Kind::Explosion { stage_point[1] + 40.0 * size(p) } else { height }
+                            if kind == Kind::Explosion { stage_point[1] + 40.0 * size(p) } else if kind == Kind::Lightning { stage_point[1] + 100.0 } else { height }
                         } else {
                             start_anchor.as_ref().or(current.as_ref()).map_or(height, |a| a.bottom)
                         },
@@ -817,6 +817,7 @@ fn seed(p: &Params) -> u32 {
         Params::Beam(p) => p.seed,
         Params::Smoke(p) => p.seed,
         Params::Explosion(p) => p.seed,
+        Params::Lightning(p) => p.seed,
         _ => 0,
     }
 }
@@ -827,6 +828,7 @@ fn position(p: &Params) -> (f64, f64) {
         Params::Beam(p) => (p.x, p.y),
         Params::Smoke(p) => (p.x, p.y),
         Params::Explosion(p) => (p.x, p.y),
+        Params::Lightning(p) => (p.x, p.y),
         _ => (0.5, 0.5),
     }
 }
@@ -1218,23 +1220,29 @@ fn pack(layers: &[Layer<'_>], sampler: Option<&dyn Sampler>, density: f64, budge
     Some(Batch { tick: layers[plans[0].layer].tick, specs, table, draws, particles, incomplete: false, reduced: state.reduced, reduced_clips: Vec::new(), particle_clips, tints: tints(layers) })
 }
 
-/// The colour each aura of `layers` throws on its figure now: as strong as its flame shows, the strongest when a figure has
+/// The colour each aura and lightning of `layers` throws on its figure now: as strong as its flame shows, the strongest when a figure has
 /// several.
 fn tints(layers: &[Layer<'_>]) -> Vec<Tint> {
     let mut out: Vec<Tint> = Vec::new();
     let mut seen = usize::MAX;
     for l in layers {
-        let Params::Aura(p) = &l.effect.params else { continue };
         let Some((id, _)) = &l.current else { continue };
-        if *id == seen || p.tint <= 0.0 || !l.top || !matches!(l.clip.target, Target::Figure { .. }) || l.tick > l.ctx.end {
+        let age = (stepped(l.tick, l.clip.start, l.step) - l.t0) * l.time_scale;
+        let (color, thrown) = match &l.effect.params {
+            Params::Aura(p) => {
+                let (size, shows) = super::flame::growth(styles::startup(p, &l.ctx), age);
+                (&p.color, p.tint * shows * size.min(1.0))
+            }
+            Params::Lightning(p) => (&p.color, styles::lightning_thrown(p, age)),
+            _ => continue,
+        };
+        if *id == seen || thrown <= 0.0 || !l.top || !matches!(l.clip.target, Target::Figure { .. }) || l.tick > l.ctx.end {
             continue;
         }
         seen = *id;
         let Some(uid) = l.uid else { continue };
-        let age = (stepped(l.tick, l.clip.start, l.step) - l.t0) * l.time_scale;
-        let (size, shows) = super::flame::growth(styles::startup(p, &l.ctx), age);
-        let amount = p.tint * l.alpha.min(1.0) * shows * size.min(1.0);
-        let tint = Tint { uid, color: paint_color(&p.color), amount };
+        let amount = thrown * l.alpha.min(1.0);
+        let tint = Tint { uid, color: paint_color(color), amount };
         match out.iter_mut().find(|t| t.uid == uid) {
             Some(t) if t.amount < amount => *t = tint,
             Some(_) => {}

@@ -87,12 +87,12 @@ test('the controls the filters and generated effects gained sit where a person l
   assert.deepEqual(place('lightSweep', 'speed'), ['more', 'value']);
   assert.deepEqual(place('lightSweep', 'loop', {...defaults('lightSweep'), speed: .01}), ['more', 'switch']);
   // Generated effects: their clock under Rhythm, their randomness under Variation, the rest beside what they change.
-  for (const type of ['particles', 'aura', 'beam', 'smoke', 'explosion']) {
+  for (const type of ['particles', 'aura', 'beam', 'smoke', 'explosion', 'lightning']) {
     assert.deepEqual(place(type, 'timeScale'), ['rhythm', 'value'], type);
     const rhythm = presentEffect(type, defaults(type)).sections.find(section => section.id === 'rhythm');
     assert.equal(rhythm.items.find(item => item.param === 'timeScale').scale, 'log', `${type}: half and double speed lie as far from 1`);
     assert.deepEqual(place(type, 'unique'), ['variation', 'switch'], type);
-    if (type !== 'explosion') assert.equal(place(type, 'prefill')[0], 'rhythm', type);
+    if (!['explosion', 'lightning'].includes(type)) assert.equal(place(type, 'prefill')[0], 'rhythm', type);
   }
   assert.deepEqual(place('aura', 'mood'), ['primary', 'segments']);
   assert.deepEqual(place('aura', 'width'), ['primary', 'value']);

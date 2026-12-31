@@ -52,6 +52,8 @@ pub enum Part {
     MiniFront,
     /// No flame: the scene behind the target, dimmed so the aura stands out.
     Dark,
+    /// [`Part::Dark`] at once, from its first frame.
+    Flash,
 }
 
 /// What a flame sheet draws ([`super::layers::Spec::flame`]). Sizes are in units of a body 200 tall.
@@ -560,6 +562,9 @@ pub fn sheet(batch: &Batch, draw: &Draw) -> Option<Sheet> {
         size *= 0.35 + 0.65 * left;
         shows *= left;
     }
+    if look.part == Part::Flash && local < end {
+        shows = 1.0;
+    }
     let opacity = shows * draw.alpha;
     if !(opacity > 0.0) {
         return None;
@@ -609,7 +614,7 @@ pub fn sheet(batch: &Batch, draw: &Draw) -> Option<Sheet> {
     let reach = height * 1.32 + 40.0;
     let spine = Spine::new(&path, unit, feet, reach, rise);
     let seed = draw.seed & 0xffff;
-    if look.part == Part::Dark {
+    if matches!(look.part, Part::Dark | Part::Flash) {
         return Some(Sheet { strokes: Vec::new(), unit, height: height.max(1.0), opacity: opacity * size.min(1.0), blend: 1.0, drawing });
     }
     let mut b = Builder { spine: &spine, strokes: Vec::new(), seed, t, sky: look.sky };
@@ -701,7 +706,7 @@ pub fn sheet(batch: &Batch, draw: &Draw) -> Option<Sheet> {
         }
         Part::Inner => b.tongues(&set(22.0, 300, 1.05, 0.80, height * 0.90, width * 0.72, m.speed * 1.3)),
         Part::Core => b.tongues(&set(14.0, 400, 0.95, 0.66, height * 0.74, width * 0.46, m.speed * 1.55)),
-        Part::Dark => {}
+        Part::Dark | Part::Flash => {}
         Part::MiniBehind | Part::MiniFront => {
             blend = 2.4;
             b.minis(look.part == Part::MiniFront, height, size.min(1.0));

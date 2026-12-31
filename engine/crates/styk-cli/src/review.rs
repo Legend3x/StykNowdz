@@ -1,7 +1,7 @@
 //! `styk vfx-review`: review pictures of a generated effect (docs/engine/vfx.md, "Reviewing generated effects").
 //!
 //!   styk vfx-review shapes [--sizes 5,18,60] [--columns 8] [--out sheet.png]   every shape and material, both renderers
-//!   styk vfx-review <particles|aura|beam|smoke|explosion> [options]
+//!   styk vfx-review <particles|aura|beam|smoke|explosion|lightning> [options]
 //!     --style <name|index>      the style (the Particles look); default the first
 //!     --set <name>=<value>      a saved parameter (repeatable): `--set color=0xff8a2a --set size=1.5`
 //!     --ticks <a,b,…>           the frames shown (default: a row across the effect's life)
@@ -29,7 +29,7 @@ use std::time::Instant;
 use styk_eval::eval::Prepared;
 use styk_eval::geometry::build;
 use styk_eval::vfx::generated::stage::{joint, pose, Clip, Motion, Stage, CANVAS, FOOT, HAND, HIP};
-use styk_eval::vfx::registry::{AuraStyle, BeamStyle, ExplosionStyle, ParticleLook, SmokeStyle};
+use styk_eval::vfx::registry::{AuraStyle, BeamStyle, ExplosionStyle, LightningStyle, ParticleLook, SmokeStyle};
 
 /// What the review shows, read from the command line.
 struct Request {
@@ -68,8 +68,8 @@ fn background(name: &str) -> Option<(String, u32)> {
 
 fn parse(args: &[String]) -> Result<Request, String> {
     let kind = args.first().ok_or("vfx-review needs an effect type")?.clone();
-    if !["particles", "aura", "beam", "smoke", "explosion"].contains(&kind.as_str()) {
-        return Err(format!("unknown generated effect {kind:?}: particles, aura, beam, smoke or explosion"));
+    if !["particles", "aura", "beam", "smoke", "explosion", "lightning"].contains(&kind.as_str()) {
+        return Err(format!("unknown generated effect {kind:?}: particles, aura, beam, smoke, explosion or lightning"));
     }
     let mut r = Request {
         kind,
@@ -177,6 +177,7 @@ fn styles(kind: &str) -> (&'static str, Vec<String>) {
         "aura" => ("style", names(AuraStyle::ALL.iter().map(|s| format!("{s:?}")).collect())),
         "beam" => ("style", names(BeamStyle::ALL.iter().map(|s| format!("{s:?}")).collect())),
         "smoke" => ("style", names(SmokeStyle::ALL.iter().map(|s| format!("{s:?}")).collect())),
+        "lightning" => ("style", names(LightningStyle::ALL.iter().map(|s| format!("{s:?}")).collect())),
         _ => ("style", names(ExplosionStyle::ALL.iter().map(|s| format!("{s:?}")).collect())),
     }
 }

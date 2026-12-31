@@ -129,10 +129,14 @@ pub fn toon_shade_code(shade: [u8; 3]) -> f32 {
 }
 
 /// A colour in the light of an aura (an [`F_TEXTURE`] face with [`F_TINT`], its `paint` naming the row `[r, g, b, amount]`):
-/// its own light and dark in the aura's colours, `amount` of the way there.
+/// its own light and dark in the aura's colours, `amount` of the way there. An amount below 0 is a shade over it instead (the
+/// scene an aura dims): the colour itself, `-amount` of it.
 pub fn wash(rgb: [f32; 3], tint: [f32; 4]) -> [f32; 3] {
     let l = (0.30 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2]).clamp(0.0, 1.0);
     let mix = |a: f32, b: f32, t: f32| a + (b - a) * t;
+    if tint[3] < 0.0 {
+        return std::array::from_fn(|k| mix(rgb[k], tint[k], (-tint[3]).min(1.0)));
+    }
     let amount = tint[3].clamp(0.0, 1.0);
     std::array::from_fn(|k| {
         let v = tint[k];

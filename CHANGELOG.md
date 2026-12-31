@@ -13,6 +13,8 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 - Auras can crackle with electricity, reach the sky, light the figure in their color, darken the scene behind it and add mini flames.
 - An aura can come from one part of a character, such as a fist: choose it under Comes from.
 - Two new presets: Charge up and Magic aura.
+- New Lightning effect with three looks: Dark impact, a black flash for a punch; Dread, black lightning that cracks the air around a character; and Volt, bright lightning over the whole body.
+- Auras and lightning have a Power tab of their own when you add an effect.
 - Auto lip sync: right-click a voice clip on the audio timeline, choose Lip sync and pick who speaks, and the character's 2D mouth follows the words. The mouths move with the clip, and it all happens on your computer.
 - Lip sync misheard a name? Choose Fix the words under Lip sync, type what is said, and it listens again.
 - Fix any sound yourself: stop on it and pick another mouth in the character's Face panel.

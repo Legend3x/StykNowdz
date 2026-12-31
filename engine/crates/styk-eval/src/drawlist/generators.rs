@@ -126,7 +126,7 @@ fn flame_out(batch: &Batch, draw: &Draw, m: [f64; 6], scale: f64) -> Out {
     let mut out = Out::new();
     let s = batch.spec(draw);
     let (Some(look), Some(sheet)) = (s.flame, flame::sheet(batch, draw)) else { return out };
-    if look.part == Part::Dark {
+    if matches!(look.part, Part::Dark | Part::Flash) {
         // Over all of the view, however the camera sees it.
         let (rgb, _) = particle::color_at(s, 0.0);
         let far = 40.0 * 1920.0;
@@ -253,8 +253,13 @@ fn draw_out(batch: &Batch, draw: &Draw, alive: &[(Birth, Particle)], fill: f64) 
         let (core_rows, line) = match ink {
             Some((o, plain)) => {
                 if s.softness > 0.0 {
+                    let light = s.arc_light.unwrap_or(rgb);
                     for piece in &pieces {
-                        out.prims.push(piece_prim(piece, r, 0.0, F_CAP_START | F_CAP_END, rgb));
+                        let mut glow = piece_prim(piece, r, 0.0, F_CAP_START | F_CAP_END, light);
+                        if s.arc_light.is_some() {
+                            glow.b[2] = 1.0;
+                        }
+                        out.prims.push(glow);
                     }
                 }
                 for piece in &pieces {

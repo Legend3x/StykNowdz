@@ -15,11 +15,11 @@ the old module is deleted; **stays** not engine logic. Shares are of the engine 
 | `styk-drawing` | 36 | 169 KiB | 9 | 7 | 8 | 0 | 12 | 27 % | 23 % | 4 % |
 | `styk-edit` | 96 | 613 KiB | 22 | 14 | 1 | 4 | 55 | 66 % | 11 % | 62 % |
 | `styk-engine` | 24 | 31 KiB | 6 | 0 | 0 | 0 | 18 | 56 % | 0 % | 56 % |
-| `styk-eval` | 86 | 388 KiB | 16 | 32 | 2 | 2 | 34 | 27 % | 52 % | 15 % |
+| `styk-eval` | 86 | 389 KiB | 16 | 32 | 2 | 2 | 34 | 27 % | 52 % | 15 % |
 | `styk-export` | 16 | 80 KiB | 10 | 2 | 0 | 0 | 4 | 0 % | 6 % | 0 % |
 | `styk-formats` | 56 | 727 KiB | 21 | 7 | 1 | 22 | 5 | 66 % | 8 % | 7 % |
 | `styk-render` | 52 | 82 KiB | 5 | 1 | 0 | 0 | 46 | 32 % | 27 % | 32 % |
-| **Total** | 368 | 2109 KiB | 90 | 64 | 12 | 28 | 174 | 51 % | 19 % | 25 % |
+| **Total** | 368 | 2110 KiB | 90 | 64 | 12 | 28 | 174 | 51 % | 19 % | 25 % |
 
 ## Engine modules
 
@@ -746,6 +746,7 @@ Interface: stays in JS.
 | `src/vfx-inspector.mjs` |  | stays |  |
 | `src/vfx-key-channel-menu.mjs` |  | stays |  |
 | `src/vfx-localization.mjs` |  | stays |  |
+| `src/vfx-power-catalogue.mjs` |  | stays | The Power tab of the effects catalogue: auras and lightning, a card a style |
 | `src/vfx-presentation.mjs` |  | stays | How the VFX panel presents each effect: the values that define it, its sections, controls, scales, words, the catalogue groups |
 | `src/vfx-preset-preview.mjs` |  | stays |  |
 | `src/vfx-preset-ui.mjs` |  | stays |  |

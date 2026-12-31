@@ -41,6 +41,7 @@ export default Object.freeze({
   "vfxInspector.showAll2": "Show all {total}",
   "vfxInspector.catalogue": "Catalogue",
   "vfxInspector.presets": "Presets",
+  "vfxInspector.power": "Power",
   "vfxInspector.search": "Search {value}",
   "vfxInspector.generate": "Generate",
   "vfxInspector.figure": "Figure",

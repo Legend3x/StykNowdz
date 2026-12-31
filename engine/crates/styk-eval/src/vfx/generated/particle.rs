@@ -768,17 +768,17 @@ fn outline_point(t: &[f32], b: super::batch::Block, fb: f64, h: f64, h_flat: f64
 }
 
 /// One bolt of arc `arc` from `a` to `b` into `out`: jagged by `amp` (`depth` levels), `r` thick
-/// thinning toward `b`, where it strikes, and forked `branches` times (the fraction a chance), each
+/// thinning toward `b`, where it strikes, by `thins` of itself, and forked `branches` times (the fraction a chance), each
 /// fork off at an angle from a point along it, a third of its length or so.
 #[allow(clippy::too_many_arguments)]
-fn bolt(a: [f64; 2], b: [f64; 2], amp: f64, r: f64, alpha: f64, branches: f64, arc: u32, key: u32, depth: u32, path: &mut Vec<[f64; 2]>, out: &mut Vec<ArcPiece>) {
+fn bolt(a: [f64; 2], b: [f64; 2], amp: f64, r: f64, thins: f64, alpha: f64, branches: f64, arc: u32, key: u32, depth: u32, path: &mut Vec<[f64; 2]>, out: &mut Vec<ArcPiece>) {
     let len = fm::hypot(b[0] - a[0], b[1] - a[1]).max(1e-6);
     path.clear();
     jag(a, b, amp, depth, key, path);
     let n = path.len() - 1;
     for i in 0..n {
         let (f0, f1) = (i as f64 / n as f64, (i + 1) as f64 / n as f64);
-        let taper = |f: f64| 1.0 - 0.45 * f;
+        let taper = |f: f64| 1.0 - thins * f;
         out.push(ArcPiece { p0: path[i], p1: path[i + 1], r0: r * taper(f0), r1: r * taper(f1), a0: alpha, a1: alpha, start: i == 0, end: i + 1 == n });
     }
     let forks = branches.floor() as u32 + u32::from(hash(arc as f64, 96, key) < branches.fract());
@@ -813,7 +813,7 @@ pub fn strike(draw: &Draw, s: &Spec, tick: f64, from: [f64; 2], p: &Particle) ->
     let rhythm = s.arc_rhythm.max(draw.step).max(1.0);
     let period = (tick / rhythm).floor();
     let key = pcg(draw.seed ^ int32(p.n).wrapping_mul(0x9E37_79B1) ^ int32(period).wrapping_mul(104_729));
-    bolt(from, to, s.arc_amp * len, p.size * s.strike, p.rgba[3], s.arc_branches, int32(p.n), key, 3, &mut Vec::new(), &mut out);
+    bolt(from, to, s.arc_amp * len, p.size * s.strike, s.arc_taper, p.rgba[3], s.arc_branches, int32(p.n), key, 3, &mut Vec::new(), &mut out);
     out
 }
 
@@ -824,7 +824,7 @@ pub fn strike(draw: &Draw, s: &Spec, tick: f64, from: [f64; 2], p: &Particle) ->
 pub fn arcs(batch: &Batch, draw: &Draw) -> Vec<ArcPiece> {
     let s = batch.spec(draw);
     if s.emit_shape == BODY {
-        return draw.block.map_or_else(Vec::new, |b| body_arcs(batch, draw, b));
+        return body_arcs(batch, draw);
     }
     let ev = Evaluator::new(batch, draw);
     let te = ev.local();
@@ -869,7 +869,7 @@ pub fn arcs(batch: &Batch, draw: &Draw) -> Vec<ArcPiece> {
         }
         let amp = s.arc_amp * (0.6 + 0.8 * hash(arc as f64, 98, key));
         let r = s.size0 * (0.75 + 0.5 * hash(arc as f64, 97, key));
-        bolt(a, b, amp, r, alpha, s.arc_branches, arc, key, 4, &mut path, &mut out);
+        bolt(a, b, amp, r, s.arc_taper, alpha, s.arc_branches, arc, key, 4, &mut path, &mut out);
     }
     out
 }
@@ -879,7 +879,9 @@ pub fn arcs(batch: &Batch, draw: &Draw) -> Vec<ArcPiece> {
 /// half of `spread`, `arc_reach` long, forked `arc_branches` times; its shape is held for
 /// `arc_rhythm` ticks and a fifth of them are dark at any moment, so they crackle. Sizes are the
 /// layer's, scaled by the body's size; the emission row thins them (density, a fade).
-fn body_arcs(batch: &Batch, draw: &Draw, block: super::batch::Block) -> Vec<ArcPiece> {
+///
+/// Without an outline (on a node, on the scene) it strikes out from its point.
+fn body_arcs(batch: &Batch, draw: &Draw) -> Vec<ArcPiece> {
     let s = batch.spec(draw);
     let ev = Evaluator::new(batch, draw);
     let (te, tick) = (ev.local(), ev.tick());
@@ -889,7 +891,7 @@ fn body_arcs(batch: &Batch, draw: &Draw, block: super::batch::Block) -> Vec<ArcP
     }
     let r = batch.row(draw, 0);
     let emit = r[row::EMIT] as f64 * draw.keep;
-    let (scale, anchor) = (r[row::SCALE] as f64, [r[row::X] as f64, r[row::Y] as f64]);
+    let (scale, anchor) = (r[row::SCALE] as f64, s.fixed.unwrap_or([r[row::X] as f64, r[row::Y] as f64]));
     let mut fade = 1.0;
     if s.clip_fade_in > 0.0 {
         fade *= clamp((tick - draw.clip[0]) / s.clip_fade_in, 0.0, 1.0);
@@ -912,7 +914,7 @@ fn body_arcs(batch: &Batch, draw: &Draw, block: super::batch::Block) -> Vec<ArcP
         if h(99) < 0.2 || h(95) >= emit {
             continue;
         }
-        let on = outline_point(&batch.table, block, tick.floor(), h(94), h(93));
+        let on = draw.block.map_or(anchor, |block| outline_point(&batch.table, block, tick.floor(), h(94), h(93)));
         let (sn, cs) = fm::sin_cos(h(92) * TAU);
         let er = s.emit_radius * scale * h(91).sqrt();
         let a = [on[0] + cs * er, on[1] + sn * er * s.squash.max(0.05)];
@@ -923,7 +925,7 @@ fn body_arcs(batch: &Batch, draw: &Draw, block: super::batch::Block) -> Vec<ArcP
         let b = [a[0] + cs * reach, a[1] + sn * reach];
         let amp = s.arc_amp * scale * (0.6 + 0.8 * h(98));
         let radius = s.size0 * scale * (0.75 + 0.5 * h(97));
-        bolt(a, b, amp, radius, alpha, s.arc_branches, arc, key, 3, &mut path, &mut out);
+        bolt(a, b, amp, radius, s.arc_taper, alpha, s.arc_branches, arc, key, 3, &mut path, &mut out);
     }
     out
 }

@@ -1237,6 +1237,99 @@ export const effectMessages = Object.freeze({
       }
     }
   },
+  "lightning": {
+    "nameKey": "vfxCatalog.effect.lightning",
+    "categoryKey": "vfxCatalog.category.generate",
+    "params": {
+      "effectStrength": {
+        "labelKey": "vfxCatalog.parameter.lightning.effectStrength.label"
+      },
+      "style": {
+        "labelKey": "vfxCatalog.parameter.lightning.style.label",
+        "optionKeys": [
+          "vfxCatalog.parameter.lightning.style.option.darkImpact",
+          "vfxCatalog.parameter.lightning.style.option.dread",
+          "vfxCatalog.parameter.lightning.style.option.volt"
+        ]
+      },
+      "color": {
+        "labelKey": "vfxCatalog.parameter.lightning.color.label"
+      },
+      "coreColor": {
+        "labelKey": "vfxCatalog.parameter.lightning.coreColor.label"
+      },
+      "size": {
+        "labelKey": "vfxCatalog.parameter.lightning.size.label"
+      },
+      "density": {
+        "labelKey": "vfxCatalog.parameter.lightning.density.label"
+      },
+      "width": {
+        "labelKey": "vfxCatalog.parameter.lightning.width.label"
+      },
+      "glow": {
+        "labelKey": "vfxCatalog.parameter.lightning.glow.label"
+      },
+      "tint": {
+        "labelKey": "vfxCatalog.parameter.lightning.tint.label"
+      },
+      "darken": {
+        "labelKey": "vfxCatalog.parameter.lightning.darken.label"
+      },
+      "flash": {
+        "labelKey": "vfxCatalog.parameter.lightning.flash.label",
+        "optionKeys": [
+          "vfxCatalog.parameter.lightning.flash.option.off",
+          "vfxCatalog.parameter.lightning.flash.option.on"
+        ]
+      },
+      "sparks": {
+        "labelKey": "vfxCatalog.parameter.lightning.sparks.label",
+        "optionKeys": [
+          "vfxCatalog.parameter.lightning.sparks.option.off",
+          "vfxCatalog.parameter.lightning.sparks.option.on"
+        ]
+      },
+      "layer": {
+        "labelKey": "vfxCatalog.parameter.lightning.layer.label",
+        "optionKeys": [
+          "vfxCatalog.parameter.lightning.layer.option.behindAndInFront",
+          "vfxCatalog.parameter.lightning.layer.option.behindTarget",
+          "vfxCatalog.parameter.lightning.layer.option.inFrontOfTarget"
+        ]
+      },
+      "timeScale": {
+        "labelKey": "vfxCatalog.parameter.lightning.timeScale.label"
+      },
+      "delay": {
+        "labelKey": "vfxCatalog.parameter.lightning.delay.label"
+      },
+      "step": {
+        "labelKey": "vfxCatalog.parameter.lightning.step.label",
+        "optionKeys": [
+          "vfxCatalog.parameter.lightning.step.option.onesSmooth",
+          "vfxCatalog.parameter.lightning.step.option.twos",
+          "vfxCatalog.parameter.lightning.step.option.threes"
+        ]
+      },
+      "seed": {
+        "labelKey": "vfxCatalog.parameter.lightning.seed.label"
+      },
+      "unique": {
+        "labelKey": "vfxCatalog.parameter.lightning.unique.label",
+        "optionKeys": [
+          "vfxCatalog.parameter.lightning.unique.option.off",
+          "vfxCatalog.parameter.lightning.unique.option.on"
+        ]
+      },
+      "x": {
+        "labelKey": "vfxCatalog.parameter.lightning.x.label"
+      },
+      "y": {
+        "labelKey": "vfxCatalog.parameter.lightning.y.label"
+      }
+    }
+  },
   "explosion": {
     "nameKey": "vfxCatalog.effect.explosion",
     "categoryKey": "vfxCatalog.category.generate",

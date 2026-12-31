@@ -13,6 +13,7 @@ import {effectMessages, presetMessages} from './vfx-localization.mjs';
 import {vfxIcon} from './vfx-icons.mjs';
 import {canPreview, cachedEffectPreview, requestEffectPreview} from './vfx-preset-preview.mjs';
 import {isMoment, presetTiming} from './vfx-presentation.mjs';
+import {parsePowerKey, powerAboutKey, powerNameKey} from './vfx-power-catalogue.mjs';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const HOVER_MS = 220;
@@ -28,12 +29,16 @@ export function describeEntry(mode, key) {
       meta: isMoment(key, preset) ? (timing ? interfaceText('vfxPanel.catalog.momentFrames', {count: timing.duration}) : interfaceText('vfxPanel.catalog.moment')) : interfaceText('vfxPanel.catalog.lookEffects', {count: preset.effects.length}),
     };
   }
+  const power = mode === 'power' && parsePowerKey(key);
+  if (power) return {name: interfaceText(powerNameKey(power.type, power.style)), about: interfaceText(powerAboutKey(power.type, power.style)), meta: interfaceText(effectMessages[power.type].nameKey)};
   if (!VFX_REGISTRY[key]) return null;
   return {name: interfaceText(effectMessages[key]?.nameKey ?? key), about: interfaceText(`vfxPanel.about.${key}`), meta: ''};
 }
 
 /** Wires the preview card to an open catalogue `popup`; returns a function that removes it. */
 export function attachCatalogPeek(popup, mode) {
+  // A Power card's still is its style's.
+  const still = mode === 'power' ? 'style' : mode;
   const doc = popup.ownerDocument, peek = doc.createElement('div');
   peek.className = 'vfx-peek';
   peek.setAttribute('popover', 'manual');
@@ -52,15 +57,15 @@ export function attachCatalogPeek(popup, mode) {
     const key = card.dataset.choice, entry = !key?.startsWith('mine:') && describeEntry(mode, key);
     if (!entry) { hide(); return; }
     shown = card;
-    const url = canPreview(mode, key) ? cachedEffectPreview(mode, key) : null, glyph = mode === 'presets' ? VFX_PRESETS[key]?.icon : VFX_REGISTRY[key]?.icon;
+    const url = canPreview(still, key) ? cachedEffectPreview(still, key) : null, glyph = mode === 'presets' ? VFX_PRESETS[key]?.icon : VFX_REGISTRY[key.split(':')[0]]?.icon;
     peek.innerHTML = `<span class="vfx-peek-still${url ? ' has-preview' : ''}">${url ? `<img alt="" src="${url}">` : vfxIcon(glyph ?? 'effects')}</span>` +
       `<span class="vfx-peek-text"><strong>${esc(entry.name)}</strong><span>${esc(entry.about)}</span>${entry.meta ? `<small>${esc(entry.meta)}</small>` : ''}</span>`;
     if (!peek.matches(':popover-open')) peek.showPopover();
     place(card);
-    if (!url && canPreview(mode, key)) requestEffectPreview(mode, key, done => {
+    if (!url && canPreview(still, key)) requestEffectPreview(still, key, done => {
       if (shown !== card) return;
-      const still = peek.querySelector('.vfx-peek-still');
-      if (still) { still.classList.add('has-preview'); still.innerHTML = `<img alt="" src="${done}">`; }
+      const picture = peek.querySelector('.vfx-peek-still');
+      if (picture) { picture.classList.add('has-preview'); picture.innerHTML = `<img alt="" src="${done}">`; }
     });
   };
   const soon = card => { clearTimeout(timer); if (card === shown) return; timer = setTimeout(() => show(card), shown ? 60 : HOVER_MS); };

@@ -1510,6 +1510,9 @@ fn shade_texture(in: VsOut, p: Prim, base: vec4<f32>) -> vec4<f32> {
 
 // A colour in the light of an aura (styk-draw `wash`).
 fn wash(rgb: vec3<f32>, tint: vec4<f32>) -> vec3<f32> {
+    if (tint.a < 0.0) {
+        return mix(rgb, tint.rgb, min(-tint.a, 1.0));
+    }
     let l = clamp(0.30 * rgb.x + 0.59 * rgb.y + 0.11 * rgb.z, 0.0, 1.0);
     let v = tint.rgb;
     var lit = mix(v * 0.94, mix(v, vec3<f32>(1.0), 0.72), (l - 0.5) / 0.5);

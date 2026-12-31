@@ -8,6 +8,8 @@ import {VFX_PRESETS,presetAvailable} from '../src/vfx-presets.mjs';
 import {VFX_REGISTRY,effectAvailable,isGeneratorType} from '../src/vfx-registry.mjs';
 import {filterVfxClips} from '../src/vfx-clip-inspector.mjs';
 import {clipActive,clipTail} from '../src/vfx-clip-views.mjs';
+import english from '../src/locales/en.mjs';
+import {addPower,parsePowerKey,powerSections} from '../src/vfx-power-catalogue.mjs';
 import {clipsOf,hasSource,sourceChoices,sourceOf} from '../src/vfx-clip-parts.mjs';
 
 /** Figure 1 walks right 40px per 20-frame key; figure 2 stands still. */
@@ -18,7 +20,7 @@ function fixture(){
 }
 
 test('generators are timeline-only and never reach filter executors',()=>{
- for(const type of ['particles','aura','beam','explosion','smoke'])assert.equal(isGeneratorType(type),true);
+ for(const type of ['particles','aura','beam','explosion','smoke','lightning'])assert.equal(isGeneratorType(type),true);
  assert.throws(()=>validateVfxOwner({_stykVfx:{figure:[createVfx('explosion','fx')]}}),/effects timeline/);
  assert.deepEqual(activeVfx([createVfx('explosion','a'),createVfx('glow','b')]).map(e=>e.type),['glow']);
  const e=fixture();e.addVfxClip({kind:'figure',uid:1},'aura',{start:0,duration:20});e.addVfxClip({kind:'figure',uid:1},'glow',{start:0,duration:20});
@@ -54,6 +56,23 @@ test('new generated effects start at the playhead with their own seed and undo a
  assert.ok(Object.values(VFX_PRESETS).every(p=>!p.effects.some(([type])=>isGeneratorType(type))||[false,true].some(scene=>presetAvailable(p,scene,effectAvailable))));assert.equal(presetAvailable(VFX_PRESETS['Golden hour'],true,effectAvailable),true);
  assert.equal(effectAvailable('aura',true),false);assert.equal(effectAvailable('explosion',true),true);
  assert.equal(e._undo.length,n+3);e.undo();e.undo();e.undo();assert.equal(e.getVfxClips().length,0);assert.ok(a&&b);
+});
+
+test('the Power tab adds an aura or a lightning in the style picked, with the colors it brings, as one undo step',()=>{
+ const sections=powerSections(type=>effectAvailable(type,false)),keys=sections.flatMap(section=>section.items.map(item=>item.key));
+ assert.deepEqual(sections.map(section=>section.id),['auras','lightning']);assert.deepEqual(powerSections(type=>effectAvailable(type,true)).map(section=>section.id),['lightning'],'an aura needs a figure');
+ // Every style of both effects has its card, once.
+ assert.deepEqual([...keys].sort(),['aura','lightning'].flatMap(type=>VFX_REGISTRY[type].params.style.options.map((_,i)=>`${type}:style:${i}`)).sort());
+ for(const item of sections.flatMap(section=>section.items))for(const words of [item.nameKey,item.aboutKey])assert.ok(Object.hasOwn(english,words),words);
+ const e=fixture();e.seek(12);
+ for(const key of keys){
+  const {type,style}=parsePowerKey(key),n=e._undo.length;let id;e.movieclipBatch('Add effects',()=>{id=addPower(e,{kind:'figure',uid:1},key);});
+  const clip=e.getVfxClips().find(c=>c.id===id),params=clip.effects[0].params;
+  assert.deepEqual([clip.effects[0].type,params.style,clip.start],[type,style,12],key);assert.ok(clip.duration>=24,key);
+  for(const [name,value] of Object.entries(VFX_REGISTRY[type].params.style.applies[style]))assert.deepEqual(params[name],value,`${key} ${name}`);
+  assert.equal(e._undo.length,n+1,key);e.undo();assert.equal(e.getVfxClips().length,0,key);
+ }
+ assert.equal(parsePowerKey('aura:style:99'),null);assert.equal(parsePowerKey('glow'),null);
 });
 
 test('an aura can come from one part of its figure and go back to all of it, each as one undo step',()=>{

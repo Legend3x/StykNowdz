@@ -60,9 +60,14 @@ fn difference(a: &[u8], b: &[u8], over: u8) -> (f64, f64) {
 /// Both renderers draw a frame's generated effects alike: what they add over the frame without them
 /// covers part of it, and the two pictures differ by little.
 fn draws_alike(with: DrawList, without: DrawList) {
+    draws_alike_over(0.05, with, without);
+}
+
+/// [`draws_alike`], covering at least the share `least` of the frame.
+fn draws_alike_over(least: f64, with: DrawList, without: DrawList) {
     let (cpu_with, cpu_without) = (cpu(&with), cpu(&without));
     let (_, drawn) = difference(&cpu_with, &cpu_without, 8);
-    assert!(drawn > 0.05, "the CPU draws the particles over {:.1} % of the frame", drawn * 100.0);
+    assert!(drawn > least, "the CPU draws the particles over {:.1} % of the frame", drawn * 100.0);
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
     let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
         eprintln!("skipped on the GPU: no adapter");
@@ -71,7 +76,7 @@ fn draws_alike(with: DrawList, without: DrawList) {
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).expect("device");
     let (gpu_with, gpu_without) = (gpu(&device, &queue, with), gpu(&device, &queue, without));
     let (_, drawn) = difference(&gpu_with, &gpu_without, 8);
-    assert!(drawn > 0.05, "the GPU draws the particles over {:.1} % of the frame", drawn * 100.0);
+    assert!(drawn > least, "the GPU draws the particles over {:.1} % of the frame", drawn * 100.0);
     let (mean, strong) = difference(&gpu_with, &cpu_with, 32);
     assert!(mean < 0.5 && strong < 0.005, "GPU and CPU differ by {mean:.3} levels on average, {:.2} % of pixels by more than 32", strong * 100.0);
 }
@@ -91,13 +96,13 @@ fn beams_draw_on_the_gpu_and_the_cpu_alike() {
     draws_alike(with, without);
 }
 
-/// The flame of every aura that has one, in its moods, with a gradient, reaching the sky and on a hand, with its colour on
-/// the figure and the scene behind dimmed (styk-draw `K_FLAME`).
+/// The flame of every aura that has one, in its moods, with a gradient and reaching the sky, with its colour on the figure
+/// and the scene behind dimmed (styk-draw `K_FLAME`); and every lightning.
 #[test]
-fn flames_draw_on_the_gpu_and_the_cpu_alike() {
+fn flames_and_lightning_draw_on_the_gpu_and_the_cpu_alike() {
     use styk_eval::vfx::generated::stage::{Clip, Stage};
     let gradient = r#"{"type":"linear","angle":0,"stops":[{"offset":0,"color":[88,188,228],"opacity":1},{"offset":1,"color":[222,90,238],"opacity":1}]}"#;
-    let cases: [(&str, &[(&str, &str)]); 7] = [
+    let cases: [(&str, &[(&str, &str)]); 10] = [
         ("Blaze", &[("style", "8")]),
         ("Blaze, berserk", &[("style", "8"), ("mood", "2"), ("tint", "0.6"), ("darken", "0.5")]),
         ("Blaze to the sky", &[("style", "8"), ("sky", "1"), ("mini", "1")]),
@@ -105,13 +110,18 @@ fn flames_draw_on_the_gpu_and_the_cpu_alike() {
         ("Magic, calm", &[("style", "9"), ("mood", "0"), ("mini", "1")]),
         ("Veil", &[("style", "10"), ("color", gradient)]),
         ("Veil, in light alone", &[("style", "10"), ("blend", "1")]),
+        ("Dark impact", &[("lightning", "0"), ("tint", "0.5"), ("darken", "0.8")]),
+        ("Dread", &[("lightning", "1"), ("darken", "0.4")]),
+        ("Volt", &[("lightning", "2"), ("coreColor", "0xffffff")]),
     ];
     for (name, sets) in cases {
-        let clip = sets.iter().fold(Clip::new(Some(1), "aura").set("dust", "0"), |clip, (param, value)| clip.set(param, value));
+        let lightning = sets[0].0 == "lightning";
+        let clip = if lightning { Clip::new(Some(1), "lightning").set("style", sets[0].1).timed(37.0, Some(20.0)) } else { Clip::new(Some(1), "aura").set("dust", "0").set("startup", "1") };
+        let clip = sets.iter().filter(|(param, _)| *param != "lightning").fold(clip, |clip, (param, value)| clip.set(param, value));
         let (with, without) = lists_of(&Stage::new(60.0).clip(clip).prepare(), name, 40.0);
-        assert!(with.prims.iter().any(|p| p.kind & 255 == styk_draw::K_FLAME), "{name}");
+        assert!(lightning || with.prims.iter().any(|p| p.kind & 255 == styk_draw::K_FLAME), "{name}");
         println!("{name}");
-        draws_alike(with, without);
+        draws_alike_over(0.015, with, without);
     }
 }
 

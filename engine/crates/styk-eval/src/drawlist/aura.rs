@@ -5,7 +5,8 @@
 use styk_draw::{wash, F_TEXTURE};
 
 use super::*;
-use crate::vfx::generated::Batch;
+use crate::vfx::generated::flame::{self, Part};
+use crate::vfx::generated::{particle, Batch};
 
 /// What the generated effects of a frame ask of the object in `slot`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -15,6 +16,8 @@ pub(super) struct Lit {
     pub around: bool,
     /// The colour an aura throws on it, and how much.
     pub tint: Option<([f32; 3], f32)>,
+    /// The shade its aura dims the scene with, and how much: on what is in front of the figure as well.
+    pub shade: Option<([f32; 3], f32)>,
 }
 
 /// What `batch` asks of the objects of `scene`.
@@ -24,14 +27,23 @@ pub(super) fn lit(scene: &Scene, batch: Option<&Batch>) -> Vec<Lit> {
     let mut entry = |uid: u32| -> Option<usize> {
         let slot = scene.objects.iter().position(|o| o.uid == uid && o.resolved)? as u32;
         Some(out.iter().position(|l| l.slot == slot).unwrap_or_else(|| {
-            out.push(Lit { slot, around: false, tint: None });
+            out.push(Lit { slot, around: false, tint: None, shade: None });
             out.len() - 1
         }))
     };
     let around: Vec<usize> = batch.draws.iter().filter(|d| !d.scene).filter_map(|d| entry(d.uid?)).collect();
     let tints: Vec<(usize, [f32; 3], f32)> = batch.tints.iter().filter_map(|t| Some((entry(t.uid)?, t.color.map(|v| v as f32), t.amount as f32))).collect();
+    let shades: Vec<(usize, [f32; 3], f32)> = batch
+        .draws
+        .iter()
+        .filter(|d| batch.spec(d).flame.is_some_and(|f| matches!(f.part, Part::Dark | Part::Flash)))
+        .filter_map(|d| Some((entry(d.uid?)?, particle::color_at(batch.spec(d), 0.0).0.map(|v| v as f32), flame::sheet(batch, d)?.opacity as f32)))
+        .collect();
     for i in around {
         out[i].around = true;
+    }
+    for (i, color, amount) in shades {
+        out[i].shade = Some((color, amount));
     }
     for (i, color, amount) in tints {
         out[i].tint = Some((color, amount));
@@ -44,12 +56,13 @@ pub(super) fn lit(scene: &Scene, batch: Option<&Batch>) -> Vec<Lit> {
 pub(super) enum Turn {
     /// Every model without effects around it.
     Rest,
-    /// The model in this slot, and what of the others is nearer than its farthest point.
+    /// The model in this slot, and what of the others is nearer than its middle: its effects stand there, so the ground it
+    /// stands on is behind them up to its feet.
     Model(u32),
 }
 
 /// The turns a run of 3D models on one layer (`items`) is drawn in when effects are around some of them, farthest first:
-/// the others whole, then each of those with what of the rest is nearer than it. Empty when there are none: one run.
+/// the others whole, then each of those with what of the rest is nearer than its middle. Empty when there are none: one run.
 pub(super) fn turns(scene: &Scene, items: &[Item], lit: &[Lit]) -> Vec<Turn> {
     let mut models: Vec<(f64, u32)> = Vec::new();
     for it in items {
@@ -82,13 +95,19 @@ pub(super) fn take_turn(out: &mut Out, marks: &[(u32, usize)], turn: Turn, lit: 
             }
         }
         Turn::Model(own) => {
-            let farthest = spans.clone().filter(|(slot, _)| *slot == own).flat_map(|(_, span)| &out.prims[span]).fold(f32::INFINITY, |z, p| z.min(p.b[2]).min(p.b[3]).min(p.c[0]));
+            let (sum, count) = spans.clone().filter(|(slot, _)| *slot == own).flat_map(|(_, span)| &out.prims[span]).fold((0.0f64, 0.0f64), |(sum, n), p| (sum + f64::from(p.b[2] + p.b[3] + p.c[0]), n + 3.0));
+            let middle = (sum / count.max(1.0)) as f32;
             let mut rows: Vec<[f32; 4]> = Vec::new();
             let base = out.paints.len();
             for (_, span) in spans.clone().filter(|(slot, _)| *slot != own) {
                 for p in &out.prims[span] {
-                    nearer(p, farthest, &out.paints, base, &mut rows, &mut kept);
+                    nearer(p, middle, &out.paints, base, &mut rows, &mut kept);
                 }
+            }
+            // What is in front of it is dimmed with the scene, not lit up.
+            if let Some((color, amount)) = lit.iter().find(|l| l.slot == own).and_then(|l| l.shade) {
+                out.paints.append(&mut rows);
+                tint(&mut kept[first..], &mut out.paints, color, -amount);
             }
             let own_faces = kept.len();
             for (_, span) in spans.filter(|(slot, _)| *slot == own) {
@@ -160,10 +179,10 @@ fn nearer(p: &Prim, z: f32, paints: &[[f32; 4]], base: usize, rows: &mut Vec<[f3
 }
 
 /// Throws an aura's colour on `prims`, whose rows are `paints`: their colours move toward the aura's, light for light, by
-/// `amount` (styk-draw `wash`). Pictures other than a 3D model's are left as they are.
+/// `amount` (styk-draw `wash`; below 0 it is shaded instead). Pictures other than a 3D model's are left as they are.
 pub(super) fn tint(prims: &mut [Prim], paints: &mut Vec<[f32; 4]>, color: [f32; 3], amount: f32) {
-    let light = [color[0], color[1], color[2], amount.clamp(0.0, 1.0)];
-    if light[3] <= 0.0 {
+    let light = [color[0], color[1], color[2], amount.clamp(-1.0, 1.0)];
+    if light[3] == 0.0 {
         return;
     }
     let row = paints.len() as u32;
