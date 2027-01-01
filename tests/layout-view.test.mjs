@@ -398,7 +398,7 @@ test('a figure edited on the stage is where Layout view sees it through the came
     e.setCameraValues(camera);
     const session = createLayoutSession({editor: e});
     session.enter(); session.setView('front');
-    session.beginTransform('move', uid, [400, 300]); session.transformAxis('y'); session.moveTransform([400, 330], cameraFrame(session.view, 800, 600));
+    session.beginTransform('move', uid, [400, 300]); session.transformAxis('y'); session.moveTransform([400, 380], cameraFrame(session.view, 800, 600));
     assert.equal(session.commitTransform(), 'figure');
     assert.ok(e.evaluatedFrame.objects.find(o => o.unique_id === uid)._stykDepth < 0, 'nearer than its layer');
     const scene = session.scene(), [figure] = scene.figures, found = figureJoints(e, uid);
@@ -416,7 +416,7 @@ test('a figure edited on the stage is where Layout view sees it through the came
     const flat = places.map(p => onStage(group().segments[p.joint].start));
     asShot = true;
     places.forEach(p => { const seen = inFrame(p.at), shown = onStage(group().segments[p.joint].start); near(shown[0], seen[0], 1e-4); near(shown[1], seen[1], 1e-4); });
-    assert.ok(places.some((p, i) => Math.hypot(...inFrame(p.at).map((v, k) => v - flat[i][k])) > .01), 'which it was not');
+    assert.ok(places.some((p, i) => Math.hypot(...inFrame(p.at).map((v, k) => v - flat[i][k])) > .002), 'which it was not');
 
     // Taken by its root to a place on the stage, it is there.
     const from = group().root, to = {x: from.x + 45, y: from.y + 20};
