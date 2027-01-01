@@ -33,7 +33,7 @@ try {
     styk.settingsUI.commit({timelineMode: 'advanced', showHandles: true, showUnselectedHandles: true}); styk.state.onion = false; styk.state.handles = true;
     e.setCameraValues({_stykSwing: 32, _stykTilt: 10, _stykDolly: 150, x: 20});
     styk.fit();
-    return {flat, solid, arm: e.figure.segments.findIndex(s => /upper ?arm/i.test(s.name ?? ''))};
+    return {flat, solid};
   });
   await page.keyboard.press('v'); await settle();
   check('figures show where a turned camera sees them', (await at(figures.flat)).placed && (await at(figures.solid)).placed);
@@ -48,22 +48,27 @@ try {
     check(`moving a ${name} is one undo step`, await page.evaluate(undo => styk.editor._undo.length === undo + 1, undo));
   }
 
-  // A limb of each turns toward the pointer.
-  const limb = await page.evaluate(uid => { const e = styk.editor; e.select(uid); return e.figure.segments.findIndex((s, i) => i > 0 && !e.figure.segments.some(c => c.parent_id === s.segment_id)); }, figures.flat);
-  for (const [name, uid, segment] of [['flat figure', figures.flat, limb], ['3D model', figures.solid, figures.arm]]) {
-    await page.evaluate(([uid, segment]) => styk.editor.select(uid, segment), [uid, segment]); await settle();
-    const from = await at(uid, segment), to = {x: from.x + 24, y: from.y - 30};
-    // Joints share places (an elbow ends one bone and starts the next): the one the press takes is the one that is watched.
-    const places = () => page.evaluate(uid => { const g = [...styk.editor.geometry.objects.values()].find(g => g?.obj.unique_id === uid), {x, y, scale} = styk.state.view, r = document.querySelector('#viewport').getBoundingClientRect();
-      const on = p => ({x: r.left + x + p.x * scale, y: r.top + y + p.y * scale}); return g.segments.map(s => ({name: s.seg.name, start: on(s.start), end: on(s.handle ?? s.end)})); }, uid);
-    const before = await places();
+  // A limb of each, taken by a handle the stage shows for it, turns toward the pointer.
+  const handlesOf = uid => page.evaluate(async uid => {
+    const {getPivotHandles} = await import('/src/canvas-interactions.mjs'), {spatialControlMode} = await import('/src/spatial-controls.mjs');
+    const e = styk.editor, {x, y, scale} = styk.state.view, r = document.querySelector('#viewport').getBoundingClientRect(), on = p => ({x: r.left + x + p.x * scale, y: r.top + y + p.y * scale});
+    return {mode: spatialControlMode(e), handles: getPivotHandles(e.geometry, {selectedUid: uid, selectedUids: new Set([uid]), viewScale: scale, showUnselected: true}).filter(h => h.uid === uid && h.joint >= 0)
+      .map(h => ({joint: h.joint, name: h.g.segments[h.joint].seg.name, action: h.action, static: h.static, ik: h.ik, at: on(h.point), start: on(h.g.segments[h.joint].start)}))};
+  }, uid);
+  for (const [name, uid] of [['flat figure', figures.flat], ['3D model', figures.solid]]) {
+    await page.evaluate(uid => styk.editor.select(uid, -1), uid); await settle();
+    const {mode, handles} = await handlesOf(uid), free = handles.filter(h => h.action === 'pose' && !h.static && apart(h.at, h.start) > 12);
+    // Of a free limb: no other joint by it, which the press might take instead.
+    const limb = free.filter(h => handles.every(o => o === h || apart(o.at, h.at) > 14)).sort((a, b) => a.at.x - b.at.x)[0];
+    if (!limb) console.log(name, mode, JSON.stringify(handles));
+    const {at: from, start} = limb, to = {x: from.x - 14, y: from.y - 26};
     await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(to.x, to.y, {steps: 8}); await settle();
     const taken = await page.evaluate(() => ({kind: styk.state.drag?.kind, joint: styk.state.drag?.joint}));
     await page.mouse.up(); await settle();
-    const {start, name: bone} = before[taken.joint] ?? {}, now = (await places())[taken.joint]?.end, angle = p => Math.atan2(p.y - start.y, p.x - start.x);
-    console.log(name, JSON.stringify({taken, bone, start, from, to, now}));
+    const now = (await handlesOf(uid)).handles.find(h => h.joint === limb.joint).at, angle = p => Math.atan2(p.y - start.y, p.x - start.x);
     const off = Math.abs(Math.atan2(Math.sin(angle(now) - angle(to)), Math.cos(angle(now) - angle(to))));
-    check(`a limb of a ${name} points at the pointer (${(off * 180 / Math.PI).toFixed(1)}° off)`, taken.kind === 'pose' && off < .12);
+    console.log(name, mode, JSON.stringify({taken, limb, to, now}));
+    check(`a limb of a ${name} points at the pointer (${(off * 180 / Math.PI).toFixed(1)}° off)`, taken.kind === 'pose' && taken.joint === limb.joint && off < .12);
   }
   await page.screenshot({path: `${out}/posed.png`});
 
