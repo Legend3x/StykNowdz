@@ -139,10 +139,8 @@ pub fn shown(picker: &mut Picker, doc: &Document, assets: &Assets, document: u64
 /// items; without, from the whole scene with the others hidden.
 #[allow(clippy::too_many_arguments)]
 fn candidates(picker: &mut Picker, doc: &Document, assets: &Assets, frame: &Frame, scene: &Scene, bounds: &[Option<[f64; 4]>], drawn: &[bool], spans: Option<(&[Option<(usize, usize)>], bool)>, point: [f64; 2], scale: f64, hidden: &HashSet<u32>, locked: &HashSet<u32>, cancelled: &(dyn Fn() -> bool + Sync)) -> Result<Option<Hit>, String> {
-    let scale = scale.abs().max(0.01);
-    // A pixel and a little more around the point: what a stroke's edge or a pixel of antialiasing reaches.
-    let reach = 2.0 / scale;
-    let view = ViewParams {
+    let on_stage = (point, scale.abs().max(0.01));
+    let view_at = |point: [f64; 2], scale: f64| ViewParams {
         matrix: [scale, 0.0, 0.0, scale, 1.5 - point[0] * scale, 1.5 - point[1] * scale],
         artboard: [0.0, 0.0, 3.0, 3.0],
         clip_to_artboard: false,
@@ -161,6 +159,16 @@ fn candidates(picker: &mut Picker, doc: &Document, assets: &Assets, frame: &Fram
         if hidden.contains(&object.uid) || locked.contains(&object.uid) || !drawn.get(slot).copied().unwrap_or(false) {
             continue;
         }
+        // StykNowdz: a figure the scene camera shows elsewhere than it stands is picked where it shows: at the point of its own that is there.
+        let (point, scale) = match frame.parallax.as_ref().and_then(|parallax| parallax.placement(slot)) {
+            Some(map) => match styk_eval::parallax::back_through_map(&map, on_stage.0) {
+                Some((point, bigger)) => (point, on_stage.1 * bigger),
+                None => continue,
+            },
+            None => on_stage,
+        };
+        // A pixel and a little more around the point: what a stroke's edge or a pixel of antialiasing reaches.
+        let reach = 2.0 / scale;
         // A movieclip's instance measures only its handle, which paints nothing: its contents are always candidates.
         let clip = scene.figure_for(slot).is_some_and(|figure| figure.movieclip.is_some());
         if !clip {
@@ -177,7 +185,7 @@ fn candidates(picker: &mut Picker, doc: &Document, assets: &Assets, frame: &Fram
         };
         flags[slot] = true;
         picker.images.ensure_cancellable(&list, doc, assets, cancelled).map_err(|error| error.to_string())?;
-        let Some(picture) = picker.raster.render_cancellable(&list, &picker.images, &view, [3, 3], cancelled) else { return Ok(None); };
+        let Some(picture) = picker.raster.render_cancellable(&list, &picker.images, &view_at(point, scale), [3, 3], cancelled) else { return Ok(None); };
         if picture.pixels[(3 + 1) * 4 + 3] != 0 {
             return Ok(Some(Hit { slot, uid: object.uid }));
         }

@@ -101,7 +101,12 @@ export class Editor extends EventTarget {
   }
   /** The document's frame at the playhead, under any gesture the engine holds: the frame a draft is composed on. */
   _documentFrame() { return this._evaluated ??= this._shown.documentFrame(); }
-  get geometry() { return this._geometry ??= this._shown.geometry(this.evaluatedFrame); }
+  /** StykNowdz: whether the frame is shown as the scene camera sees it (src/stage-as-shot.mjs); the app says when (`showsAsShot`). */
+  get asShot() { return Boolean(this.showsAsShot?.()); }
+  get geometry() {
+    if (this._geometryAsShot !== this.asShot) { this._geometryAsShot = this.asShot; this._geometry = null; }
+    return this._geometry ??= this._shown.geometry(this.evaluatedFrame);
+  }
   get canUndo() { return this._undo.length > 0; }
   get canRedo() { return this._redo.length > 0; }
   get undoLabel() { return this._undo.at(-1)?.label ?? ''; }

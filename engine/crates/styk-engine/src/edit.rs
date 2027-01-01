@@ -43,6 +43,9 @@ struct Pose {
     motion_tick: Option<f64>,
     /// What the scene camera does to `frame`, for the generation it was worked out for.
     shot: Option<(u64, Shot)>,
+    /// StykNowdz: the cameras of a frame the session shows as the scene camera sees it ([`styk_edit::Cameras`]): `frame` holds what
+    /// that camera does to it, and is drawn so.
+    cameras: Option<styk_edit::Cameras>,
     /// The pose as that camera sees it, where its 3D figures' shapes differ from the pose's own ([`Pose::through`]).
     seen: Option<Seen>,
     /// The effects timeline's tick the editor composed the pose at (`_vfxTimelineTick`).
@@ -122,7 +125,7 @@ impl Pose {
     }
 
     fn shared(frame: Arc<Frame>, used: u64, times: Times) -> Pose {
-        Pose { frame, scene: None, built_for: 0, used, motion_tick: times.motion, shot: None, seen: None, vfx_tick: times.vfx, generators: None, record: None, prepared: None, memory: BuildMemory::default(), shapes: false }
+        Pose { frame, scene: None, built_for: 0, used, motion_tick: times.motion, shot: None, cameras: None, seen: None, vfx_tick: times.vfx, generators: None, record: None, prepared: None, memory: BuildMemory::default(), shapes: false }
     }
 
     /// What the scene camera does to this pose, worked out once per document generation
@@ -135,7 +138,7 @@ impl Pose {
         }
         let prepared = &generation.prepared;
         let doc = &prepared.doc;
-        let authored = self.frame.camera;
+        let authored = self.cameras.map_or(self.frame.camera, |cameras| cameras.authored);
         let (travel, camera) = match self.motion_tick {
             Some(tick) if !doc.camera_motion.is_empty() => {
                 let travel = if prepare { prepared.travel(authored, tick) } else { prepared.travel_ready(authored, tick)? };
@@ -148,11 +151,36 @@ impl Pose {
         Some(shot)
     }
 
+    /// StykNowdz: an onion skin as the camera the frame being edited is seen through sees it (`through`, and the camera of that frame):
+    /// a pose of another time, where it would stand in this shot. Built once per document generation and camera.
+    fn see_through(&mut self, generation: &Generation, through: Option<(styk_edit::Cameras, Option<styk_eval::doc::Camera>)>) {
+        let Some((cameras, camera)) = through else {
+            self.seen = None;
+            return;
+        };
+        if self.seen.as_ref().is_some_and(|seen| seen.id == generation.id && self.cameras == Some(cameras) && seen.frame.camera == camera) {
+            return;
+        }
+        self.cameras = Some(cameras);
+        let doc = &generation.prepared.doc;
+        let mut frame = Frame::clone(&self.frame);
+        frame.camera = camera;
+        frame.parallax = styk_eval::parallax::resolve(doc, &frame, cameras.travel.as_ref());
+        let reshaped = styk_eval::parallax::reshapes(doc, &self.frame, frame.parallax.as_deref(), camera.as_ref());
+        let scene = if reshaped { Arc::new(styk_eval::geometry::build(doc, &frame)) } else { scene_of(self, doc, generation.id) };
+        self.seen = Some(Seen { id: generation.id, frame: Arc::new(frame), scene, generators: None });
+    }
+
     /// Builds the pose as the camera of `shot` sees it, where that changes its 3D figures' shapes
     /// ([`styk_eval::parallax::reshapes`]): the stage's own build of an edited frame knows nothing of the parallax, so its
     /// models would show in perspective about the wrong place. Built once per document generation, as the shot is.
     fn through(&mut self, generation: &Generation, shot: &Shot) {
         if self.seen.as_ref().is_some_and(|seen| seen.id == generation.id) {
+            return;
+        }
+        // A frame shown as this camera sees it is built so already.
+        if self.frame.parallax.is_some() && self.frame.parallax == shot.parallax && self.frame.camera == shot.camera {
+            self.seen = None;
             return;
         }
         let doc = &generation.prepared.doc;
@@ -388,6 +416,7 @@ impl EditScene {
         pose.scene = Some(shown.scene.clone());
         pose.built_for = generation.id;
         pose.shapes = true;
+        pose.cameras = shown.cameras;
         self.current = Some(pose);
         true
     }
@@ -474,7 +503,7 @@ impl EditScene {
         let pose = self.current.as_ref()?;
         match &pose.shot {
             Some((_, shot)) => shot.camera,
-            None => pose.frame.camera,
+            None => pose.cameras.map_or(pose.frame.camera, |cameras| cameras.authored),
         }
     }
 
@@ -486,6 +515,12 @@ impl EditScene {
     /// Exact motion time whose follow path is still cold. The caller schedules
     /// worker frame tickets and retries after engine progress; it keeps its last draw.
     pub fn camera_pending(&self) -> Option<f64> { self.camera_pending }
+
+    /// The camera the frame the stage shows was authored with.
+    pub fn authored_camera(&self) -> Option<styk_eval::doc::Camera> {
+        let pose = self.current.as_ref()?;
+        pose.cameras.map_or(pose.frame.camera, |cameras| cameras.authored)
+    }
 
     /// The draw list of the current frame under `options`. `Err` names a ghost the
     /// interface asked for and never sent.
@@ -507,7 +542,10 @@ impl EditScene {
             };
             current.through(generation, &shot);
             shot.parallax
-        } else { None };
+        } else { current.frame.parallax.clone() };
+        // StykNowdz: the cameras the onion skins are seen through too, which then show where the figures were in this shot.
+        let cameras = current.cameras.filter(|_| !options.camera);
+        let shown_camera = current.frame.camera;
         // What is drawn: the pose, or the pose as the camera sees it, each with the effects made of it.
         let (frame, generators) = match current.seen.as_mut().filter(|_| options.camera) {
             Some(seen) => {
@@ -555,8 +593,13 @@ impl EditScene {
         for onion in options.onions {
             let pose = self.ghosts.get_mut(&onion.id).ok_or_else(|| format!("onion skin {} was never sent", onion.id))?;
             pose.used = self.draws;
-            let ghost_scene = scene_of(pose);
-            ghost_keys.push((pose.frame.clone(), ghost_scene.clone(), onion.opacity.to_bits(), onion.tint, onion.show_on_top, onion.hidden.to_vec()));
+            pose.see_through(generation, cameras.map(|cameras| (cameras, shown_camera)));
+            let ghost_scene = match &pose.seen {
+                Some(seen) => seen.scene.clone(),
+                None => scene_of(pose),
+            };
+            let ghost_frame = pose.seen.as_ref().map_or(&pose.frame, |seen| &seen.frame);
+            ghost_keys.push((ghost_frame.clone(), ghost_scene.clone(), onion.opacity.to_bits(), onion.tint, onion.show_on_top, onion.hidden.to_vec()));
             scenes.push((ghost_scene, flags(onion.hidden, pose.frame.objects.len())));
         }
         // Live drawing cels change without the frame changing: a frame that draws them is always encoded.
@@ -612,7 +655,7 @@ impl EditScene {
             .onions
             .iter()
             .zip(&scenes)
-            .map(|(onion, (ghost_scene, ghost_hidden))| Ghost { scene: ghost_scene, opacity: onion.opacity, tint: onion.tint, hidden: ghost_hidden })
+            .map(|(onion, (ghost_scene, ghost_hidden))| Ghost { scene: ghost_scene, opacity: onion.opacity, tint: onion.tint, hidden: ghost_hidden, seen: self.ghosts[&onion.id].seen.as_ref().and_then(|seen| seen.frame.parallax.as_deref()) })
             .collect();
         let (list, changes) = encode_composed_shared(doc, &generation.assets, &scene, &overrides, &ghosts, Some(&order), &mut self.encoded);
         self.changes = changes;

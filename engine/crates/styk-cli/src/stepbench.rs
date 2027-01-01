@@ -63,7 +63,7 @@ pub fn run(args: &[String]) -> i32 {
         let t4 = Instant::now();
         let order = compose(p.doc.layers.as_deref(), &next, &scene, &places);
         let t5 = Instant::now();
-        let ghosts: Vec<Ghost<'_>> = skins.iter().zip(&hidden).map(|((_, scene), hidden)| Ghost { scene, opacity: 0.3, tint: Some([200, 60, 60]), hidden }).collect();
+        let ghosts: Vec<Ghost<'_>> = skins.iter().zip(&hidden).map(|((_, scene), hidden)| Ghost { scene, opacity: 0.3, tint: Some([200, 60, 60]), hidden, seen: None }).collect();
         let with = encode_composed_remembering(&p.doc, &assets, &scene, &overrides, &ghosts, Some(&order), &mut skin_encoded);
         let t6 = Instant::now();
         compose_ms += (t5 - t4).as_secs_f64() * 1000.0;

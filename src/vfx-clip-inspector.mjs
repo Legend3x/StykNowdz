@@ -3,6 +3,7 @@ import {effectMessages,effectNameMessage,easingMessageKeys} from './vfx-localiza
 import {t as interfaceText} from './localization.mjs';
 import {messageAttributes, messageHTML, localizedAttribute, appendLocalized} from './localization-bindings.mjs';
 import {clipTime} from './vfx-clips.mjs';
+import {ownPoint} from './stage-as-shot.mjs';
 import {VFX_REGISTRY,VFX_LIMIT,vfxDescriptor,createVfx} from './vfx.mjs';
 import {icon} from './icons.mjs';
 import {vfxIcon,vfxTile} from './vfx-icons.mjs';
@@ -199,7 +200,7 @@ export function clipClick(host,event){
  if(operation==='aim-pick'){const effect=button.dataset.effectId,active=e._vfxAimPick?.clip===id&&e._vfxAimPick.effect===effect;e._vfxAimPick=active?null:{clip:id,effect};host.sync();host.onChange();return true;}
  if(operation==='aim-clear'){
   // Unlock in place: the stage point starts where the locked node is now.
-  e._vfxAimPick=null;const p=c.effects.find(x=>x.id===button.dataset.effectId)?.params??{},g=[...(e.geometry?.objects?.values()??[])].find(g=>g?.obj?.unique_id===p.aimUid),at=g&&(p.aimHandle?g.joints?.get(p.aimHandle):g.root);
+  e._vfxAimPick=null;const p=c.effects.find(x=>x.id===button.dataset.effectId)?.params??{},g=[...(e.geometry?.objects?.values()??[])].find(g=>g?.obj?.unique_id===p.aimUid),spot=g&&(p.aimHandle?g.joints?.get(p.aimHandle):g.root),at=spot&&ownPoint(g,spot);
   e.setVfxClipParameters(id,button.dataset.effectId,{aimUid:0,aimHandle:0,...(at?{aimX:Math.max(-1,Math.min(2,at.x/e.report.canvas_width)),aimY:Math.max(-1,Math.min(2,at.y/e.report.canvas_height))}:{})});host.sync();host.onChange();return true;
  }
  return false;

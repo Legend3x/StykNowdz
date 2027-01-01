@@ -32,6 +32,7 @@ import { applicationMenuItems, markMenuItems } from "./application-menu.mjs";
 import { canvasMenuItems, selectionMoreItems } from "./canvas-context-menu.mjs";
 import { Editor } from "./editor.mjs";
 import { worldToScreen, screenToWorld, objectBounds } from "./renderer-geometry.mjs";
+import { groupOf, ownMove, ownPoint, shownPoint, shownScale, trailProjection } from "./stage-as-shot.mjs";
 import { createStage, startStage } from "./engine/engine-stage.mjs";
 import { createStagePlayback } from "./engine/engine-playback.mjs";
 import { createScrubPreview, createSeekCosts, FIRST_STEP_MS } from "./engine/engine-scrub.mjs";
@@ -160,7 +161,7 @@ import {
   imageFileToBackground,
 } from "./media-authoring.mjs";
 import { icon, hydrateIcons } from "./icons.mjs";
-import { MotionTrails, motionPathTargets, motionPathTargetKey, pickMotionPathPoint, drawMotionPath, drawMotionPathGhost, affineProjection } from "./motion-path.mjs";
+import { MotionTrails, motionPathTargets, motionPathTargetKey, pickMotionPathPoint, drawMotionPath, drawMotionPathGhost } from "./motion-path.mjs";
 import { MOTION_PATH_FALLOFF_MAX } from "./motion-path-falloff.mjs";
 import { CanvasGuides } from "./canvas-guides.mjs";
 import { MotionPathControls } from "./motion-path-controls.mjs";
@@ -1137,10 +1138,10 @@ function activeMotionPaths({sample = true} = {}) {
 }
 /** Trail hit test in screen space against the trails' cached projections. */
 function pickMotionPath(screen) {
-  const project = affineProjection(screenPoint), relative = Boolean(state.settings.motionPathRelative);
+  const relative = Boolean(state.settings.motionPathRelative);
   let best = null;
   for (const motionPath of activeMotionPaths({sample: false})) {
-    const hit = pickMotionPathPoint(motionPath.entry, screen, {project, radius: 10, tick: editor.tick, relative});
+    const hit = pickMotionPathPoint(motionPath.entry, screen, {project: trailProjection(editor, motionPath.target, screenPoint), radius: 10, tick: editor.tick, relative});
     if (hit && (!best || hit.distance < best.hit.distance)) best = {hit, motionPath};
   }
   return best;
@@ -1385,7 +1386,7 @@ function pathInfluence(tick, falloff) {
 function drawMotionPaths() {
   const motionPaths = activeMotionPaths();
   if (!motionPaths.length) return;
-  const project = affineProjection(screenPoint), relative = Boolean(state.settings.motionPathRelative);
+  const relative = Boolean(state.settings.motionPathRelative);
   const dragPath = state.drag?.kind === "motion-path" ? state.drag : null;
   const focus = dragPath ?? state.hoverPathPoint;
   const bounds = {width: viewport.clientWidth, height: viewport.clientHeight};
@@ -1395,7 +1396,7 @@ function drawMotionPaths() {
     const key = motionPathTargetKey(motionPath.target);
     if (focus?.key === key && focus.tick !== editor.tick) ghost = motionPath;
     const influence = focus?.key === key ? pathInfluence(focus.tick, dragPath ? falloff : null) : null;
-    drawMotionPath(ctx, motionPath.entry, project, {
+    drawMotionPath(ctx, motionPath.entry, trailProjection(editor, motionPath.target, screenPoint), {
       tick: editor.tick, relative, bounds, strong: motionPath.strong, currentBadge: motionPath.lead,
       influence, badgeSuffix: influence ? `· ±${influence.radius}` : '',
       hover: state.hoverPathPoint?.key === key ? state.hoverPathPoint : null,
@@ -1407,7 +1408,7 @@ function drawMotionPaths() {
       faint: motionPaths.length > 1 && focus && focus.key !== key,
     });
   }
-  if (ghost) drawMotionPathGhost(ctx, trails.ghost(ghost.target, focus.tick), project,
+  if (ghost) drawMotionPathGhost(ctx, trails.ghost(ghost.target, focus.tick), trailProjection(editor, ghost.target, screenPoint),
     {color: ghost.color, entry: ghost.entry, relative, tick: editor.tick});
 }
 /** Paints the overlay; `geometry()` is read only by what needs the objects' geometry (the highlight, the handles), so a workspace that shows neither does not have it built after each edit. */
@@ -1465,7 +1466,7 @@ function overlayRender(geometry) {
   }
   const transform = state.drag?.kind === 'figure-transform' && editor._drag?.figureHandle?.transform;
   if (transform) {
-    const pivot = screenPoint(transform.origin), pointer = screenPoint(state.drag.current ?? state.drag.start);
+    const pivot = screenPoint(shownPoint(state.drag.group, transform.origin)), pointer = screenPoint(state.drag.current ?? state.drag.start);
     ctx.save();
     ctx.strokeStyle = '#e79b27'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
     ctx.beginPath(); ctx.moveTo(pivot.x, pivot.y); ctx.lineTo(pointer.x, pointer.y); ctx.stroke();
@@ -2411,7 +2412,7 @@ overlay.addEventListener(
           tick: pathHit.tick,
           start: p,
           point: p,
-          origin: {x: pathHit.x, y: pathHit.y},
+          origin: {x: pathHit.x, y: pathHit.y}, group: groupOf(editor.geometry, hitTarget.uid),
           moved: false,
         };
         viewport.classList.add("dragging");
@@ -2569,7 +2570,7 @@ function beginFigurePointerDrag(hit, p, e, {duplicate = false} = {}) {
   }
   else if (handleEdit) editor.beginHandleEditDrag({ bend: e.button === 2 });
   else if (figureTransform)
-    editor.beginFigureHandleDrag(p.x, p.y, { rotate: true, scale: true, joint: hit.joint });
+    editor.beginFigureHandleDrag(...Object.values(ownPoint(hit.g, p)), { rotate: true, scale: true, joint: hit.joint });
   else if (hit.joint >= 0 && state.tool === "rig") {
     if (!editor.beginRigDrag({ reposition: state.rigMode !== "rotate", bend: e.button === 2 })) {
       releaseCanvasPointer(); return;
@@ -2592,7 +2593,7 @@ function beginFigurePointerDrag(hit, p, e, {duplicate = false} = {}) {
     axis: null,
     start: p,
     root: { x: hit.g.obj.root_x, y: hit.g.obj.root_y },
-    joint: hit.joint,
+    joint: hit.joint, group: hit.g,
     offset: hit.kind === 'segment-body' && !figureTransform ? {x: hit.point.x - p.x, y: hit.point.y - p.y} : null,
     moved: false,
     duplicate,
@@ -2601,7 +2602,7 @@ function beginFigurePointerDrag(hit, p, e, {duplicate = false} = {}) {
   if (hit.joint < 0 && !handleEdit) {
     const uids = editor.resolveTranslationSelection().affectedUids;
     // A 3D Nowdz model is seen through the scene camera: where it goes changes the side it shows, so it is drawn there, not slid.
-    state.drag.ikLive = editor._drag.before.some(o=>hasPinnedIK(o)||o._stykSpatial?.camera?.strength||madeIn3D(findFigureType(editor.report.figure_types,o.figure_type_id)));
+    state.drag.ikLive = Boolean(hit.g.placed) || editor._drag.before.some(o=>hasPinnedIK(o)||o._stykSpatial?.camera?.strength||madeIn3D(findFigureType(editor.report.figure_types,o.figure_type_id)));
     if (!state.drag.ikLive) {
       state.drag.geometry = editor.geometry;
       state.drag.translations = new Map([...uids].map((uid) => [uid, { x: 0, y: 0 }]));
@@ -2782,15 +2783,15 @@ const moveCanvasPointer = guarded((e) => {
         axis: null,
         start: drag.start,
         root: { x: hit.g.obj.root_x, y: hit.g.obj.root_y },
-        joint: hit.joint,
+        joint: hit.joint, group: hit.g,
         offset: hit.kind === 'segment-body' ? {x: hit.point.x - drag.start.x, y: hit.point.y - drag.start.y} : null,
         moved: true,
       };
-      editor.bendJoint(p.x + (state.drag.offset?.x ?? 0), p.y + (state.drag.offset?.y ?? 0), {
+      const own = ownPoint(hit.g, {x: p.x + (state.drag.offset?.x ?? 0), y: p.y + (state.drag.offset?.y ?? 0)}), pixel = 1 / (state.view.scale * shownScale(hit.g));
+      editor.bendJoint(own.x, own.y, {
         stretch: e.ctrlKey || e.metaKey,
         isolate: Boolean(state.isolateHeld || state.isolateMode),
-        snapTolerance: 6 / state.view.scale,
-        pixel: 1 / state.view.scale,
+        snapTolerance: 6 * pixel, pixel,
       });
       state.drag.current = p; state.drag.pointerEvent = e;
       requestRender();
@@ -2827,7 +2828,7 @@ const moveCanvasPointer = guarded((e) => {
         drag.point = p;
         drag.movePins = movePins;
         drag.moved = true;
-        const dx = p.x - drag.start.x, dy = p.y - drag.start.y;
+        const from = ownPoint(drag.group, drag.start), to = ownPoint(drag.group, p), dx = to.x - from.x, dy = to.y - from.y;
         const constrained = (pinnedOrigin ? e.ctrlKey || e.metaKey : e.shiftKey)
           ? (Math.abs(dx) >= Math.abs(dy) ? {x: dx, y: 0} : {x: 0, y: dy})
           : {x: dx, y: dy};
@@ -2841,9 +2842,9 @@ const moveCanvasPointer = guarded((e) => {
       return;
     }
     drag.moved = true;
+    const own = ownPoint(drag.group, drag.offset ? {x: p.x + drag.offset.x, y: p.y + drag.offset.y} : p), pixel = 1 / (state.view.scale * shownScale(drag.group));
     if (drag.kind === "move") {
-      const dx = p.x - drag.start.x,
-        dy = p.y - drag.start.y;
+      const {x: dx, y: dy} = ownMove(drag.group, drag.start, p);
       if (drag.constrain && !drag.axis && Math.hypot(dx, dy) > 0.5)
         drag.axis = Math.abs(dx) >= Math.abs(dy) ? "x" : "y";
       const delta = {
@@ -2854,37 +2855,35 @@ const moveCanvasPointer = guarded((e) => {
       if (drag.ikLive) { drag.delta = delta; editor.moveSelection(delta.x, delta.y, {fromStart: true, movePins: drag.movePins}); }
       else for (const uid of drag.translations.keys()) drag.translations.set(uid, delta);
     } else if (drag.kind === "handle-edit")
-      editor.editHandlePosition(p.x, p.y, { bend: drag.bend });
+      editor.editHandlePosition(own.x, own.y, { bend: drag.bend });
     else if (drag.kind === "figure-transform") {
       drag.current = p;
-      editor.transformFigureHandle(p.x, p.y, {
+      editor.transformFigureHandle(own.x, own.y, {
         ctrlKey: e.ctrlKey || e.metaKey,
         shiftKey: e.shiftKey,
       });
     }
     else if (drag.kind === "rig") {
-      const target = builderMode?.active ? construction.rigSnap(p,e) : p;
+      const target = builderMode?.active ? construction.rigSnap(p,e) : own;
       editor.editRigJoint(target.x, target.y, {
         reposition: state.rigMode !== "rotate",
         stretch: e.ctrlKey || e.metaKey,
         isolate: Boolean(state.isolateHeld || state.isolateMode),
       });
     } else if (drag.kind === "bend")
-      editor.bendJoint(p.x + (drag.offset?.x ?? 0), p.y + (drag.offset?.y ?? 0), {
+      editor.bendJoint(own.x, own.y, {
         stretch: e.ctrlKey || e.metaKey,
         isolate: Boolean(state.isolateHeld || state.isolateMode),
-        snapTolerance: 6 / state.view.scale,
-        pixel: 1 / state.view.scale,
+        snapTolerance: 6 * pixel, pixel,
       });
     else
-      editor.poseJoint(p.x + (drag.offset?.x ?? 0), p.y + (drag.offset?.y ?? 0), {
+      editor.poseJoint(own.x, own.y, {
         stretch: e.ctrlKey || e.metaKey,
         isolate: Boolean(state.isolateHeld || state.isolateMode),
-        snapTolerance: 6 / state.view.scale,
+        snapTolerance: 6 * pixel, pixel,
         alternate: e.shiftKey,
         depth: state.depthHeld,
-        pixel: 1 / state.view.scale,
-        anchor: drag.offset ? {x: drag.start.x + drag.offset.x, y: drag.start.y + drag.offset.y} : drag.start,
+        anchor: ownPoint(drag.group, drag.offset ? {x: drag.start.x + drag.offset.x, y: drag.start.y + drag.offset.y} : drag.start),
       });
     requestRender();
   });
@@ -5024,7 +5023,7 @@ function keyboardHandle(event, key) {
   const options = {
     uid: target.uid,
     jointIndex: target.joint,
-    view: state.view,
+    view: { ...state.view, scale: state.view.scale * shownScale(groupOf(editor.geometry, target.uid)) },
     cameraEnabled: false,
     editMode,
     isolate: Boolean(state.isolateHeld || state.isolateMode),
@@ -6168,6 +6167,7 @@ async function init() {
     fingerDrawing:()=>{const mode=state.settings.fingerDraw;return mode==='auto'&&!touchMode?.active?'never':mode;}});
   window.styk.drawing=drawingController;
   // Layout view (StykNowdz, docs/LAYOUT-VIEW.md): the scene in 3D over the stage until Back to stage; it edits only at the end of a drag.
+  editor.showsAsShot=()=>state.settings.stageAsShot!==false&&!builderMode?.active&&!drawingController?.active&&!window.styk.layout?.active;
   window.styk.layout=createLayoutView({stage:viewport,button:$('layout-button'),editor,toast,isPlaying:()=>Boolean(state.playing),pause:()=>pause(),onEdit:()=>{requestRender();queueUI();},onLayer:()=>queueUI(),onPath:id=>{Object.assign(editor,{_selectedCameraMotion:id,_cameraInspectorTab:'motion',_cameraMotionAdding:false});Object.assign(state,{selectedTrackId:'camera',inspectorContext:'camera',inspectorTab:'design'});queueUI();},
     allowed:()=>!state.home&&!drawingController?.active&&!builderMode?.active,pictureSource:{document:(report,revision,check)=>engineDocument({stage:state.renderer,report,revision,check}),engine:()=>state.renderer?.engineSide?.engine,current:()=>({report:editor.report,revision:editor.revision,tick:editor.tick,document:editor._documentToken})}});
   // Draw's quick bar is the stage header's tool options until Draw declares option descriptors (M7b): the same

@@ -51,6 +51,21 @@ pub struct Parallax {
     /// [`crate::spatial::Camera::lift`]): not 0 for one whose root the camera has gone past, whose other parts may still be
     /// ahead (a world the camera flies through). Its root then shows as from the camera's distance. Empty when none is.
     pub lifts: Vec<f64>,
+    /// StykNowdz: by slot, the plane of each object's layer (and its own depth) as a swung camera sees it, 3D figures too:
+    /// what an object is moved over ([`Parallax::ground`]). Empty unless swung.
+    grounds: Vec<[f64; 9]>,
+}
+
+/// Where what is not drawn is put: far off the stage, so that nothing of it is under the pointer.
+const AWAY: f64 = -1e7;
+
+/// Where a projective map (row by row) puts the point `p`; far off the stage for one at or behind the eye.
+pub fn through_map(map: &[f64; 9], [x, y]: [f64; 2]) -> [f64; 2] {
+    let w = map[6] * x + map[7] * y + map[8];
+    if !(w > 1e-9) {
+        return [AWAY, AWAY];
+    }
+    [(map[0] * x + map[1] * y + map[2]) / w, (map[3] * x + map[4] * y + map[5]) / w]
 }
 
 /// The most an object's depth from its layer may be, either way (in Distance, as the Distance slider's farthest).
@@ -68,7 +83,47 @@ pub fn deepened(layer: f64, depth: f64) -> f64 {
     1.0 / (1.0 / layer + depth).max(NEAREST)
 }
 
+/// [`through_map`] undone: the point a projective map puts at `p`, and how much bigger it shows things there; `None` where it puts none
+/// (past the horizon of a plane, or a plane seen edge-on).
+pub fn back_through_map(m: &[f64; 9], [x, y]: [f64; 2]) -> Option<([f64; 2], f64)> {
+    let adjugate = [
+        m[4] * m[8] - m[5] * m[7], m[2] * m[7] - m[1] * m[8], m[1] * m[5] - m[2] * m[4],
+        m[5] * m[6] - m[3] * m[8], m[0] * m[8] - m[2] * m[6], m[2] * m[3] - m[0] * m[5],
+        m[3] * m[7] - m[4] * m[6], m[1] * m[6] - m[0] * m[7], m[0] * m[4] - m[1] * m[3],
+    ];
+    let det = m[0] * adjugate[0] + m[1] * adjugate[3] + m[2] * adjugate[6];
+    let row = |k: usize| adjugate[k] * x + adjugate[k + 1] * y + adjugate[k + 2];
+    let w = row(6);
+    let p = [row(0) / w, row(3) / w];
+    let shown = m[6] * p[0] + m[7] * p[1] + m[8];
+    // The area a unit of the plane shows as there is det / shown³.
+    let scale = (det / (shown * shown * shown)).abs().sqrt();
+    (p[0].is_finite() && p[1].is_finite() && shown > 1e-9 && scale > 1e-6).then_some((p, scale))
+}
+
 impl Parallax {
+    /// StykNowdz: where the camera shows the stage points of the object in `slot` (joints, outlines), as the draw list draws it
+    /// with its [`crate::drawlist::Push`]: a projective map, `None` when it leaves them where they are. One the camera has gone
+    /// past is far off the stage.
+    pub fn placement(&self, slot: usize) -> Option<[f64; 9]> {
+        if let Some(plane) = self.planes.get(slot).copied().flatten() {
+            return Some(plane);
+        }
+        let offset = self.slots.get(slot).copied().unwrap_or([0.0, 0.0]);
+        let k = self.push_scales.get(slot).copied().unwrap_or(1.0);
+        if !(k > 0.0) {
+            return Some([1e-9, 0.0, AWAY, 0.0, 1e-9, AWAY, 0.0, 0.0, 1.0]);
+        }
+        let at = |axis: usize| self.push_centre[axis] * (1.0 - k) + k * offset[axis];
+        (k != 1.0 || offset != [0.0, 0.0]).then(|| [k, 0.0, at(0), 0.0, k, at(1), 0.0, 0.0, 1.0])
+    }
+
+    /// StykNowdz: where the camera shows the points of the plane the object in `slot` stands on, which it is moved over: its
+    /// layer's, at its own depth. `None` when they are where they are on the stage.
+    pub fn ground(&self, slot: usize) -> Option<[f64; 9]> {
+        self.grounds.get(slot).copied().or_else(|| self.placement(slot))
+    }
+
     /// The offset of the object `uid` (`parallax(uid)`): the layer of its join chain's root
     /// in this frame, or its own layer when it is not in the frame (generated effects look
     /// their targets up by identity).
@@ -205,7 +260,7 @@ pub fn resolve(doc: &Document, frame: &Frame, travel: Option<&Camera>) -> Option
     let push_centre = [doc.canvas[0] as f64 / 2.0 + x - impulse[0], doc.canvas[1] as f64 / 2.0 + y - impulse[1]];
     let layers = offsets.into_iter().map(|(id, d)| (id.to_string(), d)).collect();
     let layer_scales = scales.into_iter().filter(|&(_, k)| k != 1.0).map(|(id, k)| (id.to_string(), k)).collect();
-    Some(Arc::new(Parallax { slots, layers, roots, push_scales, push_centre, layer_scales, own, planes: Vec::new(), lifts: Vec::new() }))
+    Some(Arc::new(Parallax { slots, layers, roots, push_scales, push_centre, layer_scales, own, planes: Vec::new(), lifts: Vec::new(), grounds: Vec::new() }))
 }
 
 /// Whether `object` shows a 3D Nowdz model, seen through the scene camera ([`crate::scene`]).
@@ -299,16 +354,22 @@ fn orbited(doc: &Document, frame: &Frame, layers: &crate::doc::Layers, camera: &
         })
         .collect();
     // A flat object (a figure without a 3D mesh) stands on its layer's plane, which the camera sees at an angle.
-    let planes = frame
+    let grounds: Vec<[f64; 9]> = frame
         .objects
         .iter()
         .map(|object| {
+            let (_, response, reference) = standing(object);
+            let d = 1.0 / response.max(1.0 / FAR);
+            swing.plane_from(pivot, distance, stands, [middle[0] + reference[0], middle[1] + reference[1]], d, -(d - 1.0) * reach)
+        })
+        .collect();
+    let planes = frame
+        .objects
+        .iter()
+        .zip(&grounds)
+        .map(|(object, ground)| {
             let figure = object.figure_override.clone().or_else(|| doc.figure(object.figure).cloned());
-            figure.filter(|figure| figure.mesh.is_none()).map(|_| {
-                let (_, response, reference) = standing(object);
-                let d = 1.0 / response.max(1.0 / FAR);
-                swing.plane_from(pivot, distance, stands, [middle[0] + reference[0], middle[1] + reference[1]], d, -(d - 1.0) * reach)
-            })
+            figure.filter(|figure| figure.mesh.is_none()).map(|_| *ground)
         })
         .collect();
     let slots = placed.iter().map(|&(offset, _)| offset).collect();
@@ -327,7 +388,7 @@ fn orbited(doc: &Document, frame: &Frame, layers: &crate::doc::Layers, camera: &
         .filter(|(object, _)| object.depth != 0.0 && root_of(object.uid) == object.uid)
         .map(|(object, &(offset, scale))| (object.uid, offset, scale))
         .collect();
-    Parallax { slots, layers: layer_offsets, roots, push_scales, push_centre: centre, layer_scales, own, planes, lifts }
+    Parallax { slots, layers: layer_offsets, roots, push_scales, push_centre: centre, layer_scales, own, planes, lifts, grounds }
 }
 
 /// The Distance a layer as far as the sky stands at, seen through a swung camera: far enough that it shows at the edge of
@@ -608,6 +669,23 @@ mod swing_tests {
 
     fn camera(swing: f64, tilt: f64) -> Camera {
         Camera { is_default: false, swing, tilt, ..Camera::default() }
+    }
+
+    #[test]
+    fn a_point_the_camera_shows_is_found_again_on_its_plane() {
+        let swung = Swing::of(&camera(50.0, 20.0)).unwrap();
+        let plane = swung.plane([480.0, 270.0], 1333.0, [480.0, 270.0], 1.4, -533.0);
+        for p in [[480.0, 270.0], [100.0, 500.0], [900.0, 20.0]] {
+            let shown = super::through_map(&plane, p);
+            let (back, scale) = super::back_through_map(&plane, shown).unwrap();
+            near(back[0], p[0]);
+            near(back[1], p[1]);
+            // As big as a small square there shows.
+            let side = |q: [f64; 2]| { let at = super::through_map(&plane, q); [(at[0] - shown[0]) * 1e4, (at[1] - shown[1]) * 1e4] };
+            let (u, v) = (side([p[0] + 1e-4, p[1]]), side([p[0], p[1] + 1e-4]));
+            assert!((scale * scale - (u[0] * v[1] - u[1] * v[0]).abs()).abs() < 1e-3);
+        }
+        assert!(super::back_through_map(&Swing::of(&camera(90.0, 0.0)).unwrap().plane([480.0, 270.0], 1333.0, [480.0, 270.0], 1.0, 0.0), [500.0, 270.0]).is_none(), "a plane seen edge-on");
     }
 
     #[test]

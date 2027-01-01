@@ -184,3 +184,65 @@ fn the_camera_picture_of_3d_models_is_the_prepared_frame_wherever_the_camera_sta
         assert_eq!(seen, prepared.camera, "{name}: its camera");
     }
 }
+
+/// StykNowdz, a user's report ("the stage view does not match the layout view"): a frame shown as the scene camera sees it
+/// (`asShot`) has every model and flat figure where the prepared frame has them, drawn on the whole stage as well as
+/// through the camera, and an onion skin of that frame is drawn over it.
+#[test]
+fn a_frame_edited_as_shot_is_the_prepared_frame_wherever_the_camera_stands() {
+    let cameras = [
+        ("moved", r#"{"is_default":false,"x":16.5,"y":53.7,"scale":0.773,"angle_rad":0}"#),
+        ("pulled back", r#"{"is_default":false,"x":16.5,"y":53.7,"scale":0.773,"angle_rad":0,"_stykDolly":-1305.84}"#),
+        ("swung", r#"{"is_default":false,"x":16.5,"y":53.7,"scale":0.773,"angle_rad":0.1,"_stykSwing":30,"_stykTilt":10}"#),
+        ("standing anywhere", r#"{"is_default":false,"x":43.5,"y":-21.9,"scale":1,"angle_rad":0,"_stykDolly":-600,"_stykSwing":105.3,"_stykTilt":-21.5,"_stykFocus":300}"#),
+        ("past a root", r#"{"is_default":false,"x":-60,"y":0,"scale":1,"angle_rad":0,"_stykDolly":1100,"_stykFocus":40}"#),
+    ];
+    for (fixture_name, models) in [("spatial/mesh-instances.json", true), ("eval/follow-figures.json", false)] {
+        for (name, camera) in cameras {
+            let name = format!("{fixture_name}, {name}");
+            let mut value = parse(&fixture(fixture_name));
+            let doc = value.make_obj().unwrap();
+            if models {
+                for figure in doc.get_mut("figure_types").unwrap().make_arr().unwrap() {
+                    figure.make_obj().unwrap().get_mut("_styk").unwrap().make_obj().unwrap().set("modelSource", parse(br#"{"name":"test"}"#));
+                }
+            }
+            for keyframe in doc.get_mut("keyframes").unwrap().make_arr().unwrap() {
+                let keyframe = keyframe.make_obj().unwrap();
+                keyframe.set("camera", parse(camera.as_bytes()));
+                keyframe.get_mut("objects").unwrap().make_arr().unwrap()[0].make_obj().unwrap().set("_stykDepth", Value::Num(-0.5));
+            }
+            let (engine, _opened, mut session) = open_bytes(&name, styk_doc::json::to_string(&value).as_bytes());
+            let generation = engine.generation().unwrap();
+            let at = view(&mut session, 0);
+            let as_shot = format!("{{\"asShot\":true,{}", &at[1..]);
+            let plain = session.show(&at, false).unwrap();
+            assert!(plain.frame.parallax.is_none(), "{name}: shown as it stands until it is asked for");
+            let shown = session.show(&as_shot, false).unwrap();
+            assert!(shown.frame.parallax.is_some(), "{name}: shown as shot");
+            let mut scene = EditScene::default();
+            assert!(scene.update_shown(&generation, &shown), "{name}: the session shows the engine's document");
+            let prepared = engine.frame_now(0).expect("prepared");
+            let drawn = scene.draw_list(&generation, &EditOptions::default()).unwrap().expect("a frame");
+            assert_eq!(drawn.prims, prepared.list.prims, "{name}: the picture");
+            let through = scene.draw_list(&generation, &EditOptions { camera: true, prepare_camera: true, ..Default::default() }).unwrap().expect("a frame");
+            assert_eq!(through.prims, prepared.list.prims, "{name}: through the camera");
+            assert_eq!(scene.camera(), prepared.camera, "{name}: its camera");
+
+            // The frame's own skin lies on it: what it adds is the frame's figures again.
+            scene.update_ghost(&generation, 7, &shown.record).unwrap();
+            let skin = [styk_engine::edit::Onion { id: 7, opacity: 0.5, tint: None, show_on_top: false, hidden: &[] }];
+            let skinned = scene.draw_list(&generation, &EditOptions { onions: &skin, ..Default::default() }).unwrap().expect("a frame");
+            // The bones (capsules) and the faces (triangles) of the figures.
+            let places = |list: &styk_eval::drawlist::DrawList| -> Vec<String> {
+                list.prims.iter().filter(|p| matches!(p.kind & 255, 1 | 5)).map(|p| format!("{:?}", (p.kind & 255, p.a, p.b, p.c))).collect()
+            };
+            let (own, both) = (places(&prepared.list), places(&skinned));
+            assert!(!own.is_empty() && own.iter().all(|place| both.iter().filter(|other| *other == place).count() >= 2), "{name}: the onion skin of the same frame lies on it");
+
+            // And as it stands again.
+            assert!(scene.update_shown(&generation, &session.show(&format!("{{\"asShot\":false,{}", &at[1..]), false).unwrap()));
+            assert!(scene.draw_list(&generation, &EditOptions::default()).unwrap().unwrap().prims != prepared.list.prims, "{name}: as it stands");
+        }
+    }
+}

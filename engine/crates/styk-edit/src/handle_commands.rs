@@ -250,7 +250,8 @@ impl Editor {
             return Ok(None);
         }
         let prepared = self.prepared()?;
-        let frame = self.eval.borrow_mut().loader.edit_frame(record, None, &prepared.doc).map_err(|error| EditError::Invalid(error.to_string()))?;
+        let mut frame = self.eval.borrow_mut().loader.edit_frame(record, None, &prepared.doc).map_err(|error| EditError::Invalid(error.to_string()))?;
+        self.see_as_shot(&mut frame, &prepared, self.tick);
         let scene = styk_eval::geometry::build(&prepared.doc, &frame);
         let Some(geometry) = scene.objects.iter().find(|g| g.uid == id && g.resolved) else { return Ok(None) };
         if handle == 0.0 {

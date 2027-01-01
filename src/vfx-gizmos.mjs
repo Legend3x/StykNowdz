@@ -4,6 +4,7 @@ import {layerVisible} from './layers.mjs';
 import {isGeneratorType} from './vfx-registry.mjs';
 import {canvasFont} from './ui/font-loading.mjs';
 import {isMovieclip} from './movieclips.mjs';
+import {groupOf,shownPoint,shownScale} from './stage-as-shot.mjs';
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 /** Where an effect's handles measure from: its centre (a filter's centre values), a scene generator's stage
  * position, a figure generator's emitter (its root or joint, `control.origin`), else the middle of its bounds. */
@@ -135,11 +136,14 @@ export class VfxGizmos {
    // A figure that owns a connected group is measured with the figures its effects filter together.
    if(group)items=options.geometry.drawables.filter(item=>group.has(item.obj.unique_id)&&layerVisible(options.report,item.obj.unique_id));
    // A whole figure's effects cover what a movieclip instance paints; a segment's cover that segment's drawables alone.
-   const clip=target.kind==='figure'?this.clipExtent(options,group?new Set([...group].filter(uid=>layerVisible(options.report,uid))):new Set([target.uid])):null;
+   let clip=target.kind==='figure'?this.clipExtent(options,group?new Set([...group].filter(uid=>layerVisible(options.report,uid))):new Set([target.uid])):null;
    if(!items.length&&!clip)return null;
+   // Measured where the camera shows the figure, as its geometry is (stage-as-shot.mjs).
+   const placed=groupOf(options.geometry,target.uid),corners=clip&&[[0,0],[1,0],[0,1],[1,1]].map(([i,j])=>shownPoint(placed,{x:clip.x+i*clip.width,y:clip.y+j*clip.height}));
+   if(corners){const xs=corners.map(p=>p.x),ys=corners.map(p=>p.y),x=Math.min(...xs),y=Math.min(...ys);clip={x,y,width:Math.max(...xs)-x,height:Math.max(...ys)-y};}
    bounds=items.length?objectBounds(items,{...options.resources,vfxBounds:false}):clip;
    if(items.length&&clip){const x=Math.min(bounds.x,clip.x),y=Math.min(bounds.y,clip.y);bounds={x,y,width:Math.max(bounds.x+bounds.width,clip.x+clip.width)-x,height:Math.max(bounds.y+bounds.height,clip.y+clip.height)-y};}
-   unit=Math.max(.000001,Math.abs(owner?.scale??1));map=p=>p;inverse=p=>p;
+   unit=Math.max(.000001,Math.abs(owner?.scale??1)*shownScale(placed));map=p=>p;inverse=p=>p;
    // A figure's generated effect emits from its root point, or a node's joint (the engine's anchors.rs); only an
    // explosion on a figure starts at the middle of what it draws.
    if(isGeneratorType(effect.type)&&!(effect.type==='explosion'&&target.kind==='figure')){

@@ -600,6 +600,7 @@ src/spatial-mesh-legacy.mjs	engine	styk-eval::rig	js	Kept: the converter behind 
 src/spatial-mesh.mjs	engine	styk-eval::spatial	partial	Rust: figure meshes, skinning, view targets and painter-order splitting (styk_eval::spatial); the JavaScript validates what a figure stores of a mesh (validateSpatialMesh)
 src/spatial-projection.mjs	engine	styk-eval::spatial	partial	Rust: perspective projection with near-plane clipping (styk_eval::spatial); unprojection for editing still JS
 src/sprite-placement-dialog.mjs	ui	-	stays	
+src/stage-as-shot.mjs	ui	-	stays	where the scene camera shows a figure on the stage, and the figure's own point under the pointer; the maps are styk_eval::parallax's
 src/startup-blue-data.mjs	engine	styk-edit	js	
 src/startup-document.mjs	engine	styk-edit	js	
 src/stats/collector.mjs	app	-	stays	statistics
