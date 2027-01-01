@@ -53,10 +53,17 @@ try {
   for (const [name, uid, segment] of [['flat figure', figures.flat, limb], ['3D model', figures.solid, figures.arm]]) {
     await page.evaluate(([uid, segment]) => styk.editor.select(uid, segment), [uid, segment]); await settle();
     const from = await at(uid, segment), to = {x: from.x + 24, y: from.y - 30};
-    const start = await page.evaluate(([uid, segment]) => { const g = [...styk.editor.geometry.objects.values()].find(g => g?.obj.unique_id === uid), p = g.segments[segment].start, {x, y, scale} = styk.state.view, r = document.querySelector('#viewport').getBoundingClientRect(); return {x: r.left + x + p.x * scale, y: r.top + y + p.y * scale}; }, [uid, segment]);
-    await drag(from, to);
-    const now = await at(uid, segment), angle = p => Math.atan2(p.y - start.y, p.x - start.x), off = Math.abs(Math.atan2(Math.sin(angle(now) - angle(to)), Math.cos(angle(now) - angle(to))));
-    check(`a limb of a ${name} points at the pointer (${(off * 180 / Math.PI).toFixed(1)}° off)`, off < .12);
+    // Joints share places (an elbow ends one bone and starts the next): the one the press takes is the one that is watched.
+    const places = () => page.evaluate(uid => { const g = [...styk.editor.geometry.objects.values()].find(g => g?.obj.unique_id === uid), {x, y, scale} = styk.state.view, r = document.querySelector('#viewport').getBoundingClientRect();
+      const on = p => ({x: r.left + x + p.x * scale, y: r.top + y + p.y * scale}); return g.segments.map(s => ({name: s.seg.name, start: on(s.start), end: on(s.handle ?? s.end)})); }, uid);
+    const before = await places();
+    await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(to.x, to.y, {steps: 8}); await settle();
+    const taken = await page.evaluate(() => ({kind: styk.state.drag?.kind, joint: styk.state.drag?.joint}));
+    await page.mouse.up(); await settle();
+    const {start, name: bone} = before[taken.joint] ?? {}, now = (await places())[taken.joint]?.end, angle = p => Math.atan2(p.y - start.y, p.x - start.x);
+    console.log(name, JSON.stringify({taken, bone, start, from, to, now}));
+    const off = Math.abs(Math.atan2(Math.sin(angle(now) - angle(to)), Math.cos(angle(now) - angle(to))));
+    check(`a limb of a ${name} points at the pointer (${(off * 180 / Math.PI).toFixed(1)}° off)`, taken.kind === 'pose' && off < .12);
   }
   await page.screenshot({path: `${out}/posed.png`});
 
