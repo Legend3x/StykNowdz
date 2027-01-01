@@ -331,15 +331,15 @@ test('the path of a 3D figure’s joint goes through the joint as a turned camer
     const {end} = groupOf(editor.geometry, uid).segments[arm];
     point(places().get(tick).at, end, .1);
   }
-  // At the first frame, the seventh's place is pulled: only that frame's pose takes it there.
+  // At the first frame, the seventh's place is pulled across the arm: only that frame's pose takes it there.
   editor.seek(0);
-  const before = places(), hit = before.get(7), to = {x: hit.at.x + 6, y: hit.at.y - 18}, undo = editor._undo.length;
+  const before = places(), hit = before.get(7), to = {x: hit.at.x + 20, y: hit.at.y + 4}, undo = editor._undo.length;
   const pull = pullOnStage(editor, trails, target, hit, hit.at);
   assert.ok(editor.beginMotionPathEdit(target, 7, {falloff: null}));
-  for (const step of [.3, 1]) editor.updateMotionPathEdit(...pull.move({x: hit.at.x + 6 * step, y: hit.at.y - 18 * step}));
+  for (const step of [.3, 1]) editor.updateMotionPathEdit(...pull.move({x: hit.at.x + 20 * step, y: hit.at.y + 4 * step}));
   assert.equal(editor.commitMotionPathEdit(), true);
   const after = places().get(7).at, off = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-  assert.ok(off(after, to) < off(hit.at, to) * .6, `${JSON.stringify(hit.at)} to ${JSON.stringify(after)}, for ${JSON.stringify(to)}`);
+  assert.ok(off(after, to) < off(hit.at, to) * .5, `${JSON.stringify(hit.at)} to ${JSON.stringify(after)}, for ${JSON.stringify(to)}`);
   assert.equal(editor.tick, 0); assert.equal(editor._undo.length, undo + 1);
   point(places().get(0).at, before.get(0).at, .1);
   editor.undo();

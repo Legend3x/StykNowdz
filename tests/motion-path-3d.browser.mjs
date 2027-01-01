@@ -61,7 +61,7 @@ try {
   check(`on the stage the path goes through the joint a turned camera shows (${apart(at(stage, 0), joint).toFixed(2)} px off)`, apart(at(stage, 0), joint) < .5);
   check('a point a frame', stage.length === 25 && at(stage, 12).key && !at(stage, 5).key);
   await page.screenshot({path: `${out}/stage.png`});
-  const before = await state(), from = at(stage, 7), to = {x: from.x + 16, y: from.y - 26};
+  const before = await state(), from = at(stage, 7), to = {x: from.x + 28, y: from.y + 5}; // across the arm
   await drag(from, to);
   check('a point of it is taken', await page.evaluate(() => styk.state.drag?.kind === 'motion-path' && styk.state.drag.tick === 7));
   await page.screenshot({path: `${out}/stage-drag.png`});
@@ -83,7 +83,7 @@ try {
     return false;
   }, point);
   check('its key is drawn there', await painted(at(shown, 12)));
-  const grab = at(shown, 7), goal = {x: grab.x + 14, y: grab.y - 24};
+  const grab = at(shown, 7), goal = {x: grab.x + 24, y: grab.y + 3};
   await drag(grab, goal);
   await page.screenshot({path: `${out}/layout-drag.png`});
   await page.mouse.up(); await settle();
