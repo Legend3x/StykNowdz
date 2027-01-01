@@ -14,11 +14,12 @@ page.on('console', message => { if (/could not/.test(message.text())) errors.pus
 const settle = (ms = 250) => page.evaluate(ms => new Promise(resolve => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(resolve)), ms)), ms);
 const apart = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
-/** Where the path's points are on the page, by tick, on the stage or in Layout view: read as the app reads them. */
-const places = layout => page.evaluate(async layout => {
+/** Where the path's points are on the page, by tick, on the stage or in Layout view: read as the app reads them. With `bone`, in Layout view, the
+ * path of that bone's start. */
+const places = (layout, bone = null) => page.evaluate(async ([layout, bone]) => {
   const [{MotionTrails, motionPathTargets, projectMotionPath}, {stagePath, spatialPath, parallaxOf}, {layoutEye, pathScene}, {cameraFrame}, {layoutTarget}] = await Promise.all(
     ['motion-path', 'motion-path-view', 'motion-path-space', 'modeler/viewport', 'layout/layout-trails'].map(name => import(`/src/${name}.mjs`)));
-  const e = styk.editor, trails = new MotionTrails(e, {budgetMs: Infinity}), [aim] = motionPathTargets(e), target = layout ? layoutTarget(aim, e.figure.segments) : aim, [entry] = trails.read([target]);
+  const e = styk.editor, trails = new MotionTrails(e, {budgetMs: Infinity}), [aim] = motionPathTargets(e), target = layout ? layoutTarget(bone === null ? aim : {...aim, joint: bone, handleId: e.figure.segments[bone].segment_id}, e.figure.segments) : aim, [entry] = trails.read([target]);
   let project, box;
   if (layout) {
     const canvas = document.querySelector('.layout-canvas'), {view} = styk.layout.session, {cam} = styk.layout.session.scene(), w = canvas.clientWidth, h = canvas.clientHeight;
@@ -31,7 +32,7 @@ const places = layout => page.evaluate(async layout => {
   }
   const {samples, xs, ys} = projectMotionPath(entry, project, {tick: e.tick});
   return samples.map((sample, i) => ({tick: sample.tick, key: sample.key, x: box.left + xs[i], y: box.top + ys[i]}));
-}, layout);
+}, [layout, bone]);
 const at = (path, tick) => path.find(point => point.tick === tick);
 const state = () => page.evaluate(() => ({tick: styk.editor.tick, undo: styk.editor._undo.length, keys: styk.editor.report._styk.layerSheet.tracks[styk.editor.layerForUid(1)].keys.map(key => key.tick)}));
 const drag = async (from, to, button = 'left') => { await page.mouse.move(from.x, from.y); await settle(60); await page.mouse.down({button}); await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, {steps: 4}); await page.mouse.move(to.x, to.y, {steps: 4}); await settle(); };
@@ -83,12 +84,14 @@ try {
     return false;
   }, point);
   check('its key is drawn there', await painted(at(shown, 12)));
+  const upper = await page.evaluate(() => styk.editor.figure.segments.findIndex(s => s.name === 'UpperArm.L')), shoulder = at(await places(true, upper), 7);
   const grab = at(shown, 7), goal = {x: grab.x + 10, y: grab.y + 1}; // a third of the arm, as big as it shows there
   await drag(grab, goal);
   await page.screenshot({path: `${out}/layout-drag.png`});
   await page.mouse.up(); await settle();
   const there = at(await places(true), 7), now = await state();
-  check(`dragged there, it goes toward the pointer (${apart(there, goal).toFixed(1)} px off, from ${apart(grab, goal).toFixed(1)})`, apart(there, goal) < apart(grab, goal) * .4);
+  const toward = p => Math.atan2(p.y - shoulder.y, p.x - shoulder.x), turned = Math.abs(toward(grab) - toward(goal)), left = Math.abs(toward(there) - toward(goal));
+  check(`dragged there, the arm points at the pointer (${(left * 180 / Math.PI).toFixed(1)}° off, from ${(turned * 180 / Math.PI).toFixed(1)}°)`, turned > .2 && left < .03);
   check('at its own frame, one undo step', now.tick === 0 && now.undo === before.undo + 1 && now.keys.includes(7));
   await page.evaluate(() => styk.editor.undo()); await settle();
 
