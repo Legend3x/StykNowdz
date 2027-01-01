@@ -332,6 +332,12 @@ export function legacyExportFields(lookup, format) {
   };
 }
 
+/** The ticks from `start` up to `end` in the movie: how many frames they take, when they start and end, and the tick each frame shows where
+ * that is not the next one (slow motion). `movie` is the animation's map of them (slow-motion.mjs); without one, each tick is a frame. */
+const filmed = (movie, start, end) => movie?.slows
+  ? {ticks: movie.count(start, end), from: movie.first(start), to: movie.frame(end), samples: movie.samples(start, end)}
+  : {ticks: end - start, from: start, to: end, samples: undefined};
+
 /** The encoder quality for pixel exports: JPEG's percentage, else 0.94 (see the header). */
 export const exportQuality = request => (request.format === 'jpeg-sequence' ? request.jpegQuality / 100 : EXPORT_DEFAULT_QUALITY);
 
@@ -429,16 +435,16 @@ export function videoExportArguments(request, context = {}) {
   const nativeWebm = format === 'webm' && context.provider === 'FFmpeg';
   // Browser video (WebM, or MP4 where there is no desktop encoder) is encoded by WebCodecs.
   const webcodecs = (format === 'webm' && !nativeWebm) || (format === 'mp4' && context.provider === 'WebCodecs');
-  const options = exportOptionsFromRequest(request, context), fps = context.fps, ticks = options.end - options.start;
+  const options = exportOptionsFromRequest(request, context), fps = context.fps, film = filmed(context.movie, options.start, options.end), {ticks} = film;
   const extension = format === 'vfw' ? 'avi' : format;
   const videoQuality = format === 'vfw' ? {} : videoQualityOptions({width: options.width, height: options.height, fps,
     preset: request.videoQuality || 'recommended', provider: webcodecs ? 'WebCodecs' : 'FFmpeg',
     mode: request.bitrateMode || 'auto', manualMbps: request.bitrateMbps, lossless: isLossless(request)});
   const encoder = format === 'vfw' ? 'vfw' : webcodecs ? 'webcodecs' : 'native';
-  const includeAudio = request.audio && (context.audioClips ?? []).some(clip => clip.start < options.end / fps && clip.start + clip.duration > options.start / fps);
+  const includeAudio = request.audio && (context.audioClips ?? []).some(clip => clip.start < film.to / fps && clip.start + clip.duration > film.from / fps);
   // Browser video takes sound when its encoder reported it (context.browserAudio); the desktop's FFmpeg always can.
   if (includeAudio && encoder !== 'native' && !(encoder === 'webcodecs' && context.browserAudio)) throw messageError(new Error(''), "errors.exportRequest.audioExportRequiresADesktopFfmpegVideoFormat", {});
-  return {encoder, options, fps, ticks, codec, vfw, nativeWebm, videoQuality, includeAudio, extension, filename: exportFileName(request, context),
+  return {encoder, options, fps, ...film, codec, vfw, nativeWebm, videoQuality, includeAudio, extension, filename: exportFileName(request, context),
     encode: {format, codec, ...videoQuality, ...vfw, width: options.width, height: options.height, fps, totalFrames: ticks}};
 }
 
@@ -447,11 +453,11 @@ export function imageExportArguments(request, context = {}) {
   const format = request.format, info = FORMATS.get(format);
   if (!info || info.single || !['animated', 'frames'].includes(info.category)) throw messageError(new Error(''), "errors.exportRequest.chooseAnAnimatedImageOrASequence", {});
   requireNumber(context, 'fps', interfaceText("exportRequest.anImageExport"));
-  const options = exportOptionsFromRequest(request, context), fps = context.fps, ticks = options.end - options.start;
+  const options = exportOptionsFromRequest(request, context), fps = context.fps, film = filmed(context.movie, options.start, options.end), {ticks} = film;
   const extension = isSequence(format) ? 'zip' : format === 'apng' ? 'png' : 'gif';
   const loop = request.repeat === null ? context.loop : request.repeat === 'forever';
   if (format === 'svg-sequence') options.smoothing = 'edges';
-  return {options, fps, ticks, extension, loop, filename: exportFileName(request, context),
+  return {options, fps, ...film, extension, loop, filename: exportFileName(request, context),
     animation: {format, width: options.width, height: options.height, quality: options.quality, dither: options.dither, fps, totalFrames: ticks, loop}};
 }
 
@@ -614,16 +620,16 @@ const numberFieldValid = (value, min, max, step) => Number.isFinite(value) && va
  * invalid: field names, canExport}.
  */
 export function validateExportRequest(request, context = {}) {
-  const {states = exportFormatStates(), totalFrames = 0, fps = 24, audioClips = [], audioSupported = false, deviceMemory, maxPixels = EXPORT_MAX_PIXELS} = context;
+  const {states = exportFormatStates(), totalFrames = 0, fps = 24, audioClips = [], audioSupported = false, deviceMemory, maxPixels = EXPORT_MAX_PIXELS, movie} = context;
   const info = FORMATS.get(request.format), format = info.id, state = states.get(format);
   const editable = info.category === 'editable', single = Boolean(info.single), vector = isVector(format);
   const video = usesVideoQuality(format), lossless = isLossless(request), manual = video && !lossless && request.bitrateMode === 'manual';
-  const {width: w, height: h, from: first, to: last} = request, count = single ? 1 : last - first + 1;
+  const {width: w, height: h, from: first, to: last} = request, film = filmed(Number.isInteger(first) && Number.isInteger(last) ? movie : null, first - 1, last), count = single ? 1 : film.ticks;
   let error = '';
   const invalid = new Set(), mark = (fields, message) => {for (const field of fields) invalid.add(field); error ||= message;};
   // Sound goes in through the desktop's FFmpeg, or through a browser encoder that reported it can encode it.
   const soundEncoder = format !== 'vfw' && (state?.provider === 'FFmpeg' ? audioSupported : state?.provider === 'WebCodecs' && state.audio === true);
-  if (info.category === 'video' && request.audio && audioClips.some(clip => clip.start < last / fps && clip.start + clip.duration > (first - 1) / fps) &&
+  if (info.category === 'video' && request.audio && audioClips.some(clip => clip.start < film.to / fps && clip.start + clip.duration > film.from / fps) &&
     !soundEncoder) error = audioNeedsEncoder();
   const nameError = exportNameError(request.name);
   if (nameError) mark(['name'], nameError);
@@ -670,10 +676,10 @@ export function exportEncodingSummary(request, states, {vfwCodec = null} = {}) {
 }
 
 /** Today's foot summary: output pixels, then the frame count, duration and rate (or the current frame). */
-export function exportSummary(request, {fps = 24, currentFrame = 1} = {}) {
+export function exportSummary(request, {fps = 24, currentFrame = 1, movie} = {}) {
   const info = FORMATS.get(request.format);
   if (info.category === 'editable') return {size: '', time: ''};
-  const {width: w, height: h} = request, count = info.single ? 1 : request.to - request.from + 1;
+  const {width: w, height: h} = request, count = info.single ? 1 : filmed(Number.isInteger(request.from) && Number.isInteger(request.to) ? movie : null, request.from - 1, request.to).ticks;
   const pixels = `${Number.isFinite(w) ? interfaceLocalization.formatNumber(w) : '—'} × ${Number.isFinite(h) ? interfaceLocalization.formatNumber(h) : '—'} px`;
   if (info.single) return {size: pixels, time: interfaceText('exportRequest.currentFrameSummary', {frame:currentFrame})};
   const duration = count > 0 && count / fps < 10 ? `${interfaceLocalization.formatNumber(count / fps, {maximumFractionDigits:2})}s` : exportTime(count > 0 ? count / fps : NaN);

@@ -13,13 +13,13 @@ the old module is deleted; **stays** not engine logic. Shares are of the engine 
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `styk-doc` | 2 | 20 KiB | 1 | 1 | 0 | 0 | 0 | 0 % | 14 % | 0 % |
 | `styk-drawing` | 36 | 169 KiB | 9 | 7 | 8 | 0 | 12 | 27 % | 23 % | 4 % |
-| `styk-edit` | 96 | 613 KiB | 22 | 14 | 1 | 4 | 55 | 66 % | 11 % | 62 % |
-| `styk-engine` | 24 | 31 KiB | 6 | 0 | 0 | 0 | 18 | 56 % | 0 % | 56 % |
-| `styk-eval` | 86 | 390 KiB | 16 | 32 | 2 | 2 | 34 | 27 % | 51 % | 14 % |
+| `styk-edit` | 96 | 613 KiB | 22 | 14 | 1 | 4 | 55 | 66 % | 11 % | 61 % |
+| `styk-engine` | 24 | 31 KiB | 6 | 0 | 0 | 0 | 18 | 55 % | 0 % | 55 % |
+| `styk-eval` | 87 | 396 KiB | 17 | 32 | 2 | 2 | 34 | 27 % | 51 % | 14 % |
 | `styk-export` | 16 | 80 KiB | 10 | 2 | 0 | 0 | 4 | 0 % | 6 % | 0 % |
 | `styk-formats` | 56 | 727 KiB | 21 | 7 | 1 | 22 | 5 | 66 % | 8 % | 7 % |
 | `styk-render` | 52 | 82 KiB | 5 | 1 | 0 | 0 | 46 | 32 % | 27 % | 32 % |
-| **Total** | 368 | 2112 KiB | 90 | 64 | 12 | 28 | 174 | 51 % | 19 % | 25 % |
+| **Total** | 369 | 2118 KiB | 91 | 64 | 12 | 28 | 174 | 51 % | 19 % | 25 % |
 
 ## Engine modules
 
@@ -249,6 +249,7 @@ Engine logic: ported to Rust.
 | `src/rig-control-details.mjs` | `styk-eval::rig` | js | IK, constraints, spatial rigs and meshes |
 | `src/rig-weighted.mjs` | `styk-eval::rig` | partial | Rust: weighted joints and bindings (styk_eval::rig); validateWeightedJoint (styk-edit/src/rig_behavior.rs); authoring still JS |
 | `src/spatial-mesh-legacy.mjs` | `styk-eval::rig` | js | Kept: the converter behind scripts/convert-spatial-meshes.mjs (docs/SPATIAL-MESHES.md); the app does not run it on open |
+| `src/slow-motion.mjs` | `styk-eval::slow` | js | StykNowdz: the map between the animation's ticks and the movie's frames under slow motion, for the clock, sound and exports of the interface; the engine has the same one |
 | `src/movieclip-mesh.mjs` | `styk-eval::spatial` | partial | Rust: meshes attached to spatial bones (styk_eval::spatial); the JavaScript validates what a clip stores of them (validateMovieclipMeshes) |
 | `src/pivot/surfaces.mjs` | `styk-eval::spatial` | partial | Rust: one-sided surfaces, culling and depth (styk_eval::spatial); the JavaScript validates what a polygon stores of its surface (validateSurface) |
 | `src/rig-pose-choices.mjs` | `styk-eval::spatial` | partial | Rust: hidden pose choices in evaluation and ordinary choice/group/preset editing; 24 recorded spatial-origin visibility/preset/mixed tapes/2724 steps including joins; origin instances admitted with a joint, several figures or IK limbs; additional spatial/native-projection cases and panel validation/adoption remain guarded |
@@ -678,6 +679,7 @@ Interface: stays in JS.
 | `src/spatial-gizmo.mjs` |  | stays |  |
 | `src/spatial-limbs.mjs` |  | stays | StykNowdz: which bones of a 3D figure are arms and legs for IK (mirrors styk-edit limb_handles) |
 | `src/sprite-placement-dialog.mjs` |  | stays |  |
+| `src/stage-as-shot.mjs` |  | stays | where the scene camera shows a figure on the stage, and the figure's own point under the pointer; the maps are styk_eval::parallax's |
 | `src/studio-shell.mjs` |  | stays |  |
 | `src/text-dialog.mjs` |  | stays |  |
 | `src/text-preview.mjs` |  | stays |  |

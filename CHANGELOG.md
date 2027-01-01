@@ -23,6 +23,8 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 - Kicks and punches sweep in a curve on their own, and you can put a smear on just one arm or leg.
 - Speedster: a character trembles, then dashes off in one long streak of their own colors.
 - Two teleports: Teleport melts a character away and brings them back somewhere else, and Afterimage leaves their old image standing until it melts.
+- Slow motion: open Camera, then Motion, and add a Slow motion clip where the moment should slow down. Everything under it slows together: poses, hair, cloth, effects and the camera. Set the speed, and how softly it slows and speeds up again.
+- Sound keeps its normal speed through slow motion, and lip sync stays with the voice.
 - Camera whip: the picture smears into bands when the camera moves fast. Add it to the scene.
 - Auras, fire, lightning and smears have a Power tab of their own when you add an effect.
 - Auto lip sync: right-click a voice clip on the audio timeline, choose Lip sync and pick who speaks, and the character's 2D mouth follows the words. The mouths move with the clip, and it all happens on your computer.

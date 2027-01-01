@@ -24,7 +24,9 @@ function validatePath(clip) {
   // The figures it looks at, or none: it looks ahead.
   if (clip.targets !== undefined) validateFollowTargets(clip.targets);
 }
-export const CAMERA_MOTION_TYPES = Object.freeze({follow:'Follow',path:'Path',shake:'Shake',handheld:'Handheld',wobble:'Wobble',impact:'Impact punch',pulse:'Zoom pulse'});
+/** Slow motion (StykNowdz, slow-motion.mjs): no move of the camera, but of the playhead under it. */
+const SLOW_KEYS = Object.freeze(['speed', 'ease']);
+export const CAMERA_MOTION_TYPES = Object.freeze({follow:'Follow',path:'Path',shake:'Shake',handheld:'Handheld',wobble:'Wobble',impact:'Impact punch',pulse:'Zoom pulse',slowmo:'Slow motion'});
 const KEYS = Object.freeze(['strength', 'moveX', 'moveY', 'roll', 'zoom', 'frequency', 'roughness', 'direction', 'recovery', 'phase', 'fadeIn', 'fadeOut', 'seed']);
 export const MOTION_PARAMETERS = Object.freeze({
   strength:['Strength',0,2,.01,'%'],moveX:['Move X',0,2000,.5,'px'],moveY:['Move Y',0,2000,.5,'px'],
@@ -34,11 +36,11 @@ export const MOTION_PARAMETERS = Object.freeze({
   followX:['Horizontal',0,1,.01,'%'],followY:['Vertical',0,1,.01,'%'],offsetX:['Frame X',-4000,4000,1,'px'],offsetY:['Frame Y',-4000,4000,1,'px'],
   lag:['Smoothness',0,240,1,'frames'],deadZone:['Dead zone',0,.9,.01,'%'],lookAhead:['Look ahead',0,120,1,'frames'],
   zoomFit:['Auto zoom',0,1,.01,'%'],padding:['Margin',0,.45,.01,'%'],maxZoom:['Zoom limit',1,20,.1,'×'],
-  ease:['Smooth start and stop',0,1,.01,'%'],
+  ease:['Smooth start and stop',0,1,.01,'%'],speed:['Speed',.05,1,.01,'%'],
 });
 const WHOLE=new Set(['seed','fadeIn','fadeOut','lookAhead','lag']);
 /** The parameters a clip of this type stores, in display order. */
-export const motionParameterKeys=type=>[...(type==='follow'?FOLLOW_KEYS:type==='path'?PATH_KEYS:KEYS)];
+export const motionParameterKeys=type=>[...(type==='follow'?FOLLOW_KEYS:type==='path'?PATH_KEYS:type==='slowmo'?SLOW_KEYS:KEYS)];
 export const isWholeMotionParameter=key=>WHOLE.has(key);
 export function validateCameraMotion(state) {
   if(state===undefined)return;

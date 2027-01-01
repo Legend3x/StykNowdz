@@ -70,11 +70,11 @@ jobs:
           # have no GPU, and their software renderer fails to start some of those editors on either platform. They
           # run with every other browser test on a machine with a GPU (npm run test:browser; docs/WEB.md, Browsers).
           node scripts/run-browser-tests.mjs --no-server --jobs 1 --script test:web
-      # The stage's own behaviour with the pointer, in the development app: what the camera shows is what is dragged, and messages leave the
-      # tools free.
+      # The stage's own behaviour with the pointer, in the development app: what the camera shows is what is dragged, messages leave the
+      # tools free, and slow motion plays and exports the same frames.
       - name: Test the stage
         if: runner.os == 'Linux'
-        run: node scripts/run-browser-tests.mjs --jobs 1 --timeout 420 stage-as-shot stage-chrome ui-chrome
+        run: node scripts/run-browser-tests.mjs --jobs 1 --timeout 420 stage-as-shot stage-chrome ui-chrome slow-motion
       - name: Pictures of the stage tests
         if: runner.os == 'Linux' && always()
         uses: actions/upload-artifact@v7
@@ -82,6 +82,7 @@ jobs:
           name: stage-tests
           path: |
             artifacts/stage-as-shot
+            artifacts/slow-motion
             artifacts/browser-tests
           if-no-files-found: ignore
           retention-days: 7

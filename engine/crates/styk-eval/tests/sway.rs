@@ -129,3 +129,27 @@ fn a_wind_from_a_spot_reaches_only_so_far() {
     assert_eq!(near.air(4.0, [100.0, 100.0]), near.air(4.0, [100.0, 100.0]));
     assert_eq!(far.air(4.0, [100.0, 100.0]), [0.0, 0.0]);
 }
+
+/// Slow motion (`styk_eval::slow`) shows moments between two ticks: what sways is on its way there, as its keys are.
+#[test]
+fn between_two_ticks_a_swaying_bone_is_on_its_way_from_one_to_the_next() {
+    let arm = document(Some("medium"), 6);
+    for tick in [7u32, 12, 15, 20] {
+        let (from, to) = (arm.evaluate(tick as f64).objects[0].angles[1], arm.evaluate(tick as f64 + 1.0).objects[0].angles[1]);
+        assert!((from - to).abs() > 1e-4, "it swings on tick {tick}");
+        let mut last = from;
+        for part in 1..8 {
+            let shown = arm.evaluate(tick as f64 + part as f64 / 8.0).objects[0].angles[1];
+            assert!((shown - last).signum() == (to - from).signum() && (shown - last).abs() < 0.3 * (to - from).abs(), "tick {tick} and {part} eighths: {last} to {shown} of {from} to {to}");
+            last = shown;
+        }
+    }
+}
+
+#[test]
+fn between_two_keys_a_tick_apart_the_pose_is_on_its_way_too() {
+    let arm = arm(None, &[(0.0, 1), (1.0, 1), (0.5, 1), (0.5, 1)], false, "");
+    let angle = |tick: f64| arm.evaluate(tick).objects[0].angles[0];
+    assert_eq!([0.0, 1.0, 2.0, 3.0].map(angle), [0.0, 1.0, 0.5, 0.5]);
+    assert!((angle(0.5) - 0.5).abs() < 1e-9 && (angle(1.25) - 0.875).abs() < 1e-9, "{} {}", angle(0.5), angle(1.25));
+}

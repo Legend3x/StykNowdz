@@ -729,6 +729,7 @@
     --sheet-motion-handheld: var(--teal-500);
     --sheet-motion-wobble: var(--mint-500);
     --sheet-motion-pulse: var(--blue-500);
+    --sheet-motion-slowmo: #2fa8b8;
     /* NEW - read after the painter update */
     --sheet-row-alt: var(--mist-100);         /* every 5th frame's column */
     --sheet-cell: var(--mist-500);            /* a held pose's bar, key to next key; ink keys on it 12.9:1 */
@@ -926,7 +927,7 @@
       --canvas-selection: Highlight;
       --canvas-label-bg: CanvasText; --canvas-label-text: Canvas; --canvas-muted: GrayText;
       --sheet-camera-accent: CanvasText; --sheet-camera-tint: Canvas; --sheet-scene-accent: CanvasText; --sheet-scene-tint: Canvas;
-      --sheet-motion-follow: CanvasText; --sheet-motion-path: CanvasText; --sheet-motion-shake: CanvasText; --sheet-motion-impact: CanvasText; --sheet-motion-handheld: CanvasText; --sheet-motion-wobble: CanvasText; --sheet-motion-pulse: CanvasText;
+      --sheet-motion-follow: CanvasText; --sheet-motion-path: CanvasText; --sheet-motion-slowmo: CanvasText; --sheet-motion-shake: CanvasText; --sheet-motion-impact: CanvasText; --sheet-motion-handheld: CanvasText; --sheet-motion-wobble: CanvasText; --sheet-motion-pulse: CanvasText;
       --sheet-easing: Highlight; --sheet-easing-soft: Canvas; --sheet-fx: CanvasText; --sheet-fx-tint: Canvas;
       --sheet-draw: CanvasText; --sheet-draw-tint: Canvas;
       --sheet-camera-line: CanvasText; --sheet-scene-line: CanvasText; --sheet-fx-line: CanvasText; --sheet-draw-line: CanvasText;

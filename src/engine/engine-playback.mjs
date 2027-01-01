@@ -206,11 +206,12 @@ export function createStagePlayback({stage, maxTickets}) {
     },
     get(tick) { return packetFor(tick); },
     has(tick) { return packetFor(tick) !== null; },
-    bufferedAhead(tick, count, end) {
+    /** Whether the next `count` frames up to `end` are ready; `after` gives the tick shown after another (slow-motion.mjs). */
+    bufferedAhead(tick, count, end, after = tick => tick + 1) {
       if (!side()) return false;
-      const total = side().engine.handle.total_ticks(), last = Math.min(tick + count, end ?? total, total);
+      const total = side().engine.handle.total_ticks(), last = Math.min(end ?? total, total);
       if (total === 0) return false; // No document or a busy scalar header is cold.
-      for (let next = tick; next < last; next++) if (packetFor(next) === null) return false;
+      for (let next = tick, n = 0; n < count && next < last; n++, next = after(next)) if (packetFor(next) === null) return false;
       return packetFor(tick) !== null;
     },
     setVfxEnabled(enabled) {

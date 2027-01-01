@@ -141,13 +141,16 @@ impl Prepared {
             return Vec::new();
         }
         let fps = if self.doc.fps.is_finite() && self.doc.fps > 0.0 { self.doc.fps } else { 24.0 };
+        // The voice plays on at its own speed through slow motion, and the mouth with it: how long it has been heard, not the ticks gone by.
+        let slow = crate::slow::SlowMotion::of(&self.doc.camera_motion);
+        let heard = |speech: &Speech| slow.as_ref().map_or(tick, |slow| speech.start * fps + slow.frame(tick) - slow.frame(speech.start * fps));
         let mut faces = Vec::new();
         for (slot, object) in frame.objects.iter().enumerate() {
             if !speeches.iter().any(|speech| speech.uid == object.uid) {
                 continue;
             }
             let Some(plan) = self.doc.figure(object.figure).and_then(|figure| figure.mesh.as_ref()).and_then(|mesh| mesh.face.as_ref()) else { continue };
-            let said = speeches.iter().filter(|speech| speech.uid == object.uid).filter_map(|speech| speech.at(tick, fps)).find_map(|mouth| state(plan, mouth));
+            let said = speeches.iter().filter(|speech| speech.uid == object.uid).filter_map(|speech| speech.at(heard(speech), fps)).find_map(|mouth| state(plan, mouth));
             faces.push((slot, match said {
                 Some((feature, state)) => with_state(object.face.as_deref(), &plan.features[feature].id, state),
                 None => object.face.clone(),

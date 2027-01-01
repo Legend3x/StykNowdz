@@ -1,10 +1,16 @@
 /** Exact lookahead within a half-open playback range. Non-looping playback
- * drains its final packets without competing with a speculative next loop. */
-export function playbackWindow(start,count,range,{loop=false,bidirectional=false}={}) {
+ * drains its final packets without competing with a speculative next loop. `next` gives the tick
+ * shown after another, where that is not the one after it (slow motion, slow-motion.mjs). */
+export function playbackWindow(start,count,range,{loop=false,bidirectional=false,next:after}={}) {
   const ticks=[],span=range.end-range.start;
   if(span<=0||count<=0)return ticks;
   const behind=bidirectional?Math.min(4,Math.floor(count/4),Math.max(0,start-range.start)):0;
-  for(let n=0;n<Math.min(count-behind,span);n++){
+  if(after)for(let n=0,tick=Math.max(start,range.start);n<count-behind;n++,tick=after(tick)){
+    if(tick>=range.end){if(!loop)break;tick=range.start;}
+    if(ticks.includes(tick))break;
+    ticks.push(tick);
+  }
+  else for(let n=0;n<Math.min(count-behind,span);n++){
     const next=Math.max(start,range.start)+n;
     if(!loop&&next>=range.end)break;
     ticks.push(range.start+(next-range.start)%span);

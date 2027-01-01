@@ -57,6 +57,7 @@ import { browserCodecHost, codecProfile } from "./codec-web-host.mjs";
 import {playbackWindow,playbackLookaheadSize,playbackStartupWindow,normalizePlaybackRange} from './playback-window.mjs';
 import {AudioEngine} from './audio-engine.mjs';
 import {audioState, audioFps, audibleClips} from './audio-model.mjs';
+import {slowMotion} from './slow-motion.mjs';
 import {PreviewImages} from './preview-images.mjs';
 import { PlaybackMetrics } from "./playback-metrics.mjs";
 import {previewQualityLevels, previewMsaaLevels, updatePreviewQuality, playbackQualityIndex} from './preview-quality.mjs';
@@ -394,8 +395,7 @@ let drawingController, timelineUI, timelineHost,
   touchModifiers,
   assetLibrary,
   raf = 0,
-  playStart = 0,
-  playTick = 0,
+  playStart = 0, playTick = 0,
   lastUI = 0,
   importSequence = 0,
   canvasPointerId = null,
@@ -603,8 +603,8 @@ function prepareAhead(start = editor.tick, count = lookahead(), {bidirectional =
   count = playbackLookaheadSize(count, cores);
   const range = playbackRange();
   // The engine admits the frames it prepares by their footprints.
-  const ticks=playbackWindow(start,count,range,{loop:state.loop,bidirectional});
-  return playback.prepareRange(ticks, {idle}).catch((error) => {
+  const movie=slowMotion(editor.report);
+  return playback.prepareRange(playbackWindow(start,count,range,{loop:state.loop,bidirectional,next:movie.slows?movie.next:undefined}), {idle}).catch((error) => {
     if (error.name !== "AbortError" && state.playing) {
       pause();
       fail(error);
@@ -1587,14 +1587,14 @@ function loop(now) {
     const fps = editor.report.frame_delay_ms
         ? 1000 / editor.report.frame_delay_ms
         : editor.report.fps,
-      range = playbackRange(),
-      interval = 1000 / fps;
+      range = playbackRange(), movie = slowMotion(editor.report), interval = 1000 / fps,
+      shown = Math.floor(playTick) === editor.tick ? playTick : editor.tick;
     playbackMetrics.targetFps = fps;
     if (range.end <= range.start) {
       pause();
     } else if (state.audioReady !== false && !audioEngine.starting && (!playStarted || now >= playDeadline) &&
-      (!audioEngine.running || audioEngine.position + .00001 >= (editor.tick + 1) / fps)) {
-      let next = playStarted ? editor.tick + 1 : playTick;
+      (!audioEngine.running || audioEngine.position + .00001 >= (movie.first(shown) + 1) / fps)) {
+      let next = playStarted ? movie.next(shown) : playTick;
       if (next >= range.end) {
         if (state.loop) next = range.start;
         else {
@@ -1610,11 +1610,11 @@ function loop(now) {
           playStartupFrames = Math.max(playStartupFrames, playbackStartupWindow(fps,
             Math.max(lastCompileMs, compileMs / Math.max(1, preparedFrames)), navigator.hardwareConcurrency || 4));
         }
-        const startupReady=playStarted || playback.bufferedAhead(next,playStartupFrames,range.end);
+        const startupReady=playStarted || playback.bufferedAhead(next,playStartupFrames,range.end,movie.next);
         if (packet && startupReady) {
-          if (audioEngine.hasAudio && (!audioEngine.running || next < editor.tick || audioEngine.position > (next + 1.5) / fps))
-            void audioEngine.start(next / fps, range.end / fps);
-          editor.seek(next, { evaluate: false });
+          if (audioEngine.hasAudio && (!audioEngine.running || next < shown || audioEngine.position > (movie.first(next) + 1.5) / fps))
+            void audioEngine.start(movie.first(next) / fps, movie.frame(range.end) / fps);
+          editor.seek(Math.floor(playTick = next), { evaluate: false });
           state.playbackPacket = packet;
           playbackAwaitsDraw = true;
           playDeadline =
@@ -1627,7 +1627,7 @@ function loop(now) {
             status({messageKey: "app.playing", messageParams: {}});
             localizedText($("preview-badge"), "app.playing2", {});
           }
-          prepareFrom = next + 1;
+          prepareFrom = movie.next(next);
           state.dirtyRender = true;
         } else {
           audioEngine.stop();
@@ -1815,7 +1815,7 @@ async function play() {
   // Optionally fit once on transport start; subsequent zoom and pan remain user-controlled.
   if (state.settings.fitViewOnPlayback) fit();
   selectPlaybackQuality();
-  const range = playbackRange();
+  const range = playbackRange(), movie = slowMotion(editor.report);
   playTick =
     editor.tick >= range.end - 1 || editor.tick < range.start
       ? range.start
@@ -1843,7 +1843,7 @@ async function play() {
   if (!state.audioReady) {
     audioPreparation?.abort(); const controller = audioPreparation = new AbortController();
     state.buffering = true;
-    void audioEngine.unlock().then(() => audioEngine.prepare(editor.report, {start: range.start / audioFps(editor.report), end: range.end / audioFps(editor.report), signal: controller.signal}))
+    void audioEngine.unlock().then(() => audioEngine.prepare(editor.report, {start: movie.first(range.start) / audioFps(editor.report), end: movie.frame(range.end) / audioFps(editor.report), signal: controller.signal}))
       .then(() => { if (!controller.signal.aborted) { state.audioReady = true; requestRender(); } })
       .catch(error => { if (!controller.signal.aborted) { pause(); fail(error); } });
   }
@@ -5859,7 +5859,7 @@ async function changeFigureLayer(label, operation, {labelKey} = {}) {
 function scrubAudio(tick) {
   if (timelineUI?.audio?.scrub.checked && performance.now() - audioScrubAt > 100) {
     audioScrubAt = performance.now(); audioScrubController?.abort(); const controller = audioScrubController = new AbortController();
-    const time = tick / audioFps(editor.report);
+    const time = slowMotion(editor.report).frame(tick) / audioFps(editor.report);
     void audioEngine.unlock().then(() => audioEngine.prepare(editor.report, {start:time, end:time+.08, signal:controller.signal}))
       .then(() => { if (!controller.signal.aborted) return audioEngine.start(time,time+.08); })
       .catch(error => { if (!controller.signal.aborted) fail(error); });

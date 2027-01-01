@@ -215,6 +215,12 @@ impl ExportRenderer {
         self.frames.images_pending() as u32
     }
 
+    /// Makes frame `i` of the export the document at tick `samples[i]` (slow motion): every `tick` asked for from then on is a frame of
+    /// the export. Called before the first frame.
+    pub fn set_samples(&self, samples: &[f64]) -> Result<(), JsError> {
+        self.frames.set_samples(samples).map_err(js_error)
+    }
+
     /// Makes `tick` the frame to draw, and asks the engine's workers for the next ones up to
     /// `last`. `false` while a worker is still preparing it: wait for the engine's progress.
     /// Fails for a tick the document does not have.

@@ -1089,35 +1089,27 @@ impl Prepared {
     }
 
     /// Poses each figure with swaying bones as keyed plus the sway the ticks before give it ([`crate::sway`]); false when
-    /// cancelled.
+    /// cancelled. Between two ticks (slow motion) it is on its way from the sway of one to the other's.
     fn apply_sway(&self, frame: &mut Frame, tick: f64, cancelled: &(dyn Fn() -> bool + Sync)) -> bool {
-        let now = tick.floor();
-        if !(now >= 1.0) {
-            return true;
-        }
-        self.blow_baked_sway(frame, now as u32);
-        let swaying: Vec<(usize, Arc<crate::sway::Plan>)> = frame.objects.iter().enumerate().filter(|(_, o)| !o.sway_baked).filter_map(|(i, o)| self.sway.get(&o.figure).map(|plan| (i, plan.clone()))).collect();
-        if swaying.is_empty() {
-            return true;
-        }
-        let now = now as u32;
-        let window = swaying.iter().map(|(_, plan)| plan.window).max().unwrap_or(0) as u32;
-        let first = now.saturating_sub(window);
-        let mut ticks = Vec::with_capacity((now - first) as usize);
-        for before in first..now {
-            let Some(keyed) = self.sway_tick(before, cancelled) else { return false };
-            ticks.push(keyed);
-        }
-        for (slot, plan) in swaying {
-            let object = &frame.objects[slot];
-            let uid = object.uid;
-            let (airs, history): (Vec<[f64; 2]>, Vec<crate::sway::Sample>) = ticks.iter().filter_map(|keyed| keyed.iter().find(|(u, _, _, _)| *u == uid).map(|(_, root, angles, air)| (*air, crate::sway::Sample { root: *root, angles: angles.clone() }))).unzip();
-            let air = |j: usize| airs.get(j).copied().unwrap_or([0.0, 0.0]);
-            let from_start = first == 0 && history.len() == ticks.len();
-            let offsets = crate::sway::offsets(&plan, &history, object.scale, object.image_text_flags, from_start, &air);
-            if offsets.iter().all(|&o| o == 0.0) {
-                continue;
-            }
+        let Some(here) = self.sway_offsets(frame, tick.floor(), cancelled) else { return false };
+        let part = tick - tick.floor();
+        let next = if part > 0.0 {
+            let Some(next) = self.sway_offsets(frame, tick.floor() + 1.0, cancelled) else { return false };
+            next
+        } else { Vec::new() };
+        for slot in 0..frame.objects.len() {
+            let at = |list: &[(usize, Vec<f64>)]| list.iter().find(|(s, _)| *s == slot).map(|(_, offsets)| offsets.clone());
+            let offsets = match (at(&here), at(&next)) {
+                (here, None) if part == 0.0 => here,
+                (None, None) => None,
+                (here, next) => {
+                    let count = here.as_ref().or(next.as_ref()).map_or(0, Vec::len);
+                    let of = |list: &Option<Vec<f64>>, i: usize| list.as_ref().and_then(|l| l.get(i).copied()).unwrap_or(0.0);
+                    Some((0..count).map(|i| of(&here, i) + (of(&next, i) - of(&here, i)) * part).collect())
+                }
+            };
+            let Some(offsets) = offsets else { continue };
+            let Some(plan) = self.sway.get(&frame.objects[slot].figure).cloned() else { continue };
             let object = Arc::make_mut(&mut frame.objects[slot]);
             keep_unswayed(object);
             let mut angles = object.angles.to_vec();
@@ -1127,34 +1119,58 @@ impl Prepared {
         true
     }
 
-    /// The wind on a figure whose sway was baked into its keys ([`crate::sway`]): the keys hold the swing its moves give it,
-    /// and the scene's wind still blows its swaying bones live, as if the figure stood as it does now over the ticks
-    /// before (so its own moves are not swung twice). Bakes are made without the wind, so it is never counted twice either.
-    fn blow_baked_sway(&self, frame: &mut Frame, now: u32) {
-        if !self.windy() {
-            return;
+    /// The sway of each figure of `frame` that has any on tick `now`, by slot; `None` when cancelled.
+    fn sway_offsets(&self, frame: &Frame, now: f64, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Vec<(usize, Vec<f64>)>> {
+        if !(now >= 1.0) {
+            return Some(Vec::new());
         }
-        for slot in 0..frame.objects.len() {
+        let now = now as u32;
+        let mut swayed = self.baked_sway_blown(frame, now);
+        let swaying: Vec<(usize, Arc<crate::sway::Plan>)> = frame.objects.iter().enumerate().filter(|(_, o)| !o.sway_baked).filter_map(|(i, o)| self.sway.get(&o.figure).map(|plan| (i, plan.clone()))).collect();
+        if swaying.is_empty() {
+            return Some(swayed);
+        }
+        let window = swaying.iter().map(|(_, plan)| plan.window).max().unwrap_or(0) as u32;
+        let first = now.saturating_sub(window);
+        let mut ticks = Vec::with_capacity((now - first) as usize);
+        for before in first..now {
+            ticks.push(self.sway_tick(before, cancelled)?);
+        }
+        for (slot, plan) in swaying {
             let object = &frame.objects[slot];
-            if !object.sway_baked {
-                continue;
+            let uid = object.uid;
+            let (airs, history): (Vec<[f64; 2]>, Vec<crate::sway::Sample>) = ticks.iter().filter_map(|keyed| keyed.iter().find(|(u, _, _, _)| *u == uid).map(|(_, root, angles, air)| (*air, crate::sway::Sample { root: *root, angles: angles.clone() }))).unzip();
+            let air = |j: usize| airs.get(j).copied().unwrap_or([0.0, 0.0]);
+            let from_start = first == 0 && history.len() == ticks.len();
+            let offsets = crate::sway::offsets(&plan, &history, object.scale, object.image_text_flags, from_start, &air);
+            if offsets.iter().any(|&o| o != 0.0) {
+                swayed.push((slot, offsets));
             }
-            let Some(plan) = self.sway.get(&object.figure).cloned() else { continue };
+        }
+        Some(swayed)
+    }
+
+    /// The wind on a figure whose sway was baked into its keys ([`crate::sway`]), by slot: the keys hold the swing its moves give
+    /// it, and the scene's wind still blows its swaying bones live, as if the figure stood as it does now over the ticks
+    /// before (so its own moves are not swung twice). Bakes are made without the wind, so it is never counted twice either.
+    fn baked_sway_blown(&self, frame: &Frame, now: u32) -> Vec<(usize, Vec<f64>)> {
+        let mut blown = Vec::new();
+        if !self.windy() {
+            return blown;
+        }
+        for (slot, object) in frame.objects.iter().enumerate().filter(|(_, object)| object.sway_baked) {
+            let Some(plan) = self.sway.get(&object.figure) else { continue };
             let first = now.saturating_sub(plan.window as u32);
             let still = crate::sway::Sample { root: [0.0, 0.0], angles: object.angles.clone() };
             let history = vec![still; (now - first) as usize];
             let root = object.root;
             let air = |j: usize| self.air((first as usize + j) as f64, root);
-            let offsets = crate::sway::offsets(&plan, &history, object.scale, object.image_text_flags, false, &air);
-            if offsets.iter().all(|&o| o == 0.0) {
-                continue;
+            let offsets = crate::sway::offsets(plan, &history, object.scale, object.image_text_flags, false, &air);
+            if offsets.iter().any(|&o| o != 0.0) {
+                blown.push((slot, offsets));
             }
-            let object = Arc::make_mut(&mut frame.objects[slot]);
-            keep_unswayed(object);
-            let mut angles = object.angles.to_vec();
-            crate::sway::apply(&plan, &offsets, &mut angles);
-            object.angles = angles.into();
         }
+        blown
     }
 
     /// The same document without its wind, for what is worked out of the animation alone (baking sway into keys).
@@ -1217,10 +1233,11 @@ impl Prepared {
         if !(now >= 0.0) || !frame.objects.iter().any(|o| self.puffs.contains(&o.figure)) {
             return true;
         }
+        let between = tick > now;
         let now = now as u32;
         let first = now.saturating_sub(crate::puffs::WINDOW as u32);
-        let mut ticks = Vec::with_capacity((now - first) as usize);
-        for before in first..now {
+        let mut ticks = Vec::with_capacity((now - first) as usize + 1);
+        for before in first..now + between as u32 {
             let Some(keyed) = self.sway_tick(before, cancelled) else { return false };
             ticks.push(keyed);
         }
@@ -1229,8 +1246,8 @@ impl Prepared {
             // Ticks the figure was not on the stage leave it where it was first seen.
             let (mut roots, mut airs): (Vec<[f64; 2]>, Vec<[f64; 2]>) = ticks.iter().filter_map(|keyed| keyed.iter().find(|(u, _, _, _)| *u == uid).map(|(_, root, _, air)| (*root, *air))).unzip();
             roots.push(object.root);
-            airs.push(self.air(now as f64, object.root));
-            Arc::make_mut(object).puffs = Some(Arc::new(crate::puffs::Puffs { tick: now as f64, roots: roots.into(), air: airs.into() }));
+            airs.push(self.air(tick, object.root));
+            Arc::make_mut(object).puffs = Some(Arc::new(crate::puffs::Puffs { tick, roots: roots.into(), air: airs.into() }));
         }
         true
     }
@@ -1242,7 +1259,9 @@ impl Prepared {
         if !(now >= 1.0) || uids.is_empty() {
             return true;
         }
-        let now = now as u32;
+        // Between two ticks (slow motion) the cloth has been through the one before, and is part of a step on.
+        let part = tick - now;
+        let now = now as u32 + (part > 0.0) as u32;
         let first = now.saturating_sub(crate::cloth::WINDOW as u32);
         let mut held: HashMap<u32, Vec<Arc<crate::cloth::ClothTick>>> = HashMap::new();
         for before in first..now {
@@ -1276,7 +1295,7 @@ impl Prepared {
             // The air each tick before stood in, and the one shown: the ticks are the last ones before it.
             let count = ticks.len();
             let air: Vec<[f64; 2]> = ticks.iter().enumerate().map(|(j, t)| self.air(now as f64 - (count - j) as f64, t.root)).chain(std::iter::once(self.air(now as f64, object.root))).collect();
-            Arc::make_mut(object).cloth = Some(Arc::new(crate::cloth::ClothHistory { ticks, gravity, air: air.into() }));
+            Arc::make_mut(object).cloth = Some(Arc::new(crate::cloth::ClothHistory { ticks, gravity, air: air.into(), part: if part > 0.0 { part } else { 1.0 } }));
         }
         true
     }
@@ -1936,12 +1955,13 @@ pub fn timeline_rows(version: u32, durations: impl ExactSizeIterator<Item = u32>
         .collect()
 }
 
-/// Row index and fraction for a tick (Editor.evaluatedFrame).
+/// Row index and fraction for a tick (Editor.evaluatedFrame): a one-tick row shows its own pose on its tick, and the way to
+/// the next one between the two (slow motion).
 pub fn row_at(rows: &[Row], tick: f64) -> (usize, f64) {
     let index = rows.partition_point(|r| r.start as f64 <= tick).saturating_sub(1);
     let row = rows.get(index).copied().unwrap_or(Row { start: 0, count: 0 });
-    let t = if row.count > 1 { ((tick - row.start as f64) / row.count as f64).clamp(0.0, 1.0) } else { 0.0 };
-    (index, t)
+    let t = (tick - row.start as f64) / row.count.max(1) as f64;
+    (index, if row.count > 1 { t.clamp(0.0, 1.0) } else if row.count == 1 && t < 1.0 { t.max(0.0) } else { 0.0 })
 }
 
 /// Row and fraction without the editor's single-tick rule (movieclip sampling).

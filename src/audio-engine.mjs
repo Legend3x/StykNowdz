@@ -1,9 +1,17 @@
 import {restoreMessageError, messageError} from './localized-error.mjs';
 
-import {AUDIO_RATE, AUDIO_CHUNK_BYTES, MAX_AUDIO_FILE_BYTES, audibleClips, audioState, freshAudioId, validateAudioAssetSteps} from './audio-model.mjs';
+import {slowMotion} from './slow-motion.mjs';
+import {AUDIO_RATE, AUDIO_CHUNK_BYTES, MAX_AUDIO_FILE_BYTES, audibleClips, audioFps, audioState, freshAudioId, validateAudioAssetSteps} from './audio-model.mjs';
 const abort = () => messageError(new DOMException('', 'AbortError'), "errors.audioEngine.audioOperationCancelled", {});
 const check = signal => { if (signal?.aborted) throw abort(); };
 const CACHE_BYTES = 768 * 1024 * 1024;
+
+/** The clips heard, at the seconds of the movie they start: each when the playhead reaches it, which slow motion puts off
+ * (slow-motion.mjs); from there it plays at its own speed. */
+export function heardClips(report) {
+  const clips = audibleClips(audioState(report)), movie = slowMotion(report), fps = audioFps(report);
+  return movie.slows ? clips.map(clip => ({...clip, start: movie.frame(clip.start * fps) / fps})) : clips;
+}
 
 /** One mixer worker, disk-backed Blob sources, < 1 s of scheduled PCM.
  * No recordings or decoded buffers are copied on timeline edits. */
@@ -101,8 +109,9 @@ export class AudioEngine {
     if (bytes > CACHE_BYTES) { this.sources.clear(); await this.request('release', {ids:[]}); throw messageError(new Error(''), "errors.audioEngine.theActiveAudioMixExceedsThe768Mib", {}); }
     await this.request('release', {ids: [...this.sources.keys()]});
   }
+  /** Gets ready the sounds heard from `start` to `end`: here and below, times are seconds of the movie. */
   prepare(report, {start = 0, end = Infinity, signal} = {}) {
-    const state = audioState(report), clips = audibleClips(state).filter(clip => clip.start < end && clip.start + clip.duration > start);
+    const state = audioState(report), clips = heardClips(report).filter(clip => clip.start < end && clip.start + clip.duration > start);
     const run = async () => {
       check(signal); const needed = new Set(clips.map(clip => clip.assetId));
       for (const id of needed) {

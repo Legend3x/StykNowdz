@@ -236,3 +236,18 @@ refs.test('camera and layer locks reject motion, baking and parallax changes ato
   assert.throws(()=>e.setCameraMotion(id,{enabled:false}),/Unlock/);assert.throws(()=>e.addCameraMotion('impact'),/Unlock/);
   assert.throws(()=>e.setLayerParallax(e.activeLayerId,{enabled:true}),/Unlock/);assert.throws(()=>e.bakeCameraMotion(),/Unlock/);assert.deepEqual(e.serialize(),before);
 });
+
+test('slow motion is added as a clip, moves no camera, and a bake leaves it',()=>{
+  const e=fixture();e.addFigure();
+  const id=e.addCameraMotion('slowmo',{start:2,duration:12}),clip=()=>e.getCameraMotions().find(c=>c.id===id);
+  validateCameraMotion({version:1,clips:[clip()]});
+  assert.deepEqual(clip().params,{speed:.25,ease:.5});
+  assert.deepEqual(e._shown.cameraSamples(clip(),[2,8,13]),[0,0,0,1,0,0,0,1,0,0,0,1]);
+  e.setCameraMotion(id,{params:{speed:.1}});assert.equal(clip().params.speed,.1);
+  assert.throws(()=>e.setCameraMotion(id,{params:{speed:0}}));assert.throws(()=>e.setCameraMotion(id,{params:{moveX:3}}));
+  assert.equal(e.bakeCameraMotion({}),false,'there is no move to bake');
+  const shake=e.addCameraMotion('shake',{start:0,duration:6});
+  assert.equal(e.bakeCameraMotion({}),true);
+  assert.equal(clip().enabled,true);assert.equal(clip().mutedRanges,undefined);
+  assert.equal(e.getCameraMotions().find(c=>c.id===shake).enabled,false);
+});

@@ -9,9 +9,10 @@ use styk_doc::{Obj, Value};
 use crate::camera_paths::{validate_points, PATH};
 use crate::history::{Command, CommandKind, Direction};
 use crate::{EditError, Editor};
+use styk_eval::slow::KIND as SLOW;
 
 /// `CAMERA_MOTION_TYPES`.
-const TYPES: [&str; 7] = ["follow", PATH, "shake", "handheld", "wobble", "impact", "pulse"];
+const TYPES: [&str; 8] = ["follow", PATH, "shake", "handheld", "wobble", "impact", "pulse", SLOW];
 /// `CAMERA_MOTION_LIMIT`, `FOLLOW_TARGET_LIMIT`, `FOLLOW_FRAME_LIMIT`.
 const CLIP_LIMIT: usize = 256;
 const TARGET_LIMIT: usize = 16;
@@ -23,6 +24,9 @@ const FOLLOW_KEYS: [&str; 13] = ["strength", "followX", "followY", "offsetX", "o
 /// at (frames), and the frames it takes to glide onto the path and off it.
 const PATH_DEFAULTS: &[(&str, f64)] = &[("ease", 1.0), ("lag", 8.0), ("fadeIn", 0.0), ("fadeOut", 0.0)];
 const PATH_KEYS: [&str; 4] = ["ease", "lag", "fadeIn", "fadeOut"];
+/// StykNowdz, slow motion ([`styk_eval::slow`]): how fast the playhead goes, and how much of the clip slowing down and speeding up take.
+const SLOW_DEFAULTS: &[(&str, f64)] = &[("speed", styk_eval::slow::SPEED), ("ease", styk_eval::slow::EASE)];
+const SLOW_KEYS: [&str; 2] = ["speed", "ease"];
 /// A new clip's parameters (`defaults` and `FOLLOW_DEFAULTS` of the recorded editor).
 const MOTION_DEFAULTS: &[(&str, f64)] = &[("strength", 1.0), ("moveX", 12.0), ("moveY", 12.0), ("roll", 1.0), ("zoom", 0.0), ("frequency", 8.0), ("roughness", 0.5), ("direction", 0.0), ("recovery", 5.0), ("phase", 0.0), ("fadeIn", 2.0), ("fadeOut", 4.0), ("seed", 1.0)];
 const FOLLOW_DEFAULTS: &[(&str, f64)] = &[("strength", 1.0), ("followX", 1.0), ("followY", 1.0), ("offsetX", 0.0), ("offsetY", 0.0), ("lag", 8.0), ("deadZone", 0.0), ("lookAhead", 0.0), ("zoomFit", 0.0), ("padding", 0.2), ("maxZoom", 3.0), ("fadeIn", 6.0), ("fadeOut", 6.0)];
@@ -31,7 +35,7 @@ const FOLLOW_DEFAULTS: &[(&str, f64)] = &[("strength", 1.0), ("followX", 1.0), (
 /// `MOTION_PARAMETERS[key][0]`: the English name of a parameter.
 fn parameter_label(key: &str) -> &str {
     match key {
-        "strength" => "Strength", "moveX" => "Move X", "moveY" => "Move Y", "roll" => "Roll", "zoom" => "Zoom", "frequency" => "Speed",
+        "strength" => "Strength", "moveX" => "Move X", "moveY" => "Move Y", "roll" => "Roll", "zoom" => "Zoom", "frequency" | "speed" => "Speed",
         "roughness" => "Roughness", "direction" => "Direction", "recovery" => "Recovery", "phase" => "Phase", "fadeIn" => "Fade in",
         "fadeOut" => "Fade out", "seed" => "Seed", "followX" => "Horizontal", "followY" => "Vertical", "offsetX" => "Frame X",
         "offsetY" => "Frame Y", "lag" => "Smoothness", "deadZone" => "Dead zone", "lookAhead" => "Look ahead", "zoomFit" => "Auto zoom",
@@ -47,6 +51,7 @@ fn range(key: &str) -> (f64, f64) {
         "roll" => (0.0, 90.0),
         "zoom" => (-0.8, 4.0),
         "frequency" => (0.05, 60.0),
+        "speed" => (styk_eval::slow::SLOWEST, 1.0),
         "ease" | "roughness" | "followX" | "followY" | "zoomFit" => (0.0, 1.0),
         "direction" => (-180.0, 180.0),
         "recovery" => (0.1, 20.0),
@@ -121,7 +126,7 @@ pub(crate) fn validate(state: &Value) -> Result<(), EditError> {
                 return Err(invalid("errors.cameraMotion.invalidBakedCameraRange"));
             }
         }
-        let keys: &[&str] = match kind { "follow" => &FOLLOW_KEYS, PATH => &PATH_KEYS, _ => &PRESET_KEYS };
+        let keys: &[&str] = match kind { "follow" => &FOLLOW_KEYS, PATH => &PATH_KEYS, SLOW => &SLOW_KEYS, _ => &PRESET_KEYS };
         if kind == "follow" {
             validate_targets(clip.get("targets"))?;
             if duration.unwrap() > FOLLOW_FRAMES {
@@ -406,6 +411,10 @@ impl Editor {
                 duration = Some(Value::Num(24f64.max(total - start.as_f64().unwrap_or(f64::NAN))));
             }
         }
+        if kind == SLOW && duration.is_none() {
+            let total = crate::timeline::total_ticks(&crate::timeline::rows(&self.report));
+            duration = Some(Value::Num((total - start.as_f64().unwrap_or(f64::NAN)).clamp(6.0, 24.0)));
+        }
         let duration = duration.unwrap_or(Value::Num(if kind == "impact" { 12.0 } else { 24.0 }));
         let id = format!("motion-{}", self.draw_uuid()?);
         // `createCameraMotion(type, id, start, duration, {targets})`
@@ -437,6 +446,10 @@ impl Editor {
                 clip.set("targets", targets);
             }
             for (key, value) in PATH_DEFAULTS {
+                params.set(key, Value::Num(*value));
+            }
+        } else if kind == SLOW {
+            for (key, value) in SLOW_DEFAULTS {
                 params.set(key, Value::Num(*value));
             }
         } else {

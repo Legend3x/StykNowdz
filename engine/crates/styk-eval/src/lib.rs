@@ -40,6 +40,7 @@ pub mod picking;
 pub mod records;
 pub mod rig;
 pub mod scene;
+pub mod slow;
 pub mod spatial;
 pub mod sticknodes;
 pub mod style;

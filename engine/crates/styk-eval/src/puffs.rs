@@ -44,7 +44,7 @@ impl PuffPlan {
     }
 }
 
-/// Where the figure stood on the ticks up to the one shown (the last), for its puffs.
+/// Where the figure stood on the ticks up to the moment shown (the last), for its puffs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Puffs {
     pub tick: f64,
@@ -66,8 +66,11 @@ fn hash(k: usize, birth: i64, salt: u32) -> f64 {
 /// Blob `k` of `plan` at the tick shown: where its puff is from the part's middle (screen pixels) and how big it is (a
 /// part of its full size), or `None` when the blob holds no puff now.
 pub fn blob(plan: &PuffPlan, k: usize, puffs: &Puffs, scale: f64) -> Option<([f64; 2], f64)> {
-    let n = puffs.roots.len();
     let now = puffs.tick.floor();
+    // Between two ticks (slow motion) the last root is where the figure is on its way from one to the next.
+    let part = puffs.tick - now;
+    let last = *puffs.roots.last()?;
+    let n = puffs.roots.len() - (part > 0.0) as usize;
     if n < 3 || !now.is_finite() || now < 0.0 || plan.blobs == 0 {
         return None;
     }
@@ -92,11 +95,10 @@ pub fn blob(plan: &PuffPlan, k: usize, puffs: &Puffs, scale: f64) -> Option<([f6
     let spread = plan.size * scale * 0.35;
     let turn = std::f64::consts::TAU * hash(k, birth, 2);
     let reach = spread * hash(k, birth, 3).sqrt();
-    let last = r[n - 1];
     let start = [r[at][0] - last[0] + reach * cos(turn), r[at][1] - last[1] + reach * sin(turn)];
     let air = puffs.air.get(at).copied().unwrap_or([0.0, 0.0]);
     let drift = [-v[0] * 0.25 + air[0] * 0.6 + (hash(k, birth, 4) - 0.5) * 1.2 * scale, -v[1] * 0.25 + air[1] * 0.6 - 0.9 * scale];
-    let age = age as f64;
+    let age = age as f64 + part;
     let place = [start[0] + drift[0] * age, start[1] + drift[1] * age];
     // It swells quickly, then shrinks away.
     let u = age / LIFE as f64;
@@ -150,5 +152,19 @@ mod tests {
         assert_eq!(PuffPlan::compile(&[0.0, 4.0, 4.0, 2.0, 6.0, 50.0, 1.0], 16).len(), 1);
         assert!(PuffPlan::compile(&[0.0, 4.0, 4.0, 2.0, 6.0, 50.0, 1.0], 15).is_empty(), "blobs past the mesh");
         assert!(PuffPlan::compile(&[0.0, 4.0, 4.0, 2.0, 6.0, -1.0, 1.0], 16).is_empty());
+    }
+
+    #[test]
+    fn a_puff_drifts_on_between_two_ticks() {
+        let p = plan(true);
+        let at = |t: f64| Puffs { tick: t, roots: (0..=t.ceil() as usize).map(|i| [10.0 * (i as f64).min(t), 0.0]).collect::<Vec<_>>().into(), air: Arc::from([]) };
+        let mut seen = 0;
+        for k in 0..p.blobs {
+            let (Some(a), Some(b), Some(c)) = (blob(&p, k, &at(40.0), 1.0), blob(&p, k, &at(40.5), 1.0), blob(&p, k, &at(41.0), 1.0)) else { continue };
+            seen += 1;
+            assert!((b.0[0] - (a.0[0] + c.0[0]) / 2.0).abs() < 1e-9 && (b.0[1] - (a.0[1] + c.0[1]) / 2.0).abs() < 1e-9);
+            assert!((b.1 - (a.1 + c.1) / 2.0).abs() < 0.05);
+        }
+        assert!(seen >= 3);
     }
 }

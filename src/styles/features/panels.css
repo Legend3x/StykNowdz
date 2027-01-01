@@ -64,6 +64,7 @@
   :where(.motion-list-row, .motion-card, .motion-tile):where([data-kind="handheld"]) { --motion-color: var(--sheet-motion-handheld); }
   :where(.motion-list-row, .motion-card, .motion-tile):where([data-kind="wobble"]) { --motion-color: var(--sheet-motion-wobble); }
   :where(.motion-list-row, .motion-card, .motion-tile):where([data-kind="pulse"]) { --motion-color: var(--sheet-motion-pulse); }
+  :where(.motion-list-row, .motion-card, .motion-tile):where([data-kind="slowmo"]) { --motion-color: var(--sheet-motion-slowmo); }
   .motion-select > svg, .motion-card-title > svg, .motion-tile-icon > svg { color: var(--motion-color, var(--accent-text)); }
   .motion-group { display: grid; gap: var(--space-1); padding-block: var(--space-2); border-block-start: 1px solid var(--line-1); }
   .motion-slider-row { grid-template-columns: 78px minmax(0, 1fr) 64px; }

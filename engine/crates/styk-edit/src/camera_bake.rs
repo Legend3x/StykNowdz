@@ -20,6 +20,11 @@ struct Baked {
     camera: Value,
 }
 
+/// Slow motion is no move of the camera: a bake leaves it.
+fn slow(clip: &Value) -> bool {
+    clip.get("type").and_then(Value::as_str) == Some(styk_eval::slow::KIND)
+}
+
 /// `easingMode(key)`: a hold is a constant, no interpolation a linear one.
 fn easing_mode(key: &Value) -> String {
     match key.get("interpolation").and_then(Value::as_str) {
@@ -174,7 +179,7 @@ impl Editor {
         if !self.sheet() {
             return Err(EditError::Unported("bakeCameraMotion on a native timeline".into()));
         }
-        if !self.camera_clips().iter().any(|clip| clip.get("enabled").is_some_and(Value::truthy)) {
+        if !self.camera_clips().iter().any(|clip| !slow(clip) && clip.get("enabled").is_some_and(Value::truthy)) {
             return Ok(false);
         }
         let total = crate::timeline::total_ticks(&crate::timeline::rows(&self.report));
@@ -193,7 +198,7 @@ impl Editor {
         let frames = self.sample_camera_bake(start, end)?;
         self.movieclip_batch("Bake camera motion", |editor| {
             editor.bake_camera_frames(&frames)?;
-            let clips: Vec<Value> = editor.camera_clips().iter().map(|clip| mute_range(clip, start, end)).collect();
+            let clips: Vec<Value> = editor.camera_clips().iter().map(|clip| if slow(clip) { clip.clone() } else { mute_range(clip, start, end) }).collect();
             editor.publish_camera(clips, "Disable baked camera motion")?;
             Ok(true)
         })

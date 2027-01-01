@@ -69,15 +69,16 @@ function takeWarm() {
 
 /**
  * The export frame renderer for an export. `stage` is the app's stage renderer
- * (engine-stage.mjs), `revision` the editor's revision, `range` the first and last tick the export draws, `vector` an SVG export.
+ * (engine-stage.mjs), `revision` the editor's revision, `range` the first and last tick the export draws, `vector` an SVG export,
+ * `samples` the tick each frame of the export shows, where that is not its own (slow motion): every `tick` below then counts its frames.
  * Fails where the engine has no worker threads (a page that is not cross-origin isolated).
  */
-export function createExportFrameRenderer(options, {stage, revision, range, vector = false} = {}) {
+export function createExportFrameRenderer(options, {stage, revision, range, samples, vector = false} = {}) {
   const side = stage?.engineSide;
   if (!side?.engine?.threaded || typeof stage.prepareExport !== 'function')
     throw unavailable('no engine with worker threads');
   side.engine.grow?.();
-  return new EngineExportFrames(options, {stage, revision, range, vector});
+  return new EngineExportFrames(options, {stage, revision, range, samples, vector});
 }
 
 /** An export the engine cannot draw, and why. */
@@ -213,7 +214,7 @@ export class EngineExportFrames {
     return {
       ...engine.join, address: engine.handle.address(), revision: this.engine.revision,
       width: this.width, height: this.height, smoothing: this.smoothing, maxPixels: EXPORT_MAX_PIXELS, tileSize, vector,
-      last: this.engine.range?.[1] ?? null,
+      last: this.engine.range?.[1] ?? null, samples: this.engine.samples ?? null,
     };
   }
 

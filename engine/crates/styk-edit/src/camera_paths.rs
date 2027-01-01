@@ -1,6 +1,6 @@
 //! StykNowdz, a camera that rides a path (docs/camera-motion.md, "Path"): what a `path` clip stores, and how a file keeps
-//! it. Older versions refuse a camera move whose type they do not know, and the whole file with it, so a file holds its path
-//! clips apart in `_styk.cameraPaths` (`{version, clips}`), which older versions keep and ignore: they open it with the
+//! it and slow motion. Older versions refuse a move whose type they do not know, and the whole file with it, so a file holds
+//! these clips apart in `_styk.cameraPaths` (`{version, clips}`), which older versions keep and ignore: they open it with the
 //! camera its keys give. Opening puts them back among the camera's other moves ([`opened`]); saving takes them out again
 //! ([`for_older_versions`]).
 
@@ -26,8 +26,9 @@ pub(crate) fn validate_points(points: Option<&Value>) -> Result<(), EditError> {
     Ok(())
 }
 
-fn is_path(clip: &Value) -> bool {
-    clip.get("type").and_then(Value::as_str) == Some(PATH)
+/// Whether `clip` is of a type older versions do not know.
+fn is_new(clip: &Value) -> bool {
+    matches!(clip.get("type").and_then(Value::as_str), Some(PATH | styk_eval::slow::KIND))
 }
 
 fn clips(report: &Value, table: &str) -> Vec<Value> {
@@ -41,14 +42,14 @@ fn table(clips: Vec<Value>) -> Value {
     Value::object(table)
 }
 
-/// What opening does first: the path clips kept apart are among the camera's moves again.
+/// What opening does first: the clips kept apart are among the camera's moves again.
 pub(crate) fn opened(report: &mut Value) {
     if report.path(&["_styk", APART]).is_none() {
         return;
     }
     let mut moves = clips(report, "cameraMotion");
     for clip in clips(report, APART) {
-        if is_path(&clip) && !moves.iter().any(|other| other.get("id") == clip.get("id")) {
+        if is_new(&clip) && !moves.iter().any(|other| other.get("id") == clip.get("id")) {
             moves.push(clip);
         }
     }
@@ -59,9 +60,9 @@ pub(crate) fn opened(report: &mut Value) {
     }
 }
 
-/// What saving does last: the path clips kept apart, the camera's other moves as they are.
+/// What saving does last: the clips older versions do not know kept apart, the camera's other moves as they are.
 pub(crate) fn for_older_versions(report: &mut Value) {
-    let (paths, moves): (Vec<Value>, Vec<Value>) = clips(report, "cameraMotion").into_iter().partition(is_path);
+    let (paths, moves): (Vec<Value>, Vec<Value>) = clips(report, "cameraMotion").into_iter().partition(is_new);
     if paths.is_empty() {
         return;
     }
@@ -105,6 +106,13 @@ mod tests {
         for_older_versions(&mut none);
         opened(&mut none);
         assert!(none.same_node(&before), "nothing to keep apart, nothing copied");
+        // Slow motion is kept apart as a path is.
+        let slow = document(&format!(r#"{{"cameraMotion":{{"version":1,"clips":[{shake},{{"id":"motion-3","type":"slowmo"}}]}}}}"#));
+        let mut saved = slow.clone();
+        for_older_versions(&mut saved);
+        assert_eq!(clips(&saved, "cameraMotion").len(), 1);
+        opened(&mut saved);
+        assert!(saved.same_data(&slow));
     }
 
     #[test]

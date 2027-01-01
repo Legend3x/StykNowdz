@@ -599,6 +599,7 @@ src/spatial-gizmo.mjs	ui	-	stays
 src/spatial-limbs.mjs	ui	-	stays	StykNowdz: which bones of a 3D figure are arms and legs for IK (mirrors styk-edit limb_handles)
 src/spatial-mesh-legacy.mjs	engine	styk-eval::rig	js	Kept: the converter behind scripts/convert-spatial-meshes.mjs (docs/SPATIAL-MESHES.md); the app does not run it on open
 src/spatial-mesh.mjs	engine	styk-eval::spatial	partial	Rust: figure meshes, skinning, view targets and painter-order splitting (styk_eval::spatial); the JavaScript validates what a figure stores of a mesh (validateSpatialMesh)
+src/slow-motion.mjs	engine	styk-eval::slow	js	StykNowdz: the map between the animation's ticks and the movie's frames under slow motion, for the clock, sound and exports of the interface; the engine has the same one
 src/spatial-projection.mjs	engine	styk-eval::spatial	partial	Rust: perspective projection with near-plane clipping (styk_eval::spatial); unprojection for editing still JS
 src/sprite-placement-dialog.mjs	ui	-	stays	
 src/stage-as-shot.mjs	ui	-	stays	where the scene camera shows a figure on the stage, and the figure's own point under the pointer; the maps are styk_eval::parallax's

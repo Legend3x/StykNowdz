@@ -33,7 +33,9 @@ import { encodeNativeVideo } from "./native-video-export.mjs";
 import { encodeVfwVideo } from "./vfw-video-export.mjs";
 import { VfwExportControls } from "./vfw-export-controls.mjs";
 import { getExportCapabilities, exportFormat } from "./export-capabilities.mjs";
-import { audioState, audibleClips } from "./audio-model.mjs";
+import { audioState } from "./audio-model.mjs";
+import { heardClips } from "./audio-engine.mjs";
+import { slowMotion } from "./slow-motion.mjs";
 import { openExportSink } from "./export-sink.mjs";
 import { exportAnimation, prewarmImageExport } from "./image-export.mjs";
 import { defaultGIFDither } from "./gif-options.mjs";
@@ -134,7 +136,8 @@ export function createExportFlow(ctx) {
       provider: sheet?.open ? sheet.states.get(request.format)?.provider : desktop?.getVideoCapabilities ? undefined : "WebCodecs",
       // Whether the browser's encoder can take the soundtrack. Without the dialog's probe, the encoder itself refuses if it cannot.
       browserAudio: sheet?.open ? sheet.states.get(request.format)?.audio === true : typeof globalThis.AudioEncoder === "function",
-      audioClips: audibleClips(audioState(report)),
+      audioClips: heardClips(report),
+      movie: slowMotion(report),
       loop: state.loop,
       name: editor.name,
       objectName: nameOf(editor.object),
@@ -178,7 +181,7 @@ export function createExportFlow(ctx) {
     options,
     report,
     render,
-    { frames = 1, title = interfaceText("exportFlow.exportingAnimation"), format = 'unknown', fps, passes = 1, start = options.start ?? editor.tick } = {},
+    { frames = 1, title = interfaceText("exportFlow.exportingAnimation"), format = 'unknown', fps, passes = 1, samples, start = samples ? 0 : options.start ?? editor.tick } = {},
   ) {
     if ([...exportJobs].some(job => job.raster)) throw messageError(new Error(''), "errors.exportFlow.anExportIsAlreadyRunningWaitForIt", {});
     pause();
@@ -213,7 +216,7 @@ export function createExportFlow(ctx) {
           editor.report === source
             ? `${editor.revision}`
             : "replaced",
-      }, {stage: state.renderer, revision: editor.revision, range: [start, start + frames - 1], vector: format === 'svg'});
+      }, {stage: state.renderer, revision: editor.revision, range: [start, start + frames - 1], samples, vector: format === 'svg'});
       await frameRenderer.load(report);
       running.stage = 'encode';
       const saved = await render(
@@ -291,7 +294,7 @@ export function createExportFlow(ctx) {
     // The options, frame count, rate, name and GIF repeat (the Loop setting) come from the request.
     const request = currentRequest(format),
       report = editor.report,
-      { options, ticks, fps, filename, animation } = exportJob(request, jobContext(request, report));
+      { options, ticks, fps, filename, animation, samples } = exportJob(request, jobContext(request, report));
     if ([...exportJobs].some(job => job.raster)) throw messageError(new Error(''), "errors.exportFlow.anExportIsAlreadyRunningWaitForIt", {});
     // Streamed exports pick their destination up front, then write while encoding.
     const sink = await openExportSink({
@@ -309,22 +312,23 @@ export function createExportFlow(ctx) {
         report,
         async (renderer, signal, onProgress) => {
           sink.signal = signal;
+          const first = samples ? 0 : options.start;
           const output = await exportAnimation({
             ...animation,
             signal,
             onProgress,
             sink,
-            renderFrame: (index) => renderer.renderTick(index + options.start),
-            renderPixels: (index) => renderer.renderPixelsTick(index + options.start),
-            renderPNGFrame: (index) => renderer.renderNativeTick(index + options.start, {preserveAlpha: true}),
+            renderFrame: (index) => renderer.renderTick(index + first),
+            renderPixels: (index) => renderer.renderPixelsTick(index + first),
+            renderPNGFrame: (index) => renderer.renderNativeTick(index + first, {preserveAlpha: true}),
             renderSVGFrame: (index) =>
-              renderer.renderSVGTick(index + options.start),
+              renderer.renderSVGTick(index + first),
           });
           const saved = await finishExport(output, filename, signal);
           if (saved) exported(saved, filename);
           return saved;
         },
-        { frames: ticks, format: format === 'apng' ? 'png' : format.split('-')[0], fps, passes: format === 'gif' ? 2 : 1 },
+        { frames: ticks, samples, format: format === 'apng' ? 'png' : format.split('-')[0], fps, passes: format === 'gif' ? 2 : 1 },
       );
     } catch (error) {
       await sink.abort().catch(() => {});
@@ -340,7 +344,9 @@ export function createExportFlow(ctx) {
     const request = currentRequest(format),
       report = editor.report,
       plan = exportJob(request, jobContext(request, report)),
-      { options, ticks, fps, extension, filename, includeAudio } = plan;
+      { options, ticks, fps, extension, filename, includeAudio, samples } = plan,
+      // With slow motion the renderer counts the frames of the movie, from 0 (engine-export.mjs, `samples`).
+      first = samples ? 0 : options.start;
     const encode = { vfw: encodeVfwVideo, webcodecs: format === "mp4" ? encodeMP4 : encodeWebM, native: encodeNativeVideo }[plan.encoder];
     // Native exports keep the encoded file on disk in the desktop process; a
     // direct save moves it without piping bytes through the renderer. Every
@@ -372,7 +378,7 @@ export function createExportFlow(ctx) {
         async (renderer, signal, onProgress) => {
           if (sink) sink.signal = signal;
           const output = await encode({
-            audioChunks: includeAudio ? audioEngine.exportChunks(report, {start:options.start / fps,duration:ticks / fps,signal}) : undefined,
+            audioChunks: includeAudio ? audioEngine.exportChunks(report, {start:plan.from / fps,duration:ticks / fps,signal}) : undefined,
             ...plan.encode,
             desktop,
             signal,
@@ -384,14 +390,14 @@ export function createExportFlow(ctx) {
                   filters: [{ name: extension.toUpperCase(), extensions: [extension] }],
                 }
               : undefined,
-            renderFrame: (index) => renderer.renderTick(index + options.start),
-            ...(encode === encodeNativeVideo ? {renderNativeFrame: index => renderer.renderNativeTick(index + options.start, {preserveAlpha: format === 'webm'})} : {}),
+            renderFrame: (index) => renderer.renderTick(index + first),
+            ...(encode === encodeNativeVideo ? {renderNativeFrame: index => renderer.renderNativeTick(index + first, {preserveAlpha: format === 'webm'})} : {}),
           });
           const saved = await finishExport(output, filename, signal);
           if (saved) exported(saved, filename);
           return saved;
         },
-        { frames: ticks, format: 'video', fps },
+        { frames: ticks, samples, format: 'video', fps },
       );
     } catch (error) {
       await sink?.abort().catch(() => {});
@@ -420,13 +426,13 @@ export function createExportFlow(ctx) {
     // The engine's export worker and its GPU device start while the choices are made.
     prewarmExportRenderer({ stage: state.renderer });
     prewarmImageExport();
-    const report = editor.report, audio = audioState(report), clips = audibleClips(audio);
+    const report = editor.report, audio = audioState(report), clips = heardClips(report);
     const fps = report.frame_delay_ms ? 1000 / report.frame_delay_ms : report.fps;
     const opened = sheet = openExportSheet({
       context: {
         canvasWidth: report.canvas_width, canvasHeight: report.canvas_height, totalFrames: editor.totalTicks, fps,
         currentFrame: editor.tick + 1, storedFrames: simpleFrameCount(), frameDraft: editor.frameDraft,
-        audioClips: clips, audioSupported: typeof desktop?.writeVideoAudioChunk === "function",
+        movie: slowMotion(report), audioClips: clips, audioSupported: typeof desktop?.writeVideoAudioChunk === "function",
         soundNames: [...new Set(clips.map((clip) => audio.assets[clip.assetId]?.name).filter(Boolean))],
         hasObject: Boolean(editor.object), movieclip: isMovieclip(editor.figure),
         name: editor.name, objectName: nameOf(editor.object), tick: editor.tick,

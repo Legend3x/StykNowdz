@@ -116,6 +116,8 @@ pub struct ClothHistory {
     pub gravity: f64,
     /// The air the figure stood in on each of those ticks and on the one shown ([`crate::wind`]; none for still air).
     pub air: Arc<[[f64; 2]]>,
+    /// How far past the last of `ticks` the moment shown is: a whole tick, or a part of one (slow motion).
+    pub part: f64,
 }
 
 /// Gravity at `fps` frames a second: 9.8 m/s² at 100 figure units a metre.
@@ -125,8 +127,25 @@ pub fn gravity(fps: f64) -> f64 {
 }
 
 /// Where each cloth point is on the tick shown (`now`), run from the oldest tick of `history` on; `mirror` flips how
-/// the figure's moves read in its own space.
+/// the figure's moves read in its own space. Between two ticks (slow motion) it is that part of the way from one to the next.
 pub fn simulate(plan: &ClothPlan, history: &ClothHistory, now: &ClothTick, mirror: bool) -> Vec<[f64; 3]> {
+    let before = history.ticks.last().filter(|before| history.part > 0.0 && history.part < 1.0 && before.points.len() == now.points.len() && before.capsules.len() == now.capsules.len());
+    let Some(before) = before else { return steps(plan, history, now, mirror).0 };
+    // The figure as it will be on the next tick, if it goes on as it has since the one before.
+    let on = |a: f64, b: f64| a + (b - a) / history.part;
+    let on3 = |a: [f64; 3], b: [f64; 3]| [on(a[0], b[0]), on(a[1], b[1]), on(a[2], b[2])];
+    let next = ClothTick {
+        root: [on(before.root[0], now.root[0]), on(before.root[1], now.root[1])],
+        scale: on(before.scale, now.scale),
+        points: before.points.iter().zip(now.points.iter()).map(|(a, b)| on3(*a, *b)).collect(),
+        capsules: before.capsules.iter().zip(now.capsules.iter()).map(|(a, b)| (on3(a.0, b.0), on3(a.1, b.1), on(a.2, b.2).max(0.0))).collect(),
+    };
+    let (next, last) = steps(plan, history, &next, mirror);
+    next.iter().zip(&last).enumerate().map(|(i, (b, a))| if plan.pinned.get(i) == Some(&true) { now.points[i] } else { [0, 1, 2].map(|k| a[k] + (b[k] - a[k]) * history.part) }).collect()
+}
+
+/// The cloth's points after the last step, and before it.
+fn steps(plan: &ClothPlan, history: &ClothHistory, now: &ClothTick, mirror: bool) -> (Vec<[f64; 3]>, Vec<[f64; 3]>) {
     let (ticks, airs): (Vec<&ClothTick>, Vec<[f64; 2]>) = history
         .ticks
         .iter()
@@ -136,14 +155,16 @@ pub fn simulate(plan: &ClothPlan, history: &ClothHistory, now: &ClothTick, mirro
         .map(|(j, t)| (t, history.air.get(j).copied().unwrap_or([0.0, 0.0])))
         .filter(|(t, _)| t.points.len() == plan.vertices.len())
         .unzip();
-    let Some(first) = ticks.first() else { return now.points.to_vec() };
+    let Some(first) = ticks.first() else { return (now.points.to_vec(), now.points.to_vec()) };
     let (pull, air, passes, hold, stream) = plan.kind.feel();
     let g = history.gravity * pull;
     let mut x: Vec<[f64; 3]> = first.points.to_vec();
     let mut before = x.clone();
+    let mut last = x.clone();
     let flip = if mirror { -1.0 } else { 1.0 };
     for j in 1..ticks.len() {
         let tick = ticks[j];
+        last.clone_from(&x);
         let scale = if tick.scale.is_finite() && tick.scale.abs() > 1e-9 { tick.scale.abs() } else { 1.0 };
         // The figure's own space moves with its root: a speeding up or slowing down pushes the cloth the other way.
         let carried = if j >= 2 {
@@ -198,7 +219,7 @@ pub fn simulate(plan: &ClothPlan, history: &ClothHistory, now: &ClothTick, mirro
             }
         }
     }
-    x
+    (x, last)
 }
 
 /// `p` pushed out of every capsule it is inside, but never further out than `skin` (where its skin puts it) lies from
@@ -238,7 +259,7 @@ mod tests {
 
     #[test]
     fn cloth_falls_to_hang_below_its_pin_and_keeps_its_length() {
-        let history = ClothHistory { ticks: (0..WINDOW).map(|_| tick([0.0, 0.0], Vec::new())).collect(), gravity: gravity(24.0), air: Arc::from([]) };
+        let history = ClothHistory { ticks: (0..WINDOW).map(|_| tick([0.0, 0.0], Vec::new())).collect(), gravity: gravity(24.0), air: Arc::from([]), part: 1.0 };
         let x = simulate(&strip(Kind::Cotton), &history, &tick([0.0, 0.0], Vec::new()), false);
         assert_eq!(x[0], [0.0, 0.0, 0.0], "the pin holds");
         assert!(x[2][1] > 6.0 && x[2][0] < 19.0, "it sags under its weight, held toward its cut: {x:?}");
@@ -246,24 +267,24 @@ mod tests {
         assert!((length(x[0], x[1]) - 10.0).abs() < 1.0 && (length(x[1], x[2]) - 10.0).abs() < 1.0, "{x:?}");
         let once = simulate(&strip(Kind::Cotton), &history, &tick([0.0, 0.0], Vec::new()), false);
         assert_eq!(x, once, "the same every time");
-        assert_eq!(simulate(&strip(Kind::Cotton), &ClothHistory { ticks: Vec::new(), gravity: 1.0, air: Arc::from([]) }, &tick([0.0, 0.0], Vec::new()), false), tick([0.0, 0.0], Vec::new()).points.to_vec(), "nothing before: as modelled");
+        assert_eq!(simulate(&strip(Kind::Cotton), &ClothHistory { ticks: Vec::new(), gravity: 1.0, air: Arc::from([]), part: 1.0 }, &tick([0.0, 0.0], Vec::new()), false), tick([0.0, 0.0], Vec::new()).points.to_vec(), "nothing before: as modelled");
     }
 
     #[test]
     fn running_makes_it_trail_and_the_body_keeps_it_out() {
-        let still = ClothHistory { ticks: (0..WINDOW).map(|_| tick([0.0, 0.0], Vec::new())).collect(), gravity: gravity(24.0), air: Arc::from([]) };
+        let still = ClothHistory { ticks: (0..WINDOW).map(|_| tick([0.0, 0.0], Vec::new())).collect(), gravity: gravity(24.0), air: Arc::from([]), part: 1.0 };
         // Hanging, then running right faster and faster for the last ten ticks.
-        let running = ClothHistory { ticks: (0..WINDOW).map(|t: usize| { let s = t.saturating_sub(WINDOW - 10) as f64; tick([s * s, 0.0], Vec::new()) }).collect(), gravity: gravity(24.0), air: Arc::from([]) };
+        let running = ClothHistory { ticks: (0..WINDOW).map(|t: usize| { let s = t.saturating_sub(WINDOW - 10) as f64; tick([s * s, 0.0], Vec::new()) }).collect(), gravity: gravity(24.0), air: Arc::from([]), part: 1.0 };
         let hanging = simulate(&strip(Kind::Silk), &still, &tick([0.0, 0.0], Vec::new()), false);
         let trailing = simulate(&strip(Kind::Silk), &running, &tick([121.0, 0.0], Vec::new()), false);
         assert!(trailing[2][0] < hanging[2][0] - 2.0, "the tip trails behind the run: {trailing:?} {hanging:?}");
         // A wind to the left blows the cloth the way running right does.
-        let windy = ClothHistory { ticks: (0..WINDOW).map(|_| tick([0.0, 0.0], Vec::new())).collect(), gravity: gravity(24.0), air: vec![[-8.0, 0.0]; WINDOW + 1].into() };
+        let windy = ClothHistory { ticks: (0..WINDOW).map(|_| tick([0.0, 0.0], Vec::new())).collect(), gravity: gravity(24.0), air: vec![[-8.0, 0.0]; WINDOW + 1].into(), part: 1.0 };
         let blown = simulate(&strip(Kind::Silk), &windy, &tick([0.0, 0.0], Vec::new()), false);
         assert!(blown[2][0] < hanging[2][0] - 2.0, "downwind: {blown:?}");
         // A bone straight below the pin: the cloth drapes round it rather than through it.
         let body = vec![([0.0, 5.0, 0.0], [0.0, 40.0, 0.0], 6.0)];
-        let draped = ClothHistory { ticks: (0..WINDOW).map(|_| tick([0.0, 0.0], body.clone())).collect(), gravity: gravity(24.0), air: Arc::from([]) };
+        let draped = ClothHistory { ticks: (0..WINDOW).map(|_| tick([0.0, 0.0], body.clone())).collect(), gravity: gravity(24.0), air: Arc::from([]), part: 1.0 };
         let x = simulate(&strip(Kind::Heavy), &draped, &tick([0.0, 0.0], body.clone()), false);
         for p in &x[1..] {
             let d = (p[0] * p[0] + p[2] * p[2]).sqrt();
@@ -275,12 +296,32 @@ mod tests {
     fn a_cloth_made_close_to_the_body_is_not_pushed_off_it() {
         // A thick bone along the strip, just below it: the strip was made sitting a unit from its middle, inside it.
         let body = vec![([0.0, 1.0, 0.0], [20.0, 1.0, 0.0], 6.0)];
-        let history = ClothHistory { ticks: (0..WINDOW).map(|_| tick([0.0, 0.0], body.clone())).collect(), gravity: gravity(24.0), air: Arc::from([]) };
+        let history = ClothHistory { ticks: (0..WINDOW).map(|_| tick([0.0, 0.0], body.clone())).collect(), gravity: gravity(24.0), air: Arc::from([]), part: 1.0 };
         let x = simulate(&strip(Kind::Heavy), &history, &tick([0.0, 0.0], body.clone()), false);
         for p in &x[1..] {
             let d = ((p[1] - 1.0).powi(2) + p[2] * p[2]).sqrt();
             assert!(d >= 1.0 - 1e-6, "it sinks no deeper than it was made: {p:?}");
             assert!(d < 6.0 - 1e-3, "and is not shoved out to the bone's edge: {p:?}");
         }
+    }
+
+    #[test]
+    fn between_two_ticks_it_is_on_its_way_from_one_to_the_next() {
+        let at = |t: f64| tick([t * t, 0.0], Vec::new());
+        let plan = strip(Kind::Cotton);
+        let shown = |t: f64| {
+            let (past, part) = (t.ceil() as usize, t - t.ceil() + 1.0);
+            simulate(&plan, &ClothHistory { ticks: (0..past).map(|t| at(t as f64)).collect(), gravity: gravity(24.0), air: Arc::from([]), part }, &at(t), false)
+        };
+        let (from, to) = (shown(20.0)[2], shown(21.0)[2]);
+        let whole = (to[1] - from[1]).hypot(to[0] - from[0]);
+        let mut last = from;
+        for i in 1..=10 {
+            let p = shown(20.0 + i as f64 / 10.0)[2];
+            let step = (p[1] - last[1]).hypot(p[0] - last[0]);
+            assert!(step < whole * 0.25 + 1e-9, "step {i}: {step} of {whole}");
+            last = p;
+        }
+        assert!((last[0] - to[0]).hypot(last[1] - to[1]) < 1e-9);
     }
 }

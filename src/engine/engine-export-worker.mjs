@@ -120,6 +120,7 @@ async function start(message) {
       // No GPU device in this worker: the CPU rasterizer draws the same frames (docs/engine/rendering.md, CPU).
       renderer = guarded(guard, inside(guard, () => ExportRenderer.create_cpu(message.address, message.revision, message.width, message.height, message.smoothing, message.maxPixels, message.tileSize)));
     }
+    if (message.samples) inside(guard, () => renderer.set_samples(message.samples));
   } catch (error) {
     renderer = null;
     throw Object.assign(new Error(`The engine cannot draw this export here: ${error?.message ?? error}`), {code: 'engine_unavailable'});

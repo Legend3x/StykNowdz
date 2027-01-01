@@ -143,7 +143,7 @@ function stopQuestion({overlays, icon, t}) {
  */
 export function openExportSheet({context, preferences = null, defaultDither = false, probe, createVfw = null, preview = null,
   onExport, onPreferences = () => {}, overlays = null, icon = null, t = null}) {
-  const {canvasWidth, canvasHeight, totalFrames, fps, currentFrame = 1, storedFrames = null, frameDraft = null,
+  const {canvasWidth, canvasHeight, totalFrames, fps, currentFrame = 1, movie, storedFrames = null, frameDraft = null,
     audioClips = [], audioSupported = false, hasObject = false, movieclip = false} = context;
   const board = {canvasWidth, canvasHeight, totalFrames};
   const nameContext = {name: context.name, objectName: context.objectName, tick: context.tick, movieclip};
@@ -398,7 +398,7 @@ export function openExportSheet({context, preferences = null, defaultDither = fa
     if (!nameEdited && name.value !== fallback) name.value = fallback;
     extension.textContent = `.${exportFileName({...request, name: null}, nameContext).split('.').at(-1)}`;
     // Validation, the summary and the primary.
-    validity = validateExportRequest(request, {states, totalFrames, fps, audioClips, audioSupported, deviceMemory: globalThis.navigator?.deviceMemory});
+    validity = validateExportRequest(request, {states, totalFrames, fps, movie, audioClips, audioSupported, deviceMemory: globalThis.navigator?.deviceMemory});
     for (const [key, input] of Object.entries(fieldInputs)) {
       if (validity.invalid.includes(key)) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
     }
@@ -407,7 +407,7 @@ export function openExportSheet({context, preferences = null, defaultDither = fa
     validation.textContent = notice;
     validation.hidden = !notice;
     validation.dataset.error = String(Boolean(validity.error || states.get(request.format)?.disabled));
-    const {size: pixels, time} = exportSummary(request, {fps, currentFrame});
+    const {size: pixels, time} = exportSummary(request, {fps, currentFrame, movie});
     summarySize.textContent = pixels; summaryTime.textContent = time;
     show(meta, Boolean(pixels || time));
     submit.textContent = exportPrimaryLabel(request, {movieclip});
@@ -581,8 +581,8 @@ export function openExportSheet({context, preferences = null, defaultDither = fa
   async function play(token) {
     const started = performance.now();
     while (playing === token && !previewAbort.signal.aborted) {
-      const {from, to} = validRange(), count = to - from + 1;
-      const tick = from - 1 + Math.floor((performance.now() - started) / 1000 * fps) % count;
+      const {from, to} = validRange(), first = movie?.first(from - 1) ?? from - 1, count = movie?.count(from - 1, to) ?? to - from + 1;
+      const shown = first + Math.floor((performance.now() - started) / 1000 * fps) % count, tick = Math.max(from - 1, Math.floor(movie?.tick(shown) ?? shown));
       const drawn = await preview.render(tick, stageCanvas, {signal: previewAbort.signal}).catch(() => false);
       if (drawn) stageShown = tick;
       else await new Promise(resolve => setTimeout(resolve, 100));

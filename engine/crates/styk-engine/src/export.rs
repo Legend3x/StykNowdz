@@ -55,6 +55,8 @@ struct State {
     inflight: HashSet<u32>,
     /// Requested frames wait here while this renderer preloads its pictures.
     pending: Vec<u32>,
+    /// The tick each frame of the export shows, where that is not its own number (slow motion): what `tick` is then counted in.
+    samples: Option<Arc<[f64]>>,
     images: Vec<Arc<DecodedImage>>,
     /// Places a refused decode left to write over with nothing, made into tiles as the renderer takes them ([`crate::images::take_cleared`]).
     cleared: Vec<(u32, u64)>,
@@ -74,6 +76,13 @@ struct State {
     landed_cels: VecDeque<LandedCel>,
 }
 
+impl State {
+    /// The tick of the document the export's frame `tick` shows.
+    fn sample(&self, tick: u32) -> f64 {
+        self.samples.as_ref().and_then(|samples| samples.get(tick as usize).copied()).unwrap_or(tick as f64)
+    }
+}
+
 /// One attempt to decode a drawing cel an export asked for, as it ended: its images, none when the decode was refused (the memory
 /// could not hold its work). Its images travel with it, so that an attempt that ended after a later one for the same cel started
 /// (the cel's page left its layer and came back) cannot be mistaken for it.
@@ -87,20 +96,21 @@ pub struct LandedCel {
 /// Starts the bounded set of requested frames once their resource rectangles
 /// are authoritative. No thread waits for PNG decoding to finish.
 fn prepare_pending(engine: &Engine, generation: &Arc<Generation>, state: &Arc<Shared<State>>, ended: &Arc<AtomicBool>) {
-    let (ticks, epoch) = {
+    let (frames, epoch) = {
         let mut state = state.lock();
         if ended.load(Ordering::Relaxed) || state.images_left != 0 {
             return;
         }
-        (std::mem::take(&mut state.pending), state.epoch)
+        let pending = std::mem::take(&mut state.pending);
+        (pending.into_iter().map(|tick| (tick, state.sample(tick))).collect::<Vec<_>>(), state.epoch)
     };
-    for tick in ticks {
+    for (tick, sample) in frames {
         let (generation, state, ended, clock) = (generation.clone(), state.clone(), ended.clone(), engine.inner.clock.clone());
         engine.spawn(move |_| {
             if ended.load(Ordering::Relaxed) {
                 return;
             }
-            let data = produce(&generation, tick as f64, &[], true, false, clock);
+            let data = produce(&generation, sample, &[], true, false, clock);
             let mut state = state.lock();
             if ended.load(Ordering::Relaxed) || epoch != state.epoch {
                 return;
@@ -203,9 +213,20 @@ impl ExportFrames {
         &self.generation
     }
 
-    /// Ticks of the pinned document.
+    /// Ticks of the pinned document, or the frames of the export where it has samples of its own.
     pub fn ticks(&self) -> u32 {
-        self.generation.playable_ticks()
+        self.state.lock().samples.as_ref().map_or_else(|| self.generation.playable_ticks(), |samples| samples.len() as u32)
+    }
+
+    /// Makes frame `i` of the export the document at tick `samples[i]`, which may be between two (slow motion). Set before the first
+    /// frame is asked for; fails for a tick the document does not have.
+    pub fn set_samples(&self, samples: &[f64]) -> Result<(), String> {
+        let end = self.generation.playable_ticks() as f64;
+        if let Some(tick) = samples.iter().find(|tick| !(**tick >= 0.0 && **tick < end)) {
+            return Err(format!("the export asks for tick {tick} of {end}"));
+        }
+        self.state.lock().samples = (!samples.is_empty()).then(|| samples.into());
+        Ok(())
     }
 
     /// The artwork of `tick` as the drawing workspace samples it for fills and the magic wand:
@@ -436,7 +457,8 @@ impl ExportFrames {
         if tick >= self.ticks() {
             return None;
         }
-        let data = Arc::new(produce(&self.generation, tick as f64, &[], true, false, self.engine.inner.clock.clone()));
+        let sample = self.state.lock().sample(tick);
+        let data = Arc::new(produce(&self.generation, sample, &[], true, false, self.engine.inner.clock.clone()));
         let state = self.state.lock();
         (state.epoch == epoch && state.images_left == 0).then_some(data)
     }
@@ -662,5 +684,27 @@ mod tests {
         let tiles = frames.take_images(usize::MAX);
         assert_eq!(tiles.iter().map(|tile| tile.index).collect::<Vec<_>>(), [3, 4], "as tiles, one slot each");
         assert!(frames.state.lock().cleared.is_empty());
+    }
+
+    #[test]
+    fn a_slow_motion_export_counts_its_own_frames_and_shows_the_ticks_it_was_given() {
+        let engine = Engine::new(clock, Budgets::for_device(None));
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../styk-eval/tests/fixtures/eval/sticknodes-sprites.json");
+        engine.open(&std::fs::read(file).unwrap(), "json", "slow").unwrap();
+        while engine.step() {}
+        let frames = engine.export_frames(0).unwrap();
+        let ticks = frames.ticks();
+        assert!(frames.set_samples(&[ticks as f64]).is_err() && frames.set_samples(&[-1.0]).is_err());
+        let slow: Vec<f64> = (0..4 * ticks).map(|i| i as f64 / 4.0).collect();
+        frames.set_samples(&slow).unwrap();
+        assert_eq!(frames.ticks(), 4 * ticks);
+        frames.prefetch(1..3);
+        while engine.step() {}
+        // One prepared by a worker and one made when asked for are the document at a quarter, and at three quarters, of a tick.
+        for frame in [1u32, 3] {
+            let shown = frames.take(frame).expect("a frame");
+            assert_eq!(shown.tick, slow[frame as usize]);
+        }
+        assert!(frames.take(4 * ticks).is_none());
     }
 }
