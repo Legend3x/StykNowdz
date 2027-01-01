@@ -28,26 +28,39 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 - Auto lip sync: right-click a voice clip on the audio timeline, choose Lip sync and pick who speaks, and the character's 2D mouth follows the words. The mouths move with the clip, and it all happens on your computer.
 - Lip sync misheard a name? Choose Fix the words under Lip sync, type what is said, and it listens again.
 - Fix any sound yourself: stop on it and pick another mouth in the character's Face panel.
-- Drag a 3D character's joints in Layout view, from any angle, as you do on the stage. Drag the hips to move the whole character.
-- Layout view shows a 3D character's 2D face: eyes, brows and mouth, as posed.
-- Bendy bones can be turned down or off in any frame: select the character and set Bend under Bendy bones. It works on the stage and in Layout view.
 - Camera preview in Layout view: a picture in the corner shows what the camera sees while you pose and animate from any angle. Turn it on or off with Camera preview in the bar.
 - Press R with a 3D character selected to rotate the whole character or the selected joint, and R again to go back to posing.
+
+### Fixed
+
+- An aura around a 3D character stays behind it and in front of the scenery.
+
+## [1.8.1]
+
+The stage matches the shot, and messages stay out of the way
+
+### Added
+
+- Drag a 3D character's joints in Layout view, from any angle, as you do on the stage. Drag the hips to move the whole character.
+- Layout view shows a 3D character's 2D face: eyes, brows and mouth, as posed.
+- Bendy bones can be turned down or off in any frame: select the character and set Bend under Bendy bones.
 - 3D joints show their names under the pointer.
 
 ### Fixed
 
-- The stage now matches Layout view and the final shot while you edit: depth, camera turns and 3D perspective show as the camera sees them, and joints stay under the pointer. To edit flat, turn off Match the camera in Settings.
-- Messages no longer hide or block the toolbar while you draw, paint textures or work in 3D Nowdz. They take a line of their own, and you can click through them.
-- Looking through the camera in Layout view now matches the shot when the camera is rotated, follows a character or shakes.
-- Layout view no longer shows the dots of glow, light and hidden face controls.
-- An aura around a 3D character stays behind it and in front of the scenery.
+- Fixed the stage not matching Layout view and the final shot while you edit: depth, camera turns and 3D perspective now show as the camera sees them. To edit flat, turn off Match the camera in Settings.
+- Fixed messages covering the toolbar and hiding its tools while you draw, paint textures or work in 3D Nowdz.
+- Fixed Layout view not matching the shot through a camera that is rotated, follows a character or shakes.
+- Fixed a 3D character's joints coming off the character on the stage when the camera is swung or tilted.
+- Fixed clicks on a 3D character picking the wrong joint where several share a spot, such as the waist. Click again for the next one there.
+- Fixed a 3D character seeming to turn when you let go of it after moving it.
+- Fixed a shoulder or hip turning about the wrong point when you drag it.
+- Fixed zooming and panning in Layout view crawling beside a character, then leaping away.
+- Fixed Layout view showing dots for glow, light and hidden face controls.
+
+### Performance
+
 - Moving and playing 3D characters that cast shadows is much faster, most of all for characters with cloth.
-- Zooming and panning in Layout view keep an even pace: the view no longer crawls beside a character, then leaps away when the pointer slips onto the sky.
-- A 3D character's joints stay on the character on the stage when the camera is swung or tilted, and you can drag and rotate them from that angle.
-- Clicking a 3D joint picks the one you mean, even where several share a spot: the spine at the waist, not a skirt plate. Click again for the next one there.
-- A 3D character no longer seems to turn when you let go of it after moving it: it is drawn in 3D while you drag.
-- Dragging a joint that starts away from its parent, such as a shoulder or hip, turns it about its own start.
 
 ## [1.8.0]
 
