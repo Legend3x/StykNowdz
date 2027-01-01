@@ -61,7 +61,7 @@ export function createLayoutTrails({editor, paths}) {
     if (missing === key || (read === key && !drag && shown.every(path => path.entry.complete))) return false;
     const visible = target => { const layer = editor.getLayer(editor.layerForUid(target.uid)); return layer && layer.visible !== false && !layer.locked; };
     const targets = motionPathTargets(editor, {all: Boolean(settings.motionPathAllTargets), joints: settings.motionPathJoints}).filter(visible)
-      .map(target => settings.motionPathJoints === 'tips' && target.joint !== editor.selectedJoint ? target : layoutTarget(target, segmentsOf(target.uid)));
+      .map(target => settings.motionPathJoints === 'tips' && !(target.uid === editor.selectedUid && target.joint === editor.selectedJoint) ? target : layoutTarget(target, segmentsOf(target.uid)));
     const before = shown.map(path => `${motionPathTargetKey(path.target)}|${path.entry.version}`).join();
     if (targets.length) {
       const entries = trails.read(targets, {range: Math.round(settings.motionPathRange) || 0, maxPoints: Math.min(EACH, Math.floor(MOST / targets.length))}), colors = new Map();
