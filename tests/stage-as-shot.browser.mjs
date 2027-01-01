@@ -33,7 +33,7 @@ try {
     styk.settingsUI.commit({timelineMode: 'advanced', showHandles: true, showUnselectedHandles: true}); styk.state.onion = false; styk.state.handles = true;
     e.setCameraValues({_stykSwing: 32, _stykTilt: 10, _stykDolly: 150, x: 20});
     styk.fit();
-    return {flat, solid, arm: e.figure.segments.findIndex(s => /upper arm/i.test(s.name ?? ''))};
+    return {flat, solid, arm: e.figure.segments.findIndex(s => /upper ?arm/i.test(s.name ?? ''))};
   });
   await page.keyboard.press('v'); await settle();
   check('figures show where a turned camera sees them', (await at(figures.flat)).placed && (await at(figures.solid)).placed);

@@ -424,7 +424,7 @@ test('a figure edited on the stage is where Layout view sees it through the came
     e.select(uid); e.beginTranslationDrag('Move'); e.moveSelection(by.x, by.y, {fromStart: true}); e.commitDrag();
     near(group().root.x, to.x, 1e-3); near(group().root.y, to.y, 1e-3);
     // And a joint taken by its end turns toward the pointer.
-    const arm = e.figure.segments.findIndex(s => /upper arm/i.test(s.name ?? '') && s._stykRig?.spatial);
+    const arm = e.figure.segments.findIndex(s => /upper ?arm/i.test(s.name ?? '') && s._stykRig?.spatial);
     assert.ok(arm > 0, 'it has an arm');
     e.select(uid, arm); e.beginDrag('Pose joint');
     const {start, end} = group().segments[arm], grabbed = {x: end.x, y: end.y}, away = {x: grabbed.x + 30, y: grabbed.y - 30};
