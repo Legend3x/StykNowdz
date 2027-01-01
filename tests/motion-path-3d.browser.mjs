@@ -83,12 +83,12 @@ try {
     return false;
   }, point);
   check('its key is drawn there', await painted(at(shown, 12)));
-  const grab = at(shown, 7), goal = {x: grab.x + 24, y: grab.y + 3};
+  const grab = at(shown, 7), goal = {x: grab.x + 10, y: grab.y + 1}; // a third of the arm, as big as it shows there
   await drag(grab, goal);
   await page.screenshot({path: `${out}/layout-drag.png`});
   await page.mouse.up(); await settle();
   const there = at(await places(true), 7), now = await state();
-  check(`dragged there, it goes toward the pointer (${apart(there, goal).toFixed(1)} px off, from ${apart(grab, goal).toFixed(1)})`, apart(there, goal) < apart(grab, goal) * .6);
+  check(`dragged there, it goes toward the pointer (${apart(there, goal).toFixed(1)} px off, from ${apart(grab, goal).toFixed(1)})`, apart(there, goal) < apart(grab, goal) * .4);
   check('at its own frame, one undo step', now.tick === 0 && now.undo === before.undo + 1 && now.keys.includes(7));
   await page.evaluate(() => styk.editor.undo()); await settle();
 
