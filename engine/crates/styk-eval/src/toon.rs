@@ -8,7 +8,8 @@
 //! cuts on the mesh's edges are shared with the face beyond, so nothing cracks. What cast shadows leave in the light is
 //! cast.rs's.
 
-use crate::cast::{Ground, Mark, Part, Print, CORNER};
+use crate::cast::{Ground, Mark, Print, CORNER};
+use crate::recast::{Cut, EdgeCuts};
 use crate::spatial::Faces;
 use styk_doc::fast::FastMap;
 use styk_doc::Value;
@@ -375,7 +376,7 @@ const KEY_DEEP: u32 = 4;
 const KEY_RIM: u32 = 5;
 const KEY_SHINE: u32 = 6;
 pub(crate) const KEY_NEAR: u32 = 7;
-const KEY_CAST: u32 = 16;
+pub(crate) const KEY_CAST: u32 = 16;
 /// The most grid cells a face's cast-shadow lookup walks before it checks every caster instead.
 const MAX_CELLS: u64 = 4096;
 /// The most grid cells a casting triangle is listed in before every face weighs it instead.
@@ -387,9 +388,8 @@ pub(crate) struct BandCuts<'a> {
     pub(crate) cut_from: &'a mut FastMap<u32, (usize, usize, f64)>,
     pub(crate) inside: &'a mut FastMap<u32, [f64; 3]>,
     /// Cuts on the mesh's edges by edge and line: made once, so both faces of an edge share it.
-    pub(crate) shared: &'a mut FastMap<(usize, usize, u32), u32>,
+    pub(crate) shared: &'a mut EdgeCuts,
     pub(crate) corners: [usize; 3],
-    pub(crate) room: &'a mut crate::cast::Room,
     /// Where a point of the face with these weights on its corners shows through a perspective camera: x, y, its depth and
     /// its divisor (halfway along an edge is not halfway on screen). None without one, where the weights hold on screen too.
     pub(crate) place: Option<&'a dyn Fn([f64; 3]) -> [f64; 4]>,
@@ -427,20 +427,13 @@ impl BandCuts<'_> {
             // The edge's ends in the mesh's order, so the face beyond finds the same cut.
             let (lo_k, hi_k) = if corners[i] < corners[j] { (i, j) } else { (j, i) };
             let (lo, hi) = (corners[lo_k], corners[hi_k]);
-            let at = match self.shared.get(&(lo, hi, line)) {
-                Some(&at) => at,
-                None => {
-                    let s = values[lo_k] / (values[lo_k] - values[hi_k]);
-                    let mut w = [0.0; 3];
-                    w[lo_k] = 1.0 - s;
-                    w[hi_k] = s;
-                    let at = self.vertex(w);
-                    self.shared.insert((lo, hi, line), at);
-                    self.cut_from.insert(at, (lo, hi, s));
-                    at
-                }
-            };
-            let s = self.cut_from[&at].2;
+            let (at, s) = self.on_edge((lo, hi, line), || {
+                let s = values[lo_k] / (values[lo_k] - values[hi_k]);
+                let mut w = [0.0; 3];
+                w[lo_k] = 1.0 - s;
+                w[hi_k] = s;
+                (w, s)
+            });
             let mut w = [0.0; 3];
             w[lo_k] = 1.0 - s;
             w[hi_k] = s;
@@ -451,6 +444,19 @@ impl BandCuts<'_> {
         let at = self.vertex(w);
         self.inside.insert(at, w);
         (at, w)
+    }
+
+    /// The cut on an edge of the mesh (its ends in the mesh's order, then the line): the one the face beyond made, or one here
+    /// (`make`: its weights on this face's corners, and how far along the edge it is), with how far along it is.
+    fn on_edge(&mut self, key: (usize, usize, u32), make: impl FnOnce() -> ([f64; 3], f64)) -> (u32, f64) {
+        let (at, s) = self.shared.get(key).unwrap_or_else(|| {
+            let (w, s) = make();
+            let at = self.vertex(w);
+            self.shared.insert(key, at, s);
+            (at, s)
+        });
+        self.cut_from.insert(at, (key.0, key.1, s));
+        (at, s)
     }
 
     /// A new vertex where these weights on the face's corners say, with its depth and perspective divisor.
@@ -480,16 +486,7 @@ impl BandCuts<'_> {
                     let (i, j) = ((off + 1) % 3, (off + 2) % 3);
                     let (lo, hi) = if self.corners[i] < self.corners[j] { (i, j) } else { (j, i) };
                     let key = (self.corners[lo], self.corners[hi], mark.line);
-                    let at = match self.shared.get(&key) {
-                        Some(&at) => at,
-                        None => {
-                            let at = self.vertex(w);
-                            self.shared.insert(key, at);
-                            self.cut_from.insert(at, (key.0, key.1, w[hi]));
-                            at
-                        }
-                    };
-                    let s = self.cut_from[&at].2;
+                    let (at, s) = self.on_edge(key, || (w, w[hi]));
                     let mut own = [0.0; 3];
                     own[lo] = 1.0 - s;
                     own[hi] = s;
@@ -507,23 +504,24 @@ impl BandCuts<'_> {
             .collect()
     }
 
-    /// `part` of the face (the whole of it, or what the near plane leaves) cut into its toon tones: first the shadows cast on
-    /// it (`casts`), then its lightness steps (and in its lit part the shine and the rim, in its shadow the deep shadow).
-    /// `values` are the points' distances.
+    /// `part` of the face (the whole of it, or what the near plane leaves) cut into its toon tones: first as the shadows cast on
+    /// it cut it (`cut`, of the same part), then its lightness steps (and in its lit part the shine and the rim, in its shadow the
+    /// deep shadow). `values` are the points' distances.
     /// `flat`: a part with Shadows off, evenly lit but for the shadows cast on it.
-    pub(crate) fn tones(&mut self, part: Part, toon: &ToonPlan, values: &Lightness, shiny: bool, flat: bool, casts: &[Print]) -> Vec<(Vec<BandPoint>, Tone)> {
+    pub(crate) fn tones(&mut self, part: &[Mark], toon: &ToonPlan, values: &Lightness, shiny: bool, flat: bool, cut: &Cut) -> Vec<(Vec<BandPoint>, Tone)> {
         let [a, b, c] = self.corners;
         let at = |v: &Vec<f64>, offset: f64| [v[a] - offset, v[b] - offset, v[c] - offset];
         let mut out = Vec::new();
-        let (free, cast) = if casts.is_empty() {
-            (vec![part], Vec::new())
-        } else if casts.iter().any(Print::covers_face) {
-            (Vec::new(), vec![part])
-        } else { crate::cast::shaded(part, casts, self.room, |line| KEY_CAST + line)
-        };
         let mut made = FastMap::default();
-        let mut placed = |parts: Vec<Part>| -> Vec<Vec<BandPoint>> { parts.iter().map(|part| self.points(part, &mut made)).collect() };
-        let (free, cast) = (placed(free), placed(cast));
+        let (mut free, mut cast) = (Vec::new(), Vec::new());
+        match cut {
+            Cut::Free | Cut::Clipped => free.push(self.points(part, &mut made)),
+            Cut::Covered => cast.push(self.points(part, &mut made)),
+            Cut::Parts(parts) => parts.iter().for_each(|(part, lit)| {
+                let points = self.points(part, &mut made);
+                if lit { free.push(points) } else { cast.push(points) }
+            }),
+        }
         if flat {
             out.extend(free.into_iter().map(|piece| (piece, Tone::Lit)));
             out.extend(cast.into_iter().map(|piece| (piece, Tone::Shadow)));
@@ -584,14 +582,19 @@ impl BandCuts<'_> {
 }
 
 /// The corners of a casting triangle of another model, which shares none with the mesh's faces.
-const NO_CORNERS: [usize; 3] = [usize::MAX; 3];
+pub(crate) const NO_CORNERS: [usize; 3] = [usize::MAX; 3];
+
+/// A casting triangle: its key (the mesh's own triangle, or past those one of another model), its corners in the mesh ([`NO_CORNERS`]
+/// for another model's), and where they are in the mesh's view space.
+pub(crate) type Caster = (usize, [usize; 3], [[f64; 3]; 3]);
 
 /// The casting triangles whose shadows may fall on a mesh this frame, and a grid of where they fall, looking along the
 /// light.
+#[derive(Debug)]
 pub(crate) struct Casters {
-    /// The casting triangle (its key: the mesh's own triangle, or past them another model's, [`Casters::with`]), its
+    /// The casting triangle (its key: the mesh's own triangle, or past them another model's, [`Casters::among`]), its
     /// corners ([`NO_CORNERS`] for another model's), and where they are.
-    tris: Vec<(usize, [usize; 3], [[f64; 3]; 3])>,
+    tris: Vec<Caster>,
     /// The least and greatest of each across the light (two directions), and how far toward the light it reaches: the nearest to it
     /// first, as in `tris` and in each cell.
     boxes: Vec<[f64; 5]>,
@@ -612,64 +615,83 @@ pub(crate) struct Casters {
 }
 
 impl Casters {
-    /// From each point's view-space position (`points`, three per point) and the light now; none when nothing casts.
-    pub(crate) fn of(toon: &ToonPlan, indices: &[u32], points: &[f64], light: [f64; 3]) -> Option<Casters> {
-        Self::with(toon, indices, points, light, &[])
+    pub(crate) fn bytes(&self) -> usize {
+        self.tris.len() * (size_of::<Caster>() + size_of::<[f64; 5]>()) + (self.first.len() + self.held.len() + self.wide.len() + self.twin.len()) * 4
     }
 
-    /// As [`Casters::of`], with the casting triangles of other models on the mesh's layer too (StykNowdz, shadows across
-    /// models: `foreign`, in this mesh's view space), which fall on every face of it.
-    pub(crate) fn with(toon: &ToonPlan, indices: &[u32], points: &[f64], light: [f64; 3], foreign: &[[[f64; 3]; 3]]) -> Option<Casters> {
-        if toon.casts.is_empty() && foreign.is_empty() {
-            return None;
-        }
+    /// The casters a mesh's own triangles are, from each point's view-space position (`points`, three per point) and the light now;
+    /// none when nothing casts.
+    #[cfg(test)]
+    pub(crate) fn of(toon: &ToonPlan, indices: &[u32], points: &[f64], light: [f64; 3]) -> Option<Casters> {
         let at = |v: usize| [points[v * 3], points[v * 3 + 1], points[v * 3 + 2]];
-        let sub = |p: [f64; 3], q: [f64; 3]| [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
-        let dot = |p: [f64; 3], q: [f64; 3]| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
-        let cross = |p: [f64; 3], q: [f64; 3]| [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
-        // Two directions across the light.
-        let helper = if light[1].abs() < 0.9 { [0.0, 1.0, 0.0] } else { [1.0, 0.0, 0.0] };
-        let u = {
-            let u = cross(light, helper);
-            let l = styk_math::norm(&u);
-            [u[0] / l, u[1] / l, u[2] / l]
-        };
-        let w = cross(light, u);
-        let mut tris = Vec::new();
         let own = (0..toon.casts.len()).filter(|&t| toon.casts[t]).map(|t| {
             let corners = [indices[t * 3] as usize, indices[t * 3 + 1] as usize, indices[t * 3 + 2] as usize];
             (t, corners, corners.map(at))
         });
-        let triangles = indices.len() / 3;
-        let others = foreign.iter().enumerate().map(|(i, p)| (triangles + i, NO_CORNERS, *p));
-        for (key, corners, p) in own.chain(others) {
-            let normal = cross(sub(p[1], p[0]), sub(p[2], p[0]));
-            let len = styk_math::norm(&normal);
-            // Edge-on to the light it casts no area.
-            if len.is_nan() || len <= 0.0 || dot(normal, light).abs() <= len * 1e-6 {
-                continue;
-            }
-            tris.push((key, corners, p));
+        Self::among(own, &toon.twin, points, light)
+    }
+
+    /// Two directions across the light.
+    fn across(light: [f64; 3]) -> [[f64; 3]; 2] {
+        let cross = |p: [f64; 3], q: [f64; 3]| [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+        let helper = if light[1].abs() < 0.9 { [0.0, 1.0, 0.0] } else { [1.0, 0.0, 0.0] };
+        let u = cross(light, helper);
+        let l = styk_math::norm(&u);
+        let u = [u[0] / l, u[1] / l, u[2] / l];
+        [u, cross(light, u)]
+    }
+
+    /// The least and greatest of a mesh's points along both.
+    fn span(points: &[f64], [u, w]: [[f64; 3]; 2]) -> [f64; 4] {
+        let dot = |p: &[f64], q: [f64; 3]| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+        let mut over = [f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY];
+        for p in points.chunks_exact(3) {
+            let (x, y) = (dot(p, u), dot(p, w));
+            over = [over[0].min(x), over[1].max(x), over[2].min(y), over[3].max(y)];
         }
-        if tris.is_empty() {
+        over
+    }
+
+    /// The box of a casting triangle ([`Casters::boxes`]), when it casts some area and that may fall on a mesh that spans `over`.
+    fn falls(p: [[f64; 3]; 3], light: [f64; 3], across: [[f64; 3]; 2], over: [f64; 4]) -> Option<[f64; 5]> {
+        let sub = |p: [f64; 3], q: [f64; 3]| [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+        let dot = |p: [f64; 3], q: [f64; 3]| p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+        let (a, b) = (sub(p[1], p[0]), sub(p[2], p[0]));
+        let normal = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+        let len = styk_math::norm(&normal);
+        // Edge-on to the light it casts no area.
+        if len.is_nan() || len <= 0.0 || dot(normal, light).abs() <= len * 1e-6 {
             return None;
         }
         // Only over the mesh itself: another model's casters may reach far past it, and a grid of all they cover would put
         // the whole mesh in a few cells.
-        let mut over = [f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY];
-        for p in points.chunks_exact(3) {
-            let (x, y) = (dot([p[0], p[1], p[2]], u), dot([p[0], p[1], p[2]], w));
-            over = [over[0].min(x), over[1].max(x), over[2].min(y), over[3].max(y)];
-        }
-        let mut boxes: Vec<[f64; 5]> = Vec::with_capacity(tris.len());
-        tris.retain(|&(_, _, p)| {
-            let b = Self::reach_of(p, [u, w], light).0;
-            let falls = !(b[1] < over[0] || b[0] > over[1] || b[3] < over[2] || b[2] > over[3]);
-            if falls {
+        let b = Self::reach_of(p, across, light).0;
+        (!(b[1] < over[0] || b[0] > over[1] || b[3] < over[2] || b[2] > over[3])).then_some(b)
+    }
+
+    /// Whether any of these triangles (as [`Casters::among`] takes them) may shade the mesh.
+    pub(crate) fn any(mut casting: impl Iterator<Item = Caster>, points: &[f64], light: [f64; 3]) -> bool {
+        let Some(first) = casting.next() else { return false };
+        let across = Self::across(light);
+        let over = Self::span(points, across);
+        std::iter::once(first).chain(casting).any(|(_, _, p)| Self::falls(p, light, across, over).is_some())
+    }
+
+    /// Those of these casting triangles that may shade a mesh (its points in view space, three numbers each): each with its key
+    /// (the mesh's own triangle, or past those one of another model, which falls on every face), its corners in the mesh
+    /// ([`NO_CORNERS`] for another model's) and where they are in the mesh's view space. `twin` is the mesh's ([`ToonPlan::twin`]).
+    pub(crate) fn among(casting: impl Iterator<Item = Caster>, twin: &[u32], points: &[f64], light: [f64; 3]) -> Option<Casters> {
+        let mut casting = casting.peekable();
+        casting.peek()?;
+        let [u, w] = Self::across(light);
+        let over = Self::span(points, [u, w]);
+        let (mut tris, mut boxes): (Vec<Caster>, Vec<[f64; 5]>) = (Vec::new(), Vec::new());
+        for caster in casting {
+            if let Some(b) = Self::falls(caster.2, light, [u, w], over) {
+                tris.push(caster);
                 boxes.push(b);
             }
-            falls
-        });
+        }
         if tris.is_empty() {
             return None;
         }
@@ -727,7 +749,7 @@ impl Casters {
                 });
             }
         }
-        Some(Casters { tris, boxes, across: [u, w], size, first, held, wide, filled, light, reach, twin: toon.twin.clone() })
+        Some(Casters { tris, boxes, across: [u, w], size, first, held, wide, filled, light, reach, twin: twin.to_vec() })
     }
 
     /// A triangle's box across the light with how far toward it it reaches, and how far it reaches at least.
@@ -833,7 +855,7 @@ mod tests {
         for k in 0..400 {
             let points = small([6.0, 60.0, 600.0, 6000.0][k % 4]).concat();
             // Those whose shadow falls beside the whole mesh are left out; with all of them there, there are none to look for.
-            let casters = Casters::with(&ToonPlan::default(), &[0, 1, 2], &points, light, &foreign);
+            let casters = Casters::among(foreign.iter().enumerate().map(|(i, p)| (1 + i, NO_CORNERS, *p)), &[], &points, light);
             let found = casters.map(|casters| casters.on(0, [0, 1, 2], &points, &mut Vec::new())).unwrap_or_default();
             // One that covers the face stands for them all.
             let covered = found.len() == 1 && found[0].covers_face();
@@ -855,7 +877,7 @@ mod tests {
         // A face beside them all, and one nearer the light than all of them.
         for away in [[4000.0, -3000.0, 0.0], [360.0, 480.0, 800.0]] {
             let points: Vec<f64> = [[0.0, 0.0, 0.0], [900.0, 0.0, 0.0], [0.0, 900.0, 0.0]].iter().flat_map(|p| [p[0] + away[0], p[1] + away[1], p[2] + away[2]]).collect();
-            let casters = Casters::with(&ToonPlan::default(), &[0, 1, 2], &points, light, &foreign);
+            let casters = Casters::among(foreign.iter().enumerate().map(|(i, p)| (1 + i, NO_CORNERS, *p)), &[], &points, light);
             assert!(casters.is_none_or(|casters| casters.on(0, [0, 1, 2], &points, &mut Vec::new()).is_empty()));
         }
     }

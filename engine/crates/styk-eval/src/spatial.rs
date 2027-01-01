@@ -16,6 +16,7 @@ use styk_doc::fast::FastMap;
 use styk_math::{atan2, cos, sin};
 
 use crate::doc::{Object, SpatialCamera, SpatialPose, SpatialShape, Surface};
+use crate::recast::Cut;
 use crate::rig::{spatial_point, view_interpolation, SpatialFrame};
 
 /// The nearest a perspective divisor gets (`NEAR`).
@@ -332,6 +333,8 @@ pub struct MeshGeometry {
     pub shares: Option<Arc<crate::scene::ShadowShare>>,
     /// With [`MeshGeometry::shares`], the pose its faces were made from, for the build to keep ([`Posed`]); not part of the scene.
     pub posed: Option<Arc<Posed>>,
+    /// How shadows cut its faces, for the build to keep ([`MeshContext::remember`]); not part of the scene.
+    pub cuts: Option<Arc<crate::recast::Cuts>>,
 }
 
 /// [`MeshGeometry::images`] of a face drawn in its colour.
@@ -526,6 +529,28 @@ impl Faces {
         self.z.push(z as f32);
     }
 
+    /// How many triangles it holds.
+    pub(crate) fn count(&self) -> usize {
+        self.materials.len()
+    }
+
+    /// Adds triangles of `mesh`, whose points these begin with ([`crate::recast::Copying`]).
+    pub(crate) fn copy(&mut self, mesh: &MeshGeometry, range: std::ops::Range<usize>) {
+        self.triangles.extend_from_slice(&mesh.triangles[range.start * 3..range.end * 3]);
+        self.materials.extend_from_slice(&mesh.materials[range.clone()]);
+        self.z.extend_from_slice(&mesh.z[range.clone()]);
+        if let Some((uvs, images, _)) = self.texture.as_mut() {
+            uvs.extend_from_slice(&mesh.uvs[range.start * 6..range.end * 6]);
+            images.extend_from_slice(&mesh.images[range]);
+        }
+    }
+
+    /// It spans what `mesh` does.
+    pub(crate) fn spans(&mut self, mesh: &MeshGeometry) {
+        self.bounds = mesh.bounds.unwrap_or(self.bounds);
+        self.range = [mesh.z_min, mesh.z_max];
+    }
+
     /// A vertex's perspective divisor (1 for an untextured mesh).
     pub(crate) fn divisor(&self, v: usize) -> f64 {
         self.texture.as_ref().and_then(|(_, _, w)| w.get(v)).map_or(1.0, |&w| w as f64)
@@ -569,6 +594,7 @@ impl Faces {
             scene: None,
             shares: None,
             posed: None,
+            cuts: None,
             bounds: visible.then_some(self.bounds),
             z_min: self.range[0],
             z_max: self.range[1],
@@ -1050,6 +1076,11 @@ pub struct MeshContext<'a> {
     /// StykNowdz, shadows across models ([`crate::scene`]): where a 3D Nowdz model stands in the world its layer's models
     /// share, and the triangles the others cast that may fall on it. `None` for a mesh that shares no shadows.
     pub shadows: Option<crate::scene::Shadows<'a>>,
+    /// Whether the shadows parts cast are wanted. Without them the faces are where they are, lit or in their own shade only.
+    pub casts: bool,
+    /// How the last build of the same mesh was cut by the shadows on it ([`crate::recast`]), and whether to keep how this one is.
+    pub before: Option<crate::recast::Before<'a>>,
+    pub remember: bool,
 }
 
 /// Where a pose's skin puts its mesh's cloth, and the body it stays out of ([`crate::cloth`]).
@@ -1105,6 +1136,18 @@ pub struct Posed {
     parity: f64,
     cloth: Option<Arc<crate::cloth::ClothTick>>,
     shares: Option<Arc<crate::scene::ShadowShare>>,
+}
+
+impl Posed {
+    /// Each vertex in view space, three numbers each (with toon shading).
+    pub(crate) fn view(&self) -> &[f64] {
+        &self.view
+    }
+
+    /// About how much memory it holds.
+    pub(crate) fn bytes(&self) -> usize {
+        (self.positions.len() + self.depth.len() + self.divisors.len() + self.points.len()) * 4 + (self.raw.len() + self.view.len() + self.values.as_ref().map_or(0, |v| v.light.len())) * 8
+    }
 }
 
 fn pose(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, context: &MeshContext<'_>) -> Option<Posed> {
@@ -1334,7 +1377,7 @@ fn pose(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, context:
 
 /// The faces of a posed mesh that look at the viewer, shaded, clipped and textured.
 fn faces_of(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, context: MeshContext<'_>, posed: Arc<Posed>) -> Option<MeshGeometry> {
-    let MeshContext { scale, camera, colors, face, keep_points, shadows, .. } = context;
+    let MeshContext { scale, camera, colors, face, keep_points, shadows, casts, before, remember, .. } = context;
     if shadows.as_ref().is_some_and(|s| s.only) {
         let mut share = Faces::new(Vec::new(), Vec::new(), 0).finish(Vec::new());
         share.shares = posed.shares.clone();
@@ -1347,7 +1390,7 @@ fn faces_of(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, cont
     let textured = !plan.texture_slots.is_empty();
     let toon = plan.toon.as_ref();
     // Kept for the next build where the layer shares shadows, else its own to take.
-    let kept = shadows.is_some().then(|| posed.clone());
+    let held = shadows.is_some().then(|| posed.clone());
     let (positions, depth, divisors, points, posed) = match Arc::try_unwrap(posed) {
         Ok(mut posed) => (std::mem::take(&mut posed.positions), std::mem::take(&mut posed.depth), std::mem::take(&mut posed.divisors), std::mem::take(&mut posed.points), Arc::new(posed)),
         Err(posed) => (posed.positions.clone(), posed.depth.clone(), posed.divisors.clone(), posed.points.clone(), posed),
@@ -1363,9 +1406,15 @@ fn faces_of(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, cont
     let tones = toon.map(|toon| crate::toon::Tones::build(toon, &mut colors));
     let shadow_at = tones.as_ref().map_or(colors.len() as u16, |tones| tones.palette);
     // StykNowdz, shadows across models: the triangles the layer's other models cast that may fall here, in this mesh's
-    // view space, cast along its own light as its own shadows are.
-    let foreign: Vec<[[f64; 3]; 3]> = shadows.as_ref().map(|s| s.falling.iter().map(|t| t.map(|p| s.space.view(p))).collect()).unwrap_or_default();
-    let casters = toon.zip(light).filter(|_| values.is_some() && !keep_points).and_then(|(toon, light)| crate::toon::Casters::with(toon, &plan.indices, view, light, &foreign));
+    // view space, cast along its own light as its own shadows are. Where one stands still beside another their places there
+    // come out the same to the last bits but one as the camera moves past both, so they are rounded well under a hair, and
+    // what was cut of them last time still holds ([`crate::recast`]).
+    let still = |v: f64| (v * 1048576.0).round() / 1048576.0;
+    let foreign: Vec<crate::recast::Foreign> = shadows.as_ref().map(|s| s.falling.iter().map(|&(i, t)| (i, t.map(|p| s.space.view(p).map(still)))).collect()).unwrap_or_default();
+    let shaded = toon.zip(light).filter(|_| casts && values.is_some() && !keep_points);
+    let kept = before.zip(shaded).and_then(|(before, (toon, light))| crate::recast::Kept::of(before.cuts, toon, &plan.indices, &posed, light, &foreign));
+    let casters = shaded.and_then(|(toon, light)| crate::recast::Falling::of(toon, &plan.indices, view, light, &foreign, kept.as_ref().and_then(|kept| kept.own())));
+    let mut cuts_made: Vec<Option<Cut>> = if remember && casters.is_some() { vec![None; plan.triangles] } else { Vec::new() };
     // Whether a face needs more than the plain lit/shadow cut: further tones or cast shadows.
     let banded = toon.is_some_and(|toon| !toon.extra_tones().is_empty()) || casters.is_some();
     // The lightness a face is in shadow below.
@@ -1377,7 +1426,6 @@ fn faces_of(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, cont
     let side: Option<Vec<f64>> = toon.zip(values.as_ref()).map(|(toon, values)| values.light.iter().map(|l| l - toon.threshold).collect());
     // Cuts inside a face (where two lines' cuts meet), each with its weights on the face's corners, for its texture.
     let mut inside: FastMap<u32, [f64; 3]> = FastMap::default();
-    let mut band_cuts: FastMap<(usize, usize, u32), u32> = FastMap::default();
     let mut cuts: FastMap<(usize, usize), u32> = FastMap::default();
     let mut cut_from: FastMap<u32, (usize, usize, f64)> = FastMap::default();
     // Triangle `t`'s corner texture coordinates and the picture it shows.
@@ -1391,13 +1439,35 @@ fn faces_of(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, cont
         let q = camera.divisor(z);
         [camera.root[0] + (x - camera.root[0]) / q, camera.root[1] + (y - camera.root[1]) / q, base + camera.depth(z, q) / camera.scale, q]
     };
+    let whole_face = crate::cast::whole();
     let (mut room, mut seen) = (crate::cast::Room::default(), Vec::new());
+    // In the pose of the last build, with other shadows on it: the faces they leave as they were are copied from that.
+    let copied = before.zip(kept.as_ref()).filter(|_| remember && casters.is_some()).and_then(|(before, kept)| before.mesh.filter(|mesh| mesh.colors == colors).and_then(|mesh| kept.copying(mesh, &posed, &plan.indices, &mut seen)));
+    let whole = copied.as_ref().and(kept.as_ref()).map(|kept| kept.whole());
+    let (mut copying, mut band_cuts) = copied.map_or_else(Default::default, |(copying, edges)| (Some(copying), edges));
+    if let Some(copying) = &copying {
+        cuts_made = copying.cuts();
+        faces = Faces::new(copying.mesh.positions.clone(), copying.mesh.depth.clone(), copying.mesh.materials.len() + 1024);
+        if textured {
+            faces = faces.textured(copying.mesh.w.clone(), copying.mesh.materials.len() + 1024);
+        }
+    }
+    let mut starts: Vec<u32> = Vec::with_capacity(if remember && casters.is_some() { plan.triangles + 1 } else { 0 });
     let mut used = vec![false; n];
     // Which triangles show (ink lines draw beside them).
     let mut shown = vec![false; if plan.ink.is_empty() { 0 } else { plan.triangles }];
     // A parity of zero (a flattened reference) or NaN hides every face. Asked for the points alone, none is made.
     if (parity == 1.0 || parity == -1.0) && !keep_points {
         for t in 0..plan.triangles {
+            if let Some(copying) = copying.as_mut() {
+                if !copying.again[t] {
+                    continue;
+                }
+                copying.up_to(t, &mut faces, &mut starts);
+            }
+            if !cuts_made.is_empty() {
+                starts.push(faces.count() as u32);
+            }
             let (a, b, c) = (plan.indices[t * 3] as usize, plan.indices[t * 3 + 1] as usize, plan.indices[t * 3 + 2] as usize);
             // A point's texture coordinates within face `t`: a corner's own, or blended along the edge a shadow cut is on.
             let corner = |v: usize, k: usize| -> f64 {
@@ -1429,7 +1499,7 @@ fn faces_of(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, cont
             let shell = toon.is_some_and(|toon| toon.shells.get(t).copied().unwrap_or(false));
             // Nor does a face wholly turned from the light, in its own shadow whatever falls on it.
             let dark = !flat_face && darkest.zip(values.as_ref()).is_some_and(|(level, values)| [a, b, c].iter().all(|&v| values.light[v] < level));
-            let mut falling = || if banded && !shell && !dark { casters.as_ref().map(|casters| casters.on(t, [a, b, c], view, &mut seen)).unwrap_or_default() } else { Vec::new() };
+            let casters = casters.as_ref().filter(|_| !shell && !dark);
             // Where a point of the face with these weights on its corners shows.
             let place = camera.as_ref().map(|camera| {
                 let raw = &raw;
@@ -1448,19 +1518,32 @@ fn faces_of(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, cont
                 if let Some(s) = shown.get_mut(t) {
                     *s = true;
                 }
-                let falling = falling();
-                match (side.as_ref().filter(|_| !flat_face || !falling.is_empty()), banded) {
+                // How the shadows cut it: as last time where nothing that decides it moved.
+                let cut = match casters {
+                    None => Cut::Free,
+                    Some(casters) => {
+                        let cut = match kept.as_ref().and_then(|kept| kept.cut(t, [a, b, c], view, &mut seen)) {
+                            Some(cut) => cut.clone(),
+                            None => Cut::of(&whole_face, &casters.on(t, [a, b, c], &mut seen), &mut room),
+                        };
+                        if let Some(made) = cuts_made.get_mut(t) {
+                            *made = Some(cut.clone());
+                        }
+                        cut
+                    }
+                };
+                match (side.as_ref().filter(|_| !flat_face || !cut.is_free()), banded) {
                     (None, _) => emit(&mut faces, &cut_from, &inside, [a as u32, b as u32, c as u32], m),
                     (Some(_), true) => {
                         // Toon tones (StykNowdz, crate::toon): the face cut along every line where its tone changes.
                         let (toon, values, tones) = (toon.unwrap(), values.as_ref().unwrap(), tones.as_ref().unwrap());
                         let tone = |v: usize| if shiny { crate::toon::Lightness::tone(toon, values.light[v], values.rim.as_ref().map(|r| r[v]), values.shine.as_ref().map(|s| s[v]), true) } else { point_tones[v] };
                         let first = tone(a);
-                        if falling.is_empty() && first == tone(b) && first == tone(c) {
+                        if cut.is_free() && first == tone(b) && first == tone(c) {
                             emit(&mut faces, &cut_from, &inside, [a as u32, b as u32, c as u32], tones.of(first, m));
                         } else {
-                            let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut band_cuts, corners: [a, b, c], room: &mut room, place };
-                            let parts = cutter.tones(crate::cast::whole(), toon, values, shiny, flat_face, &falling);
+                            let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut band_cuts, corners: [a, b, c], place };
+                            let parts = cutter.tones(&whole_face, toon, values, shiny, flat_face, &cut);
                             for (polygon, tone) in parts {
                                 for i in 1..polygon.len().saturating_sub(1) {
                                     emit(&mut faces, &cut_from, &inside, [polygon[0].0, polygon[i].0, polygon[i + 1].0], tones.of(tone, m));
@@ -1529,13 +1612,17 @@ fn faces_of(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, cont
             if let Some(s) = shown.get_mut(t) {
                 *s = true;
             }
+            if let Some(made) = cuts_made.get_mut(t).filter(|_| casters.is_some()) {
+                *made = Some(Cut::Clipped);
+            }
             // What is left of a shaded face takes its tones and the shadows on it as a whole one does.
             if let (Some(toon), Some(values), Some(tones)) = (toon, values.as_ref(), tones.as_ref()) {
-                let falling = falling();
-                if !flat_face || !falling.is_empty() {
-                    let (left, _) = crate::cast::split(&crate::cast::whole(), [a, b, c].map(|v| near - raw[v * 3 + 2]), crate::toon::KEY_NEAR);
-                    let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut band_cuts, corners: [a, b, c], room: &mut room, place };
-                    for (polygon, tone) in cutter.tones(left, toon, values, shiny, flat_face, &falling) {
+                let prints = casters.map(|casters| casters.on(t, [a, b, c], &mut seen)).unwrap_or_default();
+                if !flat_face || !prints.is_empty() {
+                    let (left, _) = crate::cast::split(&whole_face, [a, b, c].map(|v| near - raw[v * 3 + 2]), crate::toon::KEY_NEAR);
+                    let cut = Cut::of(&left, &prints, &mut room);
+                    let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut band_cuts, corners: [a, b, c], place };
+                    for (polygon, tone) in cutter.tones(&left, toon, values, shiny, flat_face, &cut) {
                         for i in 1..polygon.len() - 1 {
                             emit(&mut faces, &cut_from, &inside, [polygon[0].0, polygon[i].0, polygon[i + 1].0], tones.of(tone, m));
                         }
@@ -1565,12 +1652,18 @@ fn faces_of(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, cont
             }
         }
     }
-    for v in (0..n).filter(|&v| used[v]) {
+    let whole_copied = copying.is_some();
+    match copying {
+        Some(copying) => copying.rest(&mut faces, &mut starts),
+        None if !cuts_made.is_empty() => starts.push(faces.count() as u32),
+        None => {}
+    }
+    for v in (0..n).filter(|&v| used[v] && !whole_copied) {
         faces.include(v);
     }
     // Ink lines (StykNowdz Mark Ink Line): a thin band along each marked edge beside a face that shows, a hair nearer
     // than the surface so the face never covers it, and hidden with the surface behind what is in front.
-    if !plan.ink.is_empty() && (parity == 1.0 || parity == -1.0) {
+    if !whole_copied && !plan.ink.is_empty() && (parity == 1.0 || parity == -1.0) {
         let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
         for v in (0..n).filter(|&v| used[v]) {
             lo = lo.min(faces.depth[v]);
@@ -1643,7 +1736,8 @@ fn faces_of(plan: &MeshPlan, frame: &dyn Fn(usize) -> Option<SpatialFrame>, cont
     // Glowing marks: as much as the control bone is stretched past its rest length.
     geometry.cloth = posed.cloth.clone();
     geometry.shares = posed.shares.clone();
-    geometry.posed = kept;
+    geometry.posed = held;
+    geometry.cuts = casters.filter(|_| remember).map(|casters| Arc::new(casters.keep(posed.clone(), cuts_made, crate::recast::Laid { starts, edges: band_cuts, whole: whole.unwrap_or(geometry.depth.len()) })));
     geometry.glow = plan.glow.as_ref().and_then(|glow| {
         let strength = crate::glow::strength(frame(glow.control).map_or(1.0, |f| f.stretch));
         crate::glow::draw(glow, &plan.texture_images, strength).map(Arc::new)
@@ -1974,7 +2068,7 @@ mod tests {
         };
         let identity = frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0);
         let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
-        evaluate_mesh(&plan, &|_| Some(identity), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, bend: 1.0, squash: None, swing, time: 0.0, puffs: None, cloth: None, surge: None, keep_points: false, shadows: None }).unwrap()
+        evaluate_mesh(&plan, &|_| Some(identity), MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, bend: 1.0, squash: None, swing, time: 0.0, puffs: None, cloth: None, surge: None, keep_points: false, shadows: None, casts: true, before: None, remember: false }).unwrap()
     }
 
     #[test]
@@ -2110,13 +2204,18 @@ mod tests {
         assert_eq!(ToonPlan::compile(&mesh, 2, 0, &|_| None).unwrap().rim, Some(0.3));
     }
 
+    /// How these shadows cut a whole face.
+    fn cut_by(falling: &[crate::cast::Print]) -> Cut {
+        Cut::of(&crate::cast::whole(), falling, &mut Default::default())
+    }
+
     /// Where a second line crosses inside a face (from one cut to another), the point is the face's own, at the place its
     /// weights on the corners say, and the parts still cover the face exactly.
     #[test]
     fn a_cut_inside_a_face_lies_where_its_weights_say() {
         let mut faces = Faces::new(vec![0.0, 0.0, 10.0, 0.0, 0.0, 10.0], vec![0.1, 0.2, 0.3], 1);
-        let (mut cut_from, mut inside, mut shared) = Default::default();
-        let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut shared, corners: [0, 1, 2], room: &mut Default::default(), place: None };
+        let (mut cut_from, mut inside, mut shared) = (FastMap::default(), FastMap::default(), crate::recast::EdgeCuts::default());
+        let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut shared, corners: [0, 1, 2], place: None };
         let whole = vec![(0, [1.0, 0.0, 0.0]), (1, [0.0, 1.0, 0.0]), (2, [0.0, 0.0, 1.0])];
         // Corner 2 is in shadow; the rim line runs from the middle of one shadow cut to the other.
         let (lit, dark) = cutter.split(&whole, [1.0, 1.0, -1.0], 0);
@@ -2136,7 +2235,7 @@ mod tests {
         assert!((area(&rimmed) + area(&plain) + area(&dark) - 50.0).abs() < 1e-3, "{} {} {}", area(&rimmed), area(&plain), area(&dark));
         assert!(area(&rimmed) > 0.0 && area(&plain) > 0.0);
         // Cuts on the face's edges are kept for the face beyond: one per edge and line crossed.
-        assert_eq!(shared.len(), 3, "{shared:?}");
+        assert_eq!(shared.made(), 3, "{shared:?}");
     }
 
     #[test]
@@ -2258,10 +2357,10 @@ mod tests {
         assert!(casters.on(1, [3, 4, 5], &points, &mut Vec::new()).is_empty(), "not on itself");
         let positions: Vec<f32> = points.chunks(3).flat_map(|p| [p[0] as f32, p[1] as f32]).collect();
         let mut faces = Faces::new(positions, vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2);
-        let (mut cut_from, mut inside, mut shared) = Default::default();
-        let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut shared, corners: [0, 1, 2], room: &mut Default::default(), place: None };
+        let (mut cut_from, mut inside, mut shared) = (FastMap::default(), FastMap::default(), crate::recast::EdgeCuts::default());
+        let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut shared, corners: [0, 1, 2], place: None };
         let values = crate::toon::Lightness { light: vec![1.0; 6], rim: None, shine: None };
-        let parts = cutter.tones(crate::cast::whole(), &toon, &values, false, false, &falling);
+        let parts = cutter.tones(&crate::cast::whole(), &toon, &values, false, false, &cut_by(&falling));
         let place = |v: u32| [faces.positions[v as usize * 2] as f64, faces.positions[v as usize * 2 + 1] as f64];
         let area = |polygon: &[crate::toon::BandPoint]| (0..polygon.len()).map(|i| {
             let (p, q) = (place(polygon[i].0), place(polygon[(i + 1) % polygon.len()].0));
@@ -2275,19 +2374,19 @@ mod tests {
         let behind = crate::toon::Casters::of(&toon, &indices, &points, [0.0, 0.0, -1.0]).unwrap();
         let falling = behind.on(0, [0, 1, 2], &points, &mut Vec::new());
         let mut faces = Faces::new(points.chunks(3).flat_map(|p| [p[0] as f32, p[1] as f32]).collect(), vec![0.0; 6], 2);
-        let (mut cut_from, mut inside, mut shared) = Default::default();
-        let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut shared, corners: [0, 1, 2], room: &mut Default::default(), place: None };
-        assert!(cutter.tones(crate::cast::whole(), &toon, &values, false, false, &falling).iter().all(|(_, tone)| *tone == crate::toon::Tone::Lit));
+        let (mut cut_from, mut inside, mut shared) = (FastMap::default(), FastMap::default(), crate::recast::EdgeCuts::default());
+        let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut shared, corners: [0, 1, 2], place: None };
+        assert!(cutter.tones(&crate::cast::whole(), &toon, &values, false, false, &cut_by(&falling)).iter().all(|(_, tone)| *tone == crate::toon::Tone::Lit));
         // Shadows off on both (a face picture, a bang of flat paint): the caster still casts, and the receiver takes
         // its shadow, evenly lit everywhere else, even where it turns from the light.
         let flat = ToonPlan { flat: vec![true; 2], ..toon.clone() };
         let casters = crate::toon::Casters::of(&flat, &indices, &points, [0.0, 0.0, 1.0]).expect("a part with Shadows off casts");
         let falling = casters.on(0, [0, 1, 2], &points, &mut Vec::new());
         let mut faces = Faces::new(points.chunks(3).flat_map(|p| [p[0] as f32, p[1] as f32]).collect(), vec![0.0; 6], 2);
-        let (mut cut_from, mut inside, mut shared) = Default::default();
-        let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut shared, corners: [0, 1, 2], room: &mut Default::default(), place: None };
+        let (mut cut_from, mut inside, mut shared) = (FastMap::default(), FastMap::default(), crate::recast::EdgeCuts::default());
+        let mut cutter = crate::toon::BandCuts { faces: &mut faces, cut_from: &mut cut_from, inside: &mut inside, shared: &mut shared, corners: [0, 1, 2], place: None };
         let turned = crate::toon::Lightness { light: vec![-1.0; 6], rim: Some(vec![1.0; 6]), shine: None };
-        let parts = cutter.tones(crate::cast::whole(), &flat, &turned, false, true, &falling);
+        let parts = cutter.tones(&crate::cast::whole(), &flat, &turned, false, true, &cut_by(&falling));
         let place = |v: u32| [faces.positions[v as usize * 2] as f64, faces.positions[v as usize * 2 + 1] as f64];
         let area = |polygon: &[crate::toon::BandPoint]| (0..polygon.len()).map(|i| {
             let (p, q) = (place(polygon[i].0), place(polygon[(i + 1) % polygon.len()].0));
@@ -2427,7 +2526,7 @@ mod tests {
         let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
         let glow = |stretch: f64| {
             let (still, control) = (frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0), frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], stretch));
-            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, bend: 1.0, squash: None, swing: None, time: 0.0, puffs: None, cloth: None, surge: None, keep_points: false, shadows: None };
+            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, bend: 1.0, squash: None, swing: None, time: 0.0, puffs: None, cloth: None, surge: None, keep_points: false, shadows: None, casts: true, before: None, remember: false };
             evaluate_mesh(&plan, &|i| Some(if i == 1 { control } else { still }), context).unwrap().glow
         };
         assert!(glow(1.0).is_none(), "at rest length nothing glows");
@@ -2464,7 +2563,7 @@ mod tests {
         let joint = |i: u32| Some(match i { 0 => [0.0, 0.0], 1 => [1.0, 0.0], _ => [0.0, 1.0] });
         let still = frame([0.0, 0.0, 0.0, 1.0], [0.0; 3], 1.0);
         let place = |puffs: Option<&crate::puffs::Puffs>| {
-            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, bend: 1.0, squash: None, swing: None, time: 0.0, puffs, cloth: None, surge: None, keep_points: false, shadows: None };
+            let context = MeshContext { root: [0.0, 0.0], scale: 1.0, figure_angle: 0.0, mirror: false, camera: None, joint: &joint, colors: vec![[200, 100, 50]], face: None, bend: 1.0, squash: None, swing: None, time: 0.0, puffs, cloth: None, surge: None, keep_points: false, shadows: None, casts: true, before: None, remember: false };
             evaluate_mesh(&plan, &|_| Some(still), context).unwrap().positions
         };
         let points = |p: &[f32]| (3..9).map(|v| [p[v * 2], p[v * 2 + 1]]).collect::<Vec<_>>();

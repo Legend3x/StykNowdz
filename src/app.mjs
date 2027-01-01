@@ -32,7 +32,8 @@ import { applicationMenuItems, markMenuItems } from "./application-menu.mjs";
 import { canvasMenuItems, selectionMoreItems } from "./canvas-context-menu.mjs";
 import { Editor } from "./editor.mjs";
 import { worldToScreen, screenToWorld, objectBounds } from "./renderer-geometry.mjs";
-import { groupOf, ownMove, ownPoint, shownPoint, shownScale, trailProjection } from "./stage-as-shot.mjs";
+import { groupOf, ownMove, ownPoint, shownPoint, shownScale } from "./stage-as-shot.mjs";
+import { stagePath, pullOnStage } from "./motion-path-view.mjs";
 import { createStage, startStage } from "./engine/engine-stage.mjs";
 import { createStagePlayback } from "./engine/engine-playback.mjs";
 import { createScrubPreview, createSeekCosts, FIRST_STEP_MS } from "./engine/engine-scrub.mjs";
@@ -162,7 +163,7 @@ import {
   imageFileToBackground,
 } from "./media-authoring.mjs";
 import { icon, hydrateIcons } from "./icons.mjs";
-import { MotionTrails, motionPathTargets, motionPathTargetKey, pickMotionPathPoint, drawMotionPath, drawMotionPathGhost } from "./motion-path.mjs";
+import { MotionTrails, MOTION_PATH_COLORS, motionPathTargets, motionPathTargetKey, pickMotionPathPoint, drawMotionPath, drawMotionPathGhost } from "./motion-path.mjs";
 import { MOTION_PATH_FALLOFF_MAX } from "./motion-path-falloff.mjs";
 import { CanvasGuides } from "./canvas-guides.mjs";
 import { MotionPathControls } from "./motion-path-controls.mjs";
@@ -1099,7 +1100,6 @@ function cameraSelected() {
   return state.inspectorContext === 'camera' && state.selectedTrackId === 'camera';
 }
 const trails = new MotionTrails(editor);
-const PATH_COLORS = ['#0d99ff', '#e8590c', '#12b886', '#7048e8', '#e64980', '#f08c00', '#0ca678', '#1098ad'];
 /** Every active trail: the camera, each selected figure, or every figure when
  * "all targets" is on — with limb tips per figure when that is chosen. Each
  * figure keeps one colour; the primary selection keeps the first (accent). All
@@ -1127,7 +1127,7 @@ function activeMotionPaths({sample = true} = {}) {
     if (!entry) return;
     pending ||= !entry.complete;
     const group = target.kind === 'camera' ? 'camera' : target.uid, lead = !colors.has(group);
-    if (lead) colors.set(group, target.kind === 'camera' ? '#e8a13c' : PATH_COLORS[colors.size % PATH_COLORS.length]);
+    if (lead) colors.set(group, target.kind === 'camera' ? '#e8a13c' : MOTION_PATH_COLORS[colors.size % MOTION_PATH_COLORS.length]);
     const strong = target.kind === 'node' && target.uid === editor.selectedUid && target.joint === editor.selectedJoint;
     // A figure's first trail carries its frame numbers; its limb tips do not repeat them.
     out.push({target, entry, color: colors.get(group), strong, lead});
@@ -1141,7 +1141,7 @@ function pickMotionPath(screen) {
   const relative = Boolean(state.settings.motionPathRelative);
   let best = null;
   for (const motionPath of activeMotionPaths({sample: false})) {
-    const hit = pickMotionPathPoint(motionPath.entry, screen, {project: trailProjection(editor, motionPath.target, screenPoint), radius: 10, tick: editor.tick, relative});
+    const hit = pickMotionPathPoint(motionPath.entry, screen, {project: stagePath(editor, trails, motionPath, screenPoint), radius: 10, tick: editor.tick, relative});
     if (hit && (!best || hit.distance < best.hit.distance)) best = {hit, motionPath};
   }
   return best;
@@ -1152,7 +1152,7 @@ function pathFalloff() {
 }
 /** Resizing retargets the open reshape gesture. */
 function syncPathFalloff() {
-  if (state.drag?.kind === "motion-path" && state.drag.falloff) editor.setMotionPathFalloff(pathFalloff());
+  if (editor.motionPathFalloff()) editor.setMotionPathFalloff(pathFalloff());
   syncPathTooltip();
   syncModeMessage();
   requestRender();
@@ -1396,7 +1396,7 @@ function drawMotionPaths() {
     const key = motionPathTargetKey(motionPath.target);
     if (focus?.key === key && focus.tick !== editor.tick) ghost = motionPath;
     const influence = focus?.key === key ? pathInfluence(focus.tick, dragPath ? falloff : null) : null;
-    drawMotionPath(ctx, motionPath.entry, trailProjection(editor, motionPath.target, screenPoint), {
+    drawMotionPath(ctx, motionPath.entry, stagePath(editor, trails, motionPath, screenPoint), {
       tick: editor.tick, relative, bounds, strong: motionPath.strong, currentBadge: motionPath.lead,
       influence, badgeSuffix: influence ? `· ±${influence.radius}` : '',
       hover: state.hoverPathPoint?.key === key ? state.hoverPathPoint : null,
@@ -1408,7 +1408,7 @@ function drawMotionPaths() {
       faint: motionPaths.length > 1 && focus && focus.key !== key,
     });
   }
-  if (ghost) drawMotionPathGhost(ctx, trails.ghost(ghost.target, focus.tick), trailProjection(editor, ghost.target, screenPoint),
+  if (ghost) drawMotionPathGhost(ctx, trails.ghost(ghost.target, focus.tick), stagePath(editor, trails, ghost, screenPoint),
     {color: ghost.color, entry: ghost.entry, relative, tick: editor.tick});
 }
 /** Paints the overlay; `geometry()` is read only by what needs the objects' geometry (the highlight, the handles), so a workspace that shows neither does not have it built after each edit. */
@@ -2416,7 +2416,7 @@ overlay.addEventListener(
           tick: pathHit.tick,
           start: p,
           point: p,
-          origin: {x: pathHit.x, y: pathHit.y}, group: groupOf(editor.geometry, hitTarget.uid),
+          pull: pullOnStage(editor, trails, hitTarget, pathHit, p),
           moved: false,
         };
         viewport.classList.add("dragging");
@@ -2833,11 +2833,9 @@ const moveCanvasPointer = guarded((e) => {
         drag.point = p;
         drag.movePins = movePins;
         drag.moved = true;
-        const from = ownPoint(drag.group, drag.start), to = ownPoint(drag.group, p), dx = to.x - from.x, dy = to.y - from.y;
-        const constrained = (pinnedOrigin ? e.ctrlKey || e.metaKey : e.shiftKey)
-          ? (Math.abs(dx) >= Math.abs(dy) ? {x: dx, y: 0} : {x: 0, y: dy})
-          : {x: dx, y: dy};
-        editor.updateMotionPathEdit({x: drag.origin.x + constrained.x, y: drag.origin.y + constrained.y}, {
+        const pulled = drag.pull.move(p, {lock: pinnedOrigin ? e.ctrlKey || e.metaKey : e.shiftKey});
+        if (pulled) editor.updateMotionPathEdit(pulled[0], {
+          ...pulled[1],
           stretch: e.ctrlKey || e.metaKey,
           isolate: Boolean(state.isolateHeld || state.isolateMode),
           movePins,
@@ -6183,6 +6181,7 @@ async function init() {
   editor.showsAsShot=()=>state.settings.stageAsShot!==false&&!builderMode?.active&&!drawingController?.active&&!window.styk.layout?.active;
   window.styk.layout=createLayoutView({stage:viewport,button:$('layout-button'),editor,toast,isPlaying:()=>Boolean(state.playing),pause:()=>pause(),onEdit:()=>{requestRender();queueUI();},onLayer:()=>queueUI(),onPath:id=>{Object.assign(editor,{_selectedCameraMotion:id,_cameraInspectorTab:'motion',_cameraMotionAdding:false});Object.assign(state,{selectedTrackId:'camera',inspectorContext:'camera',inspectorTab:'design'});queueUI();},
     allowed:()=>!state.home&&!drawingController?.active&&!builderMode?.active,pictureSource:{document:(report,revision,check)=>engineDocument({stage:state.renderer,report,revision,check}),engine:()=>state.renderer?.engineSide?.engine,current:()=>({report:editor.report,revision:editor.revision,tick:editor.tick,document:editor._documentToken})},
+    paths:{on:()=>state.motionPaths,settings:()=>state.settings,falloff:pathFalloff,nudge:nudgePathFalloff,seek:seekMotionPathTick},
     preview:{shown:()=>state.settings.layoutCameraPreview,show:on=>editorSettings.commit({layoutCameraPreview:on}),picture:(camera,{width,height,zoom,signal})=>posePictures.picture({...editor.evaluatedFrame,camera},{width,height,placement:placement.camera(zoom,0,0),signal})}});
   // Draw's quick bar is the stage header's tool options until Draw declares option descriptors (M7b): the same
   // element, re-parented once out of #viewport with its handlers and sliders.

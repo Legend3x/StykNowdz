@@ -166,6 +166,8 @@ pub struct ObjectGeometry {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Measure {
     Off,
+    /// [`Measure::Off`] of some objects only ([`build_only`]), to be drawn all the same.
+    Drawn,
     /// Each figure's [`ObjectGeometry::extent`], for a follow camera.
     Follow,
     /// The primitives the app's `boundsOf` measures ([`Scene::measured`]).
@@ -602,6 +604,10 @@ struct Built {
     shadows: u64,
     /// The pose the faces of a mesh that shares its layer's shadows were made from ([`crate::spatial::Posed`]).
     posed: Option<Arc<crate::spatial::Posed>>,
+    /// How cast shadows cut its faces, for the next build of it ([`crate::recast`]).
+    cuts: Option<Arc<crate::recast::Cuts>>,
+    /// Only what it brings to its layer's shadows was built ([`Measure::Shares`]), none of its faces yet.
+    shares_only: bool,
     /// [`Scene::measured`] of this object.
     measured: Vec<Item>,
     /// The object's measured primitives are its items, in their order: `measured` is empty and the splice reads `items` for both.
@@ -612,8 +618,18 @@ struct Built {
 /// others that may shade it, and the model as posed already, if it is.
 #[derive(Clone, Copy, Default)]
 struct Falling<'a> {
-    triangles: &'a [[[f64; 3]; 3]],
+    triangles: &'a [crate::recast::Foreign],
     posed: Option<&'a Arc<crate::spatial::Posed>>,
+}
+
+/// What a build of an object is given of cast shadows: those across models where its layer shares them, whether its own are
+/// wanted, how its last build was cut by them, and whether to keep how this one is ([`crate::recast`]).
+#[derive(Clone, Copy, Default)]
+struct Casting<'a> {
+    falling: Option<Falling<'a>>,
+    wanted: bool,
+    before: Option<crate::recast::Before<'a>>,
+    remember: bool,
 }
 
 /// What a build keeps of one object for the next build over the same document.
@@ -767,7 +783,7 @@ impl BuildMemory {
 
 impl Built {
     fn new(geometry: ObjectGeometry) -> Built {
-        Built { geometry, items: Vec::new(), points: Vec::new(), figures: Vec::new(), owners: Vec::new(), owner_scales: Vec::new(), chains: Vec::new(), clip_vfx: Vec::new(), meshes: Vec::new(), depths: Vec::new(), transitions: Vec::new(), shadows: 0, posed: None, measured: Vec::new(), measured_is_items: false }
+        Built { geometry, items: Vec::new(), points: Vec::new(), figures: Vec::new(), owners: Vec::new(), owner_scales: Vec::new(), chains: Vec::new(), clip_vfx: Vec::new(), meshes: Vec::new(), depths: Vec::new(), transitions: Vec::new(), shadows: 0, posed: None, cuts: None, shares_only: false, measured: Vec::new(), measured_is_items: false }
     }
 
     /// The object's measured primitives, as [`Scene::measured`] holds them.
@@ -831,7 +847,7 @@ pub fn cloth_input(doc: &Document, frame: &Frame, slot: usize) -> Option<Arc<cra
     fig.mesh.as_ref()?.cloth.as_ref()?;
     let ik = crate::ik::solve_local(&fig, obj, obj.root);
     // Built as a drawn one: only such a build poses the mesh.
-    let built = build_object(doc, doc.version, frame, slot, 0, &fig, obj.root, ik.as_ref(), Measure::Cloth, true, &|| false, None, None, None, None);
+    let built = build_object(doc, doc.version, frame, slot, 0, &fig, obj.root, ik.as_ref(), Measure::Cloth, true, &|| false, None, None, None, Casting::default());
     built.meshes.iter().find_map(|mesh| mesh.cloth.clone())
 }
 
@@ -846,12 +862,12 @@ pub fn posed_mesh(doc: &Document, frame: &Frame, slot: usize) -> Option<crate::s
     };
     fig.mesh.as_ref()?;
     let ik = crate::ik::solve_local(&fig, obj, obj.root);
-    let built = build_object(doc, doc.version, frame, slot, 0, &fig, obj.root, ik.as_ref(), Measure::Points, true, &|| false, None, None, None, None);
+    let built = build_object(doc, doc.version, frame, slot, 0, &fig, obj.root, ik.as_ref(), Measure::Points, true, &|| false, None, None, None, Casting::default());
     built.meshes.into_iter().next()
 }
 
 #[allow(clippy::too_many_arguments)]
-fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure_slot: u32, fig: &Figure, root: [f64; 2], ik: Option<&crate::ik::Solution>, measure: Measure, render_output: bool, cancelled: &(dyn Fn() -> bool + Sync), spare: Option<Built>, swing: Option<crate::parallax::Swing>, scene: Option<(crate::spatial::Camera, Option<crate::scene::SceneDepth>)>, falling: Option<Falling<'_>>) -> Built {
+fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure_slot: u32, fig: &Figure, root: [f64; 2], ik: Option<&crate::ik::Solution>, measure: Measure, render_output: bool, cancelled: &(dyn Fn() -> bool + Sync), spare: Option<Built>, swing: Option<crate::parallax::Swing>, scene: Option<(crate::spatial::Camera, Option<crate::scene::SceneDepth>)>, casting: Casting<'_>) -> Built {
     let obj = &frame.objects[slot];
     let n = fig.segments.len();
     let scale = obj.scale;
@@ -1251,7 +1267,7 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
     // The figure's mesh: evaluated once after its bones, then split where the
     // figure's other visible primitives lie in painter order (`spatialMeshDrawables`).
     let mut meshes: Vec<crate::spatial::SharedMesh> = Vec::new();
-    let mut mesh_pose = None;
+    let (mut mesh_pose, mut mesh_cuts) = (None, None);
     if let Some(mesh_plan) = fig.mesh.as_ref().filter(|_| rig_plan.is_some()) {
         let context = crate::spatial::MeshContext {
             root,
@@ -1271,7 +1287,10 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
             surge: obj.surge.as_deref(),
             keep_points: measure == Measure::Points,
             // Shadows across models: where it stands in the world its layer's models share, seen through the scene camera.
-            shadows: falling.zip(scene).and_then(|(falling, (camera, depth))| Some(crate::scene::Shadows { space: crate::scene::SceneSpace::of(&camera, depth.as_ref()?, root, scale)?, falling: falling.triangles, posed: falling.posed, only: measure == Measure::Shares })),
+            shadows: casting.falling.zip(scene).and_then(|(falling, (camera, depth))| Some(crate::scene::Shadows { space: crate::scene::SceneSpace::of(&camera, depth.as_ref()?, root, scale)?, falling: falling.triangles, posed: falling.posed, only: measure == Measure::Shares })),
+            casts: casting.wanted,
+            before: casting.before,
+            remember: casting.remember,
         };
         // Swaying hair that stays out of the body (StykNowdz, [`crate::hair`]): its bones as swung, kept from going
         // into the body deeper than in the pose as keyed (the same pose built without its sway, bones only).
@@ -1281,7 +1300,7 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
                 let o = Arc::make_mut(&mut posed.objects[slot]);
                 o.angles = keyed.clone();
                 o.unswayed = None;
-                let rest = build_object(doc, version, &posed, slot, figure_slot, fig, root, ik, Measure::Bones, false, cancelled, None, swing, scene, None);
+                let rest = build_object(doc, version, &posed, slot, figure_slot, fig, root, ik, Measure::Bones, false, cancelled, None, swing, scene, Casting::default());
                 rest.geometry.spatial.as_ref().map(|rest| {
                     let mut swung = frames.clone();
                     crate::hair::collide(hair, &mut swung, &rest.frames);
@@ -1298,10 +1317,13 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
         } else if let Some(mut mesh) = crate::spatial::evaluate_mesh(mesh_plan, &|i| mesh_frames.get(i).copied().flatten(), context) {
             mesh.scene = scene.and_then(|(_, depth)| depth);
             mesh_pose = mesh.posed.take();
+            let cuts = mesh.cuts.take();
             let mut levels: Vec<f64> = items.iter().map(|it| it.z).collect();
             // Zero-width lines paint nothing and must not split the depth-tested faces.
             levels.extend(segment_items.iter().filter(|it| fig.segments[it.index as usize].visible && !(matches!(it.kind, ItemKind::Line | ItemKind::SquareLine) && (it.thickness.is_nan() || it.thickness <= 0.0))).map(|it| it.z));
-            for drawable in mesh.split(&levels) {
+            let drawables = mesh.split(&levels);
+            mesh_cuts = if drawables.len() > 1 { cuts.and_then(|cuts| Arc::try_unwrap(cuts).ok()).map(|cuts| Arc::new(cuts.without_places())) } else { cuts };
+            for drawable in drawables {
                 items.push(Item {
                     slot: slot as u32,
                     kind: ItemKind::Mesh,
@@ -1363,7 +1385,7 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
         match measure {
             Measure::Shapes if in_painter_order(&items, by_depth) => measured_is_items = true,
             Measure::Shapes | Measure::Bounds => measured.extend(order.iter().map(|&i| items[i as usize])),
-            Measure::Off | Measure::Follow | Measure::Bones | Measure::Points | Measure::Shares | Measure::Cloth => {}
+            Measure::Off | Measure::Drawn | Measure::Follow | Measure::Bones | Measure::Points | Measure::Shares | Measure::Cloth => {}
         }
     } else {
         if measure == Measure::Bounds {
@@ -1422,6 +1444,8 @@ fn build_object(doc: &Document, version: u32, frame: &Frame, slot: usize, figure
     built.points = kept(points);
     built.meshes = meshes;
     built.posed = mesh_pose;
+    built.cuts = mesh_cuts;
+    built.shares_only = measure == Measure::Shares;
     built.depths = kept(surface_depths);
     built.transitions = transitions;
     built.measured = kept(measured);
@@ -1881,9 +1905,12 @@ pub fn build_cancellable(doc: &Document, frame: &Frame, cancelled: &(dyn Fn() ->
 /// lengths and segments and of its items, points and spans, emptied. A worker that builds frame after frame of a dense scene so
 /// allocates nothing for them (a figure of a hundred segments needs four buffers of a kilobyte or more each, which the allocator
 /// serves under the lock every thread shares). It holds no part of a document (no figure, effect, mesh or solution: those go with
-/// the scene), only the room one scene's numbers took ([`SceneSpares::bytes`]); whoever keeps it bounds it and lets it go.
+/// the scene), only the room one scene's numbers took ([`SceneSpares::bytes`]) and, StykNowdz, how cast shadows cut each model in it
+/// ([`crate::recast`]: a set that stands still is not cut anew for every frame); whoever keeps it bounds it and lets it go.
 #[derive(Default)]
 pub struct SceneSpares {
+    /// By slot, with the figure it is of.
+    shaded: Vec<Option<(std::sync::Weak<Figure>, Arc<crate::recast::Cuts>)>>,
     objects: Vec<ObjectGeometry>,
     items: Vec<Item>,
     points: Vec<[f64; 2]>,
@@ -1901,20 +1928,21 @@ impl SceneSpares {
         items.clear();
         points.clear();
         spans.clear();
-        *self = SceneSpares { objects, items, points, spans };
+        *self = SceneSpares { objects, items, points, spans, shaded: std::mem::take(&mut self.shaded) };
     }
 
     /// The memory the spares hold: what the buffers have room for.
     pub fn bytes(&self) -> usize {
         fn room<T>(v: &Vec<T>) -> usize { v.capacity().saturating_mul(size_of::<T>()) }
-        self.objects.iter().fold(room(&self.objects) + room(&self.items) + room(&self.points) + room(&self.spans), |bytes, o| {
+        let shaded = self.shaded.iter().flatten().map(|(_, cuts)| cuts.bytes()).sum::<usize>();
+        self.objects.iter().fold(shaded + room(&self.objects) + room(&self.items) + room(&self.points) + room(&self.spans), |bytes, o| {
             bytes.saturating_add(room(&o.ends)).saturating_add(room(&o.starts)).saturating_add(room(&o.lengths)).saturating_add(room(&o.raw_segments)).saturating_add(room(&o.angles))
         })
     }
 
     /// Whether there is nothing held.
     pub fn is_empty(&self) -> bool {
-        self.objects.is_empty() && self.items.capacity() == 0 && self.points.capacity() == 0 && self.spans.capacity() == 0
+        self.objects.is_empty() && self.shaded.is_empty() && self.items.capacity() == 0 && self.points.capacity() == 0 && self.spans.capacity() == 0
     }
 }
 
@@ -1976,6 +2004,18 @@ pub fn build_remembering(doc: &Document, frame: &Frame, memory: &mut BuildMemory
 /// whole frame's.
 pub fn build_only(doc: &Document, frame: &Frame, slots: &[usize]) -> Scene {
     build_only_with(doc, frame, slots, true, Measure::Off)
+}
+
+/// Where the joints of the objects in `slots` are (and those of the objects they are joined to), with the frames of their 3D
+/// bones and nothing that is drawn: what a motion path asks at every tick.
+pub fn build_joints(doc: &Document, frame: &Frame, slots: &[usize]) -> Scene {
+    build_only_with(doc, frame, slots, false, Measure::Bones)
+}
+
+/// [`build_only`] to be drawn: with the shadows parts cast, which a caller that reads where a figure is has no use for and
+/// which cost most of a build.
+pub fn build_only_drawn(doc: &Document, frame: &Frame, slots: &[usize]) -> Scene {
+    build_only_with(doc, frame, slots, true, Measure::Drawn)
 }
 
 /// [`build_only`] for a shape query: ordinary 2D objects retain their joints,
@@ -2041,7 +2081,7 @@ fn build_core_checked(doc: &Document, frame: &Frame, needed: Option<&[bool]>, me
 }
 
 #[allow(clippy::too_many_arguments)]
-fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, measure: Measure, render_output: bool, mut memory: Option<&mut BuildMemory>, same_as: Option<&Scene>, cancelled: &(dyn Fn() -> bool + Sync), stream: bool, lend: Option<&mut SceneSpares>, turn: Option<crate::parallax::Swing>) -> Option<Scene> {
+fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, measure: Measure, render_output: bool, mut memory: Option<&mut BuildMemory>, same_as: Option<&Scene>, cancelled: &(dyn Fn() -> bool + Sync), stream: bool, mut lend: Option<&mut SceneSpares>, turn: Option<crate::parallax::Swing>) -> Option<Scene> {
     let count = frame.objects.len();
     if let Some(memory) = memory.as_deref_mut() {
         memory.begin(count, measure, doc.version);
@@ -2075,7 +2115,7 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
     // The full path keeps all output needed by complex shape callers and their
     // ancestors. Inspect the already-resolved figure/pose, including style and
     // Stick Nodes overrides; never infer eligibility from the stored definition.
-    let render_output = render_output || frame.objects.iter().enumerate().any(|(i, object)| {
+    let render_output = render_output || measure != Measure::Bones && frame.objects.iter().enumerate().any(|(i, object)| {
         if needed.is_some_and(|needed| !needed[i]) {
             return false;
         }
@@ -2119,6 +2159,24 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
     // IK across joined figures solves once per assembly, before its objects build (`solveJoinedIK`).
     let joined_ik = crate::ik::joined::solve(frame, &|slot| fig_of.get(slot).filter(|&&s| s != u32::MAX).map(|&s| &scene.figures[s as usize]));
     let mut built: Vec<Option<Arc<Built>>> = (0..count).map(|_| None).collect();
+    // How the last build of each object was cut by the shadows on it, which is most of what building it again takes.
+    // The scene a worker made before has them too, but not its faces to copy: a frame made from it is the one made from nothing.
+    type CutBefore = (Arc<crate::recast::Cuts>, Option<crate::spatial::SharedMesh>);
+    let figure_at = |slot: usize| scene.figures.get(*fig_of.get(slot)? as usize);
+    let lent: Vec<_> = lend.as_deref_mut().map(|spares| std::mem::take(&mut spares.shaded)).unwrap_or_default();
+    let cut_before: Vec<Option<CutBefore>> = match (memory.as_deref(), &lend) {
+        (Some(memory), _) => (0..count).map(|slot| {
+            let kept = memory.slots[slot].as_ref().filter(|kept| figure_at(slot).is_some_and(|fig| kept.figure.as_ptr() == Arc::as_ptr(fig)))?;
+            Some((kept.built.cuts.clone()?, Some(kept.built.meshes.first()?.clone())))
+        }).collect(),
+        (None, Some(_)) => (0..count).map(|slot| {
+            let (figure, cuts) = lent.get(slot)?.as_ref()?;
+            figure_at(slot).is_some_and(|fig| figure.as_ptr() == Arc::as_ptr(fig)).then(|| (cuts.clone(), None))
+        }).collect(),
+        (None, None) => Vec::new(),
+    };
+    drop(lent);
+    let mut shaded: Vec<Option<(std::sync::Weak<Figure>, Arc<crate::recast::Cuts>)>> = Vec::new();
     // An object whose node of the typed frame is not the one the build the memory kept was made from is built again: the buffers of
     // that build, which nothing else holds, hold the new one (a seek builds every figure again without allocating for any).
     let spares: Vec<std::sync::Mutex<Option<Built>>> = match memory.as_deref_mut() {
@@ -2164,7 +2222,9 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
     // cast shadows, each model brings its casting triangles and its light to its layer's world, and a model a shadow falls
     // on is built again with it, after every object is built once.
     let casts = |fig: &Figure| fig.mesh.as_ref().and_then(|m| m.toon.as_ref()).is_some_and(|toon| toon.casts.iter().any(|&c| c));
-    let sharing = view.is_some() && matches!(measure, Measure::Off | Measure::Shapes) && {
+    // Only where the faces are drawn: what an edit, a path or an effect reads of a figure is where it is.
+    let shadows_drawn = measure == Measure::Drawn || (needed.is_none() && matches!(measure, Measure::Off | Measure::Shapes));
+    let sharing = view.is_some() && shadows_drawn && {
         let members: Vec<&Arc<Figure>> = (0..count).filter_map(|i| scene.figures.get(*fig_of.get(i)? as usize)).filter(|fig| crate::scene::is_member(fig)).collect();
         members.len() >= 2 && members.iter().any(|fig| casts(fig))
     };
@@ -2172,7 +2232,7 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
     // none of its faces), so each is built once, with the shadows falling on it. A joined one stands where its parent's
     // build puts it, so then every model is built, and those a shadow falls on built again.
     let ahead = sharing && (0..count).all(|i| frame.objects[i].join.is_none() || !fig_of.get(i).and_then(|&at| scene.figures.get(at as usize)).is_some_and(|fig| crate::scene::is_member(fig)));
-    let falling_ahead: std::collections::HashMap<usize, (Vec<[[f64; 3]; 3]>, u64, Option<Arc<crate::spatial::Posed>>)> = if ahead {
+    let falling_ahead: std::collections::HashMap<usize, (Vec<crate::recast::Foreign>, u64, Option<Arc<crate::spatial::Posed>>)> = if ahead {
         let share = |&i: &usize| -> Option<(usize, Option<Arc<crate::scene::ShadowShare>>, Option<Arc<crate::spatial::Posed>>)> {
             if cancelled() { return None; }
             let fig = scene.figures.get(*fig_of.get(i)? as usize).filter(|fig| crate::scene::is_member(fig))?;
@@ -2190,7 +2250,7 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
             if let Some((shares, posed)) = reuse(previous, i, &frame.objects[i], fig, fig_of[i], root, view_key(swing, seen.as_ref()), ik).and_then(|kept| Some((brought(&kept)?, kept.posed.clone()))) {
                 return Some((i, Some(shares), posed));
             }
-            let made = build_object(doc, doc.version, frame, i, fig_of[i], fig, root, ik, Measure::Shares, render_output, cancelled, None, swung, seen, Some(Falling::default()));
+            let made = build_object(doc, doc.version, frame, i, fig_of[i], fig, root, ik, Measure::Shares, render_output, cancelled, None, swung, seen, Casting { falling: Some(Falling::default()), ..Default::default() });
             Some((i, brought(&made), made.posed))
         };
         let slots: Vec<usize> = (0..count).collect();
@@ -2248,16 +2308,20 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
         // with the shadows that fell on it then (its casting triangles are the same), which the second build checks.
         let shadowed = falling.map(|(_, key)| key);
         let shares = (sharing && crate::scene::is_member(fig)).then(Falling::default);
+        // Before the shadows falling on it are known only what it casts is made.
+        let first = !ahead && shares.is_some() && falling.is_none();
         // A model that shares its layer's shadows needs a build that brought its share (one kept from before it did may not).
         let toon = shares.is_some() && fig.mesh.as_ref().is_some_and(|m| m.toon.is_some());
         let fits = |kept: &Arc<Built>| shadowed.is_none_or(|want| kept.shadows == want) && (!toon || kept.meshes.iter().any(|m| m.shares.is_some()));
         if let Some(kept) = reuse(previous, i, &frame.objects[i], fig, fig_of[i], root, key, ik).filter(fits) {
             return Some((i, kept, None));
         }
-        let mut made = build_object(doc, doc.version, frame, i, fig_of[i], fig, root, ik, measure, render_output, cancelled, spare, swung, scene, falling.map(|(f, _)| f).or(shares));
+        let measure = if first { Measure::Shares } else { measure };
+        let casting = Casting { falling: falling.map(|(f, _)| f).or(shares), wanted: shadows_drawn, before: cut_before.get(i).and_then(|before| before.as_ref()).map(|(cuts, mesh)| crate::recast::Before { cuts, mesh: mesh.as_deref() }), remember: !cut_before.is_empty() };
+        let mut made = build_object(doc, doc.version, frame, i, fig_of[i], fig, root, ik, measure, render_output, cancelled, spare, swung, scene, casting);
         made.shadows = shadowed.unwrap_or(0);
         let built = Arc::new(made);
-        Some((i, built.clone(), previous.map(|_| Kept::new(&frame.objects[i], fig, fig_of[i], root, key, ik.cloned(), built))))
+        Some((i, built.clone(), previous.filter(|_| !first).map(|_| Kept::new(&frame.objects[i], fig, fig_of[i], root, key, ik.cloned(), built))))
     };
     let make_with = |i: usize, built: &[Option<Arc<Built>>], figures: &[Arc<Figure>], spare: Option<Built>| make_falling(i, built, figures, spare, falling_ahead.get(&i).map(|(falling, key, posed)| (Falling { triangles: falling, posed: posed.as_ref() }, *key)));
     // A frame without joins built for no memory and not in parallel is built and spliced one object at a time, in draw order: each object
@@ -2290,11 +2354,11 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
             // where a kept build had some and none fall now).
             let shares: Vec<Option<Arc<crate::scene::ShadowShare>>> = built.iter().map(|b| b.as_ref().and_then(|b| b.meshes.iter().find_map(|m| m.shares.clone()))).collect();
             let all: Vec<&crate::scene::ShadowShare> = shares.iter().flatten().map(Arc::as_ref).collect();
-            let again: Vec<(usize, Vec<[[f64; 3]; 3]>, u64)> = (0..count).filter_map(|i| {
-                let had = built[i].as_ref()?.shadows;
+            let again: Vec<(usize, Vec<crate::recast::Foreign>, u64)> = (0..count).filter_map(|i| {
+                let (had, unmade) = built[i].as_ref().map(|b| (b.shadows, b.shares_only))?;
                 let falling = shares[i].as_ref().map(|share| crate::scene::falling_on(share, &all)).unwrap_or_default();
                 let key = crate::scene::shadows_key(&falling);
-                (key != had).then_some((i, falling, key))
+                (unmade || key != had).then_some((i, falling, key))
             }).collect();
             let rebuilt: Vec<(usize, Arc<Built>, Option<Kept>)> = crate::par::map(&again, 1, |(i, falling, key)| make_falling(*i, &built, &scene.figures, None, Some((Falling { triangles: falling, posed: built[*i].as_ref().and_then(|b| b.posed.as_ref()) }, *key)))).into_iter().flatten().collect();
             if cancelled() { return None; }
@@ -2316,7 +2380,7 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
     if streamed {
         // A scene built before on this thread lends its buffers (`build_reusing`): the scene's own, and to each object those of the object
         // of its slot there. A buffer is refilled before it is read, so what it held changes nothing.
-        let SceneSpares { objects: mut lent, items, points, mut spans } = lend.map(std::mem::take).unwrap_or_default();
+        let SceneSpares { objects: mut lent, items, points, mut spans, .. } = lend.as_deref_mut().map(std::mem::take).unwrap_or_default();
         spans.clear();
         spans.resize(count, SlotSpan::default());
         scene.spans = spans;
@@ -2343,6 +2407,10 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
             let export_vfx = object_export_vfx(frame, &scene.figures, &fig_of, slot);
             let mut b = Arc::try_unwrap(b).ok().expect("a build for no memory is held by nothing else");
             let geometry = std::mem::take(&mut b.geometry);
+            if let Some(cuts) = b.cuts.take().filter(|_| lend.is_some()) {
+                shaded.resize(count, None);
+                shaded[slot] = scene.figures.get(fig_of[slot] as usize).map(|fig| (Arc::downgrade(fig), cuts));
+            }
             splice_object(&mut scene, &mut figure_slot, slot, &b, geometry, export_vfx);
             scratch = Some(b);
         }
@@ -2365,6 +2433,9 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
                 memory.written_over += 1;
                 return Some(over);
             }
+        }
+        if lend.is_some() && built.iter().flatten().any(|b| b.cuts.is_some()) {
+            shaded = built.iter().enumerate().map(|(slot, b)| Some((Arc::downgrade(scene.figures.get(*fig_of.get(slot)? as usize)?), b.as_ref()?.cuts.clone()?))).collect();
         }
         // Splice in draw order.
         scene.spans = vec![SlotSpan::default(); count];
@@ -2391,6 +2462,9 @@ fn build_core_spared(doc: &Document, frame: &Frame, needed: Option<&[bool]>, mea
             };
             splice_object(&mut scene, &mut figure_slot, slot as usize, b, geometry, export_vfx);
         }
+    }
+    if let Some(spares) = lend {
+        spares.shaded = shaded;
     }
     scene.figure_of = fig_of;
     scene.spanned_lengths = (scene.items.len(), scene.measured.len());

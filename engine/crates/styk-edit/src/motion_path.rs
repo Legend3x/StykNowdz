@@ -37,6 +37,8 @@ use crate::sheet::{changed_pose, constant, continuations, fixed, items, key_at, 
 use crate::timeline::{rows, total_ticks, Row};
 use crate::{Drag, EditError, Editor};
 
+mod space;
+
 /// `MOTION_PATH_FALLOFF_SHAPES`.
 const SHAPES: [&str; 4] = ["smooth", "linear", "sharp", "flat"];
 /// `MOTION_PATH_FALLOFF_MAX`.
@@ -209,6 +211,37 @@ pub(crate) struct Session {
     /// How many pointer moves changed the virtual report: with the gesture's serial, what a read of it can tell from another
     /// (`motion_stamp`).
     moves: u64,
+}
+
+impl Drag {
+    /// A drag of a joint on a draft of a layer sheet's frame, before it has moved.
+    fn posing(index: usize, before: Vec<Value>, before_selection: SelectionState, serial: u64) -> Drag {
+        Drag {
+            label: String::new(),
+            translation: false,
+            index,
+            before,
+            before_selection,
+            changed: false,
+            detached: HashMap::new(),
+            rotation_targets: HashMap::new(),
+            spatial_gestures: HashMap::new(),
+            spatial_kinds: HashMap::new(),
+            ik_captures: HashMap::new(),
+            spatial_ik_captures: HashMap::new(),
+            ik_resume: HashMap::new(),
+            handle_edit: None,
+            figure_handle: None,
+            segment_value_options: None,
+            camera: None,
+            authored: true,
+            rig: None,
+            motion_path: None,
+            duplicate: None,
+            tweener: None,
+            serial,
+        }
+    }
 }
 
 /// An open motion-path edit as the trails and the stage read it ([`Editor::motion_live`]).
@@ -889,31 +922,8 @@ impl Editor {
             posed.index = index; posed.row = row;
             session.posed.push(posed);
         }
-        self.drag = Some(Drag {
-            label: session.label.clone(),
-            translation: false,
-            index: self.frame_index,
-            before: Vec::new(),
-            before_selection: session.before_selection.clone(),
-            changed: false,
-            detached: HashMap::new(),
-            rotation_targets: HashMap::new(),
-            spatial_gestures: HashMap::new(),
-            spatial_kinds: HashMap::new(),
-            ik_captures: HashMap::new(),
-            spatial_ik_captures: HashMap::new(),
-            ik_resume: HashMap::new(),
-            handle_edit: None,
-            figure_handle: None,
-            segment_value_options: None,
-            camera: None,
-            authored: false,
-            rig: None,
-            motion_path: Some(Box::new(session)),
-            duplicate: None,
-            tweener: None,
-            serial: self.next_drag_serial(),
-        });
+        let serial = self.next_drag_serial();
+        self.drag = Some(Drag { label: session.label.clone(), authored: false, motion_path: Some(Box::new(session.clone())), ..Drag::posing(self.frame_index, Vec::new(), session.before_selection, serial) });
         Ok(true)
     }
 
@@ -1102,7 +1112,7 @@ impl Editor {
     /// One frame: the pose at the session's tick, written to the tracks of the figures it changed.
     fn update_single(&mut self, session: &mut Session, point: [f64; 2], options: &Value) -> Result<bool, EditError> {
         let target = session.target.clone();
-        if !self.apply_path_point(&target, &mut session.posed[0], point, options)? {
+        if !self.apply_or_pull(&target, &mut session.posed[0], point, options, 1.0)? {
             return Ok(true);
         }
         session.moved = true;
@@ -1144,9 +1154,10 @@ impl Editor {
                 continue;
             }
             let posed = &session.posed[index];
-            let to = if index == 0 { point } else { [posed.origin[0] + delta[0] * posed.weight, posed.origin[1] + delta[1] * posed.weight] };
+            let to = if index == 0 || space::Pull::of(point, options).is_some() { point } else { [posed.origin[0] + delta[0] * posed.weight, posed.origin[1] + delta[1] * posed.weight] };
             let mut posed = session.posed[index].clone();
-            let applied = self.apply_path_point(&target, &mut posed, to, options);
+            let weight = if index == 0 { 1.0 } else { posed.weight };
+            let applied = self.apply_or_pull(&target, &mut posed, to, options, weight);
             let moved = matches!(applied, Ok(true));
             if moved {
                 posed.moved = true;
@@ -1357,6 +1368,25 @@ impl Editor {
             None => {}
         }
         Ok(())
+    }
+
+    /// [`Editor::apply_path_point`], or StykNowdz: a 3D figure's joint or origin pulled in the scene ([`space`]), by its `weight` of the
+    /// drag. `point` is this frame's own for a flat figure, and the grabbed frame's for a bone.
+    fn apply_or_pull(&mut self, target: &Target, posed: &mut Posed, point: [f64; 2], options: &Value, weight: f64) -> Result<bool, EditError> {
+        if target.camera {
+            return self.apply_path_point(target, posed, point, options);
+        }
+        if let Some(pull) = space::Pull::of(point, options).filter(|_| !target.origin())
+            && self.pulls_bone(target, posed)
+        {
+            // Back where it began it is as it was: written again when it has been anywhere else.
+            return Ok(self.pull_bone(target, posed, pull.weighted(weight))? || posed.moved);
+        }
+        let away = space::Away::of(options).filter(|_| target.origin());
+        if let Some(away) = away {
+            away.weighted(weight).apply(target, posed);
+        }
+        Ok(self.apply_path_point(target, posed, point, options)? || away.is_some())
     }
 
     /// `applyPathPoint(session, editor, point, options)`: poses the frame so that the target is

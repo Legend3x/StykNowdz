@@ -30,12 +30,20 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 - Auto lip sync: right-click a voice clip on the audio timeline, choose Lip sync and pick who speaks, and the character's 2D mouth follows the words. The mouths move with the clip, and it all happens on your computer.
 - Lip sync misheard a name? Choose Fix the words under Lip sync, type what is said, and it listens again.
 - Fix any sound yourself: stop on it and pick another mouth in the character's Face panel.
+- Motion paths work on 3D characters. The path runs through the joint however the camera stands, and dragging a point on it poses that frame. Press M to show paths.
+- Motion paths show in Layout view too: see a move from any angle and drag it there, nearer and farther included. Right-drag to reshape the frames around a point.
 - Camera preview in Layout view: a picture in the corner shows what the camera sees while you pose and animate from any angle. Turn it on or off with Camera preview in the bar.
 - Press R with a 3D character selected to rotate the whole character or the selected joint, and R again to go back to posing.
 
 ### Fixed
 
 - An aura around a 3D character stays behind it and in front of the scenery.
+- Fixed dragging a point on a 3D character's motion path barely moving it.
+
+### Performance
+
+- Posing, moving and playing 3D characters that cast shadows is several times faster, most of all in scenes with big sets.
+- Motion paths of characters that cast shadows draw almost at once.
 
 ## [1.8.1]
 

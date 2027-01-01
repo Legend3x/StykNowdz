@@ -19,6 +19,7 @@ import {createLayoutPictures, TURN_STEP} from './layout-pictures.mjs';
 import {createDepthPass, vertexBatch} from '../modeler/depth-pass.mjs';
 import {meshDefinition, placeMatrix, multiply, affine, meshTriangles, pictureQuad, meshBox, createTextureCache} from './layout-meshes.mjs';
 import {createFaceTextures} from './layout-face.mjs';
+import {createLayoutTrails} from './layout-trails.mjs';
 import {previewPoint, turnAngle} from './layout-transform.mjs';
 import {pointerRay, surfaceUnder, gripDepth, zoomed, boxAround} from './layout-navigate.mjs';
 import {createSpatialGizmo, drawNameTag, drawRotationGizmo, startRotationGizmo, rotateGizmo} from '../spatial-gizmo.mjs';
@@ -87,12 +88,14 @@ export function hiddenLayoutView(button = null) {
  * @param {() => boolean} [options.allowed] whether Layout view may show (the Animate workspace, no dialog in the way)
  * @param {(kind: string) => void} [options.onEdit] Layout view edited the document (draw the app again)
  * @param {(id: string) => void} [options.onPath] a camera path was drawn or clicked (show it in Camera → Motion)
+ * @param {object} [options.paths] the stage's motion paths (layout-trails.mjs), with `nudge(steps)`, which widens or narrows a right-drag's reach, and
+ *   `seek(tick)`, which goes to a frame
  * @param {object} [options.preview] the camera preview: `shown()` whether it is on, `show(on)`, and `picture(camera, {width, height, zoom, signal})`,
  *   the frame on show as a camera of its own sees it (an ImageBitmap or null)
  * @param {(message: string) => void} [options.toast]
  * @param {boolean} [options.ready] whether Layout view is offered (LAYOUT_VIEW_READY)
  */
-export function createLayoutView({stage, button = null, editor, pictureSource, isPlaying = () => false, pause = () => {}, allowed = () => true, onEdit = () => {}, onLayer = () => {}, onPath = () => {}, preview = null, toast = () => {}, ready = LAYOUT_VIEW_READY}) {
+export function createLayoutView({stage, button = null, editor, pictureSource, isPlaying = () => false, pause = () => {}, allowed = () => true, onEdit = () => {}, onLayer = () => {}, onPath = () => {}, paths = null, preview = null, toast = () => {}, ready = LAYOUT_VIEW_READY}) {
   if (!ready) return hiddenLayoutView(button);
   const doc = stage.ownerDocument;
   const root = doc.createElement('section');
@@ -130,6 +133,8 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
   const session = createLayoutSession({editor, onChange: () => { dirty = true; }});
   // The camera's path over the animation: the engine samples its shot at each tick (trails.rs, `shot`).
   const path = new MotionTrails(editor, {budgetMs: PATH_BUDGET});
+  // The figures' motion paths.
+  const trails = createLayoutTrails({editor, paths});
   const pictures = createLayoutPictures({...pictureSource, onReady: () => { dirty = true; }});
   // Drawing with a depth buffer, and the pictures of 3D figures' textures.
   const depth = createDepthPass(), textures = createTextureCache({onReady: () => { dirty = true; }}), faces = createFaceTextures(() => doc.createElement('canvas'));
@@ -330,6 +335,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     if (gizmo) drawRotationGizmo(ctx, gizmo);
     const named = !press && hover && hoverJoint && picked.find(hit => hit.kind === 'joint' && hit.uid === hoverJoint.uid && hit.joint === hoverJoint.joint);
     if (named?.name && !(gizmo && editor.selectedUid === named.uid && editor.selectedJoint === named.joint)) drawNameTag(ctx, named.name, hover[0] + 12, hover[1] - 12);
+    trails.paint(ctx, {view: session.view, frame, layout: scene, w, h});
     // The camera's path: where its eye is at each tick, a dot on each of its keys.
     const trail = path.peek(SHOT);
     if (trail?.points.size > 1) {
@@ -485,6 +491,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
       try { if (path.read([SHOT], {maxPoints: PATH_POINTS})[0]) dirty = true; else pathMissing = pathStamp; }
       catch (error) { pathMissing = pathStamp; console.warn('Layout view could not read the camera path', error); }
     }
+    try { if (trails.sample()) dirty = true; } catch (error) { console.warn('Layout view could not read the motion paths', error); }
     const key = [editor.revision, editor.tick, editor.activeLayerId, editor.layerRevision, editor.selectedUid, editor.selectedJoint, canvas.width, canvas.height].join('|');
     if (dirty || key !== shownKey) {
       dirty = false; shownKey = key;
@@ -522,6 +529,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     textures.clear(); faces.clear(); depth.release();
     livePicture?.abort(); liveKey = '';
     path.clear(); pathMissing = '';
+    trails.clear(); canvas.style.cursor = '';
     if (frameRequest) globalThis.cancelAnimationFrame(frameRequest);
     frameRequest = 0;
     hits = []; drawn = {meshes: [], quads: []};
@@ -642,6 +650,14 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
       return;
     }
     canvas.setPointerCapture?.(event.pointerId);
+    // A point of a motion path: dragged, its frame changes; with the right button, the frames beside it too. Twice, it is gone to.
+    const along = (event.button === 0 && !event.altKey || event.button === 2) && !session.path.drawing ? trails.hit(x, y) : null;
+    if (along) {
+      event.preventDefault();
+      if (isPlaying()) pause();
+      if (event.button === 0 && trails.again(along, event.timeStamp)) { paths.seek(along.point.tick); return; }
+      if (trails.begin(along, x, y, event.button === 2)) { press = {id: event.pointerId, x, y, last: [x, y], mode: 'trail', wheel: 0, moved: false}; dirty = true; return; }
+    }
     // The selected joint's rings come first, as on the stage: a press on them turns the joint at once.
     // Another joint there is taken instead.
     const other = event.button === 0 && gizmo && Math.hypot(gizmo.center.x - x, gizmo.center.y - y) > JOINT_PICK
@@ -685,7 +701,9 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
         session.moveTransform(hover, cameraFrame(session.view, canvas.clientWidth, canvas.clientHeight), {precise: event.shiftKey, snap: event.ctrlKey || event.metaKey});
         transformReadout();
       } else {
-        const joint = jointAt(...hover);
+        const found = trails.hit(...hover);
+        if (trails.hover(found)) { dirty = true; canvas.style.cursor = found ? 'grab' : ''; }
+        const joint = found ? null : jointAt(...hover);
         if (joint?.uid !== hoverJoint?.uid || joint?.joint !== hoverJoint?.joint) { hoverJoint = joint; dirty = true; }
       }
       return;
@@ -693,6 +711,13 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     if (event.pointerId !== press.id) return;
     const [x, y] = pointer(event), dx = x - press.last[0], dy = y - press.last[1];
     press.last = [x, y];
+    if (press.mode === 'trail') {
+      if (!press.moved && Math.hypot(x - press.x, y - press.y) < CLICK) return;
+      press.moved = true;
+      trails.move(x, y, {lock: event.shiftKey, stretch: event.ctrlKey || event.metaKey});
+      dirty = true;
+      return;
+    }
     if (press.mode === 'pose') {
       press.turned ||= Math.hypot(x - press.x, y - press.y) > SAME_CLICK / 2;
       if (!press.turned) return;
@@ -787,6 +812,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     if (!press || (event && event.pointerId !== press.id)) return;
     const done = press;
     press = null;
+    if (done.mode === 'trail') { if (trails.end(commit)) onEdit('path'); dirty = true; return; }
     if (done.mode === 'draw' || done.mode === 'path' || done.mode === 'pathpoint') { endPath(done, commit); return; }
     // A click on the camera selects it (for G and R), as a click on a figure selects that.
     if (!done.moved && commit && (done.mode === 'swing' || done.mode === 'dolly')) {
@@ -822,6 +848,13 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
   canvas.addEventListener('contextmenu', event => event.preventDefault());
   canvas.addEventListener('wheel', event => {
     event.preventDefault();
+    // While the frames beside a point are dragged along, it widens or narrows how many.
+    if (press?.mode === 'trail') {
+      press.wheel += event.deltaMode ? event.deltaY * 40 : event.deltaY;
+      const steps = Math.trunc(press.wheel / 40);
+      if (steps && editor.motionPathFalloff()) { press.wheel -= steps * 40; paths.nudge(-steps); dirty = true; }
+      return;
+    }
     if (press) return;
     // Once a frame, however many turns of the wheel came: each looks for what is under the pointer.
     turned = {by: (turned?.by ?? 0) + event.deltaY, at: pointer(event)};
@@ -954,7 +987,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
       if (session.path.remove()) onEdit('path'); else if (session.refused === 'locked') refusal(); else note(interfaceText('layoutView.pathTwoPoints'));
       return;
     }
-    const own = {Escape: () => { if (!session.cancel()) { if (session.path.selected) session.path.select(null); else close(); } press = null; }, Digit0: () => session.lookThrough(), Numpad0: () => session.lookThrough(),
+    const own = {Escape: () => { if (press?.mode === 'trail') trails.end(false); else if (!session.cancel()) { if (session.path.selected) session.path.select(null); else close(); } press = null; }, Digit0: () => session.lookThrough(), Numpad0: () => session.lookThrough(),
       Period: lookAtSelected, NumpadDecimal: lookAtSelected,
       Digit1: () => session.setView('front'), Digit3: () => session.setView('side'),
       Digit7: () => session.setView('top'), Digit5: () => session.setView('angle'), Numpad1: () => session.setView('front'), Numpad3: () => session.setView('side'),
@@ -962,7 +995,8 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     if (own && !event.ctrlKey && !event.metaKey && !event.altKey && event.target.closest?.('input,select,textarea') == null) {
       event.preventDefault(); event.stopPropagation(); own(); return;
     }
-    if (event.ctrlKey || event.metaKey || event.code === 'Space' || /^F\d+$/.test(event.key)) return;
+    // M shows and hides motion paths here too.
+    if (event.ctrlKey || event.metaKey || event.code === 'Space' || (event.code === 'KeyM' && plain && !event.shiftKey) || /^F\d+$/.test(event.key)) return;
     event.stopPropagation();
   });
 

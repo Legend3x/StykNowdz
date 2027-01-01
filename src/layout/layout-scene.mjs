@@ -61,6 +61,30 @@ function anchorOf(response, reference, cam, canvas) {
   return [base[0] + response * (cam.centre[0] - base[0]), base[1] + response * (cam.centre[1] - base[1])];
 }
 
+/** Where a figure with a depth of its own (`_stykDepth`) stands: as a card at its own Distance would, from its layer's reference
+ * (styk_eval::parallax::deepened); the sky's stay on the sky. `card` is its layer's, as layoutScene has it, or `layerStand`'s. */
+export function figureStand(card, depth, cam, canvas) {
+  const distance = card.sky || !depth ? card.distance : Math.max(NEAREST, card.distance + depth);
+  return {distance, layerDistance: card.distance, depth, sky: card.sky, base: [canvas[0] / 2 + card.reference[0], canvas[1] / 2 + card.reference[1]],
+    anchor: distance === card.distance ? card.anchor : anchorOf(1 / distance, card.reference, cam, canvas)};
+}
+
+/** How a layer with this `parallax` stands (`_styk.layers.byId[id].parallax`): its Distance, the camera position it was drawn at and what
+ * the camera at rest sees at its centre. */
+export function layerStand(parallax, cam, canvas) {
+  const response = parallax?.enabled ? num(parallax.x, 1) : 1;
+  const reference = parallax?.enabled ? [num(parallax.reference?.x, 0), num(parallax.reference?.y, 0)] : [0, 0];
+  const distance = layerDistance(parallax);
+  return {distance, reference, anchor: anchorOf(response, reference, cam, canvas), sky: distance === SKY_DISTANCE && response === 0};
+}
+
+/** A point of a 3D figure in Layout space: `from` its root at `root` (right, down and toward the viewer, in the stage's units), the figure
+ * standing as `stand` says (figureStand). */
+export function standingPoint(stand, root, from, cam) {
+  const at = place(root, stand.distance, stand.anchor, cam), k = stand.distance / cam.unit;
+  return [at[0] + from[0] * k, at[1] - from[1] * k, at[2] + from[2] * k];
+}
+
 /** The Distance a layer stands at in Layout view (`parallax` its `_styk.layers.byId[id].parallax`): 1 without parallax
  * (it moves with the stage), SKY_DISTANCE for the sky. */
 export function layerDistance(parallax) {
@@ -120,27 +144,20 @@ export function layoutScene({canvas, camera, layers, figures = []}) {
   const cam = sceneCamera(camera, canvas);
   const shown = layers.filter(layer => layer.visible !== false);
   const cards = shown.map((layer, order) => {
-    const response = layer.parallax?.enabled ? num(layer.parallax.x, 1) : 1;
-    const reference = layer.parallax?.enabled ? [num(layer.parallax.reference?.x, 0), num(layer.parallax.reference?.y, 0)] : [0, 0];
-    const distance = layerDistance(layer.parallax);
-    const anchor = anchorOf(response, reference, cam, canvas);
+    const {distance, reference, anchor, sky} = layerStand(layer.parallax, cam, canvas);
     // The camera's view at rest of the layer: the canvas in the camera's Zoom, turned by its rotation, with a margin.
     const [s, c] = [Math.abs(Math.sin(cam.angle)), Math.abs(Math.cos(cam.angle))];
     const [vw, vh] = [canvas[0] * c + canvas[1] * s, canvas[0] * s + canvas[1] * c].map(v => v * cam.scale * CARD_MARGIN);
     const region = {x: anchor[0] - vw / 2, y: anchor[1] - vh / 2, width: vw, height: vh};
     const at = (x, y) => place([x, y], distance, anchor, cam);
-    return {id: layer.id, name: layer.name ?? layer.id, order, locked: Boolean(layer.locked), bare: Boolean(layer.bare), distance, sky: distance === SKY_DISTANCE && response === 0,
+    return {id: layer.id, name: layer.name ?? layer.id, order, locked: Boolean(layer.locked), bare: Boolean(layer.bare), distance, sky,
       anchor, reference, region, tl: at(region.x, region.y), tr: at(region.x + vw, region.y), bl: at(region.x, region.y + vh), br: at(region.x + vw, region.y + vh)};
   });
   const byId = new Map(cards.map(card => [card.id, card]));
   const people = figures.filter(f => byId.has(f.layer) && f.reach > 0).map(f => {
     const card = byId.get(f.layer), reach = f.reach * FIGURE_MARGIN, depth = Number.isFinite(f.depth) ? f.depth : 0;
-    // A figure standing at a depth of its own (`_stykDepth`) is placed as a card at its own Distance would be, from its
-    // layer's reference (styk_eval::parallax::deepened); the sky's stay on the sky.
-    const distance = card.sky || !depth ? card.distance : Math.max(NEAREST, card.distance + depth);
-    const base = [canvas[0] / 2 + card.reference[0], canvas[1] / 2 + card.reference[1]];
-    const anchor = distance === card.distance ? card.anchor : anchorOf(1 / distance, card.reference, cam, canvas);
-    return {uid: f.uid, layer: f.layer, distance, layerDistance: card.distance, depth, sky: card.sky, base, anchor, root: f.root, at: place(f.root, distance, anchor, cam),
+    const stand = figureStand(card, depth, cam, canvas), {distance, anchor} = stand;
+    return {uid: f.uid, layer: f.layer, ...stand, root: f.root, at: place(f.root, distance, anchor, cam),
       // Half its picture's side in Layout space, as a card at its Distance scales it.
       half: reach * distance / cam.unit, region: {x: f.root[0] - reach, y: f.root[1] - reach, width: 2 * reach, height: 2 * reach}};
   });

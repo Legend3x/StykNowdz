@@ -5,8 +5,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {emptyDocument, createObject, createFrame} from '../src/demo.mjs';
 import {MotionTrails, motionPathTargets, pickMotionPathPoint, projectMotionPath} from '../src/motion-path.mjs';
+import {stagePath, pullOnStage} from '../src/motion-path-view.mjs';
+import {groupOf} from '../src/stage-as-shot.mjs';
+import {emptyModel, addPart} from '../src/modeler/model.mjs';
+import {baseCharacter} from '../src/modeler/primitives.mjs';
+import {baseCharacterSkeleton} from '../src/modeler/armature.mjs';
+import {modelDocument} from '../src/modeler/export-figure.mjs';
 import {engineBuilt} from './support/engine-node.mjs';
-import {ownedEditor} from './support/owned-editor.mjs';
+import {ownedEditor, ownedEditorFor} from './support/owned-editor.mjs';
 
 const options = {demo: false, layerTimeline: true};
 const near = (a, b, tolerance = 1e-4) => assert.ok(Math.abs(a - b) < tolerance, `${a} != ${b}`);
@@ -295,4 +301,47 @@ test('a shot trail (Layout view\'s camera path) holds the camera\'s whole shot a
     assert.deepEqual(shot.points.get(0).camera, {x: 0, y: 0, scale: 1, angle_rad: 0, _stykDolly: 0, _stykLens: 50, _stykSwing: 0, _stykTilt: 0}, 'at rest where the camera leaves things out');
     assert.ok(camera.points.get(10).x !== undefined, 'the camera trail as before');
   } finally { owner.release(); }
+});
+
+/** A 3D Nowdz character on a layer sheet that walks across with an arm coming up, 24 ticks, a turned camera on it. */
+function character() {
+  const model = emptyModel();
+  for (const part of baseCharacter()) addPart(model, part);
+  baseCharacterSkeleton(model);
+  const {figure_types: [figure], keyframes: [first]} = modelDocument(model).document, arm = figure.segments.findIndex(s => s.name === 'LowerArm.L');
+  assert.ok(arm > 0, 'an arm to follow');
+  const at = (x, turn) => { const object = structuredClone(first.objects[0]); object.root_x = x; object.root_y = 400; object.angles[arm] += turn; return createFrame([object], 12); };
+  const report = emptyDocument();
+  report.figure_types = [figure]; report.keyframes = [at(330, 0), at(600, .8)];
+  return {report, arm};
+}
+
+test('the path of a 3D figure’s joint goes through the joint as a turned camera shows it, and is dragged there', {skip: !engineBuilt}, () => {
+  const {report, arm} = character(), editor = ownedEditorFor(options, report);
+  editor.showsAsShot = () => true;
+  const uid = editor.evaluatedFrame.objects[0].unique_id;
+  editor.setCameraValues({_stykSwing: 32, _stykTilt: 10, _stykDolly: 150, x: 20});
+  editor.select(uid, arm);
+  const target = motionPathTargets(editor)[0], trails = new MotionTrails(editor, {budgetMs: Infinity}), places = () => {
+    const entry = trails.read([target])[0], {samples, xs, ys} = projectMotionPath(entry, stagePath(editor, trails, {target, entry}, p => p), {tick: editor.tick});
+    return new Map(samples.map((sample, i) => [sample.tick, {...sample, at: {x: xs[i], y: ys[i]}}]));
+  };
+  for (const tick of [0, 7, 15]) {
+    editor.seek(tick);
+    const {end} = groupOf(editor.geometry, uid).segments[arm];
+    point(places().get(tick).at, end, .1);
+  }
+  // At the first frame, the seventh's place is pulled: only that frame's pose takes it there.
+  editor.seek(0);
+  const before = places(), hit = before.get(7), to = {x: hit.at.x + 6, y: hit.at.y - 18}, undo = editor._undo.length;
+  const pull = pullOnStage(editor, trails, target, hit, hit.at);
+  assert.ok(editor.beginMotionPathEdit(target, 7, {falloff: null}));
+  for (const step of [.3, 1]) editor.updateMotionPathEdit(...pull.move({x: hit.at.x + 6 * step, y: hit.at.y - 18 * step}));
+  assert.equal(editor.commitMotionPathEdit(), true);
+  const after = places().get(7).at, off = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  assert.ok(off(after, to) < off(hit.at, to) * .6, `${JSON.stringify(hit.at)} to ${JSON.stringify(after)}, for ${JSON.stringify(to)}`);
+  assert.equal(editor.tick, 0); assert.equal(editor._undo.length, undo + 1);
+  point(places().get(0).at, before.get(0).at, .1);
+  editor.undo();
+  point(places().get(7).at, hit.at, .1);
 });

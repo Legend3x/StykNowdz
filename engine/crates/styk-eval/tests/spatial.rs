@@ -581,17 +581,42 @@ fn a_model_casts_its_shadow_on_the_models_of_its_layer_along_the_light_of_the_on
     assert_eq!(shaded(&again, 0), shaded(&together, 0));
     let moved = styk_eval::geometry::build_remembering(&back.doc, &frame_of(&back, 0.0, FAR), &mut memory);
     assert_eq!(shaded(&moved, 0), shaded(&apart, 0));
-    // Dragged past it step by step, the one that keeps still is not posed again, only its shadows: each step is what a build
-    // of that frame alone gives.
-    let faces = |scene: &styk_eval::geometry::Scene| -> Vec<(Vec<f32>, Vec<u32>, Vec<u16>)> { scene.meshes.iter().map(|m| (m.positions.clone(), m.triangles.clone(), m.materials.clone())).collect() };
+    // Dragged past it step by step, and turned as it goes, each step draws what a build of that frame alone does, though only the faces
+    // that moved or that a moving shadow touches are cut again: the one that keeps still is copied from the step before but for those.
     let mut seen = std::collections::HashSet::new();
-    for step in 0..12 {
-        let frame = frame_of(&back, 0.0, f64::from(step) * 7.0 - 40.0);
+    let still = frame_of(&back, 0.0, 0.0).objects[0].clone();
+    let mut copied = 0;
+    for step in 0..40 {
+        let mut frame = frame_of(&back, 0.0, f64::from(step % 23) * 3.5 - 40.0);
+        if step % 3 == 0 {
+            let second = Arc::make_mut(&mut frame.objects[1]);
+            second.angles = second.angles.iter().map(|a| a + f64::from(step) * 0.05).collect();
+        }
+        // What keeps still is the same object from step to step, as in a drag.
+        frame.objects[0] = still.clone();
         let kept = styk_eval::geometry::build_remembering(&back.doc, &frame, &mut memory);
-        assert_eq!(faces(&kept), faces(&build(&back.doc, &frame)), "step {step}");
-        seen.insert(faces(&kept)[0].1.len());
+        let alone = build(&back.doc, &frame);
+        assert_eq!(kept.meshes.len(), alone.meshes.len());
+        for (m, n) in kept.meshes.iter().zip(&alone.meshes) {
+            draws_the_same(m, n, step);
+        }
+        copied += usize::from(kept.meshes[0].positions != alone.meshes[0].positions);
+        seen.insert(kept.meshes[0].triangles.len());
     }
     assert!(seen.len() > 1, "the shadow on it moves");
+    assert!(copied > 0, "faces were copied from the step before, their points numbered as they were there");
+}
+
+/// The same faces in the same order, colour and place, however their points are numbered (a build that copies faces of the one before
+/// keeps points those no longer use).
+fn draws_the_same(a: &styk_eval::spatial::MeshGeometry, b: &styk_eval::spatial::MeshGeometry, step: i32) {
+    assert_eq!((&a.materials, &a.colors, a.images.len()), (&b.materials, &b.colors, b.images.len()), "step {step}");
+    let corner = |m: &styk_eval::spatial::MeshGeometry, v: u32| { let v = v as usize; [m.positions[v * 2], m.positions[v * 2 + 1], m.depth[v]] };
+    for (i, (&p, &q)) in a.triangles.iter().zip(&b.triangles).enumerate() {
+        let (p, q) = (corner(a, p), corner(b, q));
+        assert!((0..3).all(|k| (p[k] - q[k]).abs() <= 1e-3), "step {step}: corner {i} at {p:?}, not {q:?}");
+    }
+    assert!(a.z.iter().zip(&b.z).chain(a.uvs.iter().zip(&b.uvs)).all(|(p, q)| (p - q).abs() <= 1e-3), "step {step}");
 }
 
 /// Sway (StykNowdz, `sway.rs`) on a 3D bone: the lower arm of the skinned mesh swings behind the upper arm as it lifts and
@@ -1054,4 +1079,75 @@ fn joints_seen_through_a_swung_camera_turn_with_the_skin() {
         }
     }
     assert!(checked > 20, "{checked} points");
+}
+
+/// StykNowdz, the motion paths of 3D figures (docs/MOTION-PATHS.md, "3D figures"): where the stage shows the joints of a 3D Nowdz model
+/// through the scene camera, for the interface to draw a whole path there from where the joints are in the scene (src/motion-path-space.mjs).
+/// `tests/fixtures/motion-path-space.json` holds both to it; `WRITE_FIXTURES=1` writes it again.
+#[test]
+fn a_models_joints_show_where_the_interface_draws_their_paths() {
+    use styk_eval::doc::{Camera, LayerParallax, Layers};
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../tests/fixtures/motion-path-space.json");
+    let rest = Camera { is_default: false, scale: 1.0, lens: 50.0, ..Default::default() };
+    let layer = |x: f64, reference: [f64; 2]| Some(LayerParallax { x, y: x, reference });
+    // `shot`: the stage shows the shot, each layer at its Distance; else the camera only turns the model and gives it perspective.
+    let cases: Vec<(&str, Option<Camera>, Option<LayerParallax>, f64)> = vec![
+        ("without the shot", Some(rest), None, 0.0),
+        ("without the shot, off its layer", Some(Camera { x: 70.0, scale: 1.1, dolly: 120.0, ..rest }), layer(0.5, [30.0, 0.0]), 0.7),
+        ("without the shot, swung", Some(Camera { x: 70.0, y: -30.0, swing: 50.0, tilt: 15.0, ..rest }), layer(0.5, [30.0, 0.0]), 0.7),
+        ("moved and zoomed", Some(Camera { x: 60.0, y: -25.0, scale: 0.8, ..rest }), None, 0.0),
+        ("on a far layer", Some(Camera { x: 60.0, y: -25.0, ..rest }), layer(0.5, [20.0, 10.0]), 0.0),
+        ("nearer than its layer", Some(Camera { x: 40.0, ..rest }), layer(0.5, [0.0, 0.0]), -0.7),
+        ("pushed in", Some(Camera { x: 30.0, y: 12.0, dolly: 250.0, lens: 35.0, ..rest }), layer(0.6, [0.0, 0.0]), 0.0),
+        ("swung", Some(Camera { x: 20.0, swing: 50.0, tilt: 15.0, ..rest }), layer(0.8, [0.0, 0.0]), 0.3),
+        ("swung behind, and turned", Some(Camera { y: 30.0, scale: 1.2, angle: 0.3, swing: 160.0, tilt: -20.0, dolly: 100.0, ..rest }), None, 0.0),
+        ("about a point off the stage", Some(Camera { x: -20.0, swing: -35.0, tilt: 8.0, focus: 180.0, dolly: 60.0, ..rest }), None, 0.2),
+    ];
+    let mut out = String::from("{\"cases\":[");
+    for (at, (name, camera, parallax, depth)) in cases.into_iter().enumerate() {
+        let mut document = with_figures(open("mesh-skinned"), &|figure| if let Some(mesh) = figure.mesh.as_mut() { Arc::make_mut(mesh).scene = true; });
+        document.layers = Some(Arc::new(Layers {
+            order: vec!["far".into()], assignments: Default::default(), default_layer: "far".into(), hidden: Vec::new(), camera_visible: true, scene_visible: true,
+            parallax: parallax.iter().map(|p| ("far".to_string(), *p)).collect(),
+        }));
+        let prepared = styk_eval::prepare(document);
+        let mut frame = prepared.evaluate(3.0);
+        Arc::make_mut(&mut frame.objects[0]).depth = depth;
+        let shot = !name.starts_with("without");
+        (frame.camera, frame.parallax) = (camera, camera.as_ref().filter(|_| shot).and_then(|camera| styk_eval::parallax::resolve(&prepared.doc, &frame, Some(camera))));
+        let scene = build(&prepared.doc, &frame);
+        let (object, figure) = (&scene.objects[0], scene.figure_for(0).unwrap());
+        let spatial = object.spatial.as_ref().expect("3D bones");
+        let placed = frame.parallax.as_deref().and_then(|parallax| parallax.placement(0));
+        let mut points = Vec::new();
+        for (i, segment) in figure.segments.iter().enumerate() {
+            let (Some(Spatial::Bone { tip, .. }), Some(bone)) = (segment.rig.as_ref().and_then(|rig| rig.spatial.as_ref()), spatial.frames[i]) else { continue };
+            let from = styk_eval::ik::spatial::spatial_world_vector(styk_eval::rig::spatial_point(&bone, *tip), spatial.figure_angle, spatial.mirror, false).map(|v| v * object.scale);
+            let raw = spatial.depths[i].raw.expect("before perspective");
+            assert!((0..2).all(|k| (raw[k] - object.root[k] - from[k]).abs() < 1e-6) && (raw[2] - from[2]).abs() < 1e-6, "{name}: {raw:?} from {from:?}");
+            let shown = spatial.seen(object.root, raw).unwrap_or(object.ends[i]);
+            let shown = placed.map_or(shown, |m| {
+                let w = m[6] * shown[0] + m[7] * shown[1] + m[8];
+                [(m[0] * shown[0] + m[1] * shown[1] + m[2]) / w, (m[3] * shown[0] + m[4] * shown[1] + m[5]) / w]
+            });
+            points.push(format!("{{\"from\":{from:?},\"root\":{:?},\"at\":{shown:?}}}", object.root));
+        }
+        assert!(points.len() > 1, "{name}: joints");
+        let camera = camera.map_or("null".into(), |c| format!("[{:?},{:?},{:?},{:?},{:?},{:?},{:?},{:?},{:?},{}]", c.x, c.y, c.scale, c.angle, c.dolly, c.lens, c.swing, c.tilt, c.focus, u8::from(shot)));
+        let parallax = parallax.map_or("null".into(), |p| format!("{{\"enabled\":true,\"x\":{:?},\"reference\":{{\"x\":{:?},\"y\":{:?}}}}}", p.x, p.reference[0], p.reference[1]));
+        out += &format!("{}{{\"name\":{name:?},\"canvas\":{:?},\"camera\":{camera},\"parallax\":{parallax},\"depth\":{depth:?},\"points\":[{}]}}", if at > 0 { ",\n" } else { "\n" }, prepared.doc.canvas, points.join(","));
+    }
+    out += "\n]}\n";
+    if std::env::var_os("WRITE_FIXTURES").is_some() {
+        std::fs::write(&path, &out).unwrap();
+    }
+    let (made, held) = (styk_doc::json::parse(out.as_bytes()).unwrap(), json(&path));
+    let numbers = |value: &Value, key: &str| value.get(key).and_then(Value::numbers).unwrap();
+    for (a, b) in made.get("cases").unwrap().elements().unwrap().iter().zip(held.get("cases").unwrap().elements().unwrap().iter()) {
+        for (p, q) in a.get("points").unwrap().elements().unwrap().iter().zip(b.get("points").unwrap().elements().unwrap().iter()) {
+            for key in ["from", "root", "at"] {
+                assert!(numbers(&p, key).iter().zip(&numbers(&q, key)).all(|(x, y)| (x - y).abs() < 1e-3), "{:?}: {key}", a.get("name"));
+            }
+        }
+    }
 }

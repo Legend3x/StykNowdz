@@ -103,7 +103,7 @@ pub fn is_member(figure: &Figure) -> bool {
 #[derive(Clone, Copy, Debug)]
 pub struct Shadows<'a> {
     pub space: SceneSpace,
-    pub falling: &'a [[[f64; 3]; 3]],
+    pub falling: &'a [crate::recast::Foreign],
     /// The model as posed already for this build or the one before it, where only its faces are left to make.
     pub posed: Option<&'a std::sync::Arc<crate::spatial::Posed>>,
     /// Only what the model brings to the shadows is wanted ([`ShadowShare`]), none of its faces.
@@ -139,8 +139,9 @@ impl ShadowShare {
 
 /// The triangles of the other models on `receiver`'s layer (`others`) whose shadow, cast along the receiver's light,
 /// may fall on it: those over its box seen along that light, and nearer the light than some of it. The rest cannot
-/// shade it, so a model far from a character is not cut by its every triangle.
-pub fn falling_on(receiver: &ShadowShare, others: &[&ShadowShare]) -> Vec<[[f64; 3]; 3]> {
+/// shade it, so a model far from a character is not cut by its every triangle. Each comes with its place among all
+/// that `others` cast on the layer, the same from one frame to the next, whichever of them fall on it.
+pub fn falling_on(receiver: &ShadowShare, others: &[&ShadowShare]) -> Vec<crate::recast::Foreign> {
     let light = receiver.light;
     let length = styk_math::norm(&light);
     if length.is_nan() || length <= 0.0 || receiver.bounds[0][0] > receiver.bounds[1][0] {
@@ -166,32 +167,34 @@ pub fn falling_on(receiver: &ShadowShare, others: &[&ShadowShare]) -> Vec<[[f64;
         box_w = [box_w[0].min(b), box_w[1].max(b)];
         back = back.min(dot(p, light));
     }
-    let mut out = Vec::new();
+    let (mut out, mut first) = (Vec::new(), 0);
     for other in others.iter().filter(|o| o.layer == receiver.layer && !std::ptr::eq(**o, receiver)) {
-        for t in &other.casting {
-            let (a, b, l) = (t.map(|p| dot(p, u)), t.map(|p| dot(p, w)), t.map(|p| dot(p, light)));
-            let span = |v: [f64; 3]| [v[0].min(v[1]).min(v[2]), v[0].max(v[1]).max(v[2])];
-            let (su, sw) = (span(a), span(b));
-            if su[1] < box_u[0] || su[0] > box_u[1] || sw[1] < box_w[0] || sw[0] > box_w[1] || span(l)[1] <= back {
+        for (i, t) in (first..).zip(&other.casting) {
+            // Most fall beside it: each way is weighed only when the one before leaves it over the box.
+            let span = |way: [f64; 3]| {
+                let v = [dot(t[0], way), dot(t[1], way), dot(t[2], way)];
+                [v[0].min(v[1]).min(v[2]), v[0].max(v[1]).max(v[2])]
+            };
+            let beside = |way: [f64; 3], over: [f64; 2]| { let s = span(way); s[1] < over[0] || s[0] > over[1] };
+            if beside(u, box_u) || beside(w, box_w) || span(light)[1] <= back {
                 continue;
             }
-            out.push(*t);
+            out.push((i, *t));
         }
+        first += other.casting.len() as u32;
     }
     out
 }
 
-/// A number that changes whenever the triangles do (FNV-1a over their bits), for a kept build to tell whether the
+/// A number that changes whenever the triangles do (a hash of their bits), for a kept build to tell whether the
 /// shadows that fell on it are the ones falling now; 0 for none.
-pub fn shadows_key(falling: &[[[f64; 3]; 3]]) -> u64 {
+pub fn shadows_key(falling: &[crate::recast::Foreign]) -> u64 {
     if falling.is_empty() {
         return 0;
     }
     let mut hash = 0xcbf2_9ce4_8422_2325u64;
-    for v in falling.iter().flatten().flatten() {
-        for byte in v.to_bits().to_le_bytes() {
-            hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
-        }
+    for v in falling.iter().flat_map(|(_, t)| t.iter().flatten()) {
+        hash = (hash.rotate_left(23) ^ v.to_bits()).wrapping_mul(0x9e37_79b9_7f4a_7c15);
     }
     hash.max(1)
 }

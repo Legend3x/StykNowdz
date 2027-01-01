@@ -116,6 +116,14 @@ decided by a tolerance of 2e-7 relative to the face, so the last bits matter.
    keeps only Lit and the Shadow cast on it. Ink lines (`ink`, `InkLine`) are a band of two triangles along each
    marked edge beside a face that shows, as wide as their half width at that depth, a
    hair nearer than the surface (0.4% of its depth range) so its faces never cover them.
+   **Shadows kept between builds** (`recast.rs`): cutting faces is most of what a shadowed scene costs, so a build that has a memory
+   (`BuildMemory`) keeps how it cut each face (`Cuts`), and the next one cuts only the faces that moved and those a casting triangle
+   that moved falls on, or fell on (`Kept`: an exact comparison, as a face's cut depends on its corners, the light and the prints on it
+   alone). Where the mesh itself is in the very pose it was (a set beside a character that is dragged), its faces are copied and those
+   made again among them (`Copying`; points no face uses any more go once they are half as many again as the mesh's own). The faces drawn
+   are a fresh build's, in its order; only their points may be numbered apart. Models that share a layer are posed once to find what
+   each casts, then each is built once with what falls on it, joined ones too. What only reads where a figure is (`build_only`,
+   `build_joints`: an edit, a motion path, an effect's anchor) takes no cast shadows at all; `build_only_drawn` does.
    `verify_mesh_faces` gives the tests the faces and colours. The mesh is then
    split where the figure's other visible primitives lie in painter order
    (`spatialMeshDrawables`; zero-width lines do not split it, a face tied with a

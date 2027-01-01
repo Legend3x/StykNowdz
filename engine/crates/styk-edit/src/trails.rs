@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 use styk_doc::Value;
 use styk_eval::eval::Prepared;
+use styk_eval::geometry::Scene;
 use styk_eval::records::Records;
 
 use crate::motion_path::MotionLive;
@@ -32,12 +33,13 @@ const MAX_TARGETS: usize = 64;
 const MAX_POINTS: usize = 4096;
 
 /// What a trail follows: the camera, or a joint of a figure (`handle` 0 is its origin). StykNowdz: `Shot`, the camera's
-/// whole shot, for Layout view's camera path.
+/// whole shot, for Layout view's camera path, and a 3D bone's start instead of its end (`start`), the joint Layout view shows
+/// a dot on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Target {
     Camera,
     Shot,
-    Node { uid: u32, handle: u32 },
+    Node { uid: u32, handle: u32, start: bool },
 }
 
 impl Target {
@@ -46,7 +48,7 @@ impl Target {
         match value.get("kind").and_then(Value::as_str) {
             Some("camera") => Ok(Target::Camera),
             Some("shot") => Ok(Target::Shot),
-            Some("node") => Ok(Target::Node { uid: num(value, "uid").ok_or_else(invalid)? as u32, handle: num(value, "handleId").ok_or_else(invalid)? as u32 }),
+            Some("node") => Ok(Target::Node { uid: num(value, "uid").ok_or_else(invalid)? as u32, handle: num(value, "handleId").ok_or_else(invalid)? as u32, start: value.get("start").is_some_and(Value::truthy) }),
             _ => Err(invalid()),
         }
     }
@@ -56,7 +58,7 @@ impl Target {
         match self {
             Target::Camera => "camera".into(),
             Target::Shot => "shot".into(),
-            Target::Node { uid, handle } => format!("{uid}:{handle}"),
+            Target::Node { uid, handle, start } => format!("{uid}:{handle}{}", if *start { ":s" } else { "" }),
         }
     }
 }
@@ -70,11 +72,45 @@ enum Sampled {
     Missing,
     /// Where the target is, and where the body it belongs to is (the origin of the topmost figure it is joined to) unless
     /// the target is that origin.
-    At { x: f64, y: f64, body: Option<[f64; 2]> },
+    /// StykNowdz: of a 3D figure, where it is in the scene too ([`Space`]).
+    At { x: f64, y: f64, body: Option<[f64; 2]>, space: Option<Space> },
     /// The camera's shot (`Target::Shot`): its record's `x`, `y`, `scale`, `angle_rad`, `_stykDolly`, `_stykLens`,
     /// `_stykSwing` and `_stykTilt`, each at its rest value when left out.
     /// StykNowdz, a follow in 3D: then `_stykFocus` too, the depth of the point it circles.
     Shot([f64; 9]),
+}
+
+/// StykNowdz: where a joint of a 3D figure is, for a path to be drawn in the scene and seen from anywhere (Layout view, a turned
+/// camera): how far it is from the figure's origin (right, down and toward the viewer, in the stage's units, before any camera
+/// turns or foreshortens it), where that origin is on its layer, and how much farther than its layer the figure stands
+/// (`_stykDepth`). `seen`: the scene camera's perspective shows it ([`styk_eval::scene`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Space {
+    from: [f64; 3],
+    root: [f64; 2],
+    depth: f64,
+    seen: bool,
+}
+
+impl Space {
+    /// Of `handle` (or with `start` the start of its bone) of the figure in `slot`. `None` for a flat figure, one joined to another
+    /// (it is drawn on that one's joint), and a handle that is no 3D bone's.
+    fn of(frame: &styk_eval::eval::Frame, scene: &Scene, slot: usize, handle: u32, start: bool) -> Option<Space> {
+        let (object, geometry) = (frame.objects.get(slot)?, scene.objects.get(slot)?);
+        let (spatial, figure) = (geometry.spatial.as_ref()?, scene.figure_for(slot)?);
+        if object.join.is_some() {
+            return None;
+        }
+        let from = if handle == 0 {
+            [0.0; 3]
+        } else {
+            let index = *figure.plan.index_of.get(&handle)? as usize;
+            let (bone, at) = (crate::spatial::bone(figure, index)?, spatial.frames.get(index).copied().flatten()?);
+            let local = styk_eval::rig::spatial_point(&at, if start { bone.origin } else { bone.tip });
+            styk_eval::ik::spatial::spatial_world_vector(local, spatial.figure_angle, spatial.mirror, false).map(|v| v * object.scale)
+        };
+        from.iter().all(|v| v.is_finite()).then_some(Space { from, root: geometry.root, depth: object.depth, seen: styk_eval::scene::is_member(figure) })
+    }
 }
 
 struct Trail {
@@ -321,7 +357,9 @@ impl Editor {
     /// `{entries: [{key, version, complete, ticks, points}, …]}`. `held` names the version of each trail the reader
     /// already has: of those only `key`, `version` and `complete` come back. `points` is a flat list of
     /// `tick, x, y, flags, bodyX, bodyY` per sampled tick; the flags are 1 for a keyed tick, 2 for a tick the target is
-    /// missing at and 4 when the body's position is given.
+    /// missing at and 4 when the body's position is given. StykNowdz: a 3D figure's rows are twelve numbers (`stride`), its place in
+    /// the scene after these ([`Space`]), with flag 8 where it has one and 16 when the scene camera's perspective shows it; and
+    /// `camera` is the one they are seen through on the stage: its numbers as a shot's, then 1 while the stage shows the shot.
     pub(crate) fn interface_trails(&self, args: &Value) -> Result<String, EditError> {
         let prepared = self.prepared()?;
         let mut targets: Vec<Target> = Vec::new();
@@ -472,15 +510,50 @@ impl Editor {
             }
             write_trail(&mut out, &cache.trails[at], held.get(&cache.trails[at].key).copied());
         }
-        out.extend_from_slice(b"]}");
+        out.push(b']');
+        if active.iter().any(|&at| cache.trails[at].points.iter().any(|point| matches!(point, Sampled::At { space: Some(_), .. })))
+        {
+            let camera = self.camera_on_stage(&prepared)?;
+            out.extend_from_slice(b",\"camera\":[");
+            for (n, value) in camera.into_iter().enumerate() {
+                if n > 0 {
+                    out.push(b',');
+                }
+                write_number(&mut out, value);
+            }
+            out.push(b']');
+        }
+        out.push(b'}');
         String::from_utf8(out).map_err(|error| EditError::Invalid(error.to_string()))
+    }
+
+    /// The camera 3D figures are seen through on the stage, its numbers as a shot's are, and 1 when the stage shows the shot, each layer at
+    /// its Distance ([`Editor::see_as_shot`]): else it only turns them and gives them its perspective where they stand.
+    fn camera_on_stage(&self, prepared: &Arc<Prepared>) -> Result<[f64; 10], EditError> {
+        let mut out = [0.0, 0.0, 1.0, 0.0, 0.0, styk_eval::parallax::DEFAULT_LENS, 0.0, 0.0, 0.0, 0.0];
+        if !prepared.doc.layers.as_deref().is_some_and(|layers| layers.camera_visible) {
+            return Ok(out);
+        }
+        let record = self.shown_frame()?;
+        if let Sampled::Shot(shot) = shot_point(&record) {
+            out[..9].copy_from_slice(&shot);
+        }
+        let mut frame = self.eval.borrow_mut().edit_frame(&record, prepared).map_err(|error| EditError::Invalid(error.to_string()))?;
+        if let Some(cameras) = self.see_as_shot(&mut frame, prepared, self.tick) {
+            out[9] = 1.0;
+            // Where it travels to, without the shakes that move the whole picture.
+            if let Some(camera) = cameras.travel {
+                out[..9].copy_from_slice(&[camera.x, camera.y, camera.scale, camera.angle, camera.dolly, camera.lens, camera.swing, camera.tilt, camera.focus]);
+            }
+        }
+        Ok(out)
     }
 
     /// `{target, tick}`: the pose of the figures joined with the target at `tick` as it would be with the document as it stands
     /// (an open motion-path edit's included), `{rx, ry, lines, circles}` (the body's origin, the segments drawn as polylines
     /// `[x0, y0, x1, y1, …]` and as circles `[x, y, radius]`) or `null` when there is none.
     pub(crate) fn interface_trail_ghost(&self, args: &Value) -> Result<String, EditError> {
-        let Target::Node { uid, handle: _ } = Target::parse(args.get("target").ok_or_else(|| EditError::Invalid("a ghost needs its target".into()))?)? else { return Ok("null".into()) };
+        let Target::Node { uid, .. } = Target::parse(args.get("target").ok_or_else(|| EditError::Invalid("a ghost needs its target".into()))?)? else { return Ok("null".into()) };
         let tick = num(args, "tick").ok_or_else(|| EditError::Invalid("a ghost needs its tick".into()))?;
         let key = args.get("target").map(|target| styk_doc::json::to_string(target)).unwrap_or_default();
         let mut guard = self.trails.borrow_mut();
@@ -507,7 +580,7 @@ impl Editor {
             Some(slot) => {
                 let slots = components(&frame, &[slot]);
                 let scene = styk_eval::geometry::build_shapes(&source.prepared.doc, &frame, Some(&slots));
-                ghost_json(&scene, &slots, component_root(&frame, slot))
+                ghost_json(&scene, &slots, component_root(&frame, slot), &bones_of(&frame, &scene, slot))
             }
         };
         cache.ghost = Some((self.report.clone(), stamp, key, tick.to_bits(), answer.clone()));
@@ -527,19 +600,24 @@ fn sample_tick(frames: &mut crate::frame::Cache, records: &Records<'_>, prepared
     let slot_of = |uid: u32| frame.objects.iter().rposition(|object| object.uid == uid);
     let slots: Vec<usize> = wanted.iter().filter_map(|&uid| slot_of(uid)).collect();
     let built = components(&frame, &slots);
-    let scene = styk_eval::geometry::build_only(&prepared.doc, &frame, &built);
+    let scene = styk_eval::geometry::build_joints(&prepared.doc, &frame, &built);
     Ok(targets
         .iter()
         .map(|target| {
-            let Target::Node { uid, handle } = *target else { return camera(target) };
+            let Target::Node { uid, handle, start } = *target else { return camera(target) };
             let Some(slot) = slot_of(uid) else { return Sampled::Missing };
             let Some(point) = scene.objects.get(slot).filter(|object| object.resolved).zip(scene.figure_for(slot)).and_then(|(object, figure)| object.joint(figure, handle)) else { return Sampled::Missing };
+            let space = Space::of(&frame, &scene, slot, handle, start);
+            let point = match &space {
+                Some(space) if start => [space.root[0] + space.from[0], space.root[1] + space.from[1]],
+                _ => point,
+            };
             let root = component_root(&frame, slot);
             if root == slot && handle == 0 {
-                return Sampled::At { x: point[0], y: point[1], body: None };
+                return Sampled::At { x: point[0], y: point[1], body: None, space };
             }
             let body = scene.objects.get(root).filter(|object| object.resolved).map(|object| object.root);
-            Sampled::At { x: point[0], y: point[1], body }
+            Sampled::At { x: point[0], y: point[1], body, space }
         })
         .collect())
 }
@@ -548,7 +626,7 @@ fn sample_tick(frames: &mut crate::frame::Cache, records: &Records<'_>, prepared
 fn camera_point(record: &Value, canvas: [f64; 2]) -> Sampled {
     let camera = record.get("camera");
     let at = |key: &str| camera.and_then(|camera| num(camera, key)).unwrap_or(0.0);
-    Sampled::At { x: canvas[0] / 2.0 + at("x"), y: canvas[1] / 2.0 + at("y"), body: None }
+    Sampled::At { x: canvas[0] / 2.0 + at("x"), y: canvas[1] / 2.0 + at("y"), body: None, space: None }
 }
 
 /// The camera's shot at a tick (`Target::Shot`), from the frame record's camera (the default one when there is none).
@@ -567,8 +645,12 @@ fn write_trail(out: &mut Vec<u8>, trail: &Trail, held: Option<u64>) {
     out.extend_from_slice(format!("{{\"key\":\"{}\",\"version\":{},\"complete\":{}", trail.key, trail.version, trail.waiting == 0).as_bytes());
     // A shot's rows are `tick, x, y, flags, scale, angle, dolly, lens, swing, tilt, focus`; every other trail's six numbers
     // long.
+    // StykNowdz: a 3D figure's are twelve: its place in the scene after them ([`Space`]).
+    let spatial = trail.points.iter().any(|point| matches!(point, Sampled::At { space: Some(_), .. }));
     if trail.target == Target::Shot {
         out.extend_from_slice(b",\"stride\":11");
+    } else if spatial {
+        out.extend_from_slice(b",\"stride\":12");
     }
     if held != Some(trail.version) {
         out.extend_from_slice(b",\"ticks\":[");
@@ -581,10 +663,10 @@ fn write_trail(out: &mut Vec<u8>, trail: &Trail, held: Option<u64>) {
         out.extend_from_slice(b"],\"points\":[");
         let mut first = true;
         for (&tick, point) in trail.ticks.iter().zip(&trail.points) {
-            let (x, y, flags, body) = match *point {
+            let (x, y, flags, body, space) = match *point {
                 Sampled::Waiting => continue,
-                Sampled::Missing => (0.0, 0.0, 2, None),
-                Sampled::At { x, y, body } => (x, y, 0, body),
+                Sampled::Missing => (0.0, 0.0, 2, None, None),
+                Sampled::At { x, y, body, space } => (x, y, space.map_or(0, |space| if space.seen { 24 } else { 8 }), body, space),
                 Sampled::Shot(shot) => {
                     if !first {
                         out.push(b',');
@@ -607,7 +689,8 @@ fn write_trail(out: &mut Vec<u8>, trail: &Trail, held: Option<u64>) {
             first = false;
             let flags = flags | u8::from(trail.is_key(tick)) | if body.is_some() { 4 } else { 0 };
             let [bx, by] = body.unwrap_or([0.0, 0.0]);
-            for (n, value) in [tick, x, y, flags as f64, bx, by].into_iter().enumerate() {
+            let place = space.map_or([0.0; 6], |Space { from, root, depth, .. }| [from[0], from[1], from[2], root[0], root[1], depth]);
+            for (n, value) in [tick, x, y, flags as f64, bx, by].into_iter().chain(place.into_iter().filter(|_| spatial)).enumerate() {
                 if n > 0 {
                     out.push(b',');
                 }
@@ -620,7 +703,20 @@ fn write_trail(out: &mut Vec<u8>, trail: &Trail, held: Option<u64>) {
 }
 
 /// The segments of the figures `slots` of `scene` that a ghost draws, as the reader takes them (see [`Editor::interface_trail_ghost`]).
-fn ghost_json(scene: &styk_eval::geometry::Scene, slots: &[usize], root: usize) -> String {
+/// StykNowdz: the 3D bones of the figure in `slot`, `segment, x, y, z, x, y, z` each, from its origin as a [`Space`] is, and that
+/// origin: what shows of a pose whose skin is not drawn.
+fn bones_of(frame: &styk_eval::eval::Frame, scene: &Scene, slot: usize) -> Option<(Space, Vec<[f64; 7]>)> {
+    let root = Space::of(frame, scene, slot, 0, false)?;
+    let figure = scene.figure_for(slot)?;
+    let bones = figure.segments.iter().enumerate().filter_map(|(i, segment)| {
+        let (a, b) = (Space::of(frame, scene, slot, segment.id, true)?.from, Space::of(frame, scene, slot, segment.id, false)?.from);
+        Some([i as f64, a[0], a[1], a[2], b[0], b[1], b[2]])
+    });
+    Some((root, bones.collect()))
+}
+
+/// What of a pose a ghost draws, and the 3D bones of its figure (`spatial`).
+fn ghost_json(scene: &Scene, slots: &[usize], root: usize, spatial: &Option<(Space, Vec<[f64; 7]>)>) -> String {
     use styk_eval::geometry::ItemKind;
     let mut lines: Vec<Vec<f64>> = Vec::new();
     let mut circles: Vec<[f64; 3]> = Vec::new();
@@ -640,7 +736,7 @@ fn ghost_json(scene: &styk_eval::geometry::Scene, slots: &[usize], root: usize) 
         let line: Vec<[f64; 2]> = if points.len() >= 2 { points.to_vec() } else { vec![item.start, item.end] };
         lines.push(line.into_iter().flatten().collect());
     }
-    if lines.is_empty() && circles.is_empty() {
+    if lines.is_empty() && circles.is_empty() && spatial.is_none() {
         return "null".into();
     }
     let reference = scene.objects.get(root).filter(|object| object.resolved).map(|object| object.root);
@@ -677,6 +773,17 @@ fn ghost_json(scene: &styk_eval::geometry::Scene, slots: &[usize], root: usize) 
         }
         out.push(b']');
     }
-    out.extend_from_slice(b"]}");
+    out.push(b']');
+    if let Some((Space { root, depth, seen, .. }, bones)) = spatial {
+        out.extend_from_slice(format!(",\"seen\":{seen},\"space\":[").as_bytes());
+        for (n, value) in [root[0], root[1], *depth].into_iter().chain(bones.iter().flatten().copied()).enumerate() {
+            if n > 0 {
+                out.push(b',');
+            }
+            write_number(&mut out, value);
+        }
+        out.push(b']');
+    }
+    out.push(b'}');
     String::from_utf8(out).unwrap_or_else(|_| "null".into())
 }

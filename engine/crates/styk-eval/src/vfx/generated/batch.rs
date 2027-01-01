@@ -1080,7 +1080,7 @@ impl Smearing<'_> {
         then.camera = self.frame.camera;
         then.vfx = None;
         then.parallax = self.frame.parallax.as_ref().and_then(|_| crate::parallax::resolve(doc, &then, then.camera.as_ref()));
-        let scene = crate::geometry::build_only(doc, &then, &[slot]);
+        let scene = crate::geometry::build_only_drawn(doc, &then, &[slot]);
         let effect = (gone > 0.02).then(|| melting(&anchor(doc, &scene, &then, Target::Figure { uid }, true, false)?, gone, false)).flatten();
         state.echoes.push(Echo { uid, slot: slot as u32, scene: Arc::new(scene), parallax: then.parallax, effect });
     }

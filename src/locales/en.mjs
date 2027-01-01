@@ -1640,7 +1640,7 @@ const messages = {
   "layoutView.top": "Top",
   "layoutView.angle": "Angled",
   "layoutView.views": "Views",
-  "layoutView.hint": "Right-drag or Alt-drag to orbit, Shift + right-drag to pan, scroll to zoom to the pointer, the . key to go to the selected figure, 0 to look through the camera. Drag a layer nearer or farther, the camera to swing it (Shift: dolly), its frame to slide it. Click a 3D figure, then G to move it, R to turn it, S to size it (X, Y or Z: one axis; Y is nearer and farther). Click the camera, then G to move it anywhere or R to aim it (Y: roll it). Drag a 3D joint to pose it, or click it and turn it with its rings; drag the hips to move the figure.",
+  "layoutView.hint": "Right-drag or Alt-drag to orbit, Shift + right-drag to pan, scroll to zoom to the pointer, the . key to go to the selected figure, 0 to look through the camera. Drag a layer nearer or farther, the camera to swing it (Shift: dolly), its frame to slide it. Click a 3D figure, then G to move it, R to turn it, S to size it (X, Y or Z: one axis; Y is nearer and farther). Click the camera, then G to move it anywhere or R to aim it (Y: roll it). Drag a 3D joint to pose it, or click it and turn it with its rings; drag the hips to move the figure. M shows motion paths: drag a point of one to change that frame.",
   "layoutView.locked": "{name} is locked.",
   "layoutView.cameraLocked": "The camera is locked.",
   "layoutView.figureLocked": "This figure can’t be posed: its layer is locked.",

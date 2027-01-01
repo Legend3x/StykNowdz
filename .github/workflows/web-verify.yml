@@ -71,10 +71,10 @@ jobs:
           # run with every other browser test on a machine with a GPU (npm run test:browser; docs/WEB.md, Browsers).
           node scripts/run-browser-tests.mjs --no-server --jobs 1 --script test:web
       # The stage's own behaviour with the pointer, in the development app: what the camera shows is what is dragged, messages leave the
-      # tools free, and slow motion plays and exports the same frames.
+      # tools free, slow motion plays and exports the same frames, and the paths of 3D figures are dragged where they show.
       - name: Test the stage
         if: runner.os == 'Linux'
-        run: node scripts/run-browser-tests.mjs --jobs 1 --timeout 420 stage-as-shot stage-chrome ui-chrome slow-motion
+        run: node scripts/run-browser-tests.mjs --jobs 1 --timeout 420 stage-as-shot stage-chrome ui-chrome slow-motion motion-path-3d
       - name: Pictures of the stage tests
         if: runner.os == 'Linux' && always()
         uses: actions/upload-artifact@v7
@@ -83,6 +83,7 @@ jobs:
           path: |
             artifacts/stage-as-shot
             artifacts/slow-motion
+            artifacts/motion-path-3d
             artifacts/browser-tests
           if-no-files-found: ignore
           retention-days: 7

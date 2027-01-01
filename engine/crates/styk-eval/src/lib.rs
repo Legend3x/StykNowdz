@@ -37,6 +37,7 @@ pub mod par;
 pub mod parallax;
 pub mod parity;
 pub mod picking;
+pub mod recast;
 pub mod records;
 pub mod rig;
 pub mod scene;

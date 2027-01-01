@@ -1128,7 +1128,7 @@ fn planted_limbs(context: &Context) -> Vec<(u32, Vec<usize>)> {
 }
 
 /// The endpoint of the first planted two-bone limb that starts at `index`.
-fn planted_limb_end(context: &Context, index: usize) -> Option<usize> {
+pub(crate) fn planted_limb_end(context: &Context, index: usize) -> Option<usize> {
     let (handle, _) = planted_limbs(context).into_iter().find(|(_, chain)| chain.len() == 2 && chain[0] == index)?;
     context.figure.plan.index_of.get(&handle).map(|&i| i as usize)
 }

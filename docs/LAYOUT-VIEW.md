@@ -79,6 +79,12 @@ Joints of a character often share a place: at the waist start the spine and ever
 
 A joint is dragged by its dot from any angle, as the stage's handles are (`layout-session.mjs` `beginJoint`, `moveJoint`): the bone it hangs from turns so its place follows the pointer in the plane facing the view, as far from the eye as it was, and a hand or foot with IK takes its limb along. A bone no other goes on from has a small ring at its end to drag it by (`freeEnds`). The root, and what hangs straight from it, moves the whole figure, as G does. The edit is the stage's own `poseJoint`, with `view` (`[yaw, pitch]`): the engine then works the drag out as seen from there (`styk-edit` `Editor::look_from`, `Context::seen`) instead of from the scene camera, and takes the point turned about the figure's root, before any perspective. One drag is one undo step; the dragged joint is selected after it. A selected joint keeps its rings, and its own dot in their middle is dragged. As on the stage, the bones of a glow and a light have no dots, and detailed and face controls only when they are shown. Tested in `styk-edit` `spatial.rs` (`joints_are_dragged_as_layout_view_sees_them`) and `tests/layout-view.test.mjs`.
 
+## Motion paths
+
+The paths the stage shows (M, docs/MOTION-PATHS.md) show here too, with the same settings, where the joints are in the scene, from wherever you look. A joint is dotted where its bone starts, so the path of the selected joint goes through its dot, and dragging a point of it turns the bone above it at that frame, as dragging the joint does at the playhead; the path of the hips or of the whole figure moves the figure, nearer and farther as well. Right-drag a point to bring the frames beside it along (scroll meanwhile: how many), double-click it to go to its frame, and Shift keeps a drag straight. The point of the frame on show is the joint itself. A flat figure's path lies on its layer's card. Esc puts a drag back.
+
+`layout-trails.mjs` draws them and turns drags into the same edits as the stage's (`beginMotionPathEdit`, `updateMotionPathEdit`), with the geometry of `motion-path-space.mjs`. Tested in `tests/motion-path-space.test.mjs` and, in the app, `tests/motion-path-3d.browser.mjs`.
+
 ## Animating the camera
 
 After Blender's 3D viewport (`ED_view3d_from_object`, `ED_view3d_to_object`, `ED_view3d_camera_lock_sync` in its source), with the scene camera always looking at a point on the stage (`layout-scene.mjs`, tested in `tests/layout-view.test.mjs`):

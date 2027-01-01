@@ -4,22 +4,35 @@
  */
 import {falloffWeight} from './motion-path-falloff.mjs';
 import {findFigureType} from './figure-types.mjs';
+import {rigControlIsDetail, rigControlIsFace} from './rig-control-details.mjs';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 export function motionPathTargetKey(target) {
-  return target ? (target.kind === 'camera' || target.kind === 'shot' ? target.kind : `${target.uid}:${target.handleId}`) : '';
+  return target ? (target.kind === 'camera' || target.kind === 'shot' ? target.kind : `${target.uid}:${target.handleId}${target.start ? ':s' : ''}`) : '';
 }
 
 /** Tip joints: segment ends that no other segment hangs from — hands, feet
  * and head on a stick figure — without assuming anatomical labels. */
 export function figureTipJoints(figure) {
-  const parents = new Set(), tips = [];
+  const parents = new Set(), tips = [], bones = spatialTipJoints(figure);
+  // A 3D model is drawn by its skin: its bones are not seen, and its hands, feet and head are the bones no other goes on from.
+  if (bones) return bones;
   for (const segment of figure?.segments ?? []) parents.add(Number(segment.parent_id));
   figure?.segments?.forEach((segment, index) => {
     if (segment.visible !== false && !parents.has(Number(segment.segment_id))) tips.push(index);
   });
   return tips;
+}
+
+/** The bones of a 3D figure that end in the open, but for those that are no part of the body's pose (a face's, fingers', a glow's, a light's)
+ * and hair and cloth that swing by themselves; null for a flat figure. */
+function spatialTipJoints(figure) {
+  const segments = figure?.segments ?? [], bones = segments.flatMap((segment, index) => segment._stykRig?.spatial?.origin && !segment._stykGlow && !segment._stykLight
+    && !segment._stykSway && !segment._stykGrip && !rigControlIsDetail(segment) && !rigControlIsFace(segment) ? [{segment, index}] : []);
+  if (!bones.length) return null;
+  const parents = new Set(bones.map(({segment}) => Number(segment._stykRig.spatial.parent)));
+  return bones.filter(({segment}) => !parents.has(Number(segment.segment_id))).map(({index}) => index);
 }
 
 /** Every trail target. `joints: 'tips'` follows each figure's origin and tip
@@ -64,11 +77,13 @@ export function motionPathTargets(editor, {camera = false, all = false, joints =
  * `complete`. A trail is sent only when it has changed since the last read; pointer input reads what the last read left
  * (`peek`) and never asks the engine. A trail is `{key, ticks, points: Map(tick -> {tick, x, y, rx, ry, key, missing}), version, complete}`:
  * `rx, ry` are where the body the point belongs to is, unless the point is that body's origin. A shot trail's (target
- * `{kind: 'shot'}`, Layout view's camera path) points are `{tick, key, camera}` instead.
+ * `{kind: 'shot'}`, Layout view's camera path) points are `{tick, key, camera}` instead. A 3D figure's points have `space` too, where they
+ * are in the scene: `{from, root, depth, seen}` (trails.rs `Space`); `camera` is the row of the camera they are seen
+ * through on the stage.
  */
 export class MotionTrails {
   constructor(editor, {budgetMs = 6} = {}) {
-    this.editor = editor; this.budgetMs = budgetMs; this.held = new Map(); this.stamp = null;
+    this.editor = editor; this.budgetMs = budgetMs; this.held = new Map(); this.stamp = null; this.camera = null;
   }
   clear() { this.held.clear(); this.stamp = null; }
   /** The trail last read for `target`, while the document is as it was then. */
@@ -85,11 +100,12 @@ export class MotionTrails {
     const next = new Map();
     for (const wire of answer.entries) {
       let trail = this.held.get(wire.key);
-      if (wire.ticks) trail = {key: wire.key, ticks: wire.ticks, points: wire.stride >= 10 ? shotsOf(wire.points, wire.stride) : pointsOf(wire.points), version: wire.version, complete: wire.complete};
+      if (wire.ticks) trail = {key: wire.key, ticks: wire.ticks, points: wire.stride === 10 || wire.stride === 11 ? shotsOf(wire.points, wire.stride) : pointsOf(wire.points, wire.stride), spatial: wire.stride === 12, version: wire.version, complete: wire.complete};
       else trail.complete = wire.complete;
       next.set(wire.key, trail);
     }
     this.held = next;
+    this.camera = answer.camera ?? null;
     this.stamp = {report: editor.report, revision: editor.revision, layerRevision: editor.layerRevision};
     return targets.map(target => next.get(motionPathTargetKey(target)) ?? null);
   }
@@ -99,13 +115,15 @@ export class MotionTrails {
   }
 }
 
-/** The points of a trail, from the flat `tick, x, y, flags, bodyX, bodyY` rows the engine sends (trails.rs). */
-function pointsOf(flat) {
+/** The points of a trail, from the flat `tick, x, y, flags, bodyX, bodyY` rows the engine sends (trails.rs), and where a 3D figure's are in
+ * the scene after them in rows `stride` 12 long. */
+function pointsOf(flat, stride = 6) {
   const points = new Map();
-  for (let i = 0; i < flat.length; i += 6) {
+  for (let i = 0; i < flat.length; i += stride) {
     const flags = flat[i + 3], tick = flat[i];
     points.set(tick, {tick, x: flat[i + 1], y: flat[i + 2], rx: flags & 4 ? flat[i + 4] : undefined, ry: flags & 4 ? flat[i + 5] : undefined,
-      key: (flags & 1) !== 0, missing: (flags & 2) !== 0});
+      key: (flags & 1) !== 0, missing: (flags & 2) !== 0,
+      ...(flags & 8 ? {space: {from: [flat[i + 6], flat[i + 7], flat[i + 8]], root: [flat[i + 9], flat[i + 10]], depth: flat[i + 11], seen: (flags & 16) !== 0}} : {})});
   }
   return points;
 }
@@ -124,7 +142,11 @@ function shotsOf(flat, stride = 10) {
   return points;
 }
 
-/** Callers' projections (view × camera) are affine, so three probes recover the
+/** How a path is seen: an affine projection of stage points (`affineProjection`), or for the path of a 3D figure, which goes nearer and farther,
+ * `{stamp, locate, ghost}` (motion-path-view.mjs): `locate(sample, anchor)` is where a point shows (null where it does not), `stamp` numbers that
+ * change when that does, and `ghost(ghost, anchor)` the lines of a pose, each `[x0, y0, x1, y1]`.
+ *
+ * Callers' projections (view × camera) are affine, so three probes recover the
  * matrix and each sample then costs two multiply-adds instead of a call. */
 export function affineProjection(project) {
   if (Array.isArray(project)) return project;
@@ -146,21 +168,23 @@ function relativeAnchor(entry, relative, tick) {
  * missing pose between samples i-1 and i; unsampled ticks do not break it.
  */
 export function projectMotionPath(entry, project, {relative = false, tick} = {}) {
-  const m = affineProjection(project), anchor = relativeAnchor(entry, relative, tick);
+  const m = project.locate ? project.stamp : affineProjection(project), anchor = relativeAnchor(entry, relative, tick);
   const ax = anchor?.rx, ay = anchor?.ry, cached = entry.screen;
   if (cached && cached.version === entry.version && cached.ticks === entry.ticks && cached.points === entry.points &&
-      cached.ax === ax && cached.ay === ay && cached.m.every((v, i) => v === m[i])) return cached;
-  const samples = [], breaks = [];
+      cached.ax === ax && cached.ay === ay && cached.m.length === m.length && cached.m.every((v, i) => v === m[i])) return cached;
+  const samples = [], breaks = [], places = [];
   let gap = false;
   for (const t of entry.ticks) {
     const sample = entry.points.get(t);
     if (!sample) continue;
-    if (sample.missing) { gap = samples.length > 0; continue; }
-    samples.push(sample); breaks.push(gap); gap = false;
+    const place = !sample.missing && project.locate?.(sample, anchor);
+    if (sample.missing || place === null) { gap = samples.length > 0; continue; }
+    places.push(place); samples.push(sample); breaks.push(gap); gap = false;
   }
   const n = samples.length, xs = new Float64Array(n), ys = new Float64Array(n);
   for (let i = 0; i < n; i++) {
     const p = samples[i];
+    if (places[i]) { xs[i] = places[i].x; ys[i] = places[i].y; continue; }
     let x = p.x, y = p.y;
     if (anchor && p.rx !== undefined) { x += ax - p.rx; y += ay - p.ry; }
     xs[i] = m[0] * x + m[2] * y + m[4]; ys[i] = m[1] * x + m[3] * y + m[5];
@@ -182,6 +206,9 @@ export function pickMotionPathPoint(entry, point, {project, radius = 9, excludeT
   }
   return hit < 0 ? null : {...samples[hit], distance: Math.sqrt(best)};
 }
+
+/** Each figure's paths keep one color; the primary selection has the first. */
+export const MOTION_PATH_COLORS = Object.freeze(['#0d99ff', '#e8590c', '#12b886', '#7048e8', '#e64980', '#f08c00', '#0ca678', '#1098ad']);
 
 /** Slow → fast. Shared with the settings legend. */
 export const MOTION_PATH_SPEED_COLORS = ['#3b82f6', '#06b6d4', '#22c55e', '#a3c211', '#eab308', '#f97316', '#ef4444'];
@@ -348,21 +375,30 @@ export function drawMotionPath(context, entry, project, options = {}) {
  * target's component, shifted like its trail when paths are shown relative. */
 export function drawMotionPathGhost(context, ghost, project, {color = '#0d99ff', entry, relative = false, tick} = {}) {
   if (!ghost) return;
-  const m = affineProjection(project), anchor = entry ? relativeAnchor(entry, relative, tick) : null;
+  const anchor = entry ? relativeAnchor(entry, relative, tick) : null;
+  if (project.locate) { strokeGhost(context, color, () => { for (const [x0, y0, x1, y1] of project.ghost(ghost, anchor)) { context.moveTo(x0, y0); context.lineTo(x1, y1); } }); return; }
+  const m = affineProjection(project);
   const dx = anchor && ghost.rx != null ? anchor.rx - ghost.rx : 0, dy = anchor && ghost.ry != null ? anchor.ry - ghost.ry : 0;
   const sx = (x, y) => m[0] * (x + dx) + m[2] * (y + dy) + m[4], sy = (x, y) => m[1] * (x + dx) + m[3] * (y + dy) + m[5];
   const scale = Math.hypot(m[0], m[1]);
+  strokeGhost(context, color, () => {
+    for (const [x, y, radius] of ghost.circles) {
+      const r = radius * scale, cx = sx(x, y), cy = sy(x, y);
+      if (r > 0.5) { context.moveTo(cx + r, cy); context.arc(cx, cy, r, 0, Math.PI * 2); }
+    }
+    for (const line of ghost.lines) {
+      context.moveTo(sx(line[0], line[1]), sy(line[0], line[1]));
+      for (let i = 2; i < line.length; i += 2) context.lineTo(sx(line[i], line[i + 1]), sy(line[i], line[i + 1]));
+    }
+  });
+}
+
+/** Strokes what `trace` adds to the path, dashed over a light halo. */
+function strokeGhost(context, color, trace) {
   context.save();
   context.lineCap = 'round'; context.lineJoin = 'round';
   context.beginPath();
-  for (const [x, y, radius] of ghost.circles) {
-    const r = radius * scale, cx = sx(x, y), cy = sy(x, y);
-    if (r > 0.5) { context.moveTo(cx + r, cy); context.arc(cx, cy, r, 0, Math.PI * 2); }
-  }
-  for (const line of ghost.lines) {
-    context.moveTo(sx(line[0], line[1]), sy(line[0], line[1]));
-    for (let i = 2; i < line.length; i += 2) context.lineTo(sx(line[i], line[i + 1]), sy(line[i], line[i + 1]));
-  }
+  trace();
   context.globalAlpha = 0.7; context.strokeStyle = '#ffffff'; context.lineWidth = 4.5; context.stroke();
   context.globalAlpha = 0.9; context.strokeStyle = color; context.lineWidth = 1.75; context.setLineDash([5, 3]); context.stroke();
   context.restore();
