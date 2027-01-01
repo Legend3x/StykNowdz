@@ -35,6 +35,7 @@ export const DEFAULT_EDITOR_SETTINGS = Object.freeze({
   showCamera: false,
   // Layout view's picture of what the scene camera sees (docs/LAYOUT-VIEW.md, "Camera preview").
   layoutCameraPreview: true,
+  stageAsShot: true,
   showUnselectedHandles: true,
   canvasGrid: false,
   canvasZoomGesture: "ctrl-scroll",
@@ -136,6 +137,7 @@ export function normalizeEditorSettings(value = {}) {
     "showHandles",
     "showCamera",
     "layoutCameraPreview",
+    "stageAsShot",
     "showUnselectedHandles",
     "canvasGrid", "canvasGuideVertical", "canvasGuideHorizontal", "canvasGuidesLocked",
     "motionPaths",
@@ -652,6 +654,7 @@ export class EditorSettings {
           + handleSize)
         + this.group(say("settings.overlays"),
           this.checkbox(say("settings.virtualCamera"), 'showCamera')
+          + this.checkbox(say("settings.stageAsShot"), 'stageAsShot', say("settings.stageAsShotNote"))
           + this.checkbox(say("settings.motionPaths"), 'motionPaths'))
         + this.group(say("settings.builder"),
           this.checkbox(say("settings.staticHandles"), 'builderShowStaticHandles')

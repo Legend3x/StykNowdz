@@ -40,6 +40,7 @@ mod figure_discard;
 mod figure_transform;
 pub mod export;
 mod args;
+mod as_shot;
 mod model_drafts;
 mod owner;
 mod preview;
@@ -154,6 +155,7 @@ pub use onion_skins::{Ghost, OnionSet, MAX_GHOSTS};
 pub use recolor::{attached_palette_rows, attached_palette_rows_resolved};
 pub use layer_focus::FocusLock;
 pub use select::Selection;
+pub use as_shot::Cameras;
 pub use shown::{Flavor, ShownScene};
 
 /// What a failed call says. `Unported` means "run this in JavaScript": the call
@@ -297,6 +299,8 @@ pub struct Editor {
     /// StykNowdz, Layout view: the angle (yaw, pitch in degrees) a joint is being dragged from, for the length of one
     /// `poseJoint` ([`Editor::pose_joint`]).
     pub(crate) posing_view: Option<[f64; 2]>,
+    /// StykNowdz: the interface shows the frame as the scene camera sees it ([`as_shot`]).
+    pub(crate) as_shot: bool,
     /// The serial of the last gesture opened (`Drag::serial`); it only grows.
     pub(crate) drag_serial: u64,
     pub(crate) authored: Option<Authored>,
@@ -479,7 +483,7 @@ impl Editor {
             selection: Selection::default(),
             selection_metadata: select::SelectionMetadata::default(),
             drag: None,
-            posing_view: None,
+            as_shot: false, posing_view: None,
             drag_serial: 0,
             authored: None,
             retained: None,

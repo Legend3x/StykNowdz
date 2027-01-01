@@ -36,7 +36,7 @@ fn one_current_cel_is_eligible_but_its_many_tiles_do_not_define_admission() {
 #[test]
 fn ordinary_onion_entries_keep_their_world_grid() {
     let (prepared, assets, scene) = drawing();
-    let ghosts = [Ghost { scene: &scene, hidden: &[], opacity: 0.14, tint: Some([255,0,0]) }];
+    let ghosts = [Ghost { scene: &scene, hidden: &[], opacity: 0.14, tint: Some([255,0,0]), seen: None }];
     let list = drawlist::encode_composed(&prepared.doc, &assets, &scene, &Overrides::default(), &ghosts, Some(&[Layer::Ghost(0,0),Layer::Current(0)]));
     let mut eligible = entries(&list);
     eligible.sort();
@@ -84,7 +84,7 @@ fn several_clip_children_do_not_become_one_direct_drawing() {
 #[test]
 fn a_single_cel_clip_onion_stays_on_its_world_raster() {
     let (prepared, assets, scene) = clipped("single-child");
-    let ghosts = [Ghost { scene: &scene, hidden: &[], opacity: 0.14, tint: Some([255,0,0]) }];
+    let ghosts = [Ghost { scene: &scene, hidden: &[], opacity: 0.14, tint: Some([255,0,0]), seen: None }];
     let list = drawlist::encode_composed(&prepared.doc, &assets, &scene, &Overrides::default(), &ghosts, Some(&[Layer::Ghost(0,0),Layer::Current(0)]));
     let mut eligible = entries(&list);eligible.sort();
     assert_eq!(eligible, [false,true]);

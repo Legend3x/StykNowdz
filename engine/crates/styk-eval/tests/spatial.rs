@@ -460,7 +460,7 @@ fn depth_surfaces_encode_as_depth_runs() {
             }
             // The same frame as an onion skin, in one colour.
             let tint = [12, 200, 90];
-            let ghost = Ghost { scene: &scene, opacity: 0.5, tint: Some(tint), hidden: &[] };
+            let ghost = Ghost { scene: &scene, opacity: 0.5, tint: Some(tint), hidden: &[], seen: None };
             let order: Vec<Layer> = (0..scene.objects.len() as u32).map(|slot| Layer::Ghost(0, slot)).collect();
             let hidden = vec![true; scene.objects.len()];
             let onion = encode_composed(&prepared.doc, &assets, &scene, &Overrides { hidden: &hidden, ..Default::default() }, &[ghost], Some(&order));

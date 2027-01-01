@@ -40,6 +40,8 @@ pub struct ShownScene {
     /// whose number is above that of a read has changed since the read.
     pub serial: u64,
     pub built_in: Vec<u64>,
+    /// StykNowdz: the cameras the frame is seen through, when it is shown as the scene camera sees it (`as_shot.rs`).
+    pub cameras: Option<crate::as_shot::Cameras>,
     flavor: Flavor,
     /// The document has no effects to change it: both flavors of the frame are this one.
     plain: bool,
@@ -59,9 +61,9 @@ impl Scenes {
     }
 
     /// The held frame of `flavor` made of `source` against `prepared`, if there is one.
-    fn find(&self, source: &Value, tick: f64, prepared: &Arc<Prepared>, flavor: Flavor) -> Option<Arc<ShownScene>> {
+    fn find(&self, source: &Value, tick: f64, prepared: &Arc<Prepared>, flavor: Flavor, as_shot: bool) -> Option<Arc<ShownScene>> {
         self.held.iter().flatten().find(|held| {
-            (held.flavor == flavor || held.plain) && held.record.same_node(source) && Arc::ptr_eq(&held.prepared, prepared) && held.tick.to_bits() == tick.to_bits()
+            (held.flavor == flavor || held.plain) && held.record.same_node(source) && Arc::ptr_eq(&held.prepared, prepared) && held.tick.to_bits() == tick.to_bits() && held.cameras.is_some() == as_shot
         }).cloned()
     }
 }
@@ -86,7 +88,7 @@ impl Editor {
             self.shown_frame()?
         };
         let prepared = self.prepared()?;
-        if let Some(held) = self.shown.borrow()[usize::from(motion)].scenes.find(&source, self.tick, &prepared, flavor) {
+        if let Some(held) = self.shown.borrow()[usize::from(motion)].scenes.find(&source, self.tick, &prepared, flavor, self.as_shot) {
             return Ok(Some(held));
         }
         let convert = crate::prof::scope("shown::convert");
@@ -116,6 +118,7 @@ impl Editor {
                 Flavor::Sampled => styk_eval::vfx::frame::evaluate(&prepared.doc, &frame),
             };
         }
+        let cameras = self.see_as_shot(&mut frame, &prepared, self.tick);
         let mut caches = self.shown.borrow_mut();
         let scenes = &mut caches[usize::from(motion)].scenes;
         let build = crate::prof::scope("shown::build");
@@ -125,7 +128,7 @@ impl Editor {
         let times = (source.get("_vfxTimelineTick").and_then(Value::as_f64), moving_camera.then_some(self.tick));
         let built_in = (0..frame.objects.len()).map(|slot| scenes.memory.built_in(slot)).collect();
         let shown = Arc::new(ShownScene {
-            prepared, record: source, tick: self.tick, frame: Arc::new(frame), scene, times, serial: scenes.memory.serial(), built_in, flavor, plain,
+            prepared, record: source, tick: self.tick, frame: Arc::new(frame), scene, times, serial: scenes.memory.serial(), built_in, cameras, flavor, plain,
         });
         // A frame with no effects is both flavors: an older one of the other flavor would only keep its scene from being built over.
         if plain {

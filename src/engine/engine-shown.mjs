@@ -94,7 +94,7 @@ function jointOrder(fig) {
 }
 
 /** The `flags` of a group, of a segment row and of a polygon (styk_eval::geometry::interface). */
-const DRAWN = 1, BOUNDS = 2, SOLVED = 4, SOLVED_LENGTHS = 8, LIGHT = 16;
+const DRAWN = 1, BOUNDS = 2, SOLVED = 4, SOLVED_LENGTHS = 8, LIGHT = 16, PLACED = 32;
 const START = 1, END = 2, POINTS = 4, CONNECTOR = 8, SPATIAL = 16, SPATIAL_WORDS = 27;
 const CULLED_POLY = 1, DEPTH_POLY = 2;
 
@@ -189,6 +189,21 @@ function layoutOf(w, start, length) {
   return {flags, root, camera, swing, layout: {endsAt, endsLength, rawsAt, rawsLength, startRawsAt, startRawsLength, rowsAt: at, from: start, to: start + length}};
 }
 
+/** The maps a group shown as the scene camera sees it was placed by (src/stage-as-shot.mjs), its last words; its bounds are before them. */
+function placedOf(w, flags, end) {
+  const before = flags & PLACED ? end - 18 : end;
+  return {placed: flags & PLACED ? {at: numbers(w, before, 9), ground: numbers(w, before + 9, 9)} : null, bounds: flags & BOUNDS ? numbers(w, before - 4, 4) : null};
+}
+
+/** Gives `group` its bounds, its maps and whether it has artwork. */
+function finish(group, w, flags, end) {
+  const {placed, bounds} = placedOf(w, flags, end);
+  if (bounds) group.bounds = {minX: bounds[0], minY: bounds[1], maxX: bounds[2], maxY: bounds[3]};
+  if (flags & DRAWN) group.drawn = true;
+  if (placed) group.placed = placed;
+  return group;
+}
+
 function hydrate(w, start, length, slot, frame, report, defs, eager, source) {
   const obj = frame.objects[slot];
   const fig = obj && resolveInstanceFigure(defs.get(Number(obj.figure_type_id)), obj);
@@ -197,12 +212,7 @@ function hydrate(w, start, length, slot, frame, report, defs, eager, source) {
     // A figure of a dense frame that shows its origin alone: its root, bounds and rows' lengths and depths, the rest asked for when read.
     const flags = w[start], group = new EngineGroup(slot, obj, fig, {x: fin(w[start + 1]), y: fin(w[start + 2])}, w, flags,
       {light: true, rowsAt: start + 3, from: start, to: start + length}, report.version, source);
-    if (flags & BOUNDS) {
-      const [minX, minY, maxX, maxY] = numbers(w, start + length - 4, 4);
-      group.bounds = {minX, minY, maxX, maxY};
-    }
-    if (flags & DRAWN) group.drawn = true;
-    return group;
+    return finish(group, w, flags, start + length);
   }
   const {flags, root, camera, swing, layout} = layoutOf(w, start, length);
   const at = layout.rowsAt;
@@ -218,11 +228,7 @@ function hydrate(w, start, length, slot, frame, report, defs, eager, source) {
     group = buildGroup({slot, obj, fig, root}, w, flags, layout, report.version);
     defineDrawables(group, group.polys, group.segments);
   } else group = new EngineGroup(slot, obj, fig, root, w, flags, layout, report.version);
-  if (flags & BOUNDS) {
-    const [minX, minY, maxX, maxY] = numbers(w, start + length - 4, 4);
-    group.bounds = {minX, minY, maxX, maxY};
-  }
-  if (flags & DRAWN) group.drawn = true;
+  finish(group, w, flags, start + length);
   // A 3D pose's perspective, `{x, y, k}`: a point `z` toward the viewer before perspective shows `1 / (1 - k z)` as far from
   // (x, y). Absent without one.
   if (camera) group.camera = camera;

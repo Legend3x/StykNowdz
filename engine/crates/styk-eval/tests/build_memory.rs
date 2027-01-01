@@ -475,7 +475,7 @@ fn a_list_encoded_over_an_earlier_one_is_the_list_encoded_whole() {
                     for translations in [&[][..], &[(0u32, [3.5, -2.0])][..]] {
                         let what = format!("{name} tick {tick} frame {n} moved {} ghosts {ghosts}", !translations.is_empty());
                         let overrides = Overrides { translations, ..Default::default() };
-                        let ghost = [Ghost { scene: &ghost_scene, opacity: 0.3, tint: Some([200, 10, 10]), hidden: &hidden }];
+                        let ghost = [Ghost { scene: &ghost_scene, opacity: 0.3, tint: Some([200, 10, 10]), hidden: &hidden, seen: None }];
                         let (ghost, order) = if ghosts { (&ghost[..], Some(&layers[..])) } else { (&[][..], None) };
                         let (list, changes) = encode_composed_shared(&prepared.doc, &assets, &scene, &overrides, ghost, order, &mut encoded);
                         let whole = encode_composed(&prepared.doc, &assets, &scene, &overrides, ghost, order);

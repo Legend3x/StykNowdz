@@ -635,6 +635,7 @@ fn apply_view(editor: &mut Editor, view: &Value) -> Result<(), EditError> {
     if !view.is_object() {
         return Ok(());
     }
+    editor.set_as_shot(view);
     if !view_unchanged(editor, view) {
         let (tick, frame_index) = (number(view, "tick").unwrap_or(0.0), number(view, "frameIndex").unwrap_or(0.0) as usize);
         // The editor seeked without the session (D19): the frame it kept on show is gone, as after `seek`.
@@ -658,6 +659,7 @@ fn apply_view(editor: &mut Editor, view: &Value) -> Result<(), EditError> {
 /// Puts the editor's playhead where the interface has it, leaving the selection and settings as the session last had
 /// them: what the frame on show and its geometry are does not depend on them, so a read of those needs no more.
 fn apply_playhead(editor: &mut Editor, view: &Value) {
+    editor.set_as_shot(view);
     let (Some(tick), Some(frame_index)) = (number(view, "tick"), number(view, "frameIndex")) else { return };
     let frame_index = frame_index as usize;
     if tick.to_bits() != editor.tick.to_bits() || frame_index != editor.frame_index {

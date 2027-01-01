@@ -1287,6 +1287,8 @@ pub struct Ghost<'a> {
     pub tint: Option<[u8; 3]>,
     /// Object slots of the ghost scene that are not drawn.
     pub hidden: &'a [bool],
+    /// StykNowdz: where the camera the frame is shown through puts the ghost's objects ([`crate::parallax::resolve`]).
+    pub seen: Option<&'a crate::parallax::Parallax>,
 }
 
 /// One step of the painter order of a composed frame.
@@ -1342,6 +1344,7 @@ struct GhostKey {
     bypass: bool,
     tint: Option<[u8; 3]>,
     hidden: Vec<bool>,
+    seen: Option<crate::parallax::Parallax>,
 }
 
 /// One scene's objects, encoded and ready to be placed in any order.
@@ -2561,11 +2564,15 @@ fn encode_ghosts(assets: &Assets, live: Option<LiveView<'_>>, ghosts: &[Ghost<'_
     let before = memory.as_deref_mut().filter(|_| cacheable).map(|memory| std::mem::take(&mut memory.ghosts)).unwrap_or_default();
     let mut now = Vec::with_capacity(ghosts.len());
     let encoded = ghosts.iter().map(|ghost| {
-        let key = GhostKey { stamp: ghost.scene.stamp.get(), assets: assets.id(), bypass, tint: ghost.tint, hidden: ghost.hidden.to_vec() };
+        let key = GhostKey { stamp: ghost.scene.stamp.get(), assets: assets.id(), bypass, tint: ghost.tint, hidden: ghost.hidden.to_vec(), seen: ghost.seen.cloned() };
         let kept = (cacheable && key.stamp != 0).then(|| before.iter().position(|(held, _)| *held == key)).flatten();
         let out = match kept {
             Some(at) => before[at].1.clone(),
-            None => Arc::new(encode_scene(assets, live, ghost.scene, ghost.hidden, &[], Push::default(), ghost.tint, bypass, false, None)),
+            None => {
+                let moved = ghost.seen.map(|seen| seen.translations(&[])).unwrap_or_default();
+                let push = ghost.seen.map(|seen| seen.push()).unwrap_or_default();
+                Arc::new(encode_scene(assets, live, ghost.scene, ghost.hidden, &moved, push, ghost.tint, bypass, false, None))
+            }
         };
         if cacheable && key.stamp != 0 {
             now.push((key, out.clone()));

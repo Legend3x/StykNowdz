@@ -384,6 +384,7 @@ fn onions_equal_the_edit_scene_composer_and_camera_hides_them() {
             opacity: 0.3,
             tint: Some([255, 0, 0]),
             hidden: &[],
+            seen: None,
         }],
         Some(&order),
     );

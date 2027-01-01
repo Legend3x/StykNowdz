@@ -7,6 +7,7 @@
  */
 import {quaternionPose} from './rig-spatial.mjs';
 import {swungView} from './spatial-gizmo.mjs';
+import {ownPoint} from './stage-as-shot.mjs';
 import {animationRotation} from './animation-origin.mjs';
 import {createObject} from './demo.mjs';
 import {handsFor} from './prop-grip.mjs';
@@ -54,7 +55,7 @@ export async function looseProp(editor, group) {
   const index = id => loose.segments.findIndex(s => s.segment_id === id);
   const extra = new Map([[bone, pose.bend], [index(rig?.turn), pose.turn], [index(rig?.pitch), pose.pitch]]);
   const turn = animationRotation(figure, holder), sign = holder.image_text_flags ? -1 : 1;
-  const object = createObject(loose, 1, shape.start.x, shape.start.y);
+  const at = ownPoint(editor.geometry.objects.get(editor.selectedSlot), shape.start), object = createObject(loose, 1, at.x, at.y);
   object.angles = loose.segments.map((s, i) => i === 0 ? turn : turn + sign * (s.angle_rad + (extra.get(i) ?? 0)));
   // Seen in perspective (a 3D Nowdz model through the scene camera, docs/LAYOUT-VIEW.md), the hand stands nearer or
   // farther than the holder's root by its depth `z`, so all round it shows 1 / (1 - k z) as big: the loose prop's root is

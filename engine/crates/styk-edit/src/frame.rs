@@ -385,7 +385,8 @@ impl Editor {
     pub(crate) fn evaluate_frame(&self) -> Result<(Arc<Prepared>, styk_eval::eval::Frame), EditError> {
         let prepared = self.prepared()?;
         let record = self.shown_frame()?;
-        let frame = self.eval.borrow_mut().edit_frame(&record, &prepared).map_err(|error| EditError::Invalid(error.to_string()))?;
+        let mut frame = self.eval.borrow_mut().edit_frame(&record, &prepared).map_err(|error| EditError::Invalid(error.to_string()))?;
+        self.see_as_shot(&mut frame, &prepared, self.tick);
         Ok((prepared, frame))
     }
 

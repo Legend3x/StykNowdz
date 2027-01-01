@@ -9,7 +9,7 @@
 //! A packet is a flat sequence of words, so that nothing is formatted, parsed or copied value by value on the
 //! way to the interface (and a native host could read the same words). [`GroupWriter`] writes one group:
 //!
-//! - `flags`: [`DRAWN`], [`BOUNDS`], [`SOLVED`], [`SOLVED_LENGTHS`];
+//! - `flags`: [`DRAWN`], [`BOUNDS`], [`SOLVED`], [`SOLVED_LENGTHS`], [`PLACED`];
 //! - `root` (x, y);
 //! - `ends`: a count, then the joint of each segment of the figure, `x0, y0, x1, y1, …` (NaN where it was not built);
 //! - `raws` and `startRaws`: each a count (0 for none), then triples (x, y, z) before perspective, NaN where there is none;
@@ -22,6 +22,11 @@
 //! - `polys`: a count, then the polygons ([`poly`]);
 //! - when `flags` say so, `solved` (a count and the angles, then, for [`SOLVED_LENGTHS`], a count and the lengths) and `bounds`
 //!   (four numbers).
+//!
+//! With [`PLACED`] (StykNowdz: the frame is shown as the scene camera sees it, `styk-edit/src/as_shot.rs`), the two maps the camera shows the
+//! figure's points and its plane by follow (nine numbers each, [`crate::parallax::Parallax::placement`] and
+//! [`crate::parallax::Parallax::ground`]), and every point of the group is where it is shown: the joints, rows, polygons and bounds
+//! through the first map, `raws` and the perspective moved and scaled with it.
 //!
 //! A [`LIGHT`] group ([`pack_groups_with`], a dense frame's figure that shows its origin alone) is `flags`, `root`, a count of rows and the
 //! `index`, `length` and `z` of each row, then `bounds` when `flags` say so.
@@ -40,6 +45,11 @@ pub const SOLVED_LENGTHS: u32 = 8;
 /// A light group ([`pack_groups_with`]): `flags`, `root`, a count of rows and three words a row (`index`, `length`, `z`, the words of
 /// the full row), then `bounds` when `flags` say so. What the joints of a dense frame read of a figure that shows its origin alone.
 pub const LIGHT: u32 = 16;
+/// StykNowdz: the group is where the scene camera shows it, and ends with the maps that put it there (light groups too).
+pub const PLACED: u32 = 32;
+
+/// By slot, the maps of a figure the scene camera shows elsewhere than it stands: its points' and its plane's.
+pub type Placed<'a> = &'a dyn Fn(usize) -> Option<[[f64; 9]; 2]>;
 
 /// The `flags` of a segment row.
 pub const START: u32 = 1;
@@ -56,6 +66,43 @@ pub const DEPTH_POLY: u32 = 2;
 /// `axis` (3), `stretch`, then `1, choiceScale` or `0, 0`, then `1, width, taper, restLength` or `0, 0, 0, 0`.
 pub const SPATIAL_WORDS: usize = 27;
 
+/// Where the camera shows the points of a group ([`PLACED`]); [`Shown::default`] leaves them where they are.
+#[derive(Clone, Copy, Default)]
+struct Shown(Option<[f64; 9]>);
+
+impl Shown {
+    fn at(&self, p: [f64; 2]) -> [f64; 2] {
+        match &self.0 {
+            Some(map) if p[0].is_finite() && p[1].is_finite() => crate::parallax::through_map(map, p),
+            _ => p,
+        }
+    }
+
+    /// How much bigger the group shows, where the map is only a move and a scale (a 3D figure's always is).
+    fn scale(&self) -> f64 {
+        self.0.filter(|map| map[6] == 0.0 && map[7] == 0.0).map_or(1.0, |map| map[0])
+    }
+
+    /// A point before perspective: its depth scales as the group does.
+    fn raw(&self, [x, y, z]: [f64; 3]) -> [f64; 3] {
+        let [x, y] = self.at([x, y]);
+        [x, y, z * self.scale()]
+    }
+
+    /// A box (`x0, y0, x1, y1`) where it shows: the box of its corners.
+    fn rect(&self, rect: [f64; 4]) -> [f64; 4] {
+        if self.0.is_none() {
+            return rect;
+        }
+        let corners = [[rect[0], rect[1]], [rect[2], rect[1]], [rect[0], rect[3]], [rect[2], rect[3]]].map(|p| self.at(p));
+        let mut out = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+        for [x, y] in corners {
+            out = [out[0].min(x), out[1].min(y), out[2].max(x), out[3].max(y)];
+        }
+        out
+    }
+}
+
 fn same(a: [f64; 2], b: [f64; 2]) -> bool {
     a[0].to_bits() == b[0].to_bits() && a[1].to_bits() == b[1].to_bits()
 }
@@ -65,10 +112,10 @@ fn count(out: &mut Vec<f64>, n: usize) {
 }
 
 /// Points as `[x0,y0,x1,y1,…]`, counted by numbers.
-fn flat(out: &mut Vec<f64>, points: &[[f64; 2]]) {
+fn flat(out: &mut Vec<f64>, points: &[[f64; 2]], shown: Shown) {
     count(out, points.len() * 2);
-    for p in points {
-        out.extend_from_slice(p);
+    for &p in points {
+        out.extend_from_slice(&shown.at(p));
     }
 }
 
@@ -91,10 +138,10 @@ fn spatial_frame(out: &mut Vec<f64>, frame: &SpatialFrame) {
 }
 
 /// Points before perspective as `x0, y0, z0, x1, y1, z1, …`, one triple for each place in the figure (NaN where there is none).
-fn raws(out: &mut Vec<f64>, points: impl ExactSizeIterator<Item = Option<[f64; 3]>>) {
+fn raws(out: &mut Vec<f64>, points: impl ExactSizeIterator<Item = Option<[f64; 3]>>, shown: Shown) {
     count(out, points.len() * 3);
     for raw in points {
-        out.extend_from_slice(&raw.unwrap_or([f64::NAN; 3]));
+        out.extend_from_slice(&raw.map_or([f64::NAN; 3], |raw| shown.raw(raw)));
     }
 }
 
@@ -105,7 +152,7 @@ fn raws(out: &mut Vec<f64>, points: impl ExactSizeIterator<Item = Option<[f64; 3
 /// [`SPATIAL_WORDS`] words).
 ///
 /// `seen`: the figure's joints as a swung camera shows them ([`seen_ends`]), when it does.
-fn segment(out: &mut Vec<f64>, scene: &Scene, slot: usize, fig: &Figure, item: &Item, seen: Option<&[[f64; 2]]>) {
+fn segment(out: &mut Vec<f64>, scene: &Scene, slot: usize, fig: &Figure, item: &Item, seen: Option<&[[f64; 2]]>, shown: Shown) {
     let object = &scene.objects[slot];
     let index = item.index as usize;
     let ends = seen.unwrap_or(&object.ends);
@@ -135,15 +182,15 @@ fn segment(out: &mut Vec<f64>, scene: &Scene, slot: usize, fig: &Figure, item: &
     if frame.is_some() {
         flags |= SPATIAL;
     }
-    out.extend_from_slice(&[index as f64, item.angle, item.bend, item.length, item.thickness, item.z, item.rgb[0] as f64, item.rgb[1] as f64, item.rgb[2] as f64, item.alpha, item.opacity, flags as f64]);
+    out.extend_from_slice(&[index as f64, item.angle, item.bend, item.length * shown.scale(), item.thickness * shown.scale(), item.z, item.rgb[0] as f64, item.rgb[1] as f64, item.rgb[2] as f64, item.alpha, item.opacity, flags as f64]);
     if flags & START != 0 {
-        out.extend_from_slice(&start);
+        out.extend_from_slice(&shown.at(start));
     }
     if flags & END != 0 {
-        out.extend_from_slice(&end);
+        out.extend_from_slice(&shown.at(end));
     }
     if flags & POINTS != 0 {
-        flat(out, points);
+        flat(out, points, shown);
     }
     if let Some(frame) = frame {
         spatial_frame(out, frame);
@@ -158,9 +205,9 @@ pub(crate) fn seen_ends(object: &super::ObjectGeometry) -> Option<Vec<[f64; 2]>>
 
 /// One polygon: its `index`, `points` (a count, then `x0, y0, …`), `z`, `r`, `g`, `b`, `alpha`, `opacity` and `flags`; with
 /// [`DEPTH_POLY`] the depth of each point follows (a count, then the values).
-fn poly(out: &mut Vec<f64>, scene: &Scene, item: &Item) {
+fn poly(out: &mut Vec<f64>, scene: &Scene, item: &Item, shown: Shown) {
     out.push(item.index as f64);
-    flat(out, scene.points_of(item));
+    flat(out, scene.points_of(item), shown);
     let mut flags = 0;
     if item.flags & ITEM_CULLED != 0 {
         flags |= CULLED_POLY;
@@ -195,12 +242,12 @@ pub fn packed_size_with(scene: &Scene, slots: &[usize], light: &dyn Fn(usize) ->
 /// as JSON, so nothing is formatted: a row names nothing and holds nothing the reader works out (where a segment starts and ends are the
 /// joints of its parent and of itself unless it says otherwise). `bounds` is [`crate::drawlist::app_bounds`] of the scene, by slot.
 pub fn pack_groups(scene: &Scene, slots: &[usize], bounds: &[Option<[f64; 4]>], out: &mut Vec<f64>) {
-    pack_groups_with(scene, slots, bounds, &|_| false, out);
+    pack_groups_with(scene, slots, bounds, &|_| false, &|_| None, out);
 }
 
 /// [`pack_groups`], writing a [`LIGHT`] group for each slot `light` names that is a figure (a movieclip instance is its handle, a
-/// group of one row, and is written whole).
-pub fn pack_groups_with(scene: &Scene, slots: &[usize], bounds: &[Option<[f64; 4]>], light: &dyn Fn(usize) -> bool, out: &mut Vec<f64>) {
+/// group of one row, and is written whole), and where the scene camera shows the slots `placed` has maps for ([`PLACED`]).
+pub fn pack_groups_with(scene: &Scene, slots: &[usize], bounds: &[Option<[f64; 4]>], light: &dyn Fn(usize) -> bool, placed: Placed<'_>, out: &mut Vec<f64>) {
     // A scene that says where each object's parts lie is read object by object; another is gathered by object first.
     let spanned = scene.spanned();
     let mut by_slot: HashMap<u32, Vec<&Item>> = HashMap::new();
@@ -236,7 +283,12 @@ pub fn pack_groups_with(scene: &Scene, slots: &[usize], bounds: &[Option<[f64; 4
         if drawn {
             flags |= DRAWN;
         }
-        let rect = bounds.get(slot).copied().flatten();
+        let maps = placed(slot);
+        let shown = Shown(maps.map(|maps| maps[0]));
+        if maps.is_some() {
+            flags |= PLACED;
+        }
+        let rect = bounds.get(slot).copied().flatten().map(|rect| shown.rect(rect));
         if rect.is_some() {
             flags |= BOUNDS;
         }
@@ -246,14 +298,15 @@ pub fn pack_groups_with(scene: &Scene, slots: &[usize], bounds: &[Option<[f64; 4
         if light(slot) && fig.movieclip.is_none() {
             // The rows' index, length and depth, as the full rows hold them.
             out.push((flags | LIGHT) as f64);
-            out.extend_from_slice(&object.root);
+            out.extend_from_slice(&shown.at(object.root));
             count(out, shapes.len());
             for item in &shapes {
-                out.extend_from_slice(&[item.index as f64, item.length, item.z]);
+                out.extend_from_slice(&[item.index as f64, item.length * shown.scale(), item.z]);
             }
             if let Some(rect) = rect {
                 out.extend_from_slice(&rect);
             }
+            out.extend(maps.iter().flatten().flatten());
             out[length_at] = (out.len() - start) as f64;
             continue;
         }
@@ -264,29 +317,33 @@ pub fn pack_groups_with(scene: &Scene, slots: &[usize], bounds: &[Option<[f64; 4
             }
         }
         out.push(flags as f64);
-        out.extend_from_slice(&object.root);
+        out.extend_from_slice(&shown.at(object.root));
         // Where each segment's joint is, by place in the figure (NaN: the segment was not built).
         let seen = seen_ends(object);
         count(out, object.ends.len() * 2);
-        for end in seen.as_deref().unwrap_or(&object.ends) {
-            out.extend_from_slice(end);
+        for &end in seen.as_deref().unwrap_or(&object.ends) {
+            out.extend_from_slice(&shown.at(end));
         }
         // What a 3D bone's joint and start are before perspective (`rawPoint`, `start.rawPoint`), where the pose has a camera.
         let spatial = object.spatial.as_ref();
         match spatial.filter(|spatial| spatial.depths.iter().any(|depth| depth.raw.is_some())) {
-            Some(spatial) => raws(out, spatial.depths.iter().map(|depth| depth.raw)),
+            Some(spatial) => raws(out, spatial.depths.iter().map(|depth| depth.raw), shown),
             None => count(out, 0),
         }
         match spatial.filter(|spatial| spatial.start_raws.iter().any(Option::is_some)) {
-            Some(spatial) => raws(out, spatial.start_raws.iter().copied()),
+            Some(spatial) => raws(out, spatial.start_raws.iter().copied(), shown),
             None => count(out, 0),
         }
         // The perspective the pose is seen through, so what the interface places in 3D lands where it is drawn.
-        let camera = spatial.and_then(|spatial| spatial.camera).map(|camera| [camera.root[0], camera.root[1], camera.k]);
+        let camera = spatial.and_then(|spatial| spatial.camera).map(|camera| {
+            let [x, y] = shown.at(camera.root);
+            [x, y, camera.k / shown.scale()]
+        });
         let swing = spatial.and_then(|spatial| spatial.swing);
         count(out, if swing.is_some() { 12 } else if camera.is_some() { 3 } else { 0 });
         if camera.is_some() || swing.is_some() {
-            out.extend_from_slice(&camera.unwrap_or([object.root[0], object.root[1], 0.0]));
+            let root = shown.at(object.root);
+            out.extend_from_slice(&camera.unwrap_or([root[0], root[1], 0.0]));
         }
         if let Some(swing) = swing {
             for axis in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] {
@@ -296,16 +353,16 @@ pub fn pack_groups_with(scene: &Scene, slots: &[usize], bounds: &[Option<[f64; 4
         if fig.movieclip.is_some() {
             // A movieclip instance is its handle: forty units from the root along its angle.
             count(out, 1);
-            out.extend_from_slice(&[0.0, object.angles.first().copied().unwrap_or(0.0), 0.0, object.lengths.first().copied().unwrap_or(0.0), 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0]);
+            out.extend_from_slice(&[0.0, object.angles.first().copied().unwrap_or(0.0), 0.0, object.lengths.first().copied().unwrap_or(0.0) * shown.scale(), 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0]);
         } else {
             count(out, shapes.len());
             for item in &shapes {
-                segment(out, scene, slot, fig, item, seen.as_deref());
+                segment(out, scene, slot, fig, item, seen.as_deref(), shown);
             }
         }
         count(out, items.iter().filter(|item| item.kind == ItemKind::Poly).count());
         for item in items.iter().filter(|item| item.kind == ItemKind::Poly) {
-            poly(out, scene, item);
+            poly(out, scene, item, shown);
         }
         if let Some(solution) = solved {
             count(out, solution.angles.len());
@@ -318,6 +375,7 @@ pub fn pack_groups_with(scene: &Scene, slots: &[usize], bounds: &[Option<[f64; 4
         if let Some(rect) = rect {
             out.extend_from_slice(&rect);
         }
+        out.extend(maps.iter().flatten().flatten());
         out[length_at] = (out.len() - start) as f64;
     }
 }

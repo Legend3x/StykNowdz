@@ -508,6 +508,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     place();
     root.focus({preventScroll: true});
     if (!frameRequest) frameRequest = globalThis.requestAnimationFrame(loop);
+    onEdit('view');
     return true;
   }
 
@@ -526,6 +527,7 @@ export function createLayoutView({stage, button = null, editor, pictureSource, i
     hits = []; drawn = {meshes: [], quads: []};
     syncButton();
     if (doc.activeElement === root || root.contains(doc.activeElement)) stage.focus({preventScroll: true});
+    onEdit('view');
     return true;
   }
 

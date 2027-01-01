@@ -27,7 +27,18 @@ pub(crate) struct Cache {
     /// The frame and scene of the latest read ([`Editor::interface_geometry_groups`] reads the groups it sent light from it): the frame
     /// on show once the interface has read it, so it holds no scene the session does not hold already.
     read: Option<Arc<crate::shown::ShownScene>>,
+    /// StykNowdz: by slot, the maps the groups it holds were placed by (`as_shot.rs`); a group whose map is another is sent again.
+    placed: Vec<Option<[[f64; 9]; 2]>>,
     pub(crate) scenes: crate::shown::Scenes,
+}
+
+/// By slot, where the scene camera shows the figures of `shown` ([`styk_eval::geometry::Placed`]).
+fn placed_of(shown: &crate::shown::ShownScene) -> Vec<Option<[[f64; 9]; 2]>> {
+    let parallax = shown.frame.parallax.as_ref().filter(|_| shown.cameras.is_some());
+    parallax.map_or_else(Vec::new, |p| (0..shown.frame.objects.len()).map(|slot| {
+        let (own, ground) = (p.placement(slot), p.ground(slot));
+        (own.is_some() || ground.is_some()).then(|| [own, ground].map(|map| map.unwrap_or([1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0])))
+    }).collect())
 }
 
 impl Editor {
@@ -268,7 +279,9 @@ impl Editor {
         // frame, is all of them. So is a scene older than the read held (one the stage drew of this frame before the interface read
         // another): its objects' builds say nothing of what changed since that read.
         let reuse = since.is_some() && since == Some(cache.token) && cache.count == count && shown.serial >= cache.through;
-        let slots: Vec<usize> = (0..count).filter(|&slot| !reuse || shown.built_in[slot] > cache.through).collect();
+        let placed = placed_of(&shown);
+        let at = |slot: usize| placed.get(slot).copied().flatten();
+        let slots: Vec<usize> = (0..count).filter(|&slot| !reuse || shown.built_in[slot] > cache.through || at(slot) != cache.placed.get(slot).copied().flatten()).collect();
         let full = slots.len() == count;
         cache.token += 1;
         cache.count = count;
@@ -288,8 +301,9 @@ impl Editor {
         if !slots.is_empty() {
             packet.reserve(styk_eval::geometry::packed_size_with(&shown.scene, &slots, &light));
             let bounds = styk_eval::drawlist::app_bounds_of(&shown.scene, shown.prepared.doc.as_ref(), &slots);
-            styk_eval::geometry::pack_groups_with(&shown.scene, &slots, &bounds, &light, &mut packet);
+            styk_eval::geometry::pack_groups_with(&shown.scene, &slots, &bounds, &light, &at, &mut packet);
         }
+        cache.placed = placed;
         Ok(packet)
     }
 
@@ -303,7 +317,8 @@ impl Editor {
         let slots: Vec<usize> = args.get("slots").and_then(Value::elements).map(|slots| slots.iter().filter_map(|slot| slot.as_f64()).map(|slot| slot as usize).filter(|&slot| slot < count).collect()).unwrap_or_default();
         let mut groups = Vec::with_capacity(styk_eval::geometry::packed_size(&shown.scene, &slots));
         let bounds = styk_eval::drawlist::app_bounds_of(&shown.scene, shown.prepared.doc.as_ref(), &slots);
-        styk_eval::geometry::pack_groups(&shown.scene, &slots, &bounds, &mut groups);
+        let placed = placed_of(&shown);
+        styk_eval::geometry::pack_groups_with(&shown.scene, &slots, &bounds, &|_| false, &|slot| placed.get(slot).copied().flatten(), &mut groups);
         Ok(groups)
     }
 

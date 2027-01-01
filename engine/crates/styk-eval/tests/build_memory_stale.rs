@@ -148,7 +148,7 @@ fn a_ghost_encoded_before_is_not_shown_for_another() {
         ];
         for (n, (scene, hidden, tint, bypass, assets)) in steps.into_iter().enumerate() {
             let overrides = Overrides { bypass_effects: bypass, ..Default::default() };
-            let ghost = [Ghost { scene, opacity: 0.3, tint, hidden }];
+            let ghost = [Ghost { scene, opacity: 0.3, tint, hidden, seen: None }];
             let remembered = encode_composed_remembering(&prepared.doc, assets, &current, &overrides, &ghost, Some(&layers), &mut encoded);
             let whole = encode_composed(&prepared.doc, assets, &current, &overrides, &ghost, Some(&layers));
             assert_eq!(format!("{:?}", remembered.prims), format!("{:?}", whole.prims), "{name} step {n}: primitives");

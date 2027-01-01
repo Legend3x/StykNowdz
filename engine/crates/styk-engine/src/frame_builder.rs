@@ -260,6 +260,7 @@ impl FrameBuilder {
                 hidden,
                 opacity: onion.opacity,
                 tint: onion.tint,
+                seen: None,
             })
             .collect();
         let overrides = Overrides {

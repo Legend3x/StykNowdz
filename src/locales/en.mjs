@@ -216,6 +216,8 @@ const messages = {
   "settings.handle.static": "Static joint",
   "settings.overlays": "Canvas overlays",
   "settings.virtualCamera": "Virtual camera",
+  "settings.stageAsShot": "Match the camera",
+  "settings.stageAsShotNote": "Shows depth, camera turns and 3D on the stage as the shot does",
   "settings.motionPaths": "Motion paths",
   "settings.builder": "Figure builder",
   "settings.staticHandles": "Static handles",

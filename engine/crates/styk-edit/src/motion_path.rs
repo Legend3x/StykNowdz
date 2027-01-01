@@ -1041,7 +1041,8 @@ impl Editor {
 
     fn posed_frame(&self, record: &Value) -> Result<(Arc<Prepared>, Frame), EditError> {
         let prepared = self.prepared()?;
-        let frame = self.eval.borrow_mut().loader.edit_frame(record, None, &prepared.doc).map_err(|error| EditError::Invalid(error.to_string()))?;
+        let mut frame = self.eval.borrow_mut().loader.edit_frame(record, None, &prepared.doc).map_err(|error| EditError::Invalid(error.to_string()))?;
+        self.see_as_shot(&mut frame, &prepared, self.tick);
         Ok((prepared, frame))
     }
 

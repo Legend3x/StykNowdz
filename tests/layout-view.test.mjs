@@ -16,6 +16,8 @@ import {figureScreen} from '../src/spatial-gizmo.mjs';
 import {NEAREST as NEAREST_DISTANCE} from '../src/layer-distance.mjs';
 import {stageDistance, pushOf} from '../src/pivot/background.mjs';
 import {responseOf} from '../src/layer-distance.mjs';
+import {cameraViewport} from '../src/camera-overlay.mjs';
+import {groupOf, ownMove, ownPoint} from '../src/stage-as-shot.mjs';
 import {ownedEditorFor} from './support/owned-editor.mjs';
 import {engineBuilt} from './support/engine-node.mjs';
 import {emptyModel, addPart} from '../src/modeler/model.mjs';
@@ -382,6 +384,54 @@ test('a posed 3D figure’s joints in Layout view are where the stage shows them
   const atRest = found.joints.filter(j => Math.hypot(...j.origin.map((v, i) => v - g.segments[j.joint].seg._stykRig.spatial.origin[i])) > 1e-6);
   assert.ok(atRest.length > 0, 'posed joints are away from where they rest');
   session.leave();
+});
+
+// The stage matches the shot (docs/LAYOUT-VIEW.md): with a camera that stands off to the side, a figure off its layer and another one, each
+// joint is at the same place in the camera's frame on the stage as it is in Layout view, and a drag there takes it along.
+test('a figure edited on the stage is where Layout view sees it through the camera, and goes with the pointer', {skip: !engineBuilt}, () => {
+  for (const camera of [{x: 60, y: -30, scale: .8}, {_stykSwing: 35, _stykTilt: 12, _stykDolly: 200}, {x: -120, y: 40, scale: 1.3, angle_rad: .2, _stykSwing: -70, _stykTilt: -20}]) {
+    const {e, uid} = hero();
+    let asShot = false;
+    e.showsAsShot = () => asShot;
+    e.select(uid);
+    e.moveSelection(130, -40);
+    e.setCameraValues(camera);
+    const session = createLayoutSession({editor: e});
+    session.enter(); session.setView('front');
+    session.beginTransform('move', uid, [400, 300]); session.transformAxis('y'); session.moveTransform([400, 330], cameraFrame(session.view, 800, 600));
+    assert.equal(session.commitTransform(), 'figure');
+    assert.ok(e.evaluatedFrame.objects.find(o => o.unique_id === uid)._stykDepth < 0, 'nearer than its layer');
+    const scene = session.scene(), [figure] = scene.figures, found = figureJoints(e, uid);
+    const places = jointPoints({figure, unit: scene.cam.unit, joints: found.joints, scale: found.object.scale ?? 1});
+    session.leave();
+    // Where a place of Layout view is in the camera's frame: across it and down it, from 0 to 1.
+    const {eye, corners} = placeCamera(scene.cam, CANVAS), [o, right, , down] = corners, minus = (a, b) => a.map((v, i) => v - b[i]);
+    const dot = (a, b) => a.reduce((sum, v, i) => sum + v * b[i], 0), cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const across = minus(right, o), along = minus(down, o), normal = cross(across, along);
+    const inFrame = p => { const ray = minus(p, eye), t = dot(minus(o, eye), normal) / dot(ray, normal), at = minus(eye.map((v, i) => v + ray[i] * t), o);
+      return [dot(at, across) / dot(across, across), dot(at, along) / dot(along, along)]; };
+    const group = () => groupOf(e.geometry, uid), frame = cameraViewport(e.report, e.evaluatedFrame).corners;
+    const onStage = p => { const at = {x: p.x - frame[0].x, y: p.y - frame[0].y}, u = {x: frame[1].x - frame[0].x, y: frame[1].y - frame[0].y}, v = {x: frame[3].x - frame[0].x, y: frame[3].y - frame[0].y};
+      return [(at.x * u.x + at.y * u.y) / (u.x ** 2 + u.y ** 2), (at.x * v.x + at.y * v.y) / (v.x ** 2 + v.y ** 2)]; };
+    const flat = places.map(p => onStage(group().segments[p.joint].start));
+    asShot = true;
+    places.forEach(p => { const seen = inFrame(p.at), shown = onStage(group().segments[p.joint].start); near(shown[0], seen[0], 1e-4); near(shown[1], seen[1], 1e-4); });
+    assert.ok(places.some((p, i) => Math.hypot(...inFrame(p.at).map((v, k) => v - flat[i][k])) > .01), 'which it was not');
+
+    // Taken by its root to a place on the stage, it is there.
+    const from = group().root, to = {x: from.x + 45, y: from.y + 20};
+    const by = ownMove(group(), from, to);
+    e.select(uid); e.beginTranslationDrag('Move'); e.moveSelection(by.x, by.y, {fromStart: true}); e.commitDrag();
+    near(group().root.x, to.x, 1e-3); near(group().root.y, to.y, 1e-3);
+    // And a joint taken by its end turns toward the pointer.
+    const arm = e.figure.segments.findIndex(s => /upper arm/i.test(s.name ?? '') && s._stykRig?.spatial);
+    assert.ok(arm > 0, 'it has an arm');
+    e.select(uid, arm); e.beginDrag('Pose joint');
+    const {start, end} = group().segments[arm], grabbed = {x: end.x, y: end.y}, away = {x: grabbed.x + 30, y: grabbed.y - 30};
+    e.poseJoint(...Object.values(ownPoint(group(), away)), {anchor: ownPoint(group(), grabbed)}); e.commitDrag();
+    const now = group().segments[arm].end, toward = p => Math.atan2(p.y - start.y, p.x - start.x), turn = Math.abs(Math.atan2(Math.sin(toward(now) - toward(away)), Math.cos(toward(now) - toward(away))));
+    assert.ok(turn < .06, `it points at the pointer: ${turn}`);
+  }
 });
 
 test('Layout view can be hidden: no Layout button in the stage header, and nothing opens', async () => {

@@ -128,7 +128,7 @@ export function installEngineOwner(editor, {start = openingSession, verify = fal
   /** How many `movieclipBatch` operations the owner is running: the session records them as one entry. */
   let batches = 0;
 
-  const view = () => ({tick: editor.tick, frameIndex: editor.frameIndex, selectedUid: editor.selectedUid ?? null, selectedUids: [...(editor.selectedUids ?? [])], layerFocusLock: editor.layerFocusLock(), // the layers Focus and lock leaves free: the session locks the rest for the call
+  const view = () => ({tick: editor.tick, frameIndex: editor.frameIndex, asShot: editor.asShot, selectedUid: editor.selectedUid ?? null, selectedUids: [...(editor.selectedUids ?? [])], layerFocusLock: editor.layerFocusLock(), // the layers Focus and lock leaves free: the session locks the rest for the call
     selectedJoint: editor.selectedJoint ?? -1, activeLayerId: editor.activeLayerId, autoKey: Boolean(editor.autoKey), audioRipple: Boolean(editor.audioRipple),
     // How many movieclips the document is inside of: the movieclips it makes nest that much deeper in the project (the limit is the project's).
     outerDepth: editor._movieclipScopes?.length ?? 0,
@@ -145,7 +145,7 @@ export function installEngineOwner(editor, {start = openingSession, verify = fal
   const reading = () => document === editor.report || Boolean(ensure());
   /** Where the playhead is: the session needs no more to say what the frame on show is (the selection is the editor's to
    * tell with a call, and asking for it here would read the frame on show). */
-  const playhead = () => JSON.stringify({tick: editor.tick, frameIndex: editor.frameIndex});
+  const playhead = () => JSON.stringify({tick: editor.tick, frameIndex: editor.frameIndex, asShot: editor.asShot});
   const shown = createShown({
     ask(kind, args) {
       if (!reading()) return null;
