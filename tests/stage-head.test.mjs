@@ -11,46 +11,26 @@ import {createMessageQueue, MESSAGE_PRIORITY} from '../src/ui/ui-toast.mjs';
 const rect = (left, top, width, height) => ({left, top, width, height, right: left + width, bottom: top + height});
 // A 1000px stage header at y 44, its end (view cluster, zoom and Fit) 260px wide, the crumb ending at 220.
 const head = rect(100, 44, 1000, 40);
-const end = rect(832, 50, 260, 28), zoom = rect(1030, 50, 62, 28), view = rect(832, 50, 180, 28);
+const end = rect(832, 50, 260, 28);
 
-test('a message that clears the view cluster is centred in the header and leaves the start alone', () => {
-  const spot = solveMessage({head, keep: end, view, startRight: 220, width: 300});
-  assert.deepEqual(spot, {x: 600, top: 64, place: 'head', over: false, overView: false});
+test('a message that clears the start and the view cluster is centred in the header', () => {
+  assert.deepEqual(solveMessage({head, keep: end, startRight: 220, width: 300}), {x: 600, top: 64, place: 'head'});
 });
 
-test('a message that would reach the view cluster centres in its room and covers the start while it shows', () => {
-  const spot = solveMessage({head, keep: end, view, startRight: 220, width: 600});
-  const room = end.left - MESSAGE_GAP - (head.left + 8);
-  assert.equal(spot.place, 'head');
-  assert.equal(spot.x, head.left + 8 + room / 2);
-  assert.ok(spot.x + 300 <= end.left - MESSAGE_GAP, 'it ends before the view cluster');
-  assert.equal(spot.over, true, 'it covers the crumb');
+test('a message off centre sits in the room between the two: it never covers a control', () => {
+  for (const startRight of [220, 480, 560]) for (const width of [120, 200, 250, 560]) {
+    const spot = solveMessage({head, keep: end, startRight, width});
+    if (spot.place === 'drop') { assert.ok(width > end.left - startRight - 2 * MESSAGE_GAP); continue; }
+    assert.ok(spot.x - width / 2 >= startRight + MESSAGE_GAP && spot.x + width / 2 <= end.left - MESSAGE_GAP, `${startRight} ${width}: ${JSON.stringify(spot)}`);
+  }
 });
 
-test('a message wider than its room takes a line of its own under the header: never cut, never over the cluster', () => {
-  const spot = solveMessage({head, keep: end, view, startRight: 220, width: 800});
-  assert.deepEqual(spot, {x: 600, top: head.bottom + DROP_GAP, place: 'drop', over: false, overView: false});
-});
-
-test('at compact width the room reaches zoom and Fit, and the view toggles step aside only when it meets them', () => {
-  const near = solveMessage({head, keep: zoom, view, startRight: 220, width: 400, compact: true});
-  assert.equal(near.place, 'head');
-  assert.equal(near.overView, false, 'a message clear of the toggles leaves them');
-  const wide = solveMessage({head, keep: zoom, view, startRight: 220, width: 880, compact: true});
-  assert.equal(wide.place, 'head');
-  assert.equal(wide.overView, true, 'the view toggles step aside');
-  assert.ok(wide.x + 440 <= zoom.left - MESSAGE_GAP, 'zoom and Fit stay clear');
-});
-
-test('a message that would cover a focused tool option takes its own line instead', () => {
-  const spot = solveMessage({head, keep: end, view, startRight: 700, width: 300, focusInStart: true});
-  assert.equal(spot.place, 'drop');
-});
-
-test('a message that would cover a tutorial strip takes its own line instead', () => {
-  const spot = solveMessage({head, keep: end, view, startRight: 700, width: 300, keepStart: true});
-  assert.equal(spot.place, 'drop');
-  assert.equal(solveMessage({head, keep: end, view, startRight: 220, width: 300, keepStart: true}).place, 'head', 'a message clear of the strip stays in the header');
+test('a message wider than that room takes a line of its own under the header, over no control', () => {
+  assert.deepEqual(solveMessage({head, keep: end, startRight: 220, width: 800}), {x: 600, top: head.bottom + DROP_GAP, place: 'drop'});
+  // Draw's brush options fill the header: every message goes under it.
+  assert.equal(solveMessage({head, keep: end, startRight: 820, width: 60}).place, 'drop');
+  // Under a bar that floats at the top of the canvas, too (Layout view's).
+  assert.equal(solveMessage({head, keep: end, startRight: 820, width: 60, under: 48}).top, head.bottom + 48 + DROP_GAP);
 });
 
 test('a pick mode outranks updates and toasts, and gives way to recovery and errors', () => {

@@ -108,7 +108,7 @@ const messageAudit = () => page.evaluate(() => {
   if (pills.length !== 1) return {count: pills.length};
   const pill = pills[0], box = pill.getBoundingClientRect(), text = pill.querySelector('.ui-toast-text');
   const shown = element => element.checkVisibility({visibilityProperty: true}) && element.getClientRects().length;
-  const keep = [...document.querySelectorAll('.stage-head-end button')].filter(shown).map(button => button.getBoundingClientRect());
+  const keep = [...document.querySelectorAll('.stage-head button')].filter(shown).map(button => button.getBoundingClientRect());
   const meets = keep.filter(rect => box.left < rect.right && box.right > rect.left && box.top < rect.bottom && box.bottom > rect.top).length;
   const hits = [...pill.querySelectorAll('button')].map(button => {
     const rect = button.getBoundingClientRect(), hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
@@ -164,29 +164,31 @@ try {
         if (!audit.drop) assert.equal(audit.lines, 1, `${label}: one line in the header`);
         await page.evaluate(() => { styk.ui.toasts.clear(); });
         await settle();
-        assert.equal(await page.evaluate(() => ['data-msg-over', 'data-msg-over-view', 'data-msg-drop'].some(name => document.querySelector('.stage-head').hasAttribute(name))), false,
-          `${label}: the header's start and view toggles return when it closes`);
+        assert.equal(await page.evaluate(() => document.querySelector('.stage-head').hasAttribute('data-msg-drop')), false, `${label}: the header is as it was`);
       }
     }
     await resize(1440, 900);
   });
 
-  await step('a message that would cover a focused tool option takes its own line, and covers the options once focus leaves', async () => {
+  await step('a message never hides or blocks a tool: the brush options stay usable under it and a press on it reaches the canvas', async () => {
     await workspace('draw');
-    await page.focus('.stage-head .drawing-quickbar [data-draw-slider="size"]');
-    await page.evaluate(() => styk.ui.toasts.show({message: 'Frames 22–28 eased', tone: 'success', action: {label: 'Undo'}, timeout: 60000}));
-    await settle();
-    const where = () => page.evaluate(() => {
-      const head = document.querySelector('.stage-head'), pill = document.querySelector('#toast .ui-toast').getBoundingClientRect();
-      return {drop: head.hasAttribute('data-msg-drop'), over: head.hasAttribute('data-msg-over'), below: pill.top >= head.getBoundingClientRect().bottom,
-        focused: Boolean(document.activeElement?.closest('.stage-head-start')), start: getComputedStyle(head.querySelector('.stage-head-start')).visibility};
-    });
-    assert.deepEqual(await where(), {drop: true, over: false, below: true, focused: true, start: 'visible'}, 'the focused option keeps its focus and stays in view');
-    await page.evaluate(() => document.activeElement.blur());
-    await page.waitForTimeout(50);
-    await settle();
-    assert.deepEqual(await where(), {drop: false, over: true, below: false, focused: false, start: 'hidden'}, 'without focus there, the message covers the options');
-    await page.evaluate(() => styk.ui.toasts.clear());
+    for (const [width, height] of [[1440, 900], [1024, 700], [640, 480]]) {
+      await resize(width, height);
+      await page.evaluate(() => styk.ui.toasts.show({message: 'The layer is locked. Unlock it to paint on it.', tone: 'warning', dismissible: true, timeout: 60000}));
+      await settle();
+      const audit = await messageAudit();
+      assert.deepEqual([audit.count, audit.meets, audit.hits.every(Boolean)], [1, 0, true], `${width}x${height}: ${JSON.stringify(audit)}`);
+      const under = await page.evaluate(() => {
+        const head = document.querySelector('.stage-head'), pill = document.querySelector('#toast .ui-toast-text').getBoundingClientRect();
+        const hit = document.elementFromPoint(pill.left + pill.width / 2, pill.top + pill.height / 2);
+        const buttons = [...head.querySelectorAll('button')].filter(button => button.checkVisibility({visibilityProperty: true}) && button.getClientRects().length);
+        const reached = buttons.filter(button => { const box = button.getBoundingClientRect(), at = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2); return at && (button.contains(at) || at.closest('.stage-head')); });
+        return {start: getComputedStyle(head.querySelector('.stage-head-start')).visibility, through: !hit?.closest('#toast'), all: reached.length === buttons.length && buttons.length > 0};
+      });
+      assert.deepEqual(under, {start: 'visible', through: true, all: true}, `${width}x${height}`);
+      await page.evaluate(() => styk.ui.toasts.clear());
+    }
+    await resize(1440, 900);
     await workspace('animate');
   });
 

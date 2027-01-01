@@ -37,6 +37,7 @@ What's new in each version of StykNowdz. StykNowdz is built on StykAnimate; its 
 
 ### Fixed
 
+- Messages no longer hide or block the toolbar while you draw, paint textures or work in 3D Nowdz. They take a line of their own, and you can click through them.
 - Looking through the camera in Layout view now matches the shot when the camera is rotated, follows a character or shakes.
 - Layout view no longer shows the dots of glow, light and hidden face controls.
 - An aura around a 3D character stays behind it and in front of the scenery.
