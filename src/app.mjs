@@ -361,15 +361,18 @@ const stageHead = createStageHead({
   openMenu: (items, anchor, options) => showCommandMenu(items, anchor, options),
   toolOptions: () => ({ registry: commands, context: commandContext, icon: (name, className) => icon(name, className), t: kitT, overlays,
     onChange: ({ id, value }) => { if (id === "rig-mode") { flushPoseMove(); state.rigMode = value; queueUI(); } } }),
+  floating: () => [...document.querySelectorAll(".layout-view .layout-bar, .stage-head .draw-quick-presets")],
 });
 const toasts = createToasts({
   host: $("toast"),
   overlays,
   icon: (name) => icon(name),
-  // The stage header's centre, or a line of its own under it; the stage's bottom centre while the header is not shown.
-  // While Home shows (src/home/home.mjs) the header is under it: the message keeps its fallback place, in Home's box.
-  slot: { place: (size) => (state.home ? null : stageHead.placeMessage(size)), release: () => stageHead.releaseMessage() },
-  area: () => (state.home ? $("home") : viewport).getBoundingClientRect(),
+  // The stage header's free middle, or a line of its own under it; the stage's bottom centre while the header is not shown.
+  // While Home (src/home/home.mjs) or 3D Nowdz shows, the header is under it: the message goes to the bottom of Home's box,
+  // or of the modeler's view, clear of the modeler's toolbars.
+  slot: { place: (size) => (state.home || state.modeling ? null : stageHead.placeMessage(size)), release: () => stageHead.releaseMessage() },
+  area: () => (state.home ? $("home") : (state.modeling && document.querySelector(".modeler-stage")) || viewport).getBoundingClientRect(),
+  avoid: () => (state.modeling ? [...document.querySelectorAll(".modeler-second")].map((element) => element.getBoundingClientRect()) : []),
   topInset: () => bandBottom(document),
   t: (key, params) => appLocalization?.t(key, params),
   feedback: desktop?.supportRequest
@@ -6159,7 +6162,7 @@ async function init() {
   actions['chain-cancel'] = () => construction.cancel();
   actions['toggle-builder-snap'] = () => construction.toggleSnap();
   window.styk.builder = builderMode;
-  drawingController=new DrawingController({editor,state,overlay,viewport,onRender:()=>{if(!state.playing&&!state.previewing)syncBackgroundInteraction(Boolean(viewGestureActive()));requestRender();},onOverlayRender:requestOverlayRender,onView:placeArtboard,onUI:queueUI,onError:fail,onStatus:toast,beforeEdit:()=>{finishCurrentEdit();interruptRecovery();},artwork:({bounds,matrix,signal})=>engineComposite({document:(report,revision,check)=>engineDocument({stage:state.renderer,report,revision,check}),engine:()=>state.renderer?.engineSide?.engine,current:()=>({report:editor.report,revision:editor.revision,tick:editor.tick}),bounds,matrix,signal}),sampleColor:(x,y,signal)=>sampleCanvasColor(x,y,signal),getTimeline:()=>timelineUI,getClipboard:()=>sharedClipboard,
+  drawingController=new DrawingController({editor,state,overlay,viewport,onRender:()=>{if(!state.playing&&!state.previewing)syncBackgroundInteraction(Boolean(viewGestureActive()));requestRender();},onOverlayRender:requestOverlayRender,onView:placeArtboard,onUI:queueUI,onError:fail,onStatus:toast,onActivity:(messageKey,messageParams={})=>{logActivity({messageKey,messageParams});},onWork:(titleKey,titleParams)=>{const work=toasts.task({title:interfaceText(titleKey,titleParams),titleKey,titleParams,cancellable:false,delay:600});return()=>work.done();},beforeEdit:()=>{finishCurrentEdit();interruptRecovery();},artwork:({bounds,matrix,signal})=>engineComposite({document:(report,revision,check)=>engineDocument({stage:state.renderer,report,revision,check}),engine:()=>state.renderer?.engineSide?.engine,current:()=>({report:editor.report,revision:editor.revision,tick:editor.tick}),bounds,matrix,signal}),sampleColor:(x,y,signal)=>sampleCanvasColor(x,y,signal),getTimeline:()=>timelineUI,getClipboard:()=>sharedClipboard,
     // A finger draws in the touch interface (Settings › Draw with a finger); elsewhere it pans, as before.
     // Automatic draws with a finger only in the touch interface; Always also does on a desktop layout.
     fingerDrawing:()=>{const mode=state.settings.fingerDraw;return mode==='auto'&&!touchMode?.active?'never':mode;}});

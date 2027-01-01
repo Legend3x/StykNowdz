@@ -206,7 +206,7 @@ try {
     assert.deepEqual(cut, []);
   });
 
-  await step('a message over the start slot takes its own line while a tool option holds focus', async () => {
+  await step('a message takes its own line and leaves the tool options as they are', async () => {
     await page.locator('[data-options-for="brush-wide"] [data-property="brushSize"]').focus();
     await page.keyboard.type('1');
     await page.evaluate(() => {
@@ -214,7 +214,7 @@ try {
       const message = Object.assign(document.createElement('div'), {className: 'stage-head-msg', id: 'test-message'});
       message.innerHTML = '<div class="ui-toast" role="status"><span class="ui-toast-text">Saved</span></div>';
       head.append(message);
-      head.dataset.msgOver = '';
+      head.dataset.msgDrop = '';
     });
     await settle(page);
     const where = () => page.evaluate(() => {
@@ -226,9 +226,9 @@ try {
     await page.keyboard.press('Escape');
     await page.evaluate(() => document.activeElement.blur());
     await settle(page);
-    assert.deepEqual(await where(), {focused: null, start: 'hidden', ownLine: false}, 'without focus there, the message covers the start slot');
+    assert.deepEqual(await where(), {focused: null, start: 'visible', ownLine: true}, 'without focus there, the options still show');
     await page.evaluate(() => {
-      delete fixture.bars['brush-wide'].element.closest('.stage-head').dataset.msgOver;
+      delete fixture.bars['brush-wide'].element.closest('.stage-head').dataset.msgDrop;
       document.getElementById('test-message').remove();
     });
     assert.deepEqual(await page.evaluate(() => fixture.properties), []);

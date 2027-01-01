@@ -16,16 +16,11 @@ import {appendLocalized, localizedMarkup, localizedAttribute, localizedText, cle
  *           tool declares descriptors (adopt: Draw's quick bar until M7b; the
  *           chain and polygon controls, static in the markup, until M7a).
  *   centre  the one message. The host is ui/ui-toast.mjs's #toast, a manual
- *           popover in the top layer; placeMessage() says where it goes. It has
- *           priority over the start (it covers the crumb or the tool options
- *           while it shows: data-msg-over) but never over the view cluster, and
- *           it is never cut: centred in the header when that clears the view
- *           cluster, else centred in its room up to the cluster (at compact and
- *           minimal width up to zoom and Fit, the view toggles stepping aside:
- *           data-msg-over-view); when its whole text does not fit there it
- *           takes a line of its own just under the header (data-msg-drop). A
- *           message that would cover the start while focus is in it (an option
- *           being typed in) takes its own line instead.
+ *           popover in the top layer; placeMessage() says where it goes. It
+ *           never covers or hides a control: it is centred in the header when
+ *           that clears both the start and the end, else centred in the room
+ *           between them, else on a line of its own just under the header
+ *           (data-msg-drop), where a press goes through it to the canvas.
  *   end     the view cluster: labelled toggles, whose words fold to their
  *           glyphs in a stage narrower than 820px (#handles-button "Joints",
  *           #paths-button "Paths", the Grid split with #canvas-guides-button
@@ -38,9 +33,8 @@ import {appendLocalized, localizedMarkup, localizedAttribute, localizedText, cle
  * ("Click the joint to join to · Cancel"). setViewMenu(true) folds the view
  * toggles into one View menu (a phone's touch interface, docs/TOUCH.md).
  * setLesson(element) shows a tutorial's strip in the start, in the crumb's
- * place (docs/TUTORIALS.md): a lesson adds no row. While it shows, a message
- * that would cover it takes its own line under the header instead, and the
- * view toggles keep their glyphs only.
+ * place (docs/TUTORIALS.md): a lesson adds no row. While it shows, the view
+ * toggles keep their glyphs only.
  */
 import {setAttr, setHidden, setText, setVar} from '../ui/dom-write.mjs';
 import {createToolOptions} from '../ui/tool-options.mjs';
@@ -51,29 +45,21 @@ import {icon} from '../icons.mjs';
 export const MESSAGE_GAP = 12;
 /** A dropped message's distance under the header. */
 export const DROP_GAP = 6;
-const MESSAGE_ATTRIBUTES = ['data-msg-over', 'data-msg-over-view', 'data-msg-drop'];
-const COMPACT_TIERS = new Set(['compact', 'minimal']);
 
 /**
- * Where the message goes (the collision rule, pure): `head`, `keep` (the
- * cluster it never meets: the whole end, or zoom and Fit at compact width),
- * `view` (the view toggles, which step aside at compact width) and
- * `startRight` (where the start's content ends) are rects in window
- * coordinates; `width` is the message's whole width. Returns {x, top, place:
- * 'head' | 'drop', over, overView}: x is the message's centre, top the
- * header's middle (place 'head') or the dropped line's top.
+ * Where the message goes (the collision rule, pure): `head` and `keep` (the
+ * header's end, which it never meets) are rects in window coordinates,
+ * `startRight` is where the start's controls end, `width` the message's whole
+ * width and `under` how much room the controls that float at the top of the
+ * canvas take (Layout view's bar). Returns {x, top, place: 'head' | 'drop'}:
+ * x is the message's centre, top the header's middle (place 'head') or the
+ * dropped line's top.
  */
-export function solveMessage({head, keep, view = null, startRight = head.left, width, pad = 8, compact = false, focusInStart = false,
-  keepStart = false, gap = MESSAGE_GAP, dropGap = DROP_GAP}) {
-  const left = head.left + pad, limit = keep.left - gap, room = limit - left;
-  const drop = () => ({x: head.left + head.width / 2, top: head.bottom + dropGap, place: 'drop', over: false, overView: false});
-  if (!(width <= room)) return drop();
-  let x = head.left + head.width / 2;
-  if (x + width / 2 > limit) x = left + room / 2;
-  const over = x - width / 2 < startRight + gap;
-  if (over && (focusInStart || keepStart)) return drop();
-  const overView = Boolean(compact && view && view.width > 0 && x + width / 2 > view.left - gap);
-  return {x, top: head.top + head.height / 2, place: 'head', over, overView};
+export function solveMessage({head, keep, startRight = head.left, width, pad = 8, gap = MESSAGE_GAP, dropGap = DROP_GAP, under = 0}) {
+  const left = Math.max(head.left + pad, startRight + gap), right = keep.left - gap, middle = head.left + head.width / 2;
+  if (!(width <= right - left)) return {x: middle, top: head.bottom + under + dropGap, place: 'drop'};
+  const clear = middle - width / 2 >= left && middle + width / 2 <= right;
+  return {x: clear ? middle : (left + right) / 2, top: head.top + head.height / 2, place: 'head'};
 }
 
 /**
@@ -83,9 +69,10 @@ export function solveMessage({head, keep, view = null, startRight = head.left, w
  * module: its host placement asks placeMessage). `toolOptions` is the
  * createToolOptions configuration the header's bar shares (registry, context,
  * icon, t, overlays, onChange, onFold), or a function returning it when the
- * bar is first needed.
+ * bar is first needed. `floating()` returns the bars shown at the top of the
+ * canvas, which a dropped message goes under.
  */
-export function createStageHead({root, toasts = () => null, toolOptions = {}, openMenu = null, Observer = globalThis.ResizeObserver} = {}) {
+export function createStageHead({root, toasts = () => null, toolOptions = {}, openMenu = null, floating = () => [], Observer = globalThis.ResizeObserver} = {}) {
   const doc = root.ownerDocument, win = doc.defaultView ?? globalThis;
   const controller = new AbortController(), {signal} = controller;
   const start = root.querySelector('[data-slot="stage-start"]');
@@ -153,8 +140,6 @@ export function createStageHead({root, toasts = () => null, toolOptions = {}, op
   const observer = Observer ? new Observer(reposition) : null;
   observer?.observe(root);
   observer?.observe(start);
-  start.addEventListener('focusin', reposition, {signal});
-  start.addEventListener('focusout', () => win.setTimeout(reposition, 0), {signal});
 
   /** The element that shows or hides with a view control: its split group, or the control. */
   const hostOf = element => (element.parentElement?.classList.contains('ui-split') ? element.parentElement : element);
@@ -230,43 +215,38 @@ export function createStageHead({root, toasts = () => null, toolOptions = {}, op
 
   const rectOf = element => element?.getBoundingClientRect();
   const shown = element => Boolean(element && !element.hidden && element.getClientRects().length);
-  /** Where the start's visible content ends (its first shown child's parts; Draw's quick bar by its row). */
+  /** Where the start's visible content ends (each shown child's parts; Draw's quick bar by its row). */
   function startRight() {
     const box = rectOf(start);
-    const content = [...start.children].find(shown);
-    if (!content) return box.left;
-    const parts = content.matches('.drawing-quickbar') ? content.querySelectorAll('.draw-quick-row > *') : content.children;
     let right = box.left;
-    for (const part of parts) if (shown(part)) right = Math.max(right, rectOf(part).right);
+    for (const content of start.children) {
+      if (!shown(content)) continue;
+      const parts = content.matches('.drawing-quickbar') ? content.querySelectorAll('.draw-quick-row > *') : content.children;
+      for (const part of parts) if (shown(part)) right = Math.max(right, rectOf(part).right);
+    }
     return Math.min(right, box.right);
   }
 
   /**
-   * The message's place for a pill of `width` × `height`, or null while the
-   * header is not shown (the message then keeps its fallback place). Marks the
-   * header with what the message covers.
+   * The message's place for a pill of `width`, or null while the header is not
+   * shown (the message then keeps its fallback place).
    */
   function placeMessage({width}) {
     releaseMessage();
     if (!shown(root)) return null;
     const head = rectOf(root);
     if (!(head.width > 0)) return null;
-    const compact = COMPACT_TIERS.has(doc.documentElement.dataset.tier);
-    const viewShown = shown(view) && [...view.children].some(shown);
-    const keep = rectOf(compact && viewShown ? zoom : end);
     const pad = parseFloat(win.getComputedStyle(root).paddingInlineStart) || 8;
-    const solved = solveMessage({head, keep, view: viewShown ? rectOf(view) : null, startRight: startRight(), width, pad, compact,
-      focusInStart: start.contains(doc.activeElement), keepStart: shown(lesson)});
-    if (solved.place === 'drop') setAttr(root, 'data-msg-drop', true);
-    setAttr(root, 'data-msg-over', solved.over);
-    setAttr(root, 'data-msg-over-view', solved.overView);
+    const under = Math.max(0, ...floating().filter(shown).map(element => rectOf(element).bottom - head.bottom));
+    const solved = solveMessage({head, keep: rectOf(end), startRight: startRight(), width, pad, under});
+    setAttr(root, 'data-msg-drop', solved.place === 'drop');
     placed = true;
     return solved;
   }
-  /** The message closed (or moved into a dialog): the start and the view toggles show again. */
+  /** The message closed (or moved into a dialog). */
   function releaseMessage() {
     placed = false;
-    for (const name of MESSAGE_ATTRIBUTES) setAttr(root, name, false);
+    setAttr(root, 'data-msg-drop', false);
   }
 
   /**

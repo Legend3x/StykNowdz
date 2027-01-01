@@ -22,15 +22,12 @@
  *                      groups (the view toggles marked data-view)
  *
  * States written by stage-head.mjs while a message shows:
- *   data-msg-over       the message covers the start: it hides while it shows
- *   data-msg-over-view  (compact and minimal) it covers the view toggles too
- *   data-msg-drop       the whole message does not fit beside the view
- *                       cluster: it takes a line of its own just under the
- *                       header, over the stage's top margin, for its moment.
- *                       A message is never cut.
- * While focus is in the start slot (a tool option being typed in), a message
- * that would cover it takes its own line instead: hiding the slot would drop
- * the focus and, under PropertyControls, commit a half-typed value. */
+ *   data-msg-drop       the message does not fit between the start's controls
+ *                       and the view cluster: it takes a line of its own just
+ *                       under the header, over the stage's top, for its
+ *                       moment. A message is never cut, and it never covers
+ *                       or hides a control: an options bar that went away
+ *                       with every message stopped people painting. */
 @layer components {
   .stage-head {
     --_h: var(--control-2xl);
@@ -87,7 +84,7 @@
   }
   .stage-head-msg:empty { display: none; }
   .stage-head-msg > * { max-inline-size: 100%; pointer-events: auto; }
-  .stage-head:where([data-msg-drop], [data-msg-over]:has(> .stage-head-start:focus-within)) > .stage-head-msg {
+  .stage-head:where([data-msg-drop]) > .stage-head-msg {
     inset-block: calc(100% + var(--space-1-5)) auto; inset-inline: var(--space-2);
     block-size: var(--control-lg);
   }
@@ -105,9 +102,6 @@
   }
   .stage-mode-controls[hidden] { display: none; }
   .stage-mode-controls > span { padding-inline: var(--space-1) var(--space-0-5); }
-
-  :where(.stage-head[data-msg-over]) > .stage-head-start:not(:focus-within) { visibility: hidden; }
-  .stage-head:where([data-msg-over-view]:not([data-msg-over]:has(> .stage-head-start:focus-within))) .stage-head-cluster:where([data-view]) { visibility: hidden; }
 
   :where(:root[data-tier="compact"], :root[data-tier="minimal"]) .stage-head { padding-inline: var(--space-1); gap: var(--space-2); }
   :where(:root[data-tier="compact"], :root[data-tier="minimal"]) .stage-head-end { gap: var(--space-1); }

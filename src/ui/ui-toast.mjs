@@ -11,8 +11,9 @@ import {messageError, errorMessageData} from '../localized-error.mjs';
  * One message is visible at a time. Priority decides which: error, recovery,
  * a pick mode's instruction, update, toast, then the first-run hint; a higher
  * one takes the slot at once and a persistent one it displaces waits. At most
- * `max` wait; identical messages are merged. Timeouts pause while the pointer
- * or focus is on the message. The host is a manual [popover] in the top layer.
+ * `max` wait; identical messages are merged. A message never takes the pointer
+ * from what is under it: only its buttons do. Timeouts pause while the pointer
+ * or focus is on one of them. The host is a manual [popover] in the top layer.
  * While a modal dialog is open the host lives inside the topmost one (the rest
  * of the page is inert, so a message outside it could be seen but not clicked)
  * and sits outside the dialog's box; it goes back when that dialog closes.
@@ -189,7 +190,10 @@ export function createToasts({host = null, overlays = null, icon = null, area = 
       for (const name of ['--toast-x', '--toast-top', '--toast-bottom']) element.style.removeProperty(name);
       element.removeAttribute('data-place');
       const spot = slot.place({width: pill.offsetWidth, height: pill.offsetHeight});
-      if (spot) {
+      // An open menu or popover under the header keeps its room: the message goes to the bottom of the stage instead.
+      const menu = spot?.place === 'drop' ? overlays?.top?.()?.element?.getBoundingClientRect?.() : null;
+      const covers = menu?.width > 0 && intersects(menu, {left: spot.x - pill.offsetWidth / 2, right: spot.x + pill.offsetWidth / 2, top: spot.top, bottom: spot.top + pill.offsetHeight});
+      if (spot && !covers) {
         element.dataset.place = spot.place;
         element.style.setProperty('--toast-x', `${Math.round(spot.x)}px`);
         element.style.setProperty('--toast-top', `${Math.round(spot.top)}px`);
