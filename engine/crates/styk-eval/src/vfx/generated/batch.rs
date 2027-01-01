@@ -133,6 +133,9 @@ pub struct Draw {
     pub alpha: f64,
     /// Particles stay where they were born (their rows hold earlier places).
     pub world: bool,
+    /// The tick shown is between two (slow motion): its rows are where the target was on theirs, and the last of its outlines is how the
+    /// target is now.
+    pub between: bool,
     /// The fire it draws (`Spec::fire`).
     pub fire: Option<Arc<FireSheet>>,
 }
@@ -588,6 +591,19 @@ struct Layer<'a> {
     fire: Option<Arc<FireSheet>>,
 }
 
+impl Layer<'_> {
+    /// The tick shown is between two of the timeline's (slow motion): what was born on the one before stays there, where on a whole tick,
+    /// and at a movieclip's own time, all that is within half a tick is where the target is now.
+    fn between(&self) -> bool {
+        self.top && self.tick.fract() != 0.0
+    }
+
+    /// How close to the tick shown a row is where the target is now.
+    fn now(&self) -> f64 {
+        if self.between() { 1e-6 } else { 0.5 }
+    }
+}
+
 /// What a nested movieclip document contributes, drawn beside its container.
 struct Nest<'a> {
     matrix: [f64; 6],
@@ -636,6 +652,20 @@ fn sample_or_nearest(sampler: &dyn Sampler, prepared: &Prepared, target: Target,
             state.incomplete = true;
             sampler.nearest(prepared, target, tick, attached)
         }
+    }
+}
+
+/// [`sample_or_nearest`] a whole number of ticks before the one shown, which may be between two (slow motion): samples are on whole
+/// ticks, so it is on its way from one to the next.
+fn sample_before(sampler: &dyn Sampler, prepared: &Prepared, target: Target, tick: f64, attached: bool, state: &mut State) -> Option<Arc<Anchor>> {
+    let part = tick - tick.floor();
+    let here = sample_or_nearest(sampler, prepared, target, if part > 0.0 { tick.floor() } else { tick }, attached, state);
+    if !(part > 0.0) {
+        return here;
+    }
+    match (here, sample_or_nearest(sampler, prepared, target, tick.floor() + 1.0, attached, state)) {
+        (Some(here), Some(next)) => Some(Arc::new(here.toward(&next, part))),
+        (here, _) => here,
     }
 }
 
@@ -995,7 +1025,7 @@ struct Smearing<'a> {
 impl Smearing<'_> {
     /// The figure on another tick of the timeline.
     fn on(&self, tick: f64, state: &mut State) -> Option<Arc<Anchor>> {
-        if tick < 0.0 { None } else { sample_or_nearest(self.sampler, self.prepared, self.clip.target, tick, self.clip.include_attached, state) }
+        if tick < 0.0 { None } else { sample_before(self.sampler, self.prepared, self.clip.target, tick, self.clip.include_attached, state) }
     }
 
     fn frame_ticks(&self) -> f64 {
@@ -1176,7 +1206,7 @@ impl Burning<'_> {
         let mut points = vec![now];
         for ago in 1..=ticks {
             let at = self.tick - ago as f64;
-            let then = if at >= 0.0 { sample_or_nearest(self.sampler, self.prepared, target, at, attached, state) } else { None };
+            let then = if at >= 0.0 { sample_before(self.sampler, self.prepared, target, at, attached, state) } else { None };
             // Before it was there it stood where it is first seen.
             points.push(then.map_or(*points.last().unwrap_or(&now), |a| read(&a)));
         }
@@ -1426,7 +1456,8 @@ fn pack(layers: &[Layer<'_>], sampler: Option<&dyn Sampler>, density: f64, budge
             if world {
                 let b = &mut blocks[at].1;
                 b.first = b.first.min(first);
-                b.last = b.last.max(first + ticks - 1.0);
+                // A flame between two ticks has a row more, for the shape the target has now.
+                b.last = b.last.max(first + ticks - 1.0 + f64::from(u8::from(l.between() && s.flame.is_some())));
             }
             block = Some(key);
         }
@@ -1477,7 +1508,7 @@ fn pack(layers: &[Layer<'_>], sampler: Option<&dyn Sampler>, density: f64, budge
             let o = outline_at + r * n * SEGMENT;
             let mut segs: &[f32] = own_segments;
             let sampled;
-            if block.world && (tau - l.tick).abs() > 0.5 && tau <= l.last_present + 0.5 {
+            if block.world && (tau - l.tick).abs() > l.now() && !(l.between() && tau > l.tick) && tau <= l.last_present + 0.5 {
                 sampled = sample_at(l, tau, state);
                 if let Some(a) = &sampled
                     && let Some(s) = &a.segments
@@ -1520,7 +1551,7 @@ fn pack(layers: &[Layer<'_>], sampler: Option<&dyn Sampler>, density: f64, budge
                 present = true;
             } else if let Some([x, y]) = &scene_xy {
                 anchor = [x.at(tau) * canvas[0], y.at(tau) * canvas[1]];
-            } else if world && (tau - l.tick).abs() > 0.5 && present {
+            } else if world && (tau - l.tick).abs() > l.now() && present {
                 match sample_at(l, tau, state) {
                     Some(a) => {
                         anchor = a.point;
@@ -1636,6 +1667,7 @@ fn pack(layers: &[Layer<'_>], sampler: Option<&dyn Sampler>, density: f64, budge
             canvas,
             alpha: s.alpha * l.alpha,
             world,
+            between: l.between(),
             fire: l.fire.clone(),
         });
     }

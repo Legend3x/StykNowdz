@@ -15,6 +15,8 @@ const PRESETS = {
 export function createCameraMotion(type, id, start = 0, duration = 24, {targets} = {}) {
   const clip = type === 'path'
     ? {id, type, start, duration, enabled: true, points: [[0, 0, 0], [100, 0, 0]], params: {ease: 1, lag: 8, fadeIn: 0, fadeOut: 0}}
+    : type === 'slowmo'
+    ? {id, type, start, duration, enabled: true, params: {speed: .25, ease: .5}}
     : type === 'follow'
     ? {id, type, start, duration, enabled: true, targets: targets.map(t => ({uid: t.uid, weight: t.weight})), params: {...FOLLOW_DEFAULTS}}
     : {id, type, start, duration, enabled: true, params: {...DEFAULTS, ...PRESETS[type]}};

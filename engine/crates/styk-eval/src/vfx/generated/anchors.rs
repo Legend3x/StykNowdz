@@ -35,6 +35,33 @@ pub struct Anchor {
     pub bones: Option<Arc<[f32]>>,
 }
 
+impl Anchor {
+    /// The target `part` of the way from here to `next`, a tick later: its outline and bones as they pass between the two, where both
+    /// have the same ones.
+    pub fn toward(&self, next: &Anchor, part: f64) -> Anchor {
+        let on = |a: f64, b: f64| a + (b - a) * part;
+        let on2 = |a: [f64; 2], b: [f64; 2]| [on(a[0], b[0]), on(a[1], b[1])];
+        let lines = |a: &Option<Arc<[f32]>>, b: &Option<Arc<[f32]>>| match (a, b) {
+            (Some(a), Some(b)) if a.len() == b.len() => Some(a.as_chunks::<4>().0.iter().zip(b.as_chunks::<4>().0).flat_map(|(a, b)| {
+                // A bone that is not there on one of the two stays as the first has it.
+                let there = a.iter().any(|v| *v != 0.0) && b.iter().any(|v| *v != 0.0);
+                [0, 1, 2, 3].map(|i| if there { on(f64::from(a[i]), f64::from(b[i])) as f32 } else { a[i] })
+            }).collect()),
+            _ => a.clone(),
+        };
+        Anchor {
+            point: on2(self.point, next.point),
+            center: on2(self.center, next.center),
+            bottom: on(self.bottom, next.bottom),
+            height: on(self.height, next.height),
+            measure: on(self.measure, next.measure),
+            line: [0, 1, 2, 3].map(|i| on(self.line[i], next.line[i])),
+            segments: lines(&self.segments, &next.segments),
+            bones: lines(&self.bones, &next.bones),
+        }
+    }
+}
+
 /// An anchor on another tick, or the reason there is none yet.
 #[derive(Clone, Debug)]
 pub enum Sample {
@@ -331,4 +358,19 @@ pub fn anchor(doc: &Document, scene: &Scene, frame: &Frame, target: Target, body
     let height = bottom - top;
     let measure = limbs(doc, frame, g, slot).unwrap_or(height.max(right - left));
     Some(Anchor { point, center: [(left + right) / 2.0, (top + bottom) / 2.0], bottom, height, measure, line, segments: outline, bones })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn between_two_ticks_a_target_is_on_its_way_and_a_bone_that_was_not_there_stays() {
+        let anchor = |at: f64, bones: &[f32]| Anchor { point: [at, 0.0], center: [at, 2.0], bottom: at, height: 10.0, measure: 10.0, line: [at, 0.0, at, 4.0], segments: Some(vec![at as f32; 4].into()), bones: Some(bones.into()) };
+        let (a, b) = (anchor(1.0, &[1.0, 1.0, 2.0, 2.0, 0.0, 0.0, 0.0, 0.0]), anchor(3.0, &[3.0, 1.0, 4.0, 2.0, 5.0, 5.0, 6.0, 6.0]));
+        let half = a.toward(&b, 0.5);
+        assert_eq!((half.point, half.line, half.segments.as_deref()), ([2.0, 0.0], [2.0, 0.0, 2.0, 4.0], Some(&[2.0f32; 4][..])));
+        assert_eq!(half.bones.as_deref(), Some(&[2.0f32, 1.0, 3.0, 2.0, 0.0, 0.0, 0.0, 0.0][..]));
+        assert_eq!(a.toward(&Anchor { segments: None, ..b }, 0.5).segments, a.segments);
+    }
 }

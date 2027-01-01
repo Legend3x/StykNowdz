@@ -204,7 +204,7 @@ impl Path<'_> {
 
     /// Where it was on tick `tick` (a whole one).
     fn whole(&self, tick: f64) -> [f64; 2] {
-        if tick >= self.draw.tick - 0.5 {
+        if tick >= self.draw.tick - if self.draw.between { 1e-6 } else { 0.5 } {
             return self.now;
         }
         if self.node || self.draw.block.is_none() {
@@ -577,7 +577,8 @@ pub fn sheet(batch: &Batch, draw: &Draw) -> Option<Sheet> {
     let mut path = Path { batch, draw, node: look.node, now: draw.point };
     let outline: Vec<[f64; 4]> = match draw.block {
         Some(b) if !look.node => {
-            let r = if b.rows > 1 { (draw.tick.round() - b.first).max(0.0) as usize } else { 0 };
+            let now = if draw.between { draw.tick.ceil() } else { draw.tick.round() };
+            let r = if b.rows > 1 { (now - b.first).max(0.0) as usize } else { 0 };
             path.outline(r).map(|s| s.as_chunks::<4>().0.iter().map(|s| s.map(f64::from)).collect()).unwrap_or_default()
         }
         _ => Vec::new(),

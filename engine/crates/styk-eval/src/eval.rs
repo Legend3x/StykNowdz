@@ -1472,7 +1472,12 @@ impl Prepared {
             let (index, t) = row_at_fraction(&self.rows, tick);
             self.native_interval_checked(index, t, tick, cancelled)
         } else {
-            { let (index, t) = row_at(&self.rows, tick); self.native_interval_checked(index, t, tick, cancelled) }
+            let (index, mut t) = row_at(&self.rows, tick);
+            // A one-tick row holds its pose, but where slow motion shows moments between two ticks it is on its way to the next.
+            if tick.fract() != 0.0 && self.rows.get(index).is_some_and(|row| row.count == 1 && tick < row.start as f64 + 1.0) && self.doc.camera_motion.iter().any(|clip| clip.kind == crate::slow::KIND && clip.enabled) {
+                t = tick.fract();
+            }
+            self.native_interval_checked(index, t, tick, cancelled)
         };
         frame.tick = tick;
         frame
@@ -1955,13 +1960,12 @@ pub fn timeline_rows(version: u32, durations: impl ExactSizeIterator<Item = u32>
         .collect()
 }
 
-/// Row index and fraction for a tick (Editor.evaluatedFrame): a one-tick row shows its own pose on its tick, and the way to
-/// the next one between the two (slow motion).
+/// Row index and fraction for a tick (Editor.evaluatedFrame).
 pub fn row_at(rows: &[Row], tick: f64) -> (usize, f64) {
     let index = rows.partition_point(|r| r.start as f64 <= tick).saturating_sub(1);
     let row = rows.get(index).copied().unwrap_or(Row { start: 0, count: 0 });
-    let t = (tick - row.start as f64) / row.count.max(1) as f64;
-    (index, if row.count > 1 { t.clamp(0.0, 1.0) } else if row.count == 1 && t < 1.0 { t.max(0.0) } else { 0.0 })
+    let t = if row.count > 1 { ((tick - row.start as f64) / row.count as f64).clamp(0.0, 1.0) } else { 0.0 };
+    (index, t)
 }
 
 /// Row and fraction without the editor's single-tick rule (movieclip sampling).

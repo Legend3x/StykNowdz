@@ -147,9 +147,14 @@ fn between_two_ticks_a_swaying_bone_is_on_its_way_from_one_to_the_next() {
 }
 
 #[test]
-fn between_two_keys_a_tick_apart_the_pose_is_on_its_way_too() {
-    let arm = arm(None, &[(0.0, 1), (1.0, 1), (0.5, 1), (0.5, 1)], false, "");
-    let angle = |tick: f64| arm.evaluate(tick).objects[0].angles[0];
-    assert_eq!([0.0, 1.0, 2.0, 3.0].map(angle), [0.0, 1.0, 0.5, 0.5]);
-    assert!((angle(0.5) - 0.5).abs() < 1e-9 && (angle(1.25) - 0.875).abs() < 1e-9, "{} {}", angle(0.5), angle(1.25));
+fn under_slow_motion_the_pose_between_two_keys_a_tick_apart_is_on_its_way_too() {
+    let keys = [(0.0, 1), (1.0, 1), (0.5, 1), (0.5, 1)];
+    let slow = r#","_styk":{"cameraMotion":{"version":1,"clips":[{"id":"a","type":"slowmo","start":0,"duration":4,"enabled":true,"params":{"speed":0.25,"ease":0}}]}}"#;
+    let (slowed, held) = (arm(None, &keys, false, slow), arm(None, &keys, false, ""));
+    let angle = |arm: &styk_eval::eval::Prepared, tick: f64| arm.evaluate(tick).objects[0].angles[0];
+    for tick in [0.0, 1.0, 2.0, 3.0] {
+        assert_eq!(angle(&slowed, tick), angle(&held, tick));
+    }
+    assert!((angle(&slowed, 0.5) - 0.5).abs() < 1e-9 && (angle(&slowed, 1.25) - 0.875).abs() < 1e-9, "{} {}", angle(&slowed, 0.5), angle(&slowed, 1.25));
+    assert_eq!(angle(&held, 0.5), 0.0, "without it a one-tick key holds");
 }
