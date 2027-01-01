@@ -1161,7 +1161,9 @@ impl Smearing<'_> {
                 movers.clear();
             }
         }
-        smear::sheet(p, strength, movers, 0.0, None, height, seed)
+        // Too fast for an outline, unless it is seen in slow motion.
+        let slow = crate::slow::slowed(&doc.camera_motion, self.tick);
+        smear::sheet(p, strength, movers, 0.0, None, height, seed).map(|sheet| smear::Sheet { bare: sheet.bare && !slow, ..sheet })
     }
 }
 

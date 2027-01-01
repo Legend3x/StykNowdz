@@ -33,6 +33,11 @@ fn length(clip: &CameraMotionClip, tick: f64) -> f64 {
     1.0 / (1.0 + (speed - 1.0) * (t * t * (3.0 - 2.0 * t)))
 }
 
+/// Whether what moves on `tick` is seen slowly: the tick is shown for a frame and a half or longer.
+pub fn slowed(clips: &[CameraMotionClip], tick: f64) -> bool {
+    clips.iter().map(|clip| length(clip, tick.floor())).product::<f64>() >= 1.5
+}
+
 impl SlowMotion {
     /// The map of `clips`; `None` when none of them slows anything.
     pub fn of(clips: &[CameraMotionClip]) -> Option<SlowMotion> {
@@ -95,6 +100,8 @@ mod tests {
         assert_eq!(SlowMotion::of(&[clip(3.0, 9.0, 1.0, 0.0)]), None);
         assert_eq!(SlowMotion::of(&[CameraMotionClip { enabled: false, ..clip(3.0, 9.0, 0.2, 0.0) }]), None);
         assert_eq!(SlowMotion::of(&[]), None);
+        let clips = [clip(10.0, 8.0, 0.25, 0.0)];
+        assert_eq!([9.5, 10.0, 17.9, 18.0].map(|t| slowed(&clips, t)), [false, true, true, false]);
     }
 
     #[test]
