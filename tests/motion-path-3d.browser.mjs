@@ -45,7 +45,7 @@ try {
     const model = emptyModel(); for (const part of baseCharacter()) addPart(model, part); baseCharacterSkeleton(model);
     const {figure_types: [figure], keyframes: [first]} = modelDocument(model).document, arm = figure.segments.findIndex(s => s.name === 'LowerArm.L'), report = emptyDocument();
     const at = (x, turn) => { const object = structuredClone(first.objects[0]); Object.assign(object, {root_x: x, root_y: 430, scale: 1.8}); object.angles[arm] += turn; return createFrame([object], 12); };
-    report.figure_types = [figure]; report.keyframes = [at(300, 0), at(560, 1)];
+    report.figure_types = [figure]; report.keyframes = [at(300, 0), at(560, 1), at(620, .3)];
     const e = styk.editor; e.load(report, 'Paths in 3D'); e.markSaved();
     styk.settingsUI.commit({timelineMode: 'advanced', onionCount: 0, motionPaths: true, motionPathRange: 0, motionPathLabels: true, showHandles: true}); styk.state.onion = false; styk.fit();
     e.seek(0); e.setCameraValues({_stykSwing: 32, _stykTilt: 10}); e.select(1, arm);
@@ -59,7 +59,7 @@ try {
     return {x: r.left + x + p.x * scale, y: r.top + y + p.y * scale};
   }, arm);
   check(`on the stage the path goes through the joint a turned camera shows (${apart(at(stage, 0), joint).toFixed(2)} px off)`, apart(at(stage, 0), joint) < .5);
-  check('a point a frame', stage.length === 24 && at(stage, 12).key && !at(stage, 5).key);
+  check('a point a frame', stage.length === 25 && at(stage, 12).key && !at(stage, 5).key);
   await page.screenshot({path: `${out}/stage.png`});
   const before = await state(), from = at(stage, 7), to = {x: from.x + 16, y: from.y - 26};
   await drag(from, to);
@@ -75,7 +75,7 @@ try {
   await page.locator('#layout-button').click(); await settle(900);
   check('Layout view is open', await page.evaluate(() => styk.layout.active));
   const shown = await places(true);
-  check('the path is in the scene', shown.length === 24 && shown.every(point => Number.isFinite(point.x)) && apart(at(shown, 0), at(shown, 23)) > 40);
+  check('the path is in the scene', shown.length === 25 && shown.every(point => Number.isFinite(point.x)) && apart(at(shown, 0), at(shown, 24)) > 40);
   await page.screenshot({path: `${out}/layout.png`});
   const painted = point => page.evaluate(({x, y}) => {
     const canvas = document.querySelector('.layout-canvas'), r = canvas.getBoundingClientRect(), k = canvas.width / r.width, {data} = canvas.getContext('2d').getImageData(Math.round((x - r.left) * k) - 4, Math.round((y - r.top) * k) - 4, 9, 9);

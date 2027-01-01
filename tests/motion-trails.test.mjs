@@ -303,7 +303,7 @@ test('a shot trail (Layout view\'s camera path) holds the camera\'s whole shot a
   } finally { owner.release(); }
 });
 
-/** A 3D Nowdz character on a layer sheet that walks across with an arm coming up, 24 ticks, a turned camera on it. */
+/** A 3D Nowdz character on a layer sheet that walks across with an arm coming up and down again: 25 ticks, the last pose one of them. */
 function character() {
   const model = emptyModel();
   for (const part of baseCharacter()) addPart(model, part);
@@ -312,7 +312,7 @@ function character() {
   assert.ok(arm > 0, 'an arm to follow');
   const at = (x, turn) => { const object = structuredClone(first.objects[0]); object.root_x = x; object.root_y = 400; object.angles[arm] += turn; return createFrame([object], 12); };
   const report = emptyDocument();
-  report.figure_types = [figure]; report.keyframes = [at(330, 0), at(600, .8)];
+  report.figure_types = [figure]; report.keyframes = [at(330, 0), at(600, .8), at(640, .2)];
   return {report, arm};
 }
 
