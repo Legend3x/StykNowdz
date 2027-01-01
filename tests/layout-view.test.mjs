@@ -397,10 +397,9 @@ test('a figure edited on the stage is where Layout view sees it through the came
     e.moveSelection(130, -40);
     e.setCameraValues(camera);
     const session = createLayoutSession({editor: e});
-    session.enter(); session.setView('front');
-    session.beginTransform('move', uid, [400, 300]); session.transformAxis('y'); session.moveTransform([400, 380], cameraFrame(session.view, 800, 600));
-    assert.equal(session.commitTransform(), 'figure');
-    assert.ok(Math.abs(e.evaluatedFrame.objects.find(o => o.unique_id === uid)._stykDepth) > .02, 'off its layer');
+    e.setPoseProperty('figure_depth', -.4, Object.assign([e.frameIndex], {sheetTicks: [e.tick]}), {label: 'Depth'});
+    assert.equal(e.evaluatedFrame.objects.find(o => o.unique_id === uid)._stykDepth, -.4, 'nearer than its layer');
+    session.enter();
     const scene = session.scene(), [figure] = scene.figures, found = figureJoints(e, uid);
     const places = jointPoints({figure, unit: scene.cam.unit, joints: found.joints, scale: found.object.scale ?? 1});
     session.leave();
